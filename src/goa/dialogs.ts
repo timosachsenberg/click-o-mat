@@ -472,6 +472,21 @@ export const DIALOGS: Record<string, DialogDef> = {
             },
           },
           {
+            // After the crumbs trickled through the player's fingers: why
+            // his bobble hat won't do — and what would.
+            text: 'Leihst du mir deine Mütze?',
+            once: true,
+            if: (s) => !!s.getFlag('kruemelVersucht') && !s.getFlag('brezelTaken'),
+            script: async (ctx) => {
+              await ctx.say('floh', 'Meine Bommelmütze? Wofür?');
+              await ctx.playerSay('Für Alis Brezelkrümel. Mit der Hand krieg ich die nicht mit.');
+              await ctx.say('floh', 'Die Bommelmütze ist mein Tresor, Junge. Da drin sind vierzehn Pfandbons.');
+              await ctx.say('floh', 'Krümel dazwischen, und kein Automat der Welt nimmt die mehr.');
+              await ctx.say('floh', 'Nimm doch ’ne Burschenmütze. Die sind steif, halten dicht und taugen eh zu nix anderem als zum Dreck-Aufsammeln.');
+              if (ctx.easyMode) await ctx.say('floh', 'Die Burschis verlieren dauernd welche im Neckar.');
+            },
+          },
+          {
             text: 'Wie geht’s dir so?',
             if: (s) => !s.getFlag('flohSatt'),
             script: async (ctx) => {
@@ -586,6 +601,7 @@ export const DIALOGS: Record<string, DialogDef> = {
                 await ctx.say('otto', 'Irgendwo hier im Haus liegt eins. Ein kleines schwarzes Loch. Hab ich beim CERN mitgehen lassen, als es noch ganz klein war.');
                 await ctx.say('otto', 'Die haben’s nie vermisst. Passte in die Brotdose. Inzwischen ist es ein bisschen gewachsen.');
                 await ctx.say('otto', 'Wo genau? Hab ich vergessen. Genies haben Wichtigeres im Kopf.');
+                await ctx.say('otto', 'Hochheben kannst du es hier in 1987 jedenfalls nicht. Da sind Löcher Teil vom Boden. Andere Ebenen sind da ... dehnbarer.');
                 return;
               }
               await ctx.say('otto', 'Oben in der Turmstube, unterm Teppich, liegt eins. Ein kleines schwarzes Loch. Hab ich beim CERN mitgehen lassen, als es noch ganz klein war.');

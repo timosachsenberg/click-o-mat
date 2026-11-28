@@ -168,7 +168,10 @@ tower. The tower's door at the end of the promenade (its own close-up scene) is 
 
 - The bowl on Ali's counter is full of **pretzel crumbs**, but by hand they
   trickle through your fingers: **use the cap with the bowl** (the
-  Burschenschaftler's cap from the punt) and you've got a crumb bag.
+  Burschenschaftler's cap from the punt) and you've got a crumb bag. The
+  other caps around won't do, and each says why: your own beanie is knitted,
+  Flaschenfloh's bobble hat is where he keeps his deposit slips (ask him to
+  lend it), and the Partykiller's is a police cap.
 - Flaschenfloh at the Epplehaus has two worries: his own stomach first, then
   his pigeons. On the bridge, by the street lamp, lies a **full stamp card**
   from the döner stand: **give it to the döner man** for a free **döner** and
@@ -190,6 +193,11 @@ by stairs. In the Turmstube stands Otto R.'s **Rössler attractor**. *Use* (or *
 to throw the whole picture into the next time layer, *pull* it to go back:
 hand-painted → **1987** (sixteen colours, chunky pixels) → a **1930s cartoon reel**
 (black and white, film grain, furniture with pie eyes) → hand-painted.
+The first time the picture turns to the cartoon reel, a cartoon mouse rolls
+up its mouse hole by the door, carries it across and sticks it on the wall
+next to the attractor: cartoon physics, shown before you need it. In that
+layer the furniture with pie eyes talks back: the sofa, the barrels (a
+singing trio whose verses hint at the next step) and the attractor's pedestal.
 
 1. Turn the attractor once: in 1987 **Otto R.**, chaos researcher, is stuck in
    the cellar on his own strange attractor. Talk to him: the door is only

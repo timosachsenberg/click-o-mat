@@ -964,7 +964,9 @@ export function blackHoleArt(era: Era): string {
       ),
       ellipse(cx, cy, rx + 16, ry + 5, { fill: 'url(#mdDisk)', extra: 'filter="url(#mdDiskF)"' }),
       ellipse(cx, cy, rx, ry, { fill: '#000000', stroke: '#000000', sw: 3 }),
-      path(`M${cx + rx - 14} ${cy - ry + 2}q14 -10 20 2q-8 3 -20 -2z`, { fill: '#2a2a3a', stroke: '#000000', sw: 2.4 }),
+      // Its edge curls up like a pancake: the pale underside shows.
+      path(`M${cx + rx - 20} ${cy - ry + 3}q11 -16 25 -3q-2 7 -12 6q-8 -1 -13 -3z`, { fill: '#ece6d6', stroke: '#000000', sw: 2.2 }),
+      path(`M${cx + rx - 15} ${cy - ry + 1}q8 -8 16 -2`, { stroke: '#8a8478', sw: 1.2 }),
     ].join(''));
   }
   const r = rng(77);
@@ -1009,7 +1011,62 @@ export function wallHoleArt(era: Era): string {
     path(arch, { stroke: L.ink, sw: L.sw + 1 }),
     path(`M${x} ${top + 46}l-8 -5M${x + w} ${top + 38}l10 -6l5 3M${x + w / 2} ${top - 4}l-3 -10`, { stroke: L.ink, sw: 1.8 }),
   ].join('');
-  return era === 2 ? film(out) : out;
+  if (era !== 2) return out;
+  // In the cartoon layer its corner already peels off the wall, like a sticker.
+  const peel = path(`M${x + w - 16} ${foot}C${x + w - 10} ${foot - 5} ${x + w - 5} ${foot - 11} ${x + w} ${foot - 17}C${x + w + 7} ${foot - 9} ${x + w + 4} ${foot - 1} ${x + w - 16} ${foot}Z`, {
+    fill: '#ece6d6',
+    stroke: L.ink,
+    sw: 2.2,
+  });
+  return film(out + peel);
+}
+
+/** The cartoon layer's mouse hole: an arch in the skirting (local
+ *  coordinates, its foot on the bottom edge). */
+export const MOUSE_HOLE = { w: 24, h: 20 };
+export function mouseHoleArt(): string {
+  const { w, h } = MOUSE_HOLE;
+  return film(
+    path(`M3 ${h}V${h - 9}Q3 2 ${w / 2} 2Q${w - 3} 2 ${w - 3} ${h - 9}V${h}Z`, { fill: '#000000', stroke: '#000000', sw: 2.6 }) +
+      path(`M6.5 ${h - 8}Q7 6 ${w / 2} 5.6`, { stroke: '#6a6a6a', sw: 1.2 })
+  );
+}
+
+/** The mouse that lives in it, 1930s style, facing right (local coordinates,
+ *  feet on the bottom edge) — with its rolled-up hole on its back if `carrying`. */
+export const MOUSE = { w: 34, h: 28 };
+export function mouseArt(carrying: boolean): string {
+  const G = '#8c8c8c';
+  const PALE = '#dcdcdc';
+  const K = '#000000';
+  const s: string[] = [
+    path('M8 21Q1 21 2 15Q3 10 6.5 12', { stroke: K, sw: 1.6 }),
+    path('M12 23L10 26.5M19 23L21 26.5', { stroke: K, sw: 2.2 }),
+    ellipse(9.5, 26.8, 2.6, 1.1, { fill: K }),
+    ellipse(22, 26.8, 2.6, 1.1, { fill: K }),
+    ellipse(15, 19, 8, 6, { fill: G, stroke: K, sw: 1.6 }),
+    ellipse(17, 21, 4.4, 3, { fill: PALE }),
+  ];
+  if (carrying) {
+    // Rolled up, the hole shows its pale underside; the black spirals in at the end.
+    s.push(
+      rect(2, 7.5, 16, 6.5, { fill: '#ece6d6', stroke: K, sw: 1.3 }, 3.2),
+      ellipse(3, 10.75, 2.4, 3.3, { fill: K, stroke: K, sw: 1 }),
+      path('M3 10.8m-1.3 0a1.3 1.3 0 1 1 1.3 1.3', { stroke: '#ece6d6', sw: 0.7 }),
+      path('M17 16Q19 12 16 12.5', { stroke: K, sw: 1.6 })
+    );
+  }
+  s.push(
+    circle(25, 7, 3.6, { fill: G, stroke: K, sw: 1.4 }),
+    circle(20.5, 8, 4.2, { fill: G, stroke: K, sw: 1.4 }),
+    circle(20.5, 8, 2.2, { fill: PALE }),
+    path('M18 13Q19 8.5 24 9.5Q28 10.5 32 14Q28 17 23.5 17Q18.5 17 18 13Z', { fill: G, stroke: K, sw: 1.6 }),
+    circle(32, 14, 1.4, { fill: K }),
+    ellipse(24.5, 12.6, 1.8, 2.4, { fill: '#ffffff', stroke: K, sw: 0.9 }),
+    ellipse(25.1, 13.3, 0.9, 1.3, { fill: K }),
+    path('M29 15.2l4.5 -1.4M29 16l4.5 1', { stroke: K, sw: 0.7 })
+  );
+  return film(s.join(''));
 }
 
 /** The attractor's pulsing glow (an ambient tweens its alpha). */
