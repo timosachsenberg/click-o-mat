@@ -100,8 +100,9 @@ const HOLE_DOOR = P(TM.arch.x + TM.arch.w / 2, KELLER.back + 3);
  *  moved it. */
 const MOUSE_OLD = P(174, STUBE.back + 1);
 const MOUSE_NEW = P(341, STUBE.back + 1);
-/** The mouse scurries along the front of the floor; it stands this far to
- *  the right of a hole it rolls up or unrolls. */
+/** The mouse scurries along the front of the floor. While it rolls a hole
+ *  up or unrolls one it stands this far beside it: right of the old hole,
+ *  left of the new one. */
 const MOUSE_RUN_Y = STUBE.back + 15;
 const MOUSE_BESIDE = 24;
 /** The floor a point on the back wall belongs to. */
@@ -120,14 +121,17 @@ const WALK: Vec2[] = [
 
 /** The first look at the cartoon layer: a cartoon mouse rolls up its hole by
  *  the door, carries it across and sticks it on the wall by the attractor —
- *  the riddle's rule (holes are portable here), shown before it is needed. */
+ *  the riddle's rule (holes are portable here), shown before it is needed.
+ *  If the scene is already being fast-forwarded (Esc on the lines before),
+ *  the mouse waits for the next switch to the layer: nobody would see it. */
 async function mouseMoves(ctx: ScriptContext): Promise<void> {
+  if (ctx.skipping) return;
   type Obj = ReturnType<ScriptContext['layerObj']>;
   const footAt = (o: Obj, x: number, y: number, ox = 0.5) => o.setOrigin(ox, 1).setPosition(x, y);
   const maus = ctx.layerObj('maus');
   const trage = ctx.layerObj('mausTraegt');
-  const alt = ctx.layerObj('mausloch');
-  const neu = ctx.layerObj('mauslochNeu');
+  const alt = ctx.layerObj('mauslochAlt');
+  const neu = ctx.layerObj('mausloch');
   const half = MOUSE_HOLE.w / 2;
   ctx.face('player', 'left');
   // Out of its hole by the door, and a step aside.
@@ -327,7 +331,7 @@ async function talkSofa(ctx: ScriptContext): Promise<void> {
   }
   if (!ctx.flag('holeTaken')) {
     await ctx.say('sofa', 'Jetzt liegt das Ding offen rum und zieht mir die Fransen lang.');
-    await ctx.say('sofa', 'Bei uns im Trickfilm bleibt nix lange da, wo es hingemalt wurde. Frag die Maus.');
+    await ctx.say('sofa', ctx.flag('mausUmzug') ? 'Bei uns im Trickfilm bleibt nix lange da, wo es hingemalt wurde. Frag die Maus.' : 'Bei uns im Trickfilm bleibt nix lange da, wo es hingemalt wurde.');
     if (ctx.easyMode) await ctx.say('sofa', 'Roll’s ein und nimm’s mit, Kleiner! Wie einen Teppich, nur tiefer.');
     return;
   }
@@ -364,7 +368,7 @@ async function talkBarrels(ctx: ScriptContext): Promise<void> {
     return;
   }
   await ctx.say('faesser', 'Im Trickfilm, im Trickfilm, da ist die Welt verdreht:');
-  await ctx.say('faesser', 'Die Maus nimmt ihre Haustür mit, wohin sie immer geht!');
+  await ctx.say('faesser', ctx.flag('mausUmzug') ? 'Die Maus nimmt ihre Haustür mit, wohin sie immer geht!' : 'Was hier gemalt ist, nimmt man mit, sofern man’s recht versteht!');
   if (ctx.easyMode && !ctx.flag('holeTaken')) {
     await ctx.say('faesser', 'Und liegt ein Loch im Weg herum, so roll es ein, und gut:');
     await ctx.say('faesser', 'Im Trickfilm passt ein schwarzes Loch in jeden Hut!');
@@ -468,10 +472,12 @@ const HOTSPOTS: HotspotDef[] = [
   }),
   at('sofa', 'Sofa', R(TM.sofa.x - 10, TM.sofa.foot - 48, TM.sofa.w + 20, 46), RUG_SPOT, 'up', {
     on: {
-      lookat: (ctx) =>
-        era(ctx.state) === 2
-          ? ctx.playerSay('Ein gestreiftes Sofa mit Kulleraugen. Es schielt die ganze Zeit auf den Teppich davor.')
-          : ctx.playerSay('Ein gestreiftes Sofa. Davor ein Teppich, der sich verdächtig wölbt. Wer stellt bitte ein Sofa ins Schlafzimmer eines Dichters?'),
+      lookat: (ctx) => {
+        if (era(ctx.state) !== 2) return ctx.playerSay('Ein gestreiftes Sofa. Davor ein Teppich, der sich verdächtig wölbt. Wer stellt bitte ein Sofa ins Schlafzimmer eines Dichters?');
+        if (!ctx.flag('rugMoved')) return ctx.playerSay('Ein gestreiftes Sofa mit Kulleraugen. Es schielt die ganze Zeit auf den Teppich davor.');
+        if (!ctx.flag('holeTaken')) return ctx.playerSay('Ein gestreiftes Sofa mit Kulleraugen. Es starrt auf das Loch vor seinen Füßen und rutscht nervös hin und her.');
+        return ctx.playerSay('Ein gestreiftes Sofa mit Kulleraugen. Seit das Loch weg ist, grinst es zufrieden vor sich hin.');
+      },
       use: (ctx) =>
         ctx.playerSay(
           era(ctx.state) === 2
@@ -674,8 +680,8 @@ export const hoelderlinturmRoom: RoomDef = {
     { id: 'rug', depth: Layer.BEHIND, svg: (state) => filmed(era(state), rugArt(era(state), !!state.getFlag('rugMoved'))) },
     // The cartoon mouse's hole, before and after the mouse has moved it.
     ...[
-      { id: 'mausloch', at: MOUSE_OLD, moved: false },
-      { id: 'mauslochNeu', at: MOUSE_NEW, moved: true },
+      { id: 'mauslochAlt', at: MOUSE_OLD, moved: false },
+      { id: 'mausloch', at: MOUSE_NEW, moved: true },
     ].map(({ id, at, moved }) => ({
       id,
       depth: Layer.BEHIND,

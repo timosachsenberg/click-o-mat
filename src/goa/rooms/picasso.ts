@@ -210,10 +210,12 @@ async function takeCrumbs(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay('Ich greif rein ... und die Krümel rieseln mir durch die Finger.');
   await ctx.playerSay('Ich bräuchte irgendwas zum Reinfüllen. Eine Tüte, einen Hut, irgendwas.');
   // The beanie on the player's own head is the obvious idea — and why not.
-  await ctx.once('eigeneMuetze', async () => {
-    await ctx.playerSay('Meine eigene Mütze? Die ist gestrickt. Da rieseln die Krümel unten gleich wieder raus.');
-    await ctx.playerSay('Und mit Brezelsalz in den Haaren geh ich nicht auf eine Goa.');
-  });
+  if (!ctx.hasItem('muetze')) {
+    await ctx.once('eigeneMuetze', async () => {
+      await ctx.playerSay('Meine eigene Mütze? Die ist gestrickt. Da rieseln die Krümel unten gleich wieder raus.');
+      await ctx.playerSay('Und mit Brezelsalz in den Haaren geh ich nicht auf eine Goa.');
+    });
+  }
   if (!ctx.hasItem('muetze')) await ctx.say('ali', 'Eine Tüte hab ich nicht, mein Lieber. Wir sind hier kein Bäcker.');
 }
 
@@ -720,6 +722,10 @@ const HOTSPOTS: HotspotDef[] = [
       },
       pickup: async (ctx) => {
         // His cap would make a crumb bag too — but it's a cop's cap.
+        if (ctx.flag('refrain') && !ctx.flag('copAsleep')) {
+          await ctx.playerSay('Augen zu, Hand ausgestreckt. Aber an seine Dienstmütze geh ich trotzdem nicht. So was merkt der auch mit geschlossenen Augen.');
+          return;
+        }
         if (await anzeige(ctx, 'Finger weg von meiner Dienstmütze! Versuchter Diebstahl! Anzeige ist raus!')) {
           await ctx.playerSay('Ich wollte doch nur ... ach, vergiss es.');
           return;

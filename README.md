@@ -1146,6 +1146,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.zoomCamera(zoom, ms?)` | Tween camera zoom (cutscene-scoped; rooms reset to 1) |
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
+| `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
 | `ctx.showTitle(text)` | Big centered title card |
 
 ## Using PNG assets

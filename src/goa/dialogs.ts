@@ -476,7 +476,7 @@ export const DIALOGS: Record<string, DialogDef> = {
             // his bobble hat won't do — and what would.
             text: 'Leihst du mir deine Mütze?',
             once: true,
-            if: (s) => !!s.getFlag('kruemelVersucht') && !s.getFlag('brezelTaken'),
+            if: (s) => !!s.getFlag('kruemelVersucht') && !s.getFlag('brezelTaken') && !s.hasItem('muetze'),
             script: async (ctx) => {
               await ctx.say('floh', 'Meine Bommelmütze? Wofür?');
               await ctx.playerSay('Für Alis Brezelkrümel. Mit der Hand krieg ich die nicht mit.');
