@@ -84,6 +84,8 @@ export const ACTORS: Record<string, ActorDef> = {
   sofa: { id: 'sofa', name: 'Sofa', talkColor: '#f4f0e4', textureSet: 'voice', headroom: 120 },
   faesser: { id: 'faesser', name: 'Fässer', talkColor: '#d8d4c8', textureSet: 'voice', headroom: 120 },
   sockel: { id: 'sockel', name: 'Sockel', talkColor: '#ffffff', textureSet: 'voice', headroom: 120 },
+  // The cartoon mouse's squeak (the mouse itself is a layer).
+  mausStimme: { id: 'mausStimme', name: 'Maus', talkColor: '#ffffff', textureSet: 'voice', headroom: 120 },
   // A pigeon at the edge of the forest that pops the balloon.
   waldtaube: { id: 'waldtaube', name: 'Taube', talkColor: '#d8d8ea', textureSet: 'taube', baseScale: 0.9 },
   // The Put-Put pigeon at the tower's door (the Epplehaus pigeon, on loan).

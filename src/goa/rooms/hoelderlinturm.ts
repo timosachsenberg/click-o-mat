@@ -104,7 +104,7 @@ const MOUSE_NEW = P(341, STUBE.back + 1);
  *  up or unrolls one it stands this far beside it: right of the old hole,
  *  left of the new one. */
 const MOUSE_RUN_Y = STUBE.back + 15;
-const MOUSE_BESIDE = 24;
+const MOUSE_BESIDE = 38;
 /** The floor a point on the back wall belongs to. */
 const floorAt = (y: number) => (y < STUBE.back ? STUBE : KELLER);
 
@@ -133,12 +133,16 @@ async function mouseMoves(ctx: ScriptContext): Promise<void> {
   const alt = ctx.layerObj('mauslochAlt');
   const neu = ctx.layerObj('mausloch');
   const half = MOUSE_HOLE.w / 2;
-  ctx.face('player', 'left');
-  // Out of its hole by the door, and a step aside.
+  // Out of its hole by the door, a step aside, and a squeak, so the player
+  // (and whoever plays) looks over.
   footAt(maus, MOUSE_OLD.x, MOUSE_OLD.y).setAlpha(0).setVisible(true);
   await ctx.tween(maus, { alpha: 1 }, 300);
   await ctx.tween(maus, { x: MOUSE_OLD.x + MOUSE_BESIDE }, 300);
-  await ctx.wait(600);
+  ctx.place('mausStimme', MOUSE_OLD.x + MOUSE_BESIDE, MOUSE_OLD.y - MOUSE.h);
+  await ctx.say('mausStimme', 'Piep!');
+  ctx.face('player', 'left');
+  await ctx.playerSay('Huch! Da drüben an der Tür ... eine Maus?');
+  await ctx.wait(300);
   // It rolls the hole up off the wall, towards itself, and shoulders it.
   ctx.sfx('pickup');
   footAt(alt, MOUSE_OLD.x + half, MOUSE_OLD.y, 1);
@@ -151,7 +155,7 @@ async function mouseMoves(ctx: ScriptContext): Promise<void> {
   ctx.sfx('step');
   const left = MOUSE_NEW.x - MOUSE_BESIDE;
   await ctx.tween(trage, { y: MOUSE_RUN_Y }, 200);
-  await ctx.tween(trage, { x: left }, (left - trage.x) * 7);
+  await ctx.tween(trage, { x: left }, (left - trage.x) * 9);
   await ctx.tween(trage, { y: MOUSE_NEW.y }, 200);
   // It unrolls the hole onto the wall and pops in.
   ctx.sfx('open');
@@ -159,13 +163,14 @@ async function mouseMoves(ctx: ScriptContext): Promise<void> {
   await ctx.tween(neu, { scaleX: 1 }, 450);
   trage.setVisible(false);
   footAt(maus, left, MOUSE_NEW.y).setVisible(true);
-  await ctx.wait(350);
+  ctx.place('mausStimme', left, MOUSE_NEW.y - MOUSE.h);
+  await ctx.say('mausStimme', 'Piep!');
   await ctx.tween(maus, { x: MOUSE_NEW.x, alpha: 0, scaleX: 0.4, scaleY: 0.4 }, 300);
   maus.setVisible(false).setScale(1).setAlpha(1);
   ctx.setFlag('mausUmzug');
   await ctx.repaint();
   await ctx.playerSay('Hat die Maus gerade ihr Mauseloch eingerollt und mitgenommen?');
-  await ctx.playerSay('Trickfilm-Gesetze, offenbar.');
+  await ctx.playerSay('Scheint, als hätte der Rössler-Attraktor den Weg in eine Welt geöffnet, in der die physikalischen Gesetze nicht gelten.');
   if (ctx.easyMode) await ctx.playerSay('Ob das mit anderen Löchern auch geht?');
 }
 
@@ -194,7 +199,7 @@ async function shiftEra(ctx: ScriptContext, dir: 1 | -1): Promise<void> {
   } else if (next === 2) {
     await ctx.once('turmModernSeen', async () => {
       await ctx.playerSay('Schwarz-weiß! Alles wackelt, alles flimmert, und das Sofa hat ... Augen?');
-      await ctx.playerSay('Ich bin in einem alten Zeichentrickfilm gelandet. Hier gelten bestimmt Trickfilm-Gesetze.');
+      await ctx.playerSay('Ich bin in einem alten Zeichentrickfilm gelandet.');
       await ctx.playerSay('Ich hab Angst, dass gleich ein Amboss runterfällt. Nur ich bin noch in Farbe. Typisch.');
     });
     if (!ctx.flag('mausUmzug')) await mouseMoves(ctx);
@@ -234,7 +239,7 @@ async function takeHole(ctx: ScriptContext): Promise<void> {
   if (e === 1) {
     await ctx.playerSay('> NIMM LOCH');
     await ctx.playerSay('„Das kannst du nicht nehmen.“ Typisch 1987.');
-    await ctx.playerSay(ctx.easyMode ? 'Im Zeichentrick sähe das bestimmt anders aus.' : 'Andere Ebenen sind da bestimmt lockerer.');
+    await ctx.playerSay(ctx.easyMode ? 'Im Zeichentrick sähe das bestimmt anders aus.' : 'In 1987 ist ein Loch eben ein Loch. Mal sehen, was der Attraktor sonst noch zu bieten hat.');
     return;
   }
   ctx.sfx('pickup');
@@ -722,6 +727,8 @@ export const hoelderlinturmRoom: RoomDef = {
     { id: 'sofa', x: TM.sofa.x + TM.sofa.w / 2, y: TM.sofa.foot - 50, facing: 'down' },
     { id: 'faesser', x: TM.barrels.x + TM.barrels.w / 2, y: TM.barrels.foot - 56, facing: 'down' },
     { id: 'sockel', x: TM.pedestal.x + 16, y: TM.pedestal.top + 2, facing: 'down' },
+    // The mouse's squeak, moved over the mouse while it moves house.
+    { id: 'mausStimme', x: MOUSE_OLD.x, y: MOUSE_OLD.y - MOUSE.h, facing: 'down' },
   ],
 
   async onEnter(ctx) {

@@ -193,9 +193,10 @@ by stairs. In the Turmstube stands Otto R.'s **Rössler attractor**. *Use* (or *
 to throw the whole picture into the next time layer, *pull* it to go back:
 hand-painted → **1987** (sixteen colours, chunky pixels) → a **1930s cartoon reel**
 (black and white, film grain, furniture with pie eyes) → hand-painted.
-The first time the picture turns to the cartoon reel, a cartoon mouse rolls
-up its mouse hole by the door, carries it across and sticks it on the wall
-next to the attractor: cartoon physics, shown before you need it. In that
+The first time the picture turns to the cartoon reel, a cartoon mouse pops
+out by the door with a squeak, rolls up its mouse hole, carries it across and
+sticks it on the wall next to the attractor: cartoon physics, shown before
+you need it. In that
 layer the furniture with pie eyes talks back: the sofa, the barrels (a
 singing trio whose verses hint at the next step) and the attractor's pedestal.
 

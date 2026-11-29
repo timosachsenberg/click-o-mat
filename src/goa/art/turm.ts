@@ -1023,7 +1023,7 @@ export function wallHoleArt(era: Era): string {
 
 /** The cartoon layer's mouse hole: an arch in the skirting (local
  *  coordinates, its foot on the bottom edge). */
-export const MOUSE_HOLE = { w: 24, h: 20 };
+export const MOUSE_HOLE = { w: 30, h: 25 };
 export function mouseHoleArt(): string {
   const { w, h } = MOUSE_HOLE;
   return film(
@@ -1033,8 +1033,10 @@ export function mouseHoleArt(): string {
 }
 
 /** The mouse that lives in it, 1930s style, facing right (local coordinates,
- *  feet on the bottom edge) — with its rolled-up hole on its back if `carrying`. */
-export const MOUSE = { w: 34, h: 28 };
+ *  feet on the bottom edge) — with its rolled-up hole on its back if `carrying`.
+ *  Drawn on a 34×28 grid and shown half as big again, so it stands out in the
+ *  grainy film. */
+export const MOUSE = { w: 51, h: 42 };
 export function mouseArt(carrying: boolean): string {
   const G = '#8c8c8c';
   const PALE = '#dcdcdc';
@@ -1066,7 +1068,7 @@ export function mouseArt(carrying: boolean): string {
     ellipse(25.1, 13.3, 0.9, 1.3, { fill: K }),
     path('M29 15.2l4.5 -1.4M29 16l4.5 1', { stroke: K, sw: 0.7 })
   );
-  return film(s.join(''));
+  return film(group(s.join(''), 'scale(1.5)'));
 }
 
 /** The attractor's pulsing glow (an ambient tweens its alpha). */
