@@ -601,7 +601,7 @@ export const DIALOGS: Record<string, DialogDef> = {
                 await ctx.say('otto', 'Irgendwo hier im Haus liegt eins. Ein kleines schwarzes Loch. Hab ich beim CERN mitgehen lassen, als es noch ganz klein war.');
                 await ctx.say('otto', 'Die haben’s nie vermisst. Passte in die Brotdose. Inzwischen ist es ein bisschen gewachsen.');
                 await ctx.say('otto', 'Wo genau? Hab ich vergessen. Genies haben Wichtigeres im Kopf.');
-                await ctx.say('otto', 'Hochheben kannst du es hier in 1987 jedenfalls nicht. Da sind Löcher Teil vom Boden. Andere Ebenen sind da ... dehnbarer.');
+                await ctx.say('otto', 'Hochheben kannst du es hier in 1987 jedenfalls nicht. Da sind Löcher Teil vom Boden.');
                 return;
               }
               await ctx.say('otto', 'Oben in der Turmstube, unterm Teppich, liegt eins. Ein kleines schwarzes Loch. Hab ich beim CERN mitgehen lassen, als es noch ganz klein war.');

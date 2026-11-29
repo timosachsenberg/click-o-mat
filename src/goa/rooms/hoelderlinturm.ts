@@ -233,13 +233,13 @@ async function takeHole(ctx: ScriptContext): Promise<void> {
     await ctx.playerSay('Ein schwarzes Loch kann man nicht nehmen. Es nimmt dich.');
     await ctx.playerSay('Es zieht schon an meinen Schnürsenkeln.');
     if (ctx.easyMode) await ctx.playerSay('In einem Zeichentrick wär das was anderes. Da rollt man Löcher einfach ein.');
-    else await ctx.playerSay(ctx.flag('mausUmzug') ? 'In dieser Ebene gelten leider ganz normale Naturgesetze. Nicht wie bei der Maus.' : 'Jedenfalls nicht in dieser Ebene. Hier gelten leider ganz normale Naturgesetze.');
+    else await ctx.playerSay(ctx.flag('mausUmzug') ? 'Die Naturgesetze in diesem Universum verbieten das. Bei der Maus sah das vorhin anders aus.' : 'Die Naturgesetze in diesem Universum verbieten das.');
     return;
   }
   if (e === 1) {
     await ctx.playerSay('> NIMM LOCH');
     await ctx.playerSay('„Das kannst du nicht nehmen.“ Typisch 1987.');
-    await ctx.playerSay(ctx.easyMode ? 'Im Zeichentrick sähe das bestimmt anders aus.' : 'In 1987 ist ein Loch eben ein Loch. Mal sehen, was der Attraktor sonst noch zu bieten hat.');
+    await ctx.playerSay(ctx.easyMode ? 'Im Zeichentrick sähe das bestimmt anders aus.' : 'Die Naturgesetze in diesem Universum verbieten das. Und hier sind die Naturgesetze ein Parser von 1987.');
     return;
   }
   ctx.sfx('pickup');
