@@ -617,7 +617,7 @@ const HOTSPOTS: HotspotDef[] = [
       lookat: (ctx) =>
         byEra(ctx, [
           'Ein echtes schwarzes Loch. Licht kommt nicht raus, Staub schon gar nicht. Am Rand kreisen Sternchen.',
-          'Ein schwarzes Oval. Daran ist nichts zu machen: In 1987 sind Löcher Teil vom Boden.',
+          'Ein schwarzes Oval. Fest im Boden, wie alles in 1987, was nicht ausdrücklich als Gegenstand programmiert wurde.',
           'Ein Zeichentrick-Loch. Die Kante steht ein bisschen hoch, wie bei einem Pfannkuchen.',
         ]),
       pickup: takeHole,
