@@ -26,6 +26,13 @@ export class ScriptContext {
     return this.eng.busy;
   }
 
+  /** True while the running cutscene is being fast-forwarded (Esc): every
+   *  primitive completes at once and nothing is seen. A script can check it
+   *  to hold back a scene the player should actually watch. */
+  get skipping(): boolean {
+    return this.eng.skipping;
+  }
+
   /** The player picked the easy mode in the options (games that offer one:
    *  GameContent.easyMode). Use it to give more explicit hints. */
   get easyMode(): boolean {

@@ -168,6 +168,7 @@ check('a bowl of pretzel crumbs on the counter', (await hotspotAt(560, 322)) ===
 await click(560, 322); // default verb: take
 await settle();
 check('crumbs can\'t be carried by hand', !(await flag('brezelTaken')) && !(await inv()).some((i) => i.startsWith('muetze')), JSON.stringify(await inv()));
+check('and the player says why their own beanie won\'t do', (await flag('kruemelVersucht')) === true && (await flag('once:eigeneMuetze')) === true);
 // The cap comes from sinking the punt (covered by verify-goa); here it's handed over directly.
 await ev(() => window.__engine.makeContext().addItem('muetze', { silent: true }));
 await useItemOn('muetze', 560, 322);
@@ -280,6 +281,10 @@ await clickW(382, 164);
 await settle();
 check('turning on: the modern collage layer', (await era()) === 2 && (await bgKey()) !== keyPixel && (await bgKey()) !== keyToon);
 check('Otto exists only in 1987', (await hotspotAt(760, 340)) !== 'otto');
+check('the first look at the cartoon layer: a mouse has rolled up its hole and stuck it on the wall by the attractor',
+  (await flag('mausUmzug')) === true && (await hotspotAt(341, 228)) === 'mausloch');
+await doVerb('talkto', 590, 210);
+check('in the cartoon layer the sofa talks back', (await flag('once:sofaTalked')) === true);
 await page.screenshot({ path: `${SHOT}/hoel-04-modern.png` });
 await doVerb('pickup', 606, 248);
 check('picked up the portable hole', (await flag('holeTaken')) === true && (await inv()).includes('loch'), JSON.stringify(await inv()));

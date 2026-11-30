@@ -3,7 +3,7 @@ import { makeWormhole } from '../items';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import { musicFile } from '../music';
 import type { GameState } from '../../engine/GameState';
-import { FLOORS, OTTO_ACTOR, TM, blackHoleArt, film, filmOverlay, rugArt, spiralGlow, turmBg, wallHoleArt, type Era } from '../art/turm';
+import { FLOORS, MOUSE, MOUSE_HOLE, OTTO_ACTOR, TM, VOICE_ACTOR, blackHoleArt, film, filmOverlay, mouseArt, mouseHoleArt, rugArt, spiralGlow, turmBg, wallHoleArt, type Era } from '../art/turm';
 
 // ---- layout ----------------------------------------------------------------------
 // The Hölderlinturm as a doll's house, seen from the Neckar with its front
@@ -24,8 +24,14 @@ import { FLOORS, OTTO_ACTOR, TM, blackHoleArt, film, filmOverlay, rugArt, spiral
 // cellar wall where his graffiti says PUT PUT – in 1987, where Otto is – and
 // he walks out through it, leaving his pocket attractor behind.
 //
+// The first time the picture turns to the cartoon layer, a cartoon mouse
+// rolls up its mouse hole and sticks it on the wall elsewhere: the riddle's
+// rule, shown before it is needed. In that layer the furniture with pie eyes
+// talks back (the sofa, the barrels as a singing trio, the attractor's
+// pedestal) and drops hints of its own.
+//
 // State: `turmEra` (0|1|2), `rugMoved`, `holeTaken`, `ottoMet`, `wallHole`,
-// `ottoFree`, `wallHoleTaken` (+ the items `loch`, `taschenattraktor`, `wurmloch`). Everything visual
+// `ottoFree`, `wallHoleTaken`, `mausUmzug` (+ the items `loch`, `taschenattraktor`, `wurmloch`). Everything visual
 // is re-derived from those on repaint.
 
 const P = (x: number, y: number): Vec2 => ({ x, y });
@@ -37,9 +43,9 @@ const filmed = (e: Era, markup: string) => (e === 2 ? film(markup) : markup);
 
 const ERA_TRACK = ['turm-toon', 'turm-pixel', 'turm-modern'] as const;
 const ERA_NAME = [
-  'Zeitebene: handgemalt, 256 Farben',
-  'Zeitebene: 1987, 16 Farben',
-  'Zeitebene: Zeichentrick, schwarz-weiß',
+  'Ebene: handgemalt, 256 Farben',
+  'Ebene: 1987, 16 Farben',
+  'Ebene: Zeichentrick, schwarz-weiß',
 ];
 
 /** One line per time layer. */
@@ -89,6 +95,16 @@ function portraitArt(e: Era): string {
 
 /** Just in front of the hole in the cellar wall. */
 const HOLE_DOOR = P(TM.arch.x + TM.arch.w / 2, KELLER.back + 3);
+/** The cartoon mouse's hole in the Turmstube's skirting (bottom centres): by
+ *  the door at first, between the chair and the attractor once the mouse has
+ *  moved it. */
+const MOUSE_OLD = P(174, STUBE.back + 1);
+const MOUSE_NEW = P(341, STUBE.back + 1);
+/** The mouse scurries along the front of the floor. While it rolls a hole
+ *  up or unrolls one it stands this far beside it: right of the old hole,
+ *  left of the new one. */
+const MOUSE_RUN_Y = STUBE.back + 15;
+const MOUSE_BESIDE = 38;
 /** The floor a point on the back wall belongs to. */
 const floorAt = (y: number) => (y < STUBE.back ? STUBE : KELLER);
 
@@ -102,6 +118,61 @@ const WALK: Vec2[] = [
 ];
 
 // ---- scripts ---------------------------------------------------------------------
+
+/** The first look at the cartoon layer: a cartoon mouse rolls up its hole by
+ *  the door, carries it across and sticks it on the wall by the attractor —
+ *  the riddle's rule (holes are portable here), shown before it is needed.
+ *  If the scene is already being fast-forwarded (Esc on the lines before),
+ *  the mouse waits for the next switch to the layer: nobody would see it. */
+async function mouseMoves(ctx: ScriptContext): Promise<void> {
+  if (ctx.skipping) return;
+  type Obj = ReturnType<ScriptContext['layerObj']>;
+  const footAt = (o: Obj, x: number, y: number, ox = 0.5) => o.setOrigin(ox, 1).setPosition(x, y);
+  const maus = ctx.layerObj('maus');
+  const trage = ctx.layerObj('mausTraegt');
+  const alt = ctx.layerObj('mauslochAlt');
+  const neu = ctx.layerObj('mausloch');
+  const half = MOUSE_HOLE.w / 2;
+  // Out of its hole by the door, a step aside, and a squeak, so the player
+  // (and whoever plays) looks over.
+  footAt(maus, MOUSE_OLD.x, MOUSE_OLD.y).setAlpha(0).setVisible(true);
+  await ctx.tween(maus, { alpha: 1 }, 300);
+  await ctx.tween(maus, { x: MOUSE_OLD.x + MOUSE_BESIDE }, 300);
+  ctx.place('mausStimme', MOUSE_OLD.x + MOUSE_BESIDE, MOUSE_OLD.y - MOUSE.h);
+  await ctx.say('mausStimme', 'Piep!');
+  ctx.face('player', 'left');
+  await ctx.playerSay('Huch! Da drüben an der Tür ... eine Maus?');
+  await ctx.wait(300);
+  // It rolls the hole up off the wall, towards itself, and shoulders it.
+  ctx.sfx('pickup');
+  footAt(alt, MOUSE_OLD.x + half, MOUSE_OLD.y, 1);
+  await ctx.tween(alt, { scaleX: 0 }, 450);
+  alt.setVisible(false).setScale(1);
+  maus.setVisible(false);
+  footAt(trage, MOUSE_OLD.x + MOUSE_BESIDE, MOUSE_OLD.y).setVisible(true);
+  await ctx.wait(450);
+  // Across the floor, and back to the wall beside the new spot.
+  ctx.sfx('step');
+  const left = MOUSE_NEW.x - MOUSE_BESIDE;
+  await ctx.tween(trage, { y: MOUSE_RUN_Y }, 200);
+  await ctx.tween(trage, { x: left }, (left - trage.x) * 9);
+  await ctx.tween(trage, { y: MOUSE_NEW.y }, 200);
+  // It unrolls the hole onto the wall and pops in.
+  ctx.sfx('open');
+  footAt(neu, MOUSE_NEW.x - half, MOUSE_NEW.y, 0).setScale(0, 1).setVisible(true);
+  await ctx.tween(neu, { scaleX: 1 }, 450);
+  trage.setVisible(false);
+  footAt(maus, left, MOUSE_NEW.y).setVisible(true);
+  ctx.place('mausStimme', left, MOUSE_NEW.y - MOUSE.h);
+  await ctx.say('mausStimme', 'Piep!');
+  await ctx.tween(maus, { x: MOUSE_NEW.x, alpha: 0, scaleX: 0.4, scaleY: 0.4 }, 300);
+  maus.setVisible(false).setScale(1).setAlpha(1);
+  ctx.setFlag('mausUmzug');
+  await ctx.repaint();
+  await ctx.playerSay('Hat die Maus gerade ihr Mauseloch eingerollt und mitgenommen?');
+  await ctx.playerSay('Scheint, als hätte der Rössler-Attraktor den Weg in eine Welt geöffnet, in der die physikalischen Gesetze nicht gelten.');
+  if (ctx.easyMode) await ctx.playerSay('Ob das mit anderen Löchern auch geht?');
+}
 
 /** Turn the attractor: the room jumps to the next time layer. */
 async function shiftEra(ctx: ScriptContext, dir: 1 | -1): Promise<void> {
@@ -128,9 +199,10 @@ async function shiftEra(ctx: ScriptContext, dir: 1 | -1): Promise<void> {
   } else if (next === 2) {
     await ctx.once('turmModernSeen', async () => {
       await ctx.playerSay('Schwarz-weiß! Alles wackelt, alles flimmert, und das Sofa hat ... Augen?');
-      await ctx.playerSay('Ein Zeichentrickfilm von neunzehnhundertdreißig. Ich hab Angst, dass gleich ein Amboss runterfällt.');
-      await ctx.playerSay('Nur ich bin noch in Farbe. Typisch.');
+      await ctx.playerSay('Ich bin in einem alten Zeichentrickfilm gelandet.');
+      await ctx.playerSay('Ich hab Angst, dass gleich ein Amboss runterfällt. Nur ich bin noch in Farbe. Typisch.');
     });
+    if (!ctx.flag('mausUmzug')) await mouseMoves(ctx);
   } else {
     await ctx.once('turmToonBack', async () => {
       await ctx.playerSay('Und wieder handgemalt. Ah, das fühlt sich nach Zuhause an.');
@@ -160,11 +232,14 @@ async function takeHole(ctx: ScriptContext): Promise<void> {
   if (e === 0) {
     await ctx.playerSay('Ein schwarzes Loch kann man nicht nehmen. Es nimmt dich.');
     await ctx.playerSay('Es zieht schon an meinen Schnürsenkeln.');
+    if (ctx.easyMode) await ctx.playerSay('In einem Zeichentrick wär das was anderes. Da rollt man Löcher einfach ein.');
+    else await ctx.playerSay(ctx.flag('mausUmzug') ? 'Die Naturgesetze in diesem Universum verbieten das. Bei der Maus sah das vorhin anders aus.' : 'Die Naturgesetze in diesem Universum verbieten das.');
     return;
   }
   if (e === 1) {
     await ctx.playerSay('> NIMM LOCH');
     await ctx.playerSay('„Das kannst du nicht nehmen.“ Typisch 1987.');
+    await ctx.playerSay(ctx.easyMode ? 'Im Zeichentrick sähe das bestimmt anders aus.' : 'Die Naturgesetze in diesem Universum verbieten das. Und hier sind die Naturgesetze ein Parser von 1987.');
     return;
   }
   ctx.sfx('pickup');
@@ -235,6 +310,74 @@ async function takeWallHole(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   await ctx.playerSay('Ich zupf an der Kante ... und es löst sich von der Wand wie ein Aufkleber.');
   await ctx.playerSay('Otto ist ja schon durch. Das Loch hat jetzt Feierabend.');
+}
+
+/** In the cartoon layer the sofa has eyes, a mouth and opinions. */
+async function talkSofa(ctx: ScriptContext): Promise<void> {
+  const e = era(ctx.state);
+  if (e === 0) {
+    await ctx.playerSay('Hallo, Sofa? Nichts. Ohne Augen ist es kein guter Gesprächspartner.');
+    return;
+  }
+  if (e === 1) {
+    await ctx.playerSay('> REDE MIT SOFA');
+    await ctx.playerSay('„Sofas reden nicht.“ 1987 halt.');
+    return;
+  }
+  await ctx.once('sofaTalked', async () => {
+    await ctx.say('sofa', 'Was glotzt du so? Noch nie ein Sofa mit Augen gesehen?');
+    await ctx.playerSay('Ehrlich gesagt: nein.');
+    await ctx.say('sofa', 'Im Trickfilm kriegt alles Augen, was lang genug rumsteht.');
+  });
+  if (!ctx.flag('rugMoved')) {
+    await ctx.say('sofa', 'Und guck bloß nicht unter meinen Teppich! Da liegt nix! Gar nix!');
+    if (ctx.easyMode) await ctx.say('sofa', 'Schon gar nix Schwarzes, Rundes, Tiefes!');
+    return;
+  }
+  if (!ctx.flag('holeTaken')) {
+    await ctx.say('sofa', 'Jetzt liegt das Ding offen rum und zieht mir die Fransen lang.');
+    await ctx.say('sofa', ctx.flag('mausUmzug') ? 'Bei uns im Trickfilm bleibt nix lange da, wo es hingemalt wurde. Frag die Maus.' : 'Bei uns im Trickfilm bleibt nix lange da, wo es hingemalt wurde.');
+    if (ctx.easyMode) await ctx.say('sofa', 'Roll’s ein und nimm’s mit, Kleiner! Wie einen Teppich, nur tiefer.');
+    return;
+  }
+  await ctx.say('sofa', 'Das Loch ist weg! Zum ersten Mal seit Jahrzehnten sitz ich wieder gerade.');
+}
+
+/** In the cartoon layer the three barrels are a singing trio. */
+async function talkBarrels(ctx: ScriptContext): Promise<void> {
+  const e = era(ctx.state);
+  if (e === 0) {
+    await ctx.playerSay('Ich klopf an und frag, ob jemand zu Hause ist. Hohl. Keine Antwort.');
+    return;
+  }
+  if (e === 1) {
+    await ctx.playerSay('> REDE MIT FÄSSERN');
+    await ctx.playerSay('„Fässer reden nicht.“ In 1987 haben sie ja nicht mal Gesichter.');
+    return;
+  }
+  await ctx.once('faesserTalked', async () => {
+    await ctx.say('faesser', 'Wir sind die drei vom Fass!');
+    await ctx.say('faesser', 'Und wir sind lee-eer! Lee-eer! Lee-eer!');
+    await ctx.playerSay('Ihr singt?');
+    await ctx.say('faesser', 'Im Trickfilm singt alles, was ein Gesicht hat. Hör zu!');
+  });
+  if (ctx.flag('wallHole') && !ctx.flag('wallHoleTaken')) {
+    await ctx.say('faesser', 'Das Loch dort an der Mauer, das wellt sich schon am Rand,');
+    await ctx.say('faesser', 'im Trickfilm hält kein Kleber lang, kein Nagel und kein Band!');
+    if (ctx.easyMode) await ctx.say('faesser', 'Zupf dran, Kleiner! Zupf dran!');
+    return;
+  }
+  if (ctx.flag('holeTaken') && !ctx.flag('wallHole')) {
+    await ctx.say('faesser', 'Ein Loch in der Tasche, ein Loch in der Tasche, das hält es da nicht aus:');
+    await ctx.say('faesser', 'Ein Loch gehört an eine Wand, sonst kommt da keiner raus!');
+    return;
+  }
+  await ctx.say('faesser', 'Im Trickfilm, im Trickfilm, da ist die Welt verdreht:');
+  await ctx.say('faesser', ctx.flag('mausUmzug') ? 'Die Maus nimmt ihre Haustür mit, wohin sie immer geht!' : 'Was hier gemalt ist, nimmt man mit, sofern man’s recht versteht!');
+  if (ctx.easyMode && !ctx.flag('holeTaken')) {
+    await ctx.say('faesser', 'Und liegt ein Loch im Weg herum, so roll es ein, und gut:');
+    await ctx.say('faesser', 'Im Trickfilm passt ein schwarzes Loch in jeden Hut!');
+  }
 }
 
 async function toNeckar(ctx: ScriptContext): Promise<void> {
@@ -334,8 +477,19 @@ const HOTSPOTS: HotspotDef[] = [
   }),
   at('sofa', 'Sofa', R(TM.sofa.x - 10, TM.sofa.foot - 48, TM.sofa.w + 20, 46), RUG_SPOT, 'up', {
     on: {
-      lookat: 'Ein gestreiftes Sofa. Davor ein Teppich, der sich verdächtig wölbt. Wer stellt bitte ein Sofa ins Schlafzimmer eines Dichters?',
-      use: 'Hinsetzen? Dann steh ich nie wieder auf. Das Sofa hat Gravitation.',
+      lookat: (ctx) => {
+        if (era(ctx.state) !== 2) return ctx.playerSay('Ein gestreiftes Sofa. Davor ein Teppich, der sich verdächtig wölbt. Wer stellt bitte ein Sofa ins Schlafzimmer eines Dichters?');
+        if (!ctx.flag('rugMoved')) return ctx.playerSay('Ein gestreiftes Sofa mit Kulleraugen. Es schielt die ganze Zeit auf den Teppich davor.');
+        if (!ctx.flag('holeTaken')) return ctx.playerSay('Ein gestreiftes Sofa mit Kulleraugen. Es starrt auf das Loch vor seinen Füßen und rutscht nervös hin und her.');
+        return ctx.playerSay('Ein gestreiftes Sofa mit Kulleraugen. Seit das Loch weg ist, grinst es zufrieden vor sich hin.');
+      },
+      use: (ctx) =>
+        ctx.playerSay(
+          era(ctx.state) === 2
+            ? 'Hinsetzen? Es kichert schon, bevor ich mich überhaupt hinsetze. Das Sofa ist kitzlig.'
+            : 'Hinsetzen? Dann steh ich nie wieder auf. Das Sofa hat Gravitation.'
+        ),
+      talkto: talkSofa,
     },
   }),
   at('faesser', 'Fässer', R(TM.barrels.x, TM.barrels.foot - 52, TM.barrels.w, 52), on(KELLER, TM.barrels.x + 66), 'up', {
@@ -347,6 +501,7 @@ const HOTSPOTS: HotspotDef[] = [
           'Drei Fässer mit Kulleraugen. Sie grinsen. Sie wissen, was drin ist.',
         ]),
       open: 'Leer. Alle. Der letzte Schluck ist wohl schon zweihundert Jahre her.',
+      talkto: talkBarrels,
     },
   }),
   {
@@ -397,7 +552,16 @@ const HOTSPOTS: HotspotDef[] = [
       push: (ctx) => shiftEra(ctx, 1),
       pull: (ctx) => shiftEra(ctx, -1),
       pickup: 'Viel zu schwer. Und ich will nicht wissen, was passiert, wenn man den aus Versehen fallen lässt.',
-      talkto: 'Hallo, Attraktor. Na, wieder im Kreis gedreht? Aber nie im selben, ich weiß.',
+      talkto: async (ctx) => {
+        if (era(ctx.state) !== 2) {
+          await ctx.playerSay('Hallo, Attraktor. Na, wieder im Kreis gedreht? Aber nie im selben, ich weiß.');
+          return;
+        }
+        // In the cartoon layer the pedestal has a face, and it answers.
+        await ctx.say('sockel', 'Endlich fragt mal einer! Ich trag hier die ganze Chaostheorie, und alle reden nur mit der Spirale.');
+        await ctx.playerSay('Und, wie geht’s dir?');
+        await ctx.say('sockel', 'Mal so, mal so. Aber nie zweimal gleich.');
+      },
     },
     onItem: {
       use: {
@@ -406,6 +570,21 @@ const HOTSPOTS: HotspotDef[] = [
       },
     },
   }),
+  {
+    id: 'mausloch',
+    name: 'Mauseloch',
+    rect: R(MOUSE_NEW.x - MOUSE_HOLE.w / 2 - 2, MOUSE_NEW.y - MOUSE_HOLE.h - 2, MOUSE_HOLE.w + 4, MOUSE_HOLE.h + 2),
+    walkTo: on(STUBE, MOUSE_NEW.x + 16),
+    facing: 'up',
+    visible: (state) => era(state) === 2 && !!state.getFlag('mausUmzug'),
+    on: {
+      lookat: 'Das Mauseloch. Eben war es noch drüben an der Tür. Die Maus hat es einfach eingerollt und hier wieder angeklebt.',
+      pickup: (ctx) =>
+        ctx.playerSay(ctx.easyMode ? 'Das gehört der Maus. Aber gut zu wissen, dass man Löcher hier einfach mitnehmen kann.' : 'Das gehört der Maus. Die hat es sich ehrlich umgezogen.'),
+      talkto: 'Hallo, Maus? ... Sie hat wohl gerade keine Sprechstunde.',
+      use: 'Da pass ich nicht durch. Nicht mal mit eingezogenem Bauch.',
+    },
+  },
   {
     id: 'teppich',
     name: 'Teppich',
@@ -438,7 +617,7 @@ const HOTSPOTS: HotspotDef[] = [
       lookat: (ctx) =>
         byEra(ctx, [
           'Ein echtes schwarzes Loch. Licht kommt nicht raus, Staub schon gar nicht. Am Rand kreisen Sternchen.',
-          'Ein schwarzes Oval. Daran ist nichts zu machen: In 1987 sind Löcher Teil vom Boden.',
+          'Ein schwarzes Oval. Fest im Boden, wie alles in 1987, was nicht ausdrücklich als Gegenstand programmiert wurde.',
           'Ein Zeichentrick-Loch. Die Kante steht ein bisschen hoch, wie bei einem Pfannkuchen.',
         ]),
       pickup: takeHole,
@@ -504,6 +683,25 @@ export const hoelderlinturmRoom: RoomDef = {
       visible: (state) => !!state.getFlag('rugMoved') && !state.getFlag('holeTaken'),
     },
     { id: 'rug', depth: Layer.BEHIND, svg: (state) => filmed(era(state), rugArt(era(state), !!state.getFlag('rugMoved'))) },
+    // The cartoon mouse's hole, before and after the mouse has moved it.
+    ...[
+      { id: 'mauslochAlt', at: MOUSE_OLD, moved: false },
+      { id: 'mausloch', at: MOUSE_NEW, moved: true },
+    ].map(({ id, at, moved }) => ({
+      id,
+      depth: Layer.BEHIND,
+      x: at.x - MOUSE_HOLE.w / 2,
+      y: at.y - MOUSE_HOLE.h,
+      w: MOUSE_HOLE.w,
+      h: MOUSE_HOLE.h,
+      svg: mouseHoleArt(),
+      visible: (state: GameState) => era(state) === 2 && !!state.getFlag('mausUmzug') === moved,
+    })),
+    // The mouse itself, shown only while it moves house (in front of the player).
+    ...[
+      { id: 'maus', carrying: false },
+      { id: 'mausTraegt', carrying: true },
+    ].map(({ id, carrying }) => ({ id, depth: MOUSE_RUN_Y + 2, x: 0, y: 0, w: MOUSE.w, h: MOUSE.h, svg: mouseArt(carrying), visible: () => false })),
     // The third layer is an old reel: grain, scratches, an iris – over everything.
     { id: 'film', depth: Layer.FRONT, svg: filmOverlay(), visible: (state) => era(state) === 2 },
   ],
@@ -517,13 +715,21 @@ export const hoelderlinturmRoom: RoomDef = {
   // A side view: everyone keeps their size on every floor.
   scaling: () => 0.8,
 
-  assets: { audio: [musicFile('turm-toon')], svgActors: [OTTO_ACTOR] },
+  assets: { audio: [musicFile('turm-toon')], svgActors: [OTTO_ACTOR, VOICE_ACTOR] },
 
   entries: {
     door: { x: 166, y: STUBE.back + 12, facing: 'right' },
   },
 
-  actors: [{ id: 'otto', x: OTTO_HOME.x, y: OTTO_HOME.y, facing: 'left' }],
+  actors: [
+    { id: 'otto', x: OTTO_HOME.x, y: OTTO_HOME.y, facing: 'left' },
+    // The cartoon furniture's voices, placed where their lines appear (just above each face).
+    { id: 'sofa', x: TM.sofa.x + TM.sofa.w / 2, y: TM.sofa.foot - 50, facing: 'down' },
+    { id: 'faesser', x: TM.barrels.x + TM.barrels.w / 2, y: TM.barrels.foot - 56, facing: 'down' },
+    { id: 'sockel', x: TM.pedestal.x + 16, y: TM.pedestal.top + 2, facing: 'down' },
+    // The mouse's squeak, moved over the mouse while it moves house.
+    { id: 'mausStimme', x: MOUSE_OLD.x, y: MOUSE_OLD.y - MOUSE.h, facing: 'down' },
+  ],
 
   async onEnter(ctx) {
     ctx.playMusic(ERA_TRACK[era(ctx.state)]);
