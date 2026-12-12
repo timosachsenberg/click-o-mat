@@ -15,7 +15,9 @@ a few PNGs that exercise the image pipeline (themselves rendered from SVG
 sources), the whole thing is code.
 
 Next to the demo lives the start of an actual adventure, **„Folge dem Bass“**
-(German, `src/goa/`): you get off the bus on the **Neckarbrücke** in Tübingen with
+(German, `src/goa/`): you wake up on the sofa of a **dorm kitchen** the afternoon
+after a party, locked in (the door has lost its handle), and leave by the fire
+brigade's ladder from the balcony; you get off the bus on the **Neckarbrücke** in Tübingen with
 nothing but a two-euro coin, need the password for tonight's Goa party from Ali in
 the **Picasso** basement bar (past the Epplehaus and a döner stand), find the way
 into the forest closed for tree felling, and go up into the **Hölderlinturm** — a cut-open doll's house — where a
@@ -109,14 +111,34 @@ Phaser's own WebGL-first detection.
 
 ### Playing the adventure („Folge dem Bass“)
 
-You get off the bus on the **Neckarbrücke** in Tübingen, at sunset, with a
-two-euro coin in your pocket. Somewhere in the forest there's a Goa party
-tonight — and you don't know where.
+You wake up on the sofa of a dorm kitchen up on Waldhäuser Ost, the afternoon
+after a kitchen party, with a hangover and a two-euro coin in your pocket.
+Somewhere in the forest there's a Goa party tonight — and you don't know where.
+Later you get off the bus on the **Neckarbrücke** in Tübingen, at sunset.
 
 The options menu (⚙) has a **mode switch**: *Normal* (the default — few, subtle
 hints) or *Einfach* (characters spell out much more).
 
 <details><summary>Solution</summary>
+
+**Out of the kitchen (the Wohnheimküche).** The room is wider than the screen
+and scrolls: the kitchen, then the balcony door and the balcony, seven floors
+up. The door to the corridor has lost its handle — there's no way out that way.
+
+1. You need coffee. The coffee machine's pot is missing: it's on the kitchen
+   table, used as last night's punch bowl. **Take the coffee pot**.
+2. **Use it with the sink** — the punch goes, the pot is rinsed.
+3. **Use the empty pot with the coffee machine**: the last load of coffee
+   brews. (Drink it — *use* it in hand — and it's far too hot.)
+4. The **freezer** is iced shut, a frozen pizza inside — nobody ever
+   defrosts it. **Use the hot coffee with the freezer**: the ice melts,
+   **open it** (or take) for the pizza.
+5. **Use the pizza with the oven** — highest setting. While it bakes you sit
+   down on the sofa — and fall asleep.
+6. An hour later: smoke, a siren, blue light. The fire brigade's turntable
+   ladder leans on the balcony. Walk out onto the balcony and **use the
+   ladder** (talk to the fire fighter first if you like): down you go, and
+   on by bus.
 
 **The password (the Picasso).** From the bridge, the left end leads to the
 **Epplehaus** (Flaschenfloh, the bottle collector; pigeons everywhere), its left
@@ -525,9 +547,9 @@ hotspots and items, and script reactions.** Everything else in the engine
 | **Regions** — walk-on/walk-off triggers with once + conditions | `engine/RoomScene.ts` |
 | **NPC hotspots** — clickable areas that follow moving actors | `engine/RoomScene.ts` |
 | **Multiple playable characters** (optional) — switchable party, per-character inventory, item passing, parked companions | `engine/GameState.ts`, `engine/Engine.ts` |
-| **Cutscene skipping** — Esc fast-forwards say/wait/walk/tween/zoom to the end | `engine/Engine.ts` |
+| **Cutscene skipping** — Esc fast-forwards say/wait/walk/tween/zoom/pan to the end | `engine/Engine.ts` |
 | **Scale maps** — actor size as a function of position, for trails and non-linear perspective | `engine/Actor.ts` |
-| **Camera zoom** — scripted pull-backs for reveals and vistas (`ctx.zoomCamera`) | `engine/ScriptContext.ts` |
+| **Camera zoom and pans** — scripted pull-backs for reveals and vistas (`ctx.zoomCamera`), and pans to something off screen (`ctx.panCamera`, `ctx.followPlayer`) | `engine/ScriptContext.ts` |
 | Inventory with paging + item icons | `engine/UIScene.ts` |
 | Use-item-on-hotspot and item-on-item combinations | `engine/RoomScene.ts`, `engine/UIScene.ts` |
 | Branching dialog trees (conditions, one-shot choices, jumps) | `engine/DialogRunner.ts` |
@@ -600,6 +622,10 @@ src/
     rooms/goaeingang.ts The Goa's entrance (the bouncer wants Chakabunga)
     art/goa.ts         The Goa: stage, UV string art, glowing mushrooms, dancer frames
     rooms/goa.ts       The dance floor (animated dancers as occluder layers; dance)
+    art/kueche.ts      The dorm kitchen the afternoon after a party, its balcony,
+                       the view over Tübingen; sleeper, fire fighter, ladder
+    rooms/kueche.ts    The start: the dorm kitchen (scrolls; coffee, freezer,
+                       pizza, the nap, the fire brigade's ladder)
     rooms/neckar.ts    The Neckarbrücke (a punt passes regularly; sink it)
     art/turm.ts        The Hölderlinturm as a cut-open doll's house, in three
                        time layers (toon, an EGA pixel grid, a black-and-white
@@ -650,7 +676,7 @@ game.
 export const CONTENT: GameContent = {
   id: 'goa',              // namespaces the save slots (pnc-save-goa-*)
   rooms, items, actors, dialogs, assets, theme,
-  playerId: 'player', startRoom: 'neckar', startEntry: 'bus',
+  playerId: 'player', startRoom: 'kueche', startEntry: 'sofa',
   startItems: ['euro'],   // carried from the very beginning
   easyMode: true,         // offer an easy/normal switch in the options
   forgivingItems: true,   // "Use" + item takes it in hand first; use ≈ give
@@ -1145,6 +1171,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.playMusic(key)` / `ctx.stopMusic()` | Start/switch or fade out background music |
 | `ctx.flash(color?, ms?)` / `ctx.shake(ms?, intensity?)` | Camera effects |
 | `ctx.zoomCamera(zoom, ms?)` | Tween camera zoom (cutscene-scoped; rooms reset to 1) |
+| `ctx.panCamera(x, y?, ms?)` / `ctx.followPlayer(ms?)` | Pan a scrolling room's camera to centre on a world point (bounds allowing; it stops following the player), and back to the player, following again. Cutscene-scoped: the end of the scene and every room entry hand the camera back to the player |
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
@@ -1354,7 +1381,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 ## Testing
 
 The engine ships with an end-to-end Playwright harness (27 suites in
-`tests/`): the full demo puzzle, the adventure's pub riddle and game picker,
+`tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
 world-coordinate input, ambients/scale-map/zoom, regions + cutscene skip,

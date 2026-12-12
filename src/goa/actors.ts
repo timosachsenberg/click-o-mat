@@ -66,6 +66,9 @@ export const ACTORS: Record<string, ActorDef> = {
   doenertaube: { id: 'doenertaube', name: 'Taube', talkColor: '#d8d8ea', textureSet: 'taube2', baseScale: 0.85 },
   // The döner man behind his counter: drawn into the backdrop, this is his voice.
   doenermann: { id: 'doenermann', name: 'Dönermann', talkColor: '#ffc07a', textureSet: 'voice' },
+  // The fire fighter on the kitchen's balcony ladder: drawn as a room layer,
+  // this is his voice.
+  feuerwehr: { id: 'feuerwehr', name: 'Feuerwehrmann', talkColor: '#ff9a6a', textureSet: 'voice' },
   // The DJ on the Goa's stage: drawn into the backdrop, this is his voice.
   dj: { id: 'dj', name: 'DJ', talkColor: '#ffe23a', textureSet: 'voice' },
   // The Goa's bouncer: a gnome in a felt sauna hat, knee-high to a raver.

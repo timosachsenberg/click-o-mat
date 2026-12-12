@@ -205,6 +205,66 @@ export const DIALOGS: Record<string, DialogDef> = {
     },
   },
 
+  // The fire fighter on the turntable ladder at the kitchen's balcony.
+  feuerwehr: {
+    id: 'feuerwehr',
+    start: 'root',
+    nodes: {
+      root: {
+        choices: [
+          {
+            text: 'Danke! Sie haben mir das Leben gerettet.',
+            once: true,
+            script: async (ctx) => {
+              await ctx.say('feuerwehr', 'Dir? Nee. Der Küche. Du hast nur geschnarcht. Das hat man bis runter auf die Straße gehört.');
+            },
+          },
+          {
+            text: 'Wie haben Sie mich überhaupt gefunden?',
+            once: true,
+            script: async (ctx) => {
+              await ctx.say('feuerwehr', 'Die Nachbarin von gegenüber. Sie hat Rauch gesehen und uns angerufen.');
+              await ctx.say('feuerwehr', 'Euer Rauchmelder hat ja keinen Pieps gemacht.');
+              await ctx.playerSay('Die Batterie war ... in der Musikbox. Für die Party.');
+              await ctx.say('feuerwehr', 'Natürlich war sie das.');
+            },
+          },
+          {
+            text: 'Muss ich das jetzt bezahlen?',
+            once: true,
+            script: async (ctx) => {
+              await ctx.say('feuerwehr', 'Für eine verkohlte Pizza rücken wir normalerweise nicht aus. Ich schreib „Kleinbrand, Küche, Student“.');
+              await ctx.say('feuerwehr', 'Das schreib ich in Waldhäuser Ost jedes Wochenende.');
+            },
+          },
+          {
+            text: 'Wissen Sie, wo heute Nacht die Goa steigt?',
+            script: async (ctx) => {
+              await ctx.say('feuerwehr', 'Eine Goa? So mit Bass im Wald? Davon weiß ich offiziell gar nichts.');
+              if (ctx.easyMode) await ctx.say('feuerwehr', 'Inoffiziell: Frag mal unten in der Altstadt. Im Picasso weiß der Ali so was immer.');
+              else await ctx.say('feuerwehr', 'Inoffiziell: Unten in der Stadt wissen die Leute so was. In den Kneipen.');
+            },
+          },
+          {
+            text: 'Können Sie mich in die Stadt mitnehmen?',
+            once: true,
+            script: async (ctx) => {
+              await ctx.say('feuerwehr', 'Wir sind die Feuerwehr, kein Taxi.');
+              await ctx.say('feuerwehr', 'Unten an der Haltestelle fährt der Fünfer. Der bringt dich runter an den Neckar.');
+            },
+          },
+          {
+            text: 'Ich komme.',
+            end: true,
+            script: async (ctx) => {
+              await ctx.say('feuerwehr', 'Dann komm. Einfach auf die Leiter, ich halt sie fest.');
+            },
+          },
+        ],
+      },
+    },
+  },
+
   cop: {
     id: 'cop',
     start: 'root',

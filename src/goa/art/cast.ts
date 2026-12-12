@@ -972,8 +972,190 @@ function zwergShirtFront(top: number, back: boolean, clip: string): string {
 
 const ZWERG_DRAW = humanDraw(ZWERG);
 
+// ---- the player, in the dorm kitchen -----------------------------------------------
+// Poses that don't fit an actor frame (lying down) or only happen once (on the
+// ladder) are drawn as room layers: these functions return the figure in the
+// rig's 64×120 frame, for the kitchen art to place.
+
+/** Asleep on the back, on the kitchen sofa: the side view laid on its back —
+ *  head left, face up, knees drawn up a little, one arm dangling. Drawn in
+ *  the frame, then turned about the frame's centre (32, 60). `f` 0/1 breathes
+ *  and snores. */
+export function raverLying(f: number): string {
+  const r = sideRig('idle', 0);
+  const hipY = r.hipY;
+  const sy = hipY - 26;
+  r.blink = true;
+  r.mouth = f % 2 ? 'o' : 'shut';
+  r.headDy = 1;
+  r.tilt = -10;
+  r.breath = f % 2;
+  r.legs = [
+    { th: 0.45, k: 0.9, dx: -1 },
+    { th: 0.7, k: 1.25, dx: 1 },
+  ].map(({ th, k, dx }) => {
+    const hip: Pt = [32 + dx, hipY];
+    const knee: Pt = [hip[0] + Math.sin(th) * 15, hip[1] + Math.cos(th) * 15];
+    const ankle: Pt = [knee[0] + Math.sin(th - k) * 15, knee[1] + Math.cos(th - k) * 15];
+    return { hip, knee, ankle, footRot: 0, lift: 0 };
+  });
+  // The far arm hangs off the sofa (turned, -x is down); the near one rests on the belly.
+  r.arms = [
+    { shoulder: [30, sy + 1], elbow: [19, sy + 3], hand: [8, sy + 2 + f] },
+    { shoulder: [33, sy + 1], elbow: [42, sy + 10], hand: [37, sy + 19] },
+  ];
+  return group(drawHumanSide(RAVER, r), 'translate(32 60) rotate(-90) translate(-32 -60)');
+}
+
+/** Sitting up on the sofa, eyes shut, rubbing one of them (`f` 1: a yawn). */
+export function raverSitting(f: number): string {
+  const base = frontRig('idle', 0);
+  const hipY = 88;
+  const sy = hipY - 26;
+  return drawHumanFront(RAVER, {
+    ...base,
+    hipY,
+    blink: true,
+    mouth: f % 2 ? 'o' : 'shut',
+    tilt: -7,
+    headDy: 1,
+    breath: 0,
+    legs: [-1, 1].map((side) => ({ hip: [32 + side * 5, hipY] as Pt, knee: [32 + side * 10, hipY + 8] as Pt, ankle: [32 + side * 10, 112] as Pt, footRot: 0, lift: 0 })),
+    arms: [
+      { shoulder: [21, sy], elbow: [15, sy + 12], hand: [21, hipY + 4] },
+      { shoulder: [43, sy], elbow: [50, sy - 11], hand: [39, 36 - f * 2] },
+    ],
+  });
+}
+
+/** On the fire brigade's ladder, seen from behind, climbing (`f` 0/1: which foot is up). */
+export function raverClimbing(f: number): string {
+  const base = frontRig('idle', 0);
+  const hipY = base.hipY;
+  const sy = hipY - 26;
+  const up = f % 2 ? 1 : -1;
+  return drawHumanFront(
+    RAVER,
+    {
+      ...base,
+      legs: [-1, 1].map((side) => {
+        const raised = side === up;
+        return {
+          hip: [32 + side * 5, hipY] as Pt,
+          knee: [32 + side * 7, raised ? hipY + 9 : hipY + 15] as Pt,
+          ankle: [32 + side * 6, raised ? hipY + 19 : 112] as Pt,
+          footRot: 0,
+          lift: raised ? 8 : 0,
+        };
+      }),
+      arms: [-1, 1].map((side) => ({
+        shoulder: [32 + side * 11, sy] as Pt,
+        elbow: [32 + side * 17, sy - 9] as Pt,
+        hand: [32 + side * 15, sy - (side === up ? 22 : 16)] as Pt,
+      })),
+    },
+    true
+  );
+}
+
+// ---- the firefighter ------------------------------------------------------------------
+// On top of the turntable ladder at the balcony: navy turnout coat with
+// reflective stripes, a luminous helmet with the visor pushed up, a moustache.
+
+const FIRE: HumanLook = {
+  skin: '#eab48a',
+  skinShade: '#c8885e',
+  hair: '#5a3a22',
+  hairShade: '#3a2414',
+  top: '#2c3858',
+  topShade: '#1c2440',
+  legs: '#2c3858',
+  legsShade: '#1c2440',
+  shoes: '#1e1e24',
+  shoeTrim: '#4a4a54',
+  style: 'custom',
+  head: { front: fireHeadFront, side: fireHeadSide },
+  torso: { front: fireCoatFront },
+};
+
+function fireHelmet(cx = 0): string {
+  return (
+    // The neck flap, then the shell, its reflective band, the visor up on top.
+    path(`M${cx - 17} -6L${cx - 19} 9L${cx - 12} 8L${cx - 12} -4ZM${cx + 17} -6L${cx + 19} 9L${cx + 12} 8L${cx + 12} -4Z`, { fill: '#2a2a30', stroke: INK, sw: 1.6 }) +
+    path(blob([[cx - 17.5, -4], [cx - 17, -15], [cx - 9, -23.5], [cx, -25], [cx + 9, -23.5], [cx + 17, -15], [cx + 17.5, -4]]), { fill: '#e8ecb8', stroke: INK, sw: OUT }) +
+    path(`M${cx + 6} -23Q${cx + 15} -17 ${cx + 15.5} -6L${cx + 10} -6Q${cx + 10} -17 ${cx + 6} -23Z`, { fill: '#b8bc88' }) +
+    path(`M${cx - 17.4} -9.5Q${cx} -12.5 ${cx + 17.4} -9.5L${cx + 17.6} -5.5Q${cx} -8.5 ${cx - 17.6} -5.5Z`, { fill: '#c8ccd8', stroke: INK, sw: 1.2 }) +
+    path(`M${cx - 13} -20Q${cx} -27 ${cx + 13} -20L${cx + 12} -17Q${cx} -23 ${cx - 12} -17Z`, { fill: '#e8b83a', stroke: INK, sw: 1.3, opacity: 0.95 }) +
+    circle(cx - 6, -19, 1.4, { fill: '#ffffff', opacity: 0.8 })
+  );
+}
+
+function fireHeadFront(r: Rig, back: boolean): string {
+  const L = FIRE;
+  const s: string[] = [ear(L, -14), ear(L, 14)];
+  if (back) {
+    s.push(path(blob([[-14.5, 9], [-15, -5], [0, -8], [15, -5], [14.5, 9], [7, 13], [-7, 13]]), { fill: L.hair, stroke: INK, sw: OUT }));
+    s.push(fireHelmet());
+    return s.join('');
+  }
+  s.push(shadedHead(L, FACE_FRONT, 'faceF', 3));
+  s.push(eyesFront(r, [-5.6, 5.6], 0.2));
+  s.push(path('M-9.5 -7Q-5.6 -10 -2.2 -7.6M2.2 -7.6Q5.6 -10 9.5 -7', { stroke: L.hairShade, sw: 2 }));
+  s.push(ellipse(0, 5, 4, 4, { fill: L.skin, stroke: INK, sw: 1.8 }));
+  s.push(circle(-1.3, 3.5, 1, { fill: '#ffffff', opacity: 0.7 }));
+  // A proper fireman's moustache.
+  s.push(path('M-11 9Q-6 5 0 8.5Q6 5 11 9Q7 12.5 0 10.5Q-7 12.5 -11 9Z', { fill: L.hair, stroke: INK, sw: 1.4 }));
+  s.push(mouthFront(r.mouth, 13.4, 3.2));
+  s.push(fireHelmet());
+  return s.join('');
+}
+
+function fireHeadSide(r: Rig): string {
+  const L = FIRE;
+  const s: string[] = [shadedHead(L, SKULL_SIDE, 'faceS', -3)];
+  s.push(eyeSide(r));
+  s.push(path(blob([[12, -1], [16.5, 1.5], [17.5, 5.5], [13.5, 7.5], [11, 4]]), { fill: L.skin, stroke: INK, sw: 1.8 }));
+  s.push(path('M8 9Q13 7 17 10Q13 12 8 11Z', { fill: L.hair, stroke: INK, sw: 1.2 }));
+  s.push(mouthSide(r.mouth, 10, 13));
+  s.push(fireHelmet(-1));
+  return s.join('');
+}
+
+/** Reflective stripes, yellow and silver, round the coat. */
+function fireCoatFront(top: number, back: boolean, clip: string): string {
+  const bands = [top + 16, top + 22]
+    .map((y, i) => path(`M10 ${y}H54V${y + 3.4}H10Z`, { fill: i ? '#c8ccd8' : '#e8f03a' }))
+    .join('');
+  const zip = back ? '' : path(`M32 ${top + 1}V${top + 27}`, { stroke: INK, sw: 1.4 });
+  return group(bands + zip, undefined, `clip-path="url(#${clip})"`);
+}
+
+/** The firefighter on the ladder (frame 64×120): one hand on the rail, the
+ *  other beckoning (`f` 0/1). */
+export function firefighter(f: number): string {
+  const r = frontRig('idle', 0);
+  const sy = r.hipY - 26;
+  r.mouth = f % 2 ? 'a' : 'shut';
+  r.tilt = f % 2 ? 4 : -2;
+  r.arms = [
+    { shoulder: [21, sy], elbow: [12, sy - 8 - f * 2], hand: [7 + f * 3, sy - 20] },
+    { shoulder: [43, sy], elbow: [50, sy + 10], hand: [54, sy + 1] },
+  ];
+  return drawHumanFront(FIRE, r);
+}
+
+const RAVER_DRAW = humanDraw(RAVER);
+
 export const GOA_CAST: SvgActorAsset[] = [
-  { key: 'raver', width: 64, height: 120, poses: POSES, draw: humanDraw(RAVER) },
+  {
+    key: 'raver',
+    width: 64,
+    height: 120,
+    // 'weg': no figure at all — while the kitchen layers show the player
+    // lying on the sofa or on the ladder.
+    poses: { ...POSES, weg: { frames: 1, frameRate: 1 } },
+    draw: (variant, pose, f) => (pose === 'weg' ? '' : RAVER_DRAW(variant, pose as ActorPose, f)),
+  },
   {
     key: 'ali',
     width: 64,

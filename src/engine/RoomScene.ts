@@ -228,6 +228,7 @@ export class RoomScene extends Phaser.Scene {
     // entering a room never starts with a camera swoosh.
     cam.startFollow(player.sprite, false, 0.12, 0.12);
     cam.centerOn(px, py);
+    this.cameraReleased = false;
 
     // Regions: seed containment from the spawn position — standing inside a
     // region at room entry must not fire its onEnter.
@@ -705,6 +706,27 @@ export class RoomScene extends Phaser.Scene {
     this.hotspotLabels = container;
   }
 
+  /** True while a cutscene has taken the camera off the player
+   *  (`ctx.panCamera`); `followPlayerCamera` hands it back. */
+  cameraReleased = false;
+
+  /** Stop following the player: a script steers the camera now. */
+  releaseCamera(): void {
+    this.cameras.main.stopFollow();
+    this.cameraReleased = true;
+  }
+
+  /** Follow the active player again (snapping to them: pan back first —
+   *  `ctx.followPlayer` does — for a smooth return). */
+  followPlayerCamera(): void {
+    const player = this.player;
+    this.cameraReleased = false;
+    if (!player) return;
+    const cam = this.cameras.main;
+    cam.stopFollow();
+    cam.startFollow(player.sprite, false, 0.12, 0.12);
+  }
+
   /** Re-point camera + state to the newly active character (same-room switch;
    *  the character is already an actor in the room). */
   retargetPlayer(): void {
@@ -714,6 +736,7 @@ export class RoomScene extends Phaser.Scene {
     cam.stopFollow();
     cam.startFollow(player.sprite, false, 0.12, 0.12);
     cam.centerOn(player.x, player.y);
+    this.cameraReleased = false;
     engine.state.currentRoom = this.roomDef.id;
     engine.state.playerPos = { x: player.x, y: player.y };
     engine.state.playerFacing = player.facing;

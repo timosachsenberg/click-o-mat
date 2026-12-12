@@ -15,6 +15,7 @@ import { goaEingangRoom } from './rooms/goaeingang';
 import { goaRoom } from './rooms/goa';
 import { turmtuerRoom } from './rooms/turmtuer';
 import { hoelderlinturmRoom } from './rooms/hoelderlinturm';
+import { kuecheRoom } from './rooms/kueche';
 import { GOA_CAST } from './art/cast';
 import { GOA_ICONS } from './art/icons';
 import { UI_IMAGES, UI_THEME } from '../game/art/ui';
@@ -24,13 +25,16 @@ import '@fontsource/fredoka/700.css';
 
 /**
  * "Folge dem Bass" — the adventure proper (in German). It starts with the
- * player getting off the bus on the Neckarbrücke with nothing but a two-euro
- * coin; the goal is tonight's Goa party in the forest. The engine demo ships
+ * player waking up on the sofa of a dorm kitchen the afternoon after a party,
+ * the door without its handle — the way out is down the fire brigade's
+ * ladder, then by bus to the Neckarbrücke, with nothing but a two-euro coin;
+ * the goal is tonight's Goa party in the forest. The engine demo ships
  * alongside it (src/game); the title screen picks between the two.
  */
 export const CONTENT: GameContent = {
   id: 'goa',
   rooms: {
+    kueche: kuecheRoom,
     picasso: picassoRoom,
     doener: doenerRoom,
     goaeingang: goaEingangRoom,
@@ -49,8 +53,8 @@ export const CONTENT: GameContent = {
   strings: DE_STRINGS,
   music: GOA_MUSIC,
   playerId: 'player',
-  startRoom: 'neckar',
-  startEntry: 'bus',
+  startRoom: 'kueche',
+  startEntry: 'sofa',
   startItems: ['euro'],
   easyMode: true,
   // „Benutze“ + Gegenstand nimmt ihn immer erst in die Hand; „Benutze X mit

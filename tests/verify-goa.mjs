@@ -7,8 +7,12 @@ import { makeSettle } from './helpers.mjs';
 // drink in stock, drink it, swap the can for 25 cents, jam the coin in the
 // jukebox, play Ali's song, and during three refrains slide Ali's ouzo in
 // front of the Partykiller — he dances himself to sleep, Ali gives up the
-// password. The game starts on the Neckarbrücke, off the bus; between the
-// bridge and the bar lie the Epplehaus and the döner stand.
+// password. The game starts in a dorm kitchen the afternoon after a party
+// (the door has lost its handle): coffee pot → sink → coffee machine → hot
+// coffee on the iced-up freezer → pizza into the oven → asleep on the sofa →
+// smoke, the fire brigade's ladder at the balcony → down it and by bus to the
+// Neckarbrücke; between the bridge and the bar lie the Epplehaus and the
+// döner stand.
 // Sit on the Zocker-Hocker at the slot machines and it collapses: its worm-eaten leg
 // comes along out onto the
 // Neckarbrücke, and into the next punt full of Burschenschaftler with it:
@@ -98,10 +102,10 @@ const hotspotAt = (x, y) => ev(({ x, y }) => window.__engine.roomScene.hotspotAt
 const copAnim = () => ev(() => window.__engine.roomScene.actors.get('cop').sprite.anims.currentAnim?.key ?? null);
 const aliAnim = () => ev(() => window.__engine.roomScene.actors.get('ali').sprite.anims.currentAnim?.key ?? null);
 /** Pick a verb from the grid once the UI accepts input again. */
-const verb = async (id, x) => {
+const verb = async (id, x, y = 486) => {
   await settle();
   for (let i = 0; i < 20; i++) {
-    await click(x, 486);
+    await click(x, y);
     await page.waitForTimeout(150);
     if ((await ev(() => window.__engine.selectedVerb)) === id) return;
     await page.waitForTimeout(250);
@@ -129,14 +133,122 @@ const goTo = async (id, x, y, opts) => {
   await settle();
 };
 
-// --- the game starts on the Neckarbrücke: off the bus
+// The kitchen is wider than the screen: click a world point, walking towards
+// it first while it is off screen (the camera follows the player).
+const camX = () => ev(() => window.__engine.roomScene.cameras.main.scrollX);
+const camSettle = async () => {
+  let last = NaN;
+  for (let i = 0; i < 40; i++) {
+    const sx = await camX();
+    if (sx === last) return sx;
+    last = sx;
+    await page.waitForTimeout(120);
+  }
+  return last;
+};
+const clickW = async (x, y, opts = {}) => {
+  for (let i = 0; i < 6; i++) {
+    const sx = await camSettle();
+    if (x - sx >= 12 && x - sx <= 948) return click(x - sx, y, opts);
+    await click(x - sx < 12 ? 40 : 900, 430);
+    await page.waitForTimeout(300);
+    await settle();
+  }
+  throw new Error(`world point ${x},${y} stays off screen`);
+};
+const VERBS = { pickup: [178, 486], open: [50, 524], talkto: [190, 562] };
+const doVerbW = async (id, x, y) => {
+  await verb(id, ...VERBS[id]);
+  await clickW(x, y);
+  await settle();
+};
+/** Take an item in hand (by its inventory slot) and use it on a world point. */
+const useItemOnW = async (item, x, y) => {
+  await settle();
+  const i = (await inv()).indexOf(item);
+  if (i < 0) throw new Error(`no ${item} in the inventory: ${JSON.stringify(await inv())}`);
+  await click(522 + i * 112, 505);
+  await page.waitForTimeout(150);
+  await clickW(x, y);
+  await settle();
+};
+const playerPos = () => ev(() => { const a = window.__engine.roomScene.actors.get('player'); return { x: a.x, y: a.y, visible: a.sprite.visible }; });
+
+// --- the game starts in the dorm kitchen: asleep on the sofa, the morning (well: afternoon) after
+check('starts in the dorm kitchen', (await room()) === 'kueche');
+check('the player lies on the sofa, asleep', (await ev(() => window.__engine.roomScene.layerObj('schlaefer').visible)) === true);
+await settle(); // wakes up, sits up, gets up
+check('awake and up', (await flag('kuecheWach')) === true && !(await ev(() => window.__engine.roomScene.layerObj('schlaefer').visible)));
+const risen = await playerPos();
+check('standing in front of the sofa', Math.abs(risen.x - 262) < 4 && Math.abs(risen.y - 362) < 4 && risen.visible, JSON.stringify(risen));
+check('the two-euro coin is in the inventory from the start', JSON.stringify(await inv()) === '["euro"]', JSON.stringify(await inv()));
+check('the easy mode is off by default', await ev(() => window.__engine.offersEasyMode && !window.__engine.easyMode));
+check('the kitchen scrolls', await ev(() => window.__engine.roomScene.cameras.main.getBounds().width === 1680));
+await page.screenshot({ path: `${SHOT}/goa-00-kueche.png` });
+
+// The door has no handle, the freezer is iced shut.
+await doVerbW('open', 60, 220);
+check('the door won\'t open without its handle', (await room()) === 'kueche');
+await doVerbW('open', 456, 197);
+check('the freezer is iced shut', !(await flag('eisWeg')) && !(await inv()).includes('pizza'));
+
+// The coffee: the pot is on the table, full of last night's punch.
+await clickW(1066, 328); // default verb: take
+await settle();
+check('took the coffee pot (full of punch)', (await inv()).includes('bowlekanne'), JSON.stringify(await inv()));
+await useItemOnW('bowlekanne', 694, 216); // the sink
+check('punch poured away, pot rinsed', (await inv()).includes('kanne') && !(await inv()).includes('bowlekanne'), JSON.stringify(await inv()));
+await useItemOnW('kanne', 539, 218); // the coffee machine
+check('coffee brewed', (await inv()).includes('kaffee') && !(await inv()).includes('kanne'), JSON.stringify(await inv()));
+// Drink it: in hand, then a click on it again.
+await settle();
+const cup = (await inv()).indexOf('kaffee');
+await click(522 + cup * 112, 505);
+await page.waitForTimeout(200);
+await click(522 + cup * 112, 505);
+await settle();
+check('far too hot to drink', (await flag('kaffeeVerbrannt')) === true && (await inv()).includes('kaffee'));
+await useItemOnW('kaffee', 456, 197); // on the ice
+check('the hot coffee thaws the freezer', (await flag('eisWeg')) === true && !(await inv()).includes('kaffee'));
+await doVerbW('open', 456, 197);
+check('the frozen pizza comes free', (await inv()).includes('pizza'), JSON.stringify(await inv()));
+
+// Pizza into the oven, highest setting — and asleep on the sofa again.
+let slept = false;
+await settle();
+const pz = (await inv()).indexOf('pizza');
+await click(522 + pz * 112, 505);
+await page.waitForTimeout(150);
+await clickW(818, 293); // the oven
+let panned = 0;
+await settle(async () => {
+  if (await flag('schlaeft')) slept = true;
+  panned = Math.max(panned, await camX());
+});
+check('fell asleep on the sofa while it baked', slept);
+check('the camera went out to the balcony for the fire brigade, and came back', panned === 720 && (await camX()) < 720 && !(await ev(() => window.__engine.roomScene.cameraReleased)), `(max ${panned})`);
+check('an hour later: smoke, the fire brigade at the balcony', (await flag('brand')) === true && !(await flag('schlaeft')) && (await ev(() => window.__engine.roomScene.layerObj('leiter').visible)));
+check('the pizza is charcoal', !(await inv()).includes('pizza') && (await room()) === 'kueche');
+const woke = await playerPos();
+check('awake again, at the oven', woke.visible && Math.abs(woke.x - 812) < 4, JSON.stringify(woke));
+// The fire fighter on his ladder: walk out onto the balcony, talk, climb down.
+await doVerbW('talkto', 1644, 260);
+check('the fire fighter talks', await ev(() => window.__engine.choicesShowing));
+await page.screenshot({ path: `${SHOT}/goa-00b-feuerwehr.png` });
+await pick('Können Sie mich');
+await pick('Ich komme');
+check('out on the balcony, at the ladder', (await playerPos()).x > 1500);
+await clickW(1646, 360); // the ladder: default verb use
+await waitFor(async () => (await room()) === 'neckar', 30000, 'down the ladder and off by bus');
+check('down the ladder: the kitchen is done', (await flag('kuecheDone')) === true);
+
+// --- on by bus to the Neckarbrücke: off the bus
 await settle(); // the bus pulls in, the player gets off, the bus drives away
-check('starts on the Neckarbrücke', (await room()) === 'neckar');
+check('then on the Neckarbrücke', (await room()) === 'neckar');
 check('the bus has driven off', (await flag('busGone')) === true && !(await ev(() => window.__engine.roomScene.layerObj('bus').visible)));
 const start = await ev(() => { const a = window.__engine.roomScene.actors.get('player'); return { x: a.x, y: a.y }; });
 check('the player got off at the bus stop', Math.abs(start.x - 652) < 4 && Math.abs(start.y - 432) < 4, JSON.stringify(start));
-check('the two-euro coin is in the inventory from the start', JSON.stringify(await inv()) === '["euro"]', JSON.stringify(await inv()));
-check('the easy mode is off by default', await ev(() => window.__engine.offersEasyMode && !window.__engine.easyMode));
+check('nothing but the coin is left of the kitchen', JSON.stringify(await inv()) === '["euro"]', JSON.stringify(await inv()));
 await page.screenshot({ path: `${SHOT}/goa-01b-bridge.png` });
 
 // --- the Epplehaus: Flaschenfloh by the bottle banks, pigeons strolling about
