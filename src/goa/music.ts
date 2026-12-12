@@ -10,6 +10,25 @@ export const musicFile = (key: string): AudioAsset => ({ key, url: `${import.met
  *  The jukebox songs and the disco use the generator's analog colours (warm
  *  bass, drums, pulse lead, echo) so they sit next to the rendered songs. */
 export const GOA_MUSIC: Record<string, MusicTrack> = {
+  // The dorm kitchen the morning after: a slow, hungover bossa in A minor,
+  // the lead a little out of breath.
+  'wg-kater': {
+    bpm: 72,
+    bassType: 'triangle',
+    leadType: 'triangle',
+    leadLevel: 0.7,
+    bass: [-24, null, -17, null, -24, -17, null, null, -22, null, -15, null, -26, -19, null, null],
+    lead: [3, null, null, 2, 0, null, null, null, -2, null, 0, null, -5, null, null, null],
+  },
+  // A fire engine's two-tone horn (Martinshorn): A and D, over and over.
+  martinshorn: {
+    bpm: 48,
+    bassType: 'triangle',
+    leadType: 'square',
+    leadLevel: 0.6,
+    bass: [null, null, null, null],
+    lead: [0, 5, 0, 5],
+  },
   // The Picasso: a lazy, slightly wistful Kneipen-Schlager shuffle in F.
   'pub-theme': {
     bpm: 84,

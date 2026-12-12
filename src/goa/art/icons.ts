@@ -276,7 +276,71 @@ function taube(): string {
   ].join('');
 }
 
+/** The coffee machine's glass pot, filled with `fill` (or empty). */
+function kanne(fill: 'bowle' | 'kaffee' | null): string {
+  const level = fill === 'bowle' ? -2 : -4;
+  return [
+    shadow(32, 16),
+    group(
+      [
+        // handle
+        path('M13 -8Q22 -8 21 2Q20 10 12 10', { stroke: INK, sw: 6 }),
+        path('M13 -8Q22 -8 21 2Q20 10 12 10', { stroke: '#2a2a30', sw: 3 }),
+        // glass
+        path('M-15 -10Q-18 4 -14 14H14Q18 4 15 -10Z', { fill: '#dcecf2', stroke: INK, sw: 2.2, opacity: 0.92 }),
+        fill
+          ? path(`M${-16.5 + (level + 10) * 0.12} ${level}Q-17 8 -13.6 13H13.6Q17 8 ${16.5 - (level + 10) * 0.12} ${level}Z`, {
+              fill: fill === 'bowle' ? '#e2486a' : '#4a2410',
+              opacity: 0.94,
+            })
+          : '',
+        fill === 'bowle'
+          ? [circle(-6, 4, 2.6, { fill: '#ffb03a', stroke: INK, sw: 0.8 }), circle(3, 8, 2.2, { fill: '#ff6a3a', stroke: INK, sw: 0.8 }), path('M6 1l3 -3l2 3z', { fill: '#ffe066', stroke: INK, sw: 0.8 })].join('')
+          : '',
+        fill === 'kaffee' ? path('M-14 -3.4Q0 -1 14 -3.4', { stroke: '#a86a3a', sw: 1.6 }) : '',
+        path('M-10 -8Q-12 2 -9 11', { stroke: '#ffffff', sw: 2, opacity: 0.8 }),
+        // black collar and lid
+        path('M-16 -16H16L15 -9H-15Z', { fill: '#2a2a30', stroke: INK, sw: 2 }),
+        path('M-16 -16L-21 -13L-15 -11', { fill: '#2a2a30', stroke: INK, sw: 1.6 }),
+        ellipse(0, -17, 10, 2.4, { fill: '#3a3a44', stroke: INK, sw: 1.4 }),
+        fill === 'kaffee'
+          ? path('M-5 -22q-3 -5 0 -9q3 -4 0 -8M3 -21q-3 -5 0 -9', { stroke: '#ffffff', sw: 2, opacity: 0.75 })
+          : '',
+      ],
+      'translate(30 27)'
+    ),
+  ].join('');
+}
+
+/** The frozen pizza in its iced-up cardboard box. */
+function pizza(): string {
+  return [
+    shadow(32, 24),
+    group(
+      [
+        path('M-24 -11L22 -14L25 11L-22 13Z', { fill: '#e83a2a', stroke: INK, sw: 2.2 }),
+        path('M-24 -11L22 -14L23 -7L-23 -4Z', { fill: '#fff4dc', stroke: INK, sw: 1.4 }),
+        text(-1, -6.6, 'STEINOFEN', { size: 5.4, fill: '#1a6a2a', weight: 700 }),
+        circle(-6, 4, 7, { fill: '#f0c060', stroke: INK, sw: 1.4 }),
+        circle(-6, 4, 5.2, { fill: '#d8402a' }),
+        ...[[-8, 2], [-4, 6], [-5, 1.6]].map(([x, y]) => circle(x, y, 1.1, { fill: '#7a1a10' })),
+        text(12, 6, 'DIAVOLO', { size: 4.4, fill: '#fff4dc', weight: 700 }),
+        // ice crust
+        path('M-24 -11L-12 -12L-13 -8L-17 -9L-20 -6L-23 -7Z', { fill: '#eaf8ff', stroke: '#9ad0ea', sw: 1, opacity: 0.95 }),
+        path('M16 -13L22 -14L24 2L20 -2L18 4L15 -4Z', { fill: '#eaf8ff', stroke: '#9ad0ea', sw: 1, opacity: 0.95 }),
+        path('M-21 13L-10 12.4L-12 8L-16 10L-19 7Z', { fill: '#eaf8ff', stroke: '#9ad0ea', sw: 1, opacity: 0.9 }),
+        path('M-16 -10l2 3M19 -8l1 4', { stroke: '#ffffff', sw: 1.4 }),
+      ],
+      'translate(32 26) rotate(-6)'
+    ),
+  ].join('');
+}
+
 export const GOA_ICONS: SvgImageAsset[] = [
+  { key: 'icon-bowlekanne', width: 64, height: 48, svg: kanne('bowle') },
+  { key: 'icon-kanne', width: 64, height: 48, svg: kanne(null) },
+  { key: 'icon-kaffee', width: 64, height: 48, svg: kanne('kaffee') },
+  { key: 'icon-pizza', width: 64, height: 48, svg: pizza() },
   { key: 'icon-loch', width: 64, height: 48, svg: loch() },
   { key: 'icon-taschenattraktor', width: 64, height: 48, svg: taschenattraktor() },
   { key: 'icon-wurmloch', width: 64, height: 48, svg: wurmloch() },

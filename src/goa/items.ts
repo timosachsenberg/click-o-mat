@@ -1,8 +1,45 @@
 import { throwWormhole } from './rooms/waldrand';
+import { drinkCoffee } from './rooms/kueche';
 import type { ScriptContext } from '../engine/ScriptContext';
 import type { ItemDef } from '../engine/types';
 
 export const ITEMS: Record<string, ItemDef> = {
+  // ---- the dorm kitchen (rooms/kueche.ts) ----
+  bowlekanne: {
+    id: 'bowlekanne',
+    name: 'Kaffeekanne mit Bowle',
+    icon: 'icon-bowlekanne',
+    lookAt: 'Die Kaffeekanne, voll mit Bowle von gestern. Ananasstücke, Orangenscheiben, eine Kippe.',
+    use: async (ctx) => {
+      await ctx.playerSay('Bowle zum Frühstück? Mit Kippe? Mein Magen sagt Nein. Laut.');
+      if (ctx.easyMode) await ctx.playerSay('Die Kanne brauch ich für Kaffee. Erst mal ausspülen.');
+    },
+  },
+  kanne: {
+    id: 'kanne',
+    name: 'leere Kaffeekanne',
+    icon: 'icon-kanne',
+    lookAt: 'Die Kaffeekanne, ausgespült. Jetzt fehlt nur noch der Kaffee drin.',
+    use: 'Leer trinken kann ich die nicht. Die gehört auf die Kaffeemaschine.',
+  },
+  kaffee: {
+    id: 'kaffee',
+    name: 'Kanne heißer Kaffee',
+    icon: 'icon-kaffee',
+    lookAt: 'Eine ganze Kanne Filterkaffee. Schwarz, stark und kochend heiß.',
+    // In hand, a second click drinks — tries to.
+    use: drinkCoffee,
+  },
+  pizza: {
+    id: 'pizza',
+    name: 'Tiefkühlpizza',
+    icon: 'icon-pizza',
+    lookAt: 'Steinofenpizza Diavolo. Noch mit Eiskruste. Backzeit: zwölf bis fünfzehn Minuten.',
+    use: async (ctx) => {
+      await ctx.playerSay('Gefroren? Da beiß ich mir die Zähne aus.');
+      if (ctx.easyMode) await ctx.playerSay('Die gehört in den Backofen. Höchste Stufe.');
+    },
+  },
   euro: {
     id: 'euro',
     name: 'Zwei-Euro-Münze',

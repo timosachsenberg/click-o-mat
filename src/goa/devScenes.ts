@@ -12,6 +12,16 @@ import type { DevScene } from '../engine/types';
  * skips them).
  */
 const BASE: Record<string, unknown> = {
+  // The dorm kitchen is behind us: awake, nothing touched, no fire.
+  'once:kuecheIntro': true,
+  kuecheWach: true,
+  bowleTaken: false,
+  kaffeeGekocht: false,
+  eisWeg: false,
+  pizzaTaken: false,
+  pizzaImOfen: false,
+  brand: false,
+  kuecheDone: false,
   // The opening scene is over: the bus has left.
   busGone: true,
   'once:neckarIntro': true,
@@ -45,7 +55,18 @@ const scene = (id: string, label: string, room: string, entry: string, flags: Re
 });
 
 export const DEV_SCENES: DevScene[] = [
-  scene('start', 'Neckarbrücke · Ankunft mit dem Bus', 'neckar', 'bus', { busGone: false, 'once:neckarIntro': false }),
+  scene('start', 'Wohnheimküche · Aufwachen', 'kueche', 'sofa', { kuecheWach: false, 'once:kuecheIntro': false }),
+  scene('kueche', 'Wohnheimküche', 'kueche', 'sofa'),
+  scene('kueche-eis', 'Wohnheimküche · Gefrierfach aufgetaut', 'kueche', 'sofa', { bowleTaken: true, kaffeeGekocht: true, eisWeg: true }),
+  scene('kueche-brand', 'Wohnheimküche · Feuerwehr am Balkon', 'kueche', 'balkon', {
+    bowleTaken: true,
+    kaffeeGekocht: true,
+    eisWeg: true,
+    pizzaTaken: true,
+    pizzaImOfen: true,
+    brand: true,
+  }),
+  scene('bus', 'Neckarbrücke · Ankunft mit dem Bus', 'neckar', 'bus', { busGone: false, 'once:neckarIntro': false }),
   scene('neckar', 'Neckarbrücke', 'neckar', 'picasso'),
   scene('neckar-kahn', 'Neckarbrücke · Kahn gesunken', 'neckar', 'picasso', { puntSunk: true, capAshore: true }),
   scene('epplehaus', 'Epplehaus', 'epplehaus', 'neckar'),

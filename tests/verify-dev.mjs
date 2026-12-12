@@ -59,7 +59,7 @@ const start = async (url) => {
   await g.page.waitForTimeout(150);
   check('F4 does nothing for players', (await g.ev(() => window.__engine.menuOpen)) === false);
   const refused = await g.ev(() => window.__engine.devJump(window.__engine.devScenes.find((s) => s.id === 'goa')));
-  check('and a jump is refused', refused === false && (await g.room()) === 'neckar');
+  check('and a jump is refused', refused === false && (await g.room()) === 'kueche');
   await g.page.close();
 }
 
@@ -134,7 +134,7 @@ const start = async (url) => {
     const applied = await g.ev((id) => {
       const sc = window.__engine.devScenes.find((x) => x.id === id);
       // (Flags a scene's own intro consumes are not compared.)
-      const skip = ['portalLanding', 'once:goaIntro', 'once:neckarIntro', 'busGone', 'bouncerMetFloor'];
+      const skip = ['portalLanding', 'once:goaIntro', 'once:neckarIntro', 'busGone', 'bouncerMetFloor', 'once:kuecheIntro', 'kuecheWach'];
       return Object.entries(sc.flags ?? {}).filter(([k]) => !skip.includes(k)).every(([k, v]) => window.__engine.state.getFlag(k) === v);
     }, s.id);
     check(`jump: ${s.label}`, jumped === true && (await g.room()) === s.room && applied, `(room ${await g.room()})`);
@@ -163,7 +163,7 @@ const start = async (url) => {
 }
 {
   const g = await start(urlFor('goa', 'nirgendwo'));
-  check('an unknown scene id just starts the game as usual', (await g.room()) === 'neckar' && (await g.ev(() => window.__engine.devMode)) === true);
+  check('an unknown scene id just starts the game as usual', (await g.room()) === 'kueche' && (await g.ev(() => window.__engine.devMode)) === true);
   await g.page.close();
 }
 

@@ -143,7 +143,14 @@ const useItemOn = async (item, x, y) => {
   await settle();
 };
 
-await settle(); // off the bus on the Neckarbrücke
+const teleport = async (id, entry) => {
+  await ev(({ id, entry }) => window.__engine.roomScene.enterRoom(id, entry), { id, entry });
+  await waitFor(async () => (await room()) === id, 15000, id);
+  await settle();
+};
+
+await settle(); // awake in the dorm kitchen (its way out is verify-goa's)
+await teleport('neckar', 'bus'); // off the bus on the Neckarbrücke
 // --- a full döner stamp card, lost on the bridge
 check('a stamp card lies on the bridge', (await hotspotAt(824, 437)) === 'stempelkarte');
 await click(824, 437); // default verb: take
@@ -407,11 +414,6 @@ check('thrown out beside the bouncer, not on top of him', Math.abs(ent.x - 560) 
 check('the entrance has a path back into the woods', (await hotspotAt(30, 400)) === 'toWald');
 await goTo('waldrand', 30, 400);
 check('back at the forest\'s edge with the coin: the password can still be had', (await room()) === 'waldrand' && (await inv()).includes('euro'));
-const teleport = async (id, entry) => {
-  await ev(({ id, entry }) => window.__engine.roomScene.enterRoom(id, entry), { id, entry });
-  await waitFor(async () => (await room()) === id, 15000, id);
-  await settle();
-};
 /** Empty the pockets, then put these in. */
 const pockets = (items) => ev((items) => {
   const c = window.__engine.makeContext();
