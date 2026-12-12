@@ -212,6 +212,11 @@ async function bakePizza(ctx: ScriptContext): Promise<void> {
   await ctx.tween(card, { alpha: 1 }, 900);
   ctx.setFlag('brand');
   await ctx.repaint();
+  // (The ladder is there from now on — but not yet: it swings in below.)
+  const lad = ctx.layerObj('leiter');
+  const man = ctx.layerObj('feuerwehrmann');
+  lad.setY(LADDER_LAYER.y + 260);
+  man.setY(FIREMAN.y + 260);
   await ctx.wait(2200);
   const smoke = ctx.layerObj('qualm');
   smoke.setAlpha(0.85);
@@ -219,18 +224,20 @@ async function bakePizza(ctx: ScriptContext): Promise<void> {
   card.setVisible(false);
   await ctx.playerSay('Chrrr ... *hust* ... chrrr ...');
 
-  // The fire brigade: a siren far down, blue light, the ladder swings in.
+  // The fire brigade: a siren far down, blue light — the camera goes out to
+  // the balcony, where the turntable ladder swings in, a man on top.
   ctx.playMusic('martinshorn');
-  await ctx.wait(2500);
-  const lad = ctx.layerObj('leiter');
-  const man = ctx.layerObj('feuerwehrmann');
-  lad.setY(LADDER_LAYER.y + 260);
-  man.setY(FIREMAN.y + 260);
+  await ctx.wait(1500);
+  await ctx.panCamera(KU.w - 480, undefined, 2400);
   ctx.sfx('step');
   await ctx.tween(lad, { y: LADDER_LAYER.y, ease: 'Sine.easeOut' }, 1800);
   await ctx.tween(man, { y: FIREMAN.y, ease: 'Back.easeOut' }, 700);
   ctx.sfx('thunder');
   await ctx.say('feuerwehr', 'FEUERWEHR! Ist da jemand drin?!');
+  await ctx.wait(500);
+  await ctx.say('feuerwehr', 'Riecht nach Pizza. Und nach Student.');
+  // Back to the sofa.
+  await ctx.followPlayer(1800);
 
   // Awake: sit up, cough, and run to the oven.
   ctx.setFlag('schlaeft', false);

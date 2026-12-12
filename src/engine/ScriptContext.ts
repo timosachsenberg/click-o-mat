@@ -290,6 +290,31 @@ export class ScriptContext {
     return this.tween(cam, { zoom, ease: 'Sine.easeInOut' }, duration);
   }
 
+  /** Pan the camera of a scrolling room to centre on a world point (as far
+   *  as the room's edges allow) — to show something off screen during a
+   *  cutscene. The camera stops following the player until `followPlayer()`;
+   *  a room entry and the end of the scene give it back to the player as
+   *  well. `y` defaults to the camera's current centre. Skip-aware. */
+  async panCamera(x: number, y?: number, duration = 1000): Promise<void> {
+    const rs = this.eng.roomScene;
+    const cam = rs.cameras.main;
+    rs.releaseCamera();
+    const to = cam.getScroll(x, y ?? cam.midPoint.y);
+    await this.tween(cam, { scrollX: to.x, scrollY: to.y, ease: 'Sine.easeInOut' }, duration);
+  }
+
+  /** Pan the camera back to the active player and follow them again. */
+  async followPlayer(duration = 700): Promise<void> {
+    const rs = this.eng.roomScene;
+    const p = rs.actors.get(this.eng.state.activeChar);
+    if (rs.cameraReleased && p) {
+      const cam = rs.cameras.main;
+      const to = cam.getScroll(p.x, p.y);
+      await this.tween(cam, { scrollX: to.x, scrollY: to.y, ease: 'Sine.easeInOut' }, duration);
+    }
+    rs.followPlayerCamera();
+  }
+
   flash(color = 0xffffff, duration = 300): void {
     this.eng.roomScene.cameras.main.flash(duration, color >> 16, (color >> 8) & 0xff, color & 0xff);
   }

@@ -220,8 +220,13 @@ const pz = (await inv()).indexOf('pizza');
 await click(522 + pz * 112, 505);
 await page.waitForTimeout(150);
 await clickW(818, 293); // the oven
-await settle(async () => { if (await flag('schlaeft')) slept = true; });
+let panned = 0;
+await settle(async () => {
+  if (await flag('schlaeft')) slept = true;
+  panned = Math.max(panned, await camX());
+});
 check('fell asleep on the sofa while it baked', slept);
+check('the camera went out to the balcony for the fire brigade, and came back', panned === 720 && (await camX()) < 720 && !(await ev(() => window.__engine.roomScene.cameraReleased)), `(max ${panned})`);
 check('an hour later: smoke, the fire brigade at the balcony', (await flag('brand')) === true && !(await flag('schlaeft')) && (await ev(() => window.__engine.roomScene.layerObj('leiter').visible)));
 check('the pizza is charcoal', !(await inv()).includes('pizza') && (await room()) === 'kueche');
 const woke = await playerPos();

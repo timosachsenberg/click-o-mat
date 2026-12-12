@@ -547,9 +547,9 @@ hotspots and items, and script reactions.** Everything else in the engine
 | **Regions** — walk-on/walk-off triggers with once + conditions | `engine/RoomScene.ts` |
 | **NPC hotspots** — clickable areas that follow moving actors | `engine/RoomScene.ts` |
 | **Multiple playable characters** (optional) — switchable party, per-character inventory, item passing, parked companions | `engine/GameState.ts`, `engine/Engine.ts` |
-| **Cutscene skipping** — Esc fast-forwards say/wait/walk/tween/zoom to the end | `engine/Engine.ts` |
+| **Cutscene skipping** — Esc fast-forwards say/wait/walk/tween/zoom/pan to the end | `engine/Engine.ts` |
 | **Scale maps** — actor size as a function of position, for trails and non-linear perspective | `engine/Actor.ts` |
-| **Camera zoom** — scripted pull-backs for reveals and vistas (`ctx.zoomCamera`) | `engine/ScriptContext.ts` |
+| **Camera zoom and pans** — scripted pull-backs for reveals and vistas (`ctx.zoomCamera`), and pans to something off screen (`ctx.panCamera`, `ctx.followPlayer`) | `engine/ScriptContext.ts` |
 | Inventory with paging + item icons | `engine/UIScene.ts` |
 | Use-item-on-hotspot and item-on-item combinations | `engine/RoomScene.ts`, `engine/UIScene.ts` |
 | Branching dialog trees (conditions, one-shot choices, jumps) | `engine/DialogRunner.ts` |
@@ -1171,6 +1171,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.playMusic(key)` / `ctx.stopMusic()` | Start/switch or fade out background music |
 | `ctx.flash(color?, ms?)` / `ctx.shake(ms?, intensity?)` | Camera effects |
 | `ctx.zoomCamera(zoom, ms?)` | Tween camera zoom (cutscene-scoped; rooms reset to 1) |
+| `ctx.panCamera(x, y?, ms?)` / `ctx.followPlayer(ms?)` | Pan a scrolling room's camera to centre on a world point (bounds allowing; it stops following the player), and back to the player, following again. Cutscene-scoped: the end of the scene and every room entry hand the camera back to the player |
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |

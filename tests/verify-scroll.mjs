@@ -113,9 +113,45 @@ const sf = await page.evaluate(() => {
 });
 check('sky layer parallax 0.85, room layer 1.0', sf.sky === 0.85 && sf.room === 1, `(sky=${sf.sky})`);
 
-// --- back through the door to the gallery
+// --- scripted camera pans (ctx.panCamera / ctx.followPlayer)
 await page.evaluate(() => window.__engine.roomScene.actors.get('norb').setPosition(300, 720));
 await page.waitForTimeout(900);
+const homeScroll = await scroll();
+const panned = await page.evaluate(async () => {
+  const e = window.__engine;
+  const cam = e.roomScene.cameras.main;
+  let at = null;
+  await e.runScript(async (ctx) => {
+    await ctx.panCamera(1300, 100, 400); // past the room's corner: clamped
+    await ctx.wait(300);
+    at = { x: cam.scrollX, y: cam.scrollY, released: e.roomScene.cameraReleased };
+    await ctx.followPlayer(300);
+  }, '');
+  return { at, back: { x: cam.scrollX, y: cam.scrollY }, released: e.roomScene.cameraReleased };
+});
+check('panCamera shows the far corner (bounds allowing) and holds it', panned.at.x === 440 && panned.at.y === 0 && panned.at.released, JSON.stringify(panned.at));
+check('followPlayer pans back and follows again', Math.abs(panned.back.x - homeScroll.x) < 2 && Math.abs(panned.back.y - homeScroll.y) < 2 && !panned.released, JSON.stringify(panned.back));
+// A scene that pans away and never hands the camera back: the player gets it at its end.
+// And Esc mid-pan lands at the pan's end at once.
+const forgot = await page.evaluate(async () => {
+  const e = window.__engine;
+  const cam = e.roomScene.cameras.main;
+  let at = null;
+  const run = e.runScript(async (ctx) => {
+    await ctx.panCamera(1300, 100, 5000);
+    at = { x: cam.scrollX, y: cam.scrollY };
+  }, '');
+  await new Promise((r) => setTimeout(r, 200));
+  e.startSkip();
+  await run;
+  return { at, released: e.roomScene.cameraReleased };
+});
+check('Esc mid-pan: straight to its end', forgot.at && forgot.at.x === 440 && forgot.at.y === 0, JSON.stringify(forgot.at));
+await page.waitForTimeout(300);
+const after = await scroll();
+check('a scene that forgot followPlayer: the camera is the player\'s again', !forgot.released && Math.abs(after.x - homeScroll.x) < 2 && Math.abs(after.y - homeScroll.y) < 2, JSON.stringify(after));
+
+// --- back through the door to the gallery
 await clickWorld(165, 600, { button: 'right' });
 await settle();
 check('returned to gallery through stairhall door', (await room()) === 'gallery');

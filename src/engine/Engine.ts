@@ -160,7 +160,11 @@ export class Engine {
 
   endBusy(): void {
     this.busyCount = Math.max(0, this.busyCount - 1);
-    if (this.busyCount === 0) this.skipping = false; // cutscene over: stop fast-forwarding
+    if (this.busyCount > 0) return;
+    this.skipping = false; // cutscene over: stop fast-forwarding
+    // A scene that panned the camera away and didn't hand it back: the
+    // player gets it again, or it would stay put while they walk off.
+    if (this.roomScene?.cameraReleased) this.roomScene.followPlayerCamera();
   }
 
   resetBusy(): void {
