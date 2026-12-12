@@ -7,6 +7,7 @@ import { VOICE_ACTOR } from '../art/turm';
 import {
   FIREMAN,
   KU,
+  LADDER_SLANT,
   SITTER,
   SLEEPER,
   SLEEP_FRAMES,
@@ -229,9 +230,12 @@ async function bakePizza(ctx: ScriptContext): Promise<void> {
   ctx.playMusic('martinshorn');
   await ctx.wait(1500);
   await ctx.panCamera(KU.w - 480, undefined, 2400);
+  // The ladder extends with him on top.
   ctx.sfx('step');
-  await ctx.tween(lad, { y: LADDER_LAYER.y, ease: 'Sine.easeOut' }, 1800);
-  await ctx.tween(man, { y: FIREMAN.y, ease: 'Back.easeOut' }, 700);
+  await Promise.all([
+    ctx.tween(lad, { y: LADDER_LAYER.y, ease: 'Sine.easeOut' }, 1800),
+    ctx.tween(man, { y: FIREMAN.y, ease: 'Sine.easeOut' }, 1800),
+  ]);
   ctx.sfx('thunder');
   await ctx.say('feuerwehr', 'FEUERWEHR! Ist da jemand drin?!');
   await ctx.wait(500);
@@ -266,26 +270,34 @@ async function bakePizza(ctx: ScriptContext): Promise<void> {
 /** Down the turntable ladder — and off by bus into town. */
 async function climbDown(ctx: ScriptContext): Promise<void> {
   const me = ctx.activeCharId;
+  /** A point `dy` further down the ladder from (x, y). */
+  const down = (x: number, y: number, dy: number) => ({ x: x + dy * LADDER_SLANT, y: y + dy });
   await ctx.playerSay('Dann mal los. Nicht nach unten gucken. Nicht nach unten gucken.');
   await ctx.say('feuerwehr', 'Ich geh vor. Eine Sprosse nach der anderen.');
+  // He goes first, down along the ladder (it leans out: not straight down).
   const man = ctx.layerObj('feuerwehrmann');
-  await ctx.tween(man, { y: '+=260', ease: 'Sine.easeIn' }, 1400);
+  await ctx.tween(man, { ...down(FIREMAN.x, FIREMAN.y, 260), ease: 'Sine.easeIn' }, 1400);
   man.setVisible(false);
-  void ctx.animate(me, 'weg');
+  ctx.place('feuerwehr', FIREMAN.x + 60, 446);
+  // Over the railing and onto the ladder, from where the player stands.
+  const p = ctx.actor(me);
   const c = ctx.layerObj('kletterer');
-  c.setPosition(CLIMB.x, CLIMB.y).setVisible(true);
+  c.setPosition(p.x - 32, p.y - 117).setVisible(true);
+  void ctx.animate(me, 'weg');
   ctx.sfx('step');
-  await ctx.tween(c, { x: CLIMB.x + 10, y: CLIMB.y + 60, ease: 'Linear' }, 1600);
+  await ctx.tween(c, { x: CLIMB.x, y: CLIMB.y, ease: 'Sine.easeInOut' }, 800);
+  // Down, rung by rung.
+  await ctx.tween(c, { ...down(CLIMB.x, CLIMB.y, 60), ease: 'Linear' }, 1600);
+  ctx.place(me, c.x + 32, c.y + 117); // (the voice goes along)
   await ctx.playerSay('Siebter Stock. Ich hab nach unten geguckt.');
   ctx.sfx('step');
-  await ctx.tween(c, { x: CLIMB.x + 30, y: CLIMB.y + 260, ease: 'Sine.easeIn' }, 2200);
+  await ctx.tween(c, { ...down(CLIMB.x, CLIMB.y, 260), ease: 'Sine.easeIn' }, 2200);
   c.setVisible(false);
   ctx.setFlag('kuecheDone');
   await ctx.say('feuerwehr', 'Na also. Und kauf eurem Rauchmelder eine Batterie!');
   await ctx.playerSay('Mach ich. Und jetzt schnell zur Haltestelle: Der Fünfer fährt runter in die Stadt.');
   await ctx.goToRoom('neckar', 'bus');
 }
-
 
 // ---- hotspots ------------------------------------------------------------------------
 

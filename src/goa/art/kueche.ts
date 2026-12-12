@@ -654,7 +654,7 @@ function balcony(): string {
   s.push(path('M1440 300V232', { stroke: '#a88a5a', sw: 2 }));
   s.push(path('M1440 296q-12 -14 -8 -30M1440 282q10 -10 12 -26M1440 262q-8 -6 -10 -18', { stroke: '#8a7a3a', sw: 2 }));
   for (const [lx, ly] of [[1432, 266], [1452, 256], [1430, 244], [1446, 280]] as Pt[]) s.push(path(`M${lx} ${ly}q-4 6 -2 10`, { stroke: '#7a6a2a', sw: 2.4 }));
-  s.push(group([inked('M-9 -5h18v10h-18z', '#f4f0e4', 0.9), text(0, 1.6, 'JÖRGS', { size: 4, fill: '#2a2030' })], 'translate(1440 312) rotate(-4)'));
+  s.push(group([inked('M-12 -5.5h24v11h-24z', '#f4f0e4', 0.9), text(0, 2.2, 'JÖRGS', { size: 6, fill: '#2a2030' })], 'translate(1441 311) rotate(-4)'));
   // A disposable barbecue, cold.
   s.push(inked('M1470 312h44l-4 8h-36z', '#c8ccd4', 1.6) + path('M1476 320l-4 6M1508 320l4 6', { stroke: INK, sw: 1.6 }));
   s.push(path('M1474 312l6 -3l6 3l6 -3l6 3l6 -3l6 3', { stroke: '#3a3a44', sw: 1.6 }));
@@ -754,7 +754,7 @@ export function view(evening: boolean): string {
   for (let tx = x0 + 4; tx < 1680; tx += 11) out.push(circle(tx, 200 + Math.sin(tx * 0.13) * 6, 6, { fill: evening ? '#2a3438' : '#45683a' }));
   if (evening) out.push(glow('kuGoaHint', 1560, 206, 30, '#b06aff', 0.45, 14));
   // Tübingen far below: roofs, the Stiftskirche, the Schloss on its ridge.
-  out.push(path(`M${x0} 236q60 -8 120 -2t100 -6t120 4t120 -2V330H${x0}Z`, { fill: evening ? '#4a3a4a' : '#8a9a6a' }));
+  out.push(path(`M${x0} 236q60 -8 120 -2t100 -6t120 4t140 -2V330H${x0}Z`, { fill: evening ? '#4a3a4a' : '#8a9a6a' }));
   out.push(inked(`M${x0 + 150} 232h56v-8h6v-6h6v6h26v8h12v6h-106z`, evening ? '#6a5a6a' : '#e8dcc0', 1.2));
   out.push(path(`M${x0 + 150} 238h106`, { stroke: evening ? '#4a3a4a' : '#c86a4a', sw: 3 }));
   const rr = rng(67);
@@ -973,10 +973,14 @@ export function blueLight(): string {
 }
 
 /** The turntable ladder's top section, leaning on the balcony's corner. */
+/** How far the ladder leans out: px to the right per px down. Whoever
+ *  climbs it moves along this, not straight down. */
+export const LADDER_SLANT = 30 / (470 - KU.ladder.y);
+
 export function ladder(): string {
   const s: string[] = [];
   const { x, y } = KU.ladder;
-  const bot: Pt = [x + 30, 470];
+  const bot: Pt = [x + LADDER_SLANT * (470 - y), 470];
   const dx = bot[0] - x;
   const dy = bot[1] - y;
   const len = Math.hypot(dx, dy);
