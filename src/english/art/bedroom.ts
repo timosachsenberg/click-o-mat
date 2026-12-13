@@ -54,17 +54,24 @@ export const BR = {
   bed: { x0: 0, x1: 242 },
   hole: { x: 276, y: 338 },
   poster: { x: 300, y: 140, w: 82, h: 108 },
-  desk: { x0: 362, x1: 602, top: 284, front: 296 },
+  /** The desk top, seen a little from above, and its front edge; the front
+   *  legs stand on the floor at `feet`. */
+  desk: { x0: 362, x1: 602, top: 296, front: 308, feet: 352 },
   carpet: { cx: 480, cy: 400, rx: 152, ry: 38 },
   photo: { x: 590, y: 150, w: 52, h: 58 },
-  shelf: { x0: 640, x1: 790, top: 104, boards: [150, 226, 300] },
-  cupboard: { x0: 798, x1: 848, top: 152 },
+  shelf: { x0: 640, x1: 790, top: 116, boards: [156, 228, 300] },
+  /** As tall as the door next to it. */
+  cupboard: { x0: 798, x1: 848, top: 206 },
   /** The attic door, in the right side wall: its two jambs, and where the
    *  open leaf ends when it lies flat against the wall. */
   door: { back: 858, front: 898, leafEnd: 950 },
   /** Peanut's spot on the lowest board (feet). */
   peanut: { x: 771, y: 300 },
 };
+
+/** How far the desk top came down from its first drawing (Kit is a kid: the
+ *  desk reaches her waist). The things on it, the lamp and the clock move with it. */
+export const DESK_DY = 12;
 
 // ---- small helpers --------------------------------------------------------------------
 
@@ -382,73 +389,75 @@ function carpet(): string {
   return s.join('');
 }
 
-/** The bed under the slope: patchwork quilt, messy pillow, the dark gap. */
+/** The bed under the slope: patchwork quilt, messy pillow, the dark gap. A
+ *  low kid's bed: the quilt's front edge is about at Kit's waist. */
 function bed(): string {
   const s: string[] = [];
   // Shadow, then the dark gap under the bed with a shoe and an old football.
   s.push(ellipse(122, 393, 132, 7, { fill: '#3a2010', opacity: 0.4 }));
-  s.push(rect(10, 356, 224, 37, { fill: 'url(#brUnder)' }));
+  s.push(rect(10, 360, 224, 33, { fill: 'url(#brUnder)' }));
   s.push(path('M38 388q2 -10 14 -10l10 1q8 2 12 9z', { fill: '#7a2a24', stroke: '#2a1418', sw: 1.2 }));
   s.push(path('M40 388h34', { stroke: '#d8d0c0', sw: 2, opacity: 0.5 }));
-  s.push(circle(198, 380, 10, { fill: '#5a5450', stroke: '#2a1418', sw: 1.2 }));
-  s.push(path('M193 376l5 -2l4 3l-2 5h-5z', { fill: '#2a2224' }));
+  s.push(circle(198, 381, 10, { fill: '#5a5450', stroke: '#2a1418', sw: 1.2 }));
+  s.push(path('M193 377l5 -2l4 3l-2 5h-5z', { fill: '#2a2224' }));
   s.push(path(puff(92, 388, 9, 4, 6, 3), { fill: '#6a5a58', opacity: 0.7 }));
   s.push(path(puff(232, 389, 6, 3, 5, 4), { fill: '#6a5a58', opacity: 0.6 }));
   // Headboard (left), with a heart cut-out.
-  s.push(inked(wobble([[-8, 394], [-8, 262], [0, 246], [14, 248], [20, 260], [20, 394]], { seed: 3, wobble: 1 }), BED_WOOD, 2.6));
-  s.push(path('M2 262v118', { stroke: BED_WOOD_LIGHT, sw: 3, opacity: 0.7 }));
-  s.push(path('M6 286q-4 -6 1 -9q3 -1 4 2q1 -3 4 -2q5 3 1 9l-5 5z', { fill: '#6a3a1e', stroke: INK, sw: 1 }));
+  s.push(inked(wobble([[-8, 394], [-8, 294], [0, 278], [14, 280], [20, 292], [20, 394]], { seed: 3, wobble: 1 }), BED_WOOD, 2.6));
+  s.push(path('M2 294v88', { stroke: BED_WOOD_LIGHT, sw: 3, opacity: 0.7 }));
+  s.push(path('M6 304q-4 -6 1 -9q3 -1 4 2q1 -3 4 -2q5 3 1 9l-5 5z', { fill: '#6a3a1e', stroke: INK, sw: 1 }));
   // Side rail.
-  s.push(inked('M14 348H236V362H14Z', BED_WOOD, 2.2));
-  s.push(line([16, 351], [234, 351], BED_WOOD_LIGHT, 1.6, 0.8));
+  s.push(inked('M14 352H236V364H14Z', BED_WOOD, 2.2));
+  s.push(line([16, 355], [234, 355], BED_WOOD_LIGHT, 1.6, 0.8));
   // Mattress top (seen from above) and the quilt hanging over the front.
-  const top: Pt[] = [[18, 300], [228, 300], [236, 322], [12, 322]];
-  const drape = wobble([[12, 322], [236, 322], [238, 354], [180, 357], [120, 353], [60, 358], [10, 355]], { seed: 9, wobble: 1.4 });
+  const top: Pt[] = [[18, 316], [228, 316], [236, 334], [12, 334]];
+  const drape = wobble([[12, 334], [236, 334], [238, 357], [180, 360], [120, 356], [60, 361], [10, 358]], { seed: 9, wobble: 1.4 });
   s.push(defs(`<clipPath id="brQuiltTop"><path d="${poly(top)}"/></clipPath><clipPath id="brQuiltDrape"><path d="${drape}"/></clipPath>`));
   const tp: string[] = [];
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 10; col++) {
-      const y0 = 300 + row * 11;
+      const y0 = 316 + row * 9;
       const x0 = 8 + col * 24 - row * 3;
-      tp.push(path(poly([[x0, y0], [x0 + 24, y0], [x0 + 21, y0 + 11], [x0 - 3, y0 + 11]]), { fill: QUILT[(col + row * 2) % 6] }));
+      tp.push(path(poly([[x0, y0], [x0 + 24, y0], [x0 + 21, y0 + 9], [x0 - 3, y0 + 9]]), { fill: QUILT[(col + row * 2) % 6] }));
     }
   }
-  tp.push(path('M14 311H232', { stroke: '#fff4dc', sw: 1, opacity: 0.8, extra: 'stroke-dasharray="3 2"' }));
+  tp.push(path('M14 325H232', { stroke: '#fff4dc', sw: 1, opacity: 0.8, extra: 'stroke-dasharray="3 2"' }));
   s.push(path(poly(top), { fill: QUILT[2] }));
   s.push(group(tp, undefined, 'clip-path="url(#brQuiltTop)"'));
   s.push(path(poly(top), { stroke: INK, sw: 2.2 }));
   const dp: string[] = [];
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 10; col++) {
-      dp.push(rect(8 + col * 24 + row * 12, 322 + row * 17, 24, 17, { fill: QUILT[(col + row + 3) % 6] }));
+      dp.push(rect(8 + col * 24 + row * 12, 334 + row * 13, 24, 13, { fill: QUILT[(col + row + 3) % 6] }));
     }
   }
-  dp.push(path('M8 339H240', { stroke: '#fff4dc', sw: 1, opacity: 0.8, extra: 'stroke-dasharray="3 2"' }));
-  for (let x = 32; x < 240; x += 24) dp.push(line([x, 322], [x + 2, 356], '#fff4dc', 0.8, 0.5));
+  dp.push(path('M8 347H240', { stroke: '#fff4dc', sw: 1, opacity: 0.8, extra: 'stroke-dasharray="3 2"' }));
+  for (let x = 32; x < 240; x += 24) dp.push(line([x, 334], [x + 2, 361], '#fff4dc', 0.8, 0.5));
   // Cel shading: folds, a shadow along the bottom.
-  dp.push(path('M60 324q8 14 4 32M150 324q-6 16 0 32', { stroke: '#2a1a40', sw: 3, opacity: 0.25 }));
-  dp.push(rect(8, 346, 236, 14, { fill: '#2a1a40', opacity: 0.22 }));
+  dp.push(path('M60 336q8 11 4 25M150 336q-6 12 0 25', { stroke: '#2a1a40', sw: 3, opacity: 0.25 }));
+  dp.push(rect(8, 351, 236, 12, { fill: '#2a1a40', opacity: 0.22 }));
   s.push(group(dp, undefined, 'clip-path="url(#brQuiltDrape)"'));
   s.push(path(drape, { stroke: INK, sw: 2.4 }));
   // The quilt, kicked into a heap at the foot end.
-  s.push(inked(puff(196, 304, 30, 13, 5, 21, 0.18), QUILT[0], 2.2));
-  s.push(path('M176 300q12 -8 24 -2M188 312q10 -6 22 -2', { stroke: '#8a1a1a', sw: 1.6, opacity: 0.6 }));
-  s.push(path('M184 296q8 -4 18 -2', { stroke: '#ff9a7a', sw: 2, opacity: 0.8 }));
+  s.push(inked(puff(196, 320, 30, 11, 5, 21, 0.18), QUILT[0], 2.2));
+  s.push(path('M176 317q12 -7 24 -2M188 327q10 -5 22 -2', { stroke: '#8a1a1a', sw: 1.6, opacity: 0.6 }));
+  s.push(path('M184 313q8 -4 18 -2', { stroke: '#ff9a7a', sw: 2, opacity: 0.8 }));
   // The messy pillow, dented where a head was.
-  s.push(inked(blob([[24, 302], [36, 286], [66, 284], [80, 296], [72, 312], [34, 314]]), '#eef4fa', 2.2));
-  s.push(path('M30 300q20 -8 44 -2M34 308q16 -4 32 0', { stroke: '#8ab0d8', sw: 2, opacity: 0.7 }));
-  s.push(path('M46 296q6 4 14 0', { stroke: '#9ab0c8', sw: 1.6 }));
+  s.push(inked(blob([[24, 320], [36, 304], [66, 302], [80, 314], [72, 328], [34, 330]]), '#eef4fa', 2.2));
+  s.push(path('M30 318q20 -8 44 -2M34 325q16 -4 32 0', { stroke: '#8ab0d8', sw: 2, opacity: 0.7 }));
+  s.push(path('M46 313q6 4 14 0', { stroke: '#9ab0c8', sw: 1.6 }));
   // A sock that escaped.
-  s.push(inked('M98 302l10 -2l2 6l8 1l-1 6l-12 -1z', '#f2c230', 1.4));
-  s.push(path('M100 305l8 -1', { stroke: '#d8433a', sw: 1.6 }));
+  s.push(inked('M98 320l10 -2l2 5l8 1l-1 5l-12 -1z', '#f2c230', 1.4));
+  s.push(path('M100 322l8 -1', { stroke: '#d8433a', sw: 1.6 }));
   // Footboard (right).
-  s.push(inked(wobble([[226, 394], [226, 300], [232, 290], [242, 292], [246, 302], [246, 394]], { seed: 5, wobble: 0.8 }), BED_WOOD, 2.4));
-  s.push(circle(236, 288, 5, { fill: BED_WOOD_LIGHT, stroke: INK, sw: 1.6 }));
-  s.push(path('M230 304v84', { stroke: BED_WOOD_LIGHT, sw: 2.4, opacity: 0.7 }));
+  s.push(inked(wobble([[226, 394], [226, 322], [232, 312], [242, 314], [246, 324], [246, 394]], { seed: 5, wobble: 0.8 }), BED_WOOD, 2.4));
+  s.push(circle(236, 310, 5, { fill: BED_WOOD_LIGHT, stroke: INK, sw: 1.6 }));
+  s.push(path('M230 326v62', { stroke: BED_WOOD_LIGHT, sw: 2.4, opacity: 0.7 }));
   return s.join('');
 }
 
-/** Over the bed: fairy lights along the slope, a school pennant, a drawing. */
+/** Over the bed: fairy lights along the slope, a school pennant, a drawing,
+ *  and a calendar (it's Monday). */
 function overBed(): string {
   const s: string[] = [];
   const pts: Pt[] = [];
@@ -467,9 +476,9 @@ function overBed(): string {
     s.push(ellipse(x, y + 3.5, 2.2, 3, { fill: c, stroke: INK, sw: 0.8 }));
   });
   // HILLTOP pennant.
-  s.push(inked('M50 214L130 226L50 238Z', '#d8352a', 1.8));
-  s.push(rect(46, 210, 5, 32, { fill: '#8a5a2a', stroke: INK, sw: 1.2 }));
-  s.push(text(82, 229, 'HILLTOP', { size: 8, fill: '#ffffff', rotate: 8, stroke: '#8a1a14', sw: 1.4 }));
+  s.push(inked('M50 236L130 248L50 260Z', '#d8352a', 1.8));
+  s.push(rect(46, 232, 5, 32, { fill: '#8a5a2a', stroke: INK, sw: 1.2 }));
+  s.push(text(82, 251, 'HILLTOP', { size: 8, fill: '#ffffff', rotate: 8, stroke: '#8a1a14', sw: 1.4 }));
   // Kit's elephant drawing, pinned up with tape.
   s.push(group([
     inked('M0 0h46v38h-46z', '#fffaf0', 1.6),
@@ -478,7 +487,19 @@ function overBed(): string {
     circle(26, 18, 1.4, { fill: '#2a2a3a' }),
     path('M6 8l4 -3l2 4M36 6l3 3', { stroke: '#f2c230', sw: 1.6 }),
     rect(18, -3, 10, 6, { fill: '#f4f0c0', opacity: 0.8 }),
-  ], 'translate(150 200) rotate(-4)'));
+  ], 'translate(144 222) rotate(-4)'));
+  // A calendar: MON, and today is circled in red.
+  const grid: string[] = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) grid.push(rect(4 + c * 6, 16 + r * 5, 4, 3, { fill: '#c8c0b0' }));
+  s.push(group([
+    path('M17 -6v6', { stroke: INK, sw: 1.2 }),
+    circle(17, -7, 1.6, { fill: '#b0b0b8', stroke: INK, sw: 0.8 }),
+    inked('M0 0h34v38h-34z', '#fffaf0', 1.6),
+    rect(0, 0, 34, 12, { fill: '#d8352a', stroke: INK, sw: 1.4 }),
+    text(17, 9.4, 'MON', { size: 8.5, fill: '#ffffff', weight: 900 }),
+    ...grid,
+    ellipse(6, 22.5, 4.6, 3.6, { stroke: '#d8352a', sw: 1.4 }),
+  ], 'translate(198 236) rotate(3)'));
   return s.join('');
 }
 
@@ -507,16 +528,16 @@ function photo(): string {
 
 /** The desk under the window (the lamp and the alarm clock are layers). */
 function desk(): string {
-  const { x0, x1, top, front } = BR.desk;
+  const { x0, x1, top, front, feet } = BR.desk;
   const s: string[] = [];
-  s.push(ellipse((x0 + x1) / 2, 352, (x1 - x0) / 2 + 6, 5, { fill: '#3a2010', opacity: 0.35 }));
+  s.push(ellipse((x0 + x1) / 2, feet, (x1 - x0) / 2 + 6, 5, { fill: '#3a2010', opacity: 0.35 }));
   // Under the desk: shadow, the back legs, a waste-paper basket.
-  s.push(rect(x0 + 8, front + 16, x1 - x0 - 16, 30, { fill: '#2a1a18', opacity: 0.35 }));
-  for (const lx of [x0 + 14, x1 - 20]) s.push(inked(`M${lx} ${front + 14}h6v30h-6z`, '#7a4a24', 1.4));
-  s.push(inked('M538 322h26l-3 24h-20z', '#6ab0c8', 1.8));
-  s.push(path('M541 328h20M542 334h18M543 340h16', { stroke: '#3a7a98', sw: 1 }));
-  s.push(inked(puff(546, 320, 6, 4, 5, 8), '#f4f0e0', 1.2));
-  s.push(inked(puff(557, 319, 5, 4, 5, 9), '#f4f0e0', 1.2));
+  s.push(rect(x0 + 8, front + 16, x1 - x0 - 16, feet - front - 26, { fill: '#2a1a18', opacity: 0.35 }));
+  for (const lx of [x0 + 14, x1 - 20]) s.push(inked(`M${lx} ${front + 14}h6V${feet - 10}h-6z`, '#7a4a24', 1.4));
+  s.push(inked('M540 329h24l-3 20h-18z', '#6ab0c8', 1.8));
+  s.push(path('M543 334h18M544 339h16M545 344h14', { stroke: '#3a7a98', sw: 1 }));
+  s.push(inked(puff(548, 328, 6, 4, 5, 8), '#f4f0e0', 1.2));
+  s.push(inked(puff(558, 327, 5, 4, 5, 9), '#f4f0e0', 1.2));
   // The top, seen a little from above, and its front edge with a drawer.
   s.push(inked(poly([[x0 + 6, top], [x1 - 6, top], [x1, front], [x0, front]]), DESK_TOP, 2.2));
   s.push(path(`M${x0 + 10} ${top + 3}L${x1 - 10} ${top + 3}`, { stroke: '#e8b07a', sw: 1.4, opacity: 0.8 }));
@@ -527,16 +548,21 @@ function desk(): string {
   // A sticker on the drawer: an elephant, of course.
   s.push(circle(x0 + 30, front + 8, 5, { fill: '#f2c230', stroke: INK, sw: 1 }));
   s.push(tinyElephant(x0 + 30, front + 8.6, 0.55, '#3a74c8'));
-  // Front legs.
+  // Front legs, down to the floor.
   for (const lx of [x0 + 2, x1 - 12]) {
-    s.push(inked(`M${lx} ${front + 16}h10l-1 40h-8z`, DESK_WOOD, 2));
-    s.push(line([lx + 3, front + 18], [lx + 3, front + 52], '#d8985a', 1.4, 0.7));
+    s.push(inked(`M${lx} ${front + 16}h10l-1 ${feet - front - 16}h-8z`, DESK_WOOD, 2));
+    s.push(line([lx + 3, front + 18], [lx + 3, feet - 4], '#d8985a', 1.4, 0.7));
   }
   return s.join('');
 }
 
-/** On the desk: the empty glass, the torn box, the postcard, the homework. */
+/** On the desk: the empty glass, the torn box, the postcard, the homework
+ *  (drawn for the old desk height, moved down onto the lower top). */
 function deskThings(): string {
+  return group(deskThingsAt(), `translate(0 ${DESK_DY})`);
+}
+
+function deskThingsAt(): string {
   const s: string[] = [];
   // The empty glass — and one last drop at the bottom.
   s.push(ellipse(432, 289, 9, 2.4, { fill: '#2a1a18', opacity: 0.25 }));
@@ -616,21 +642,26 @@ function shelf(): string {
   s.push(inked(`M${x0 + 72} ${BR.base - 22}h44v12h-44z`, '#5a94de', 1.4));
   s.push(inked(`M${x0 + 76} ${BR.base - 32}h38v10h-38z`, '#f2c230', 1.4));
   // Middle board: the football, a little cup.
-  const fb: Pt = [702, 207];
+  const fb: Pt = [702, boards[1] - 19];
   s.push(circle(fb[0], fb[1], 17, { fill: '#fafaf6', stroke: INK, sw: 2.2 }));
   s.push(path(`M${fb[0] - 5} ${fb[1] - 6}l5 -3.5l5 3.5l-2 6h-6z`, { fill: '#2a2430' }));
   s.push(path(`M${fb[0] - 16} ${fb[1] + 2}l5 -3l3 4l-3 6h-3M${fb[0] + 16} ${fb[1] + 1}l-5 -3l-3 4l3 6h3M${fb[0] - 4} ${fb[1] + 16}l2 -6h6l2 6`, { fill: '#2a2430', stroke: '#2a2430', sw: 0.8 }));
   s.push(path(`M${fb[0] - 10} ${fb[1] - 10}a14 14 0 0 1 8 -5`, { stroke: '#ffffff', sw: 2.4 }));
   s.push(path(`M${fb[0] + 8} ${fb[1] + 10}a14 14 0 0 1 -12 5`, { stroke: '#c8c4b8', sw: 2.4 }));
-  s.push(inked('M742 222h16v4h-16zM746 210h8l-1 12h-6zM742 206q-4 4 4 8M758 206q4 4 -4 8', '#e8c050', 1.4));
-  s.push(inked('M743 203h14l-2 8h-10z', '#e8c050', 1.4));
-  s.push(path('M760 224q2 -14 10 -16', { stroke: '#5aa84a', sw: 2 }));
-  s.push(inked(blob([[766, 212], [774, 206], [778, 212], [772, 218]]), '#6ac05a', 1.2));
+  s.push(group([
+    inked('M742 222h16v4h-16zM746 210h8l-1 12h-6zM742 206q-4 4 4 8M758 206q4 4 -4 8', '#e8c050', 1.4),
+    inked('M743 203h14l-2 8h-10z', '#e8c050', 1.4),
+    path('M760 224q2 -14 10 -16', { stroke: '#5aa84a', sw: 2 }),
+    inked(blob([[766, 212], [774, 206], [778, 212], [772, 218]]), '#6ac05a', 1.2),
+  ], `translate(0 ${boards[1] - 226})`));
   // Lowest board: the five toy elephants (the sixth is a layer).
   const y = boards[2];
-  s.push(toyWooden(661, y) + toyPink(683, y) + toyHat(705, y) + toyWobble(731, y) + toyRubber(754, y));
+  s.push(toyWooden(TOYS[0], y) + toyPink(TOYS[1], y) + toyHat(TOYS[2], y) + toyWobble(TOYS[3], y) + toyRubber(TOYS[4], y));
   return s.join('');
 }
+
+/** Where the five toy elephants stand on the lowest board (their middles). */
+export const TOYS = [658, 680, 701, 724, 749];
 
 function toyWooden(x: number, y: number): string {
   return [
@@ -668,45 +699,69 @@ function toyHat(x: number, y: number): string {
   ].join('');
 }
 
+/** Mr Wobble: big, soft and grey-blue, a floppy ear, a curled trunk, one
+ *  sewn-on button eye (and a patch where the other one was). */
 function toyWobble(x: number, y: number): string {
+  const FUR = '#8aa0c8';
   return [
-    inked(blob([[x - 15, y], [x - 16, y - 16], [x - 6, y - 26], [x + 8, y - 26], [x + 15, y - 14], [x + 14, y]]), '#8aa0c8', 1.8),
-    inked(blob([[x - 14, y - 26], [x - 6, y - 34], [x + 2, y - 28], [x - 4, y - 16], [x - 14, y - 18]]), '#a4b8dc', 1.4),
-    path(`M${x + 12} ${y - 18}q8 4 6 14q-2 3 -5 1`, { stroke: INK, sw: 1.6, fill: '#8aa0c8' }),
-    circle(x + 6, y - 20, 2.6, { fill: '#2a2a3a', stroke: '#e8e8f0', sw: 0.8 }),
-    circle(x + 5, y - 21, 0.7, { fill: '#ffffff' }),
-    path(`M${x - 8} ${y - 6}h6M${x + 2} ${y - 6}h6`, { stroke: '#5a7098', sw: 1.4 }),
-    path(`M${x - 4} ${y - 12}l3 3m0 -3l-3 3`, { stroke: '#5a7098', sw: 1 }),
-    path(`M${x - 10} ${y - 20}q4 -4 10 -3`, { stroke: '#c0d0ec', sw: 1.6 }),
+    // Body: a soft sitting lump, with stubby front legs.
+    inked(blob([[x - 14, y], [x - 15, y - 13], [x - 8, y - 21], [x + 4, y - 22], [x + 12, y - 14], [x + 12, y]]), FUR, 1.8),
+    inked(`M${x - 7} ${y}v-7q0 -3 3 -3q3 0 3 3v7z`, '#9cb0d4', 1.2),
+    inked(`M${x + 2} ${y}v-7q0 -3 3 -3q3 0 3 3v7z`, '#9cb0d4', 1.2),
+    path(`M${x - 6} ${y - 1.5}h4M${x + 3} ${y - 1.5}h4`, { stroke: '#5a7098', sw: 0.9 }),
+    // A stitched seam down his tummy.
+    path(`M${x - 10} ${y - 12}l2 2m1 -2l2 2m1 -2l2 2`, { stroke: '#5a7098', sw: 0.9 }),
+    // Head, big and round.
+    inked(blob([[x - 6, y - 21], [x - 3, y - 33], [x + 8, y - 36], [x + 16, y - 28], [x + 14, y - 19], [x + 3, y - 16]]), '#94aad0', 1.8),
+    // The floppy ear, hanging down over the side.
+    inked(blob([[x - 2, y - 32], [x - 13, y - 32], [x - 16, y - 22], [x - 10, y - 14], [x - 3, y - 20]]), '#a8bce0', 1.5),
+    path(`M${x - 5} ${y - 29}q-6 1 -7 8`, { stroke: '#7088b0', sw: 1.1 }),
+    // The trunk: down and curled up at the end.
+    path(`M${x + 14} ${y - 23}q6 2 6 9q0 6 -5 5q-3 -1 -1 -4`, { stroke: INK, sw: 5.2 }),
+    path(`M${x + 14} ${y - 23}q6 2 6 9q0 6 -5 5q-3 -1 -1 -4`, { stroke: FUR, sw: 3 }),
+    // The button eye, sewn on with a cross of thread, and the patch.
+    circle(x + 9, y - 28, 3, { fill: '#e8c050', stroke: INK, sw: 1 }),
+    path(`M${x + 7.6} ${y - 29.4}l2.8 2.8m0 -2.8l-2.8 2.8`, { stroke: '#7a4a1a', sw: 0.8 }),
+    path(`M${x + 1} ${y - 30}l3 -1l1 3l-3 1z`, { fill: '#c8a0c8', stroke: '#5a7098', sw: 0.7 }),
+    path(`M${x + 6} ${y - 21}q3 2 6 0`, { stroke: INK, sw: 1 }),
+    // Soft highlights.
+    path(`M${x - 9} ${y - 17}q4 -4 10 -4`, { stroke: '#c0d0ec', sw: 1.6 }),
+    path(`M${x + 1} ${y - 33}q4 -2 8 -1`, { stroke: '#d0dcf2', sw: 1.4 }),
   ].join('');
 }
 
+/** A small blue elephant-shaped rubber (eraser), a bit rubbed off at the trunk. */
 function toyRubber(x: number, y: number): string {
-  return [
-    inked(`M${x - 7} ${y}v-6q0 -5 6 -5q5 0 6 3l3 1v3l-2 0v4h-2v-2h-6v2z`, '#5aa0e8', 1.2),
-    circle(x + 3, y - 8, 0.8, { fill: INK }),
-    path(`M${x - 5} ${y - 3}h7`, { stroke: '#8ac0f4', sw: 1 }),
-  ].join('');
+  return group([
+    inked(`M-7 0v-6q0 -5 6 -5q5 0 6 3l3 1v3l-2 0v4h-2v-2h-6v2z`, '#5aa0e8', 1.1),
+    path('M5 -8l3 1v3l-2 0', { fill: '#f0f4fa', stroke: INK, sw: 0.8 }),
+    circle(2.5, -8, 0.8, { fill: INK }),
+    path('M-5 -3h7', { stroke: '#8ac0f4', sw: 1 }),
+    path('M-4 -9q2 -1 4 -1', { stroke: '#c8e2fa', sw: 0.9 }),
+  ], `translate(${x} ${y}) scale(1.2)`);
 }
 
-/** The pale-yellow cupboard, and Grandpa's old suitcase on top of it. */
+/** The pale-yellow cupboard, Grandpa's old suitcase on top of it, and on
+ *  the suitcase a little globe (Grandpa marks his trips on it). */
 function cupboard(): string {
   const { x0, x1, top } = BR.cupboard;
   const s: string[] = [];
-  s.push(ellipse((x0 + x1) / 2, BR.base + 2, (x1 - x0) / 2 + 5, 4, { fill: '#2a1a18', opacity: 0.35 }));
+  const mid = (x0 + x1) / 2;
+  const knobY = Math.round((top + BR.base) / 2) - 4;
+  s.push(ellipse(mid, BR.base + 2, (x1 - x0) / 2 + 5, 4, { fill: '#2a1a18', opacity: 0.35 }));
   s.push(inked(`M${x0} ${top}H${x1}V${BR.base - 2}H${x0}Z`, CUPBOARD, 2.4));
   s.push(path(`M${x1 - 7} ${top + 6}V${BR.base - 8}H${x1 - 2}V${top + 6}Z`, { fill: CUPBOARD_SHADE }));
   s.push(inked(`M${x0 - 4} ${top - 8}H${x1 + 4}V${top}H${x0 - 4}Z`, CUPBOARD, 2));
-  const mid = (x0 + x1) / 2;
   s.push(line([mid, top + 6], [mid, BR.base - 14], INK, 1.8));
-  for (const [dx0, dx1] of [[x0 + 4, mid - 3], [mid + 3, x1 - 4]]) s.push(rect(dx0, top + 12, dx1 - dx0, BR.base - top - 34, { stroke: CUPBOARD_SHADE, sw: 1.6 }, 2));
-  s.push(circle(mid - 5, 250, 2.6, { fill: '#e8c050', stroke: INK, sw: 1.2 }));
-  s.push(circle(mid + 5, 250, 2.6, { fill: '#e8c050', stroke: INK, sw: 1.2 }));
+  for (const [dx0, dx1] of [[x0 + 4, mid - 3], [mid + 3, x1 - 4]]) s.push(rect(dx0, top + 10, dx1 - dx0, BR.base - top - 30, { stroke: CUPBOARD_SHADE, sw: 1.6 }, 2));
+  s.push(circle(mid - 5, knobY, 2.6, { fill: '#e8c050', stroke: INK, sw: 1.2 }));
+  s.push(circle(mid + 5, knobY, 2.6, { fill: '#e8c050', stroke: INK, sw: 1.2 }));
   s.push(inked(`M${x0} ${BR.base - 14}H${x1}V${BR.base - 2}H${x0}Z`, '#e8d088', 1.6));
   s.push(path(`M${x0 + 4} ${top + 4}V${BR.base - 18}`, { stroke: '#fff8d0', sw: 2, opacity: 0.8 }));
   // A sticker: a sun with a face (from Hilltop School).
-  s.push(circle(x0 + 12, 196, 5, { fill: '#f2c230', stroke: INK, sw: 1 }));
-  s.push(path(`M${x0 + 10} ${195}h0.1M${x0 + 14} 195h0.1M${x0 + 10} 198q2 2 4 0`, { stroke: INK, sw: 1 }));
+  const sy = top + 30;
+  s.push(circle(x0 + 12, sy, 5, { fill: '#f2c230', stroke: INK, sw: 1 }));
+  s.push(path(`M${x0 + 10} ${sy - 1}h0.1M${x0 + 14} ${sy - 1}h0.1M${x0 + 10} ${sy + 2}q2 2 4 0`, { stroke: INK, sw: 1 }));
   // Grandpa's old suitcase with travel stickers.
   s.push(inked(`M${x0 - 2} ${top - 8}v-22h50v22z`, '#8a5a32', 2));
   s.push(path(`M${x0 + 16} ${top - 30}v-5h14v5`, { stroke: INK, sw: 2.2 }));
@@ -714,15 +769,29 @@ function cupboard(): string {
   s.push(rect(x0 + 20, top - 25, 12, 8, { fill: '#5ab0e8', stroke: INK, sw: 0.9 }));
   s.push(circle(x0 + 39, top - 17, 4, { fill: '#f2c230', stroke: INK, sw: 0.9 }));
   s.push(path(`M${x0 - 2} ${top - 20}h50`, { stroke: '#5a3418', sw: 1.2 }));
+  // The globe, on its little stand, behind the handle.
+  const gx = x0 + 36;
+  const gy = top - 52;
+  s.push(inked(`M${gx - 7} ${top - 30}h14l-2 -3h-10z`, '#6a4a2a', 1.2));
+  s.push(path(`M${gx} ${top - 33}v-6`, { stroke: INK, sw: 2.4 }));
+  s.push(circle(gx, gy, 12, { fill: '#5aaee8', stroke: INK, sw: 1.8 }));
+  s.push(path(`M${gx - 9} ${gy - 5}q4 -4 8 -2q2 4 -2 6q-4 1 -6 -4zM${gx + 2} ${gy + 2}q5 -2 7 2q-1 6 -5 6q-3 -3 -2 -8zM${gx - 6} ${gy + 4}q3 0 3 3l-2 3q-3 -2 -1 -6z`, { fill: '#6ac05a', stroke: '#2f7a2f', sw: 0.8 }));
+  s.push(path(`M${gx - 8} ${gy - 8}a12 12 0 0 1 9 -4`, { stroke: '#ffffff', sw: 1.6, opacity: 0.7 }));
+  s.push(path(`M${gx + 13} ${gy}a13 13 0 0 1 -11 13`, { stroke: '#c89a3a', sw: 2 }));
+  s.push(circle(gx + 4, gy - 1, 1.6, { fill: '#e8352a', stroke: INK, sw: 0.6 }));
   return s.join('');
 }
 
 /** The sun patch on the carpet: the round window, thrown on the floor. */
 function sunPatch(): string {
   const s: string[] = [];
-  s.push(defs(radial('brPatch', 552, 404, 84, [[0, '#fff2b0', 0.62], [0.75, '#ffd77a', 0.4], [1, '#ffd77a', 0]], 24)));
+  // Warm gold on the blue: a strong middle, soft edges.
+  // Gold on the blue carpet only reads as gold when it is nearly opaque in
+  // the middle (a thin yellow over blue turns grey); soft towards the edge.
+  s.push(defs(radial('brPatch', 552, 404, 84, [[0, '#ffd56a', 0.8], [0.5, '#ffc650', 0.66], [0.8, '#f7b448', 0.3], [1, '#f7b448', 0]], 24)));
   s.push(ellipse(552, 404, 84, 24, { fill: 'url(#brPatch)' }));
-  s.push(path('M552 382L554 426M476 402L628 406', { stroke: '#2a3a70', sw: 4, opacity: 0.12 }));
+  s.push(ellipse(548, 402, 40, 10, { fill: '#fff2c0', opacity: 0.3 }));
+  s.push(path('M552 384L553 424M480 402L624 405', { stroke: '#3a64b0', sw: 4, opacity: 0.45 }));
   return s.join('');
 }
 
@@ -740,7 +809,7 @@ export function bedroomBg(): string {
       linear('brFloor', 0, BR.base, 0, 450, [[0, '#b27438'], [0.4, FLOOR], [1, '#d49a58']]),
       linear('brFloorShade', 0, BR.base, 0, BR.base + 26, [[0, '#3a1a10', 0.4], [1, '#3a1a10', 0]]),
       linear('brStair', 0, 214, 0, 350, [[0, '#2a1a1e'], [0.6, '#4a2a22'], [1, '#a8603a']]),
-      linear('brUnder', 0, 356, 0, 393, [[0, '#120a0e'], [0.7, '#2a1a1a'], [1, '#4a2e22']]),
+      linear('brUnder', 0, 360, 0, 393, [[0, '#120a0e'], [0.7, '#2a1a1a'], [1, '#4a2e22']]),
       linear('brDesert', 0, BR.photo.y, 0, BR.photo.y + BR.photo.h, [[0, '#7ac8f0'], [0.6, '#f8e0a0'], [1, '#e8b860']]),
       radial('brCarpet', BR.carpet.cx, BR.carpet.cy - 6, BR.carpet.rx, [[0, '#4a80c8'], [1, '#2f5aa0']], BR.carpet.ry),
       `<clipPath id="brWallClip"><path clip-rule="evenodd" d="${poly(WALL_POLY)}${circlePath(cx, cy, glass)}"/></clipPath>`,
@@ -862,7 +931,7 @@ export function poster(crooked: boolean): string {
   return box(POSTER_BOX.x, POSTER_BOX.y, g + extra.join(''));
 }
 
-export const SHELFBOOKS_BOX = { x: 646, y: 106, w: 140, h: 46 };
+export const SHELFBOOKS_BOX = { x: 646, y: 118, w: 140, h: 40 };
 
 const BOOK_COLS = ['#d8433a', '#3a74c8', '#f2c230', '#5aa84a', '#8a5ad8', '#e86a4a', '#3aa8a0', '#f29ac0', '#d8a040', '#5a94de', '#2a3a5a'];
 
@@ -874,7 +943,7 @@ export function shelfBooks(fallen: boolean): string {
     let x = 652;
     BOOK_COLS.forEach((c, i) => {
       const w = 9 + ((i * 7) % 5);
-      const h = 30 + ((i * 11) % 9);
+      const h = 26 + ((i * 11) % 9);
       s.push(inked(`M${x} ${base}v${-h}h${w}v${h}z`, c, 1.4));
       s.push(rect(x + 2, base - h + 5, w - 4, 2, { fill: '#ffffff', opacity: 0.55 }));
       if (i === 10) s.push(circle(x + w / 2, base - h / 2, 2.6, { fill: '#fafaf6', stroke: '#ffffff', sw: 0.6 }));
@@ -885,11 +954,11 @@ export function shelfBooks(fallen: boolean): string {
     s.push(inked(`M${x + 2} ${base}v-14h10v14z`, '#c8c0b0', 1.4));
   } else {
     // What's left: toppled over, leaning, gaps.
-    s.push(inked(`M652 ${base}v-34h10v34z`, BOOK_COLS[0], 1.4));
-    s.push(group(inked(`M0 0v-32h11v32z`, BOOK_COLS[1], 1.4), `translate(666 ${base}) rotate(14)`));
+    s.push(inked(`M652 ${base}v-31h10v31z`, BOOK_COLS[0], 1.4));
+    s.push(group(inked(`M0 0v-29h11v29z`, BOOK_COLS[1], 1.4), `translate(666 ${base}) rotate(14)`));
     s.push(inked(`M690 ${base}h40v-9h-40z`, BOOK_COLS[3], 1.4));
     s.push(inked(`M693 ${base - 9}h34v-8h-34z`, BOOK_COLS[6], 1.4));
-    s.push(group(inked(`M0 0v-30h10v30z`, BOOK_COLS[10], 1.4), `translate(752 ${base}) rotate(-22)`));
+    s.push(group(inked(`M0 0v-28h10v28z`, BOOK_COLS[10], 1.4), `translate(752 ${base}) rotate(-22)`));
     s.push(inked(`M766 ${base}v-14h10v14z`, '#c8c0b0', 1.4));
   }
   return box(SHELFBOOKS_BOX.x, SHELFBOOKS_BOX.y, s.join(''));
@@ -1055,9 +1124,9 @@ export const PEANUT_FRAMES: SvgImageAsset[] = [0, 1, 2, 3].map((f) => ({
 
 // ---- the lamp, its light, the alarm clock ---------------------------------------------------
 
-export const LAMP_BOX = { x: 352, y: 212, w: 76, h: 80 };
+export const LAMP_BOX = { x: 352, y: 212 + DESK_DY, w: 76, h: 80 };
 /** Where the lamp stands (its pivot when it wobbles). */
-export const LAMP_FOOT = { x: 378, y: 290 };
+export const LAMP_FOOT = { x: 378, y: 290 + DESK_DY };
 
 /** The green elephant lamp: the elephant holds the shade with its trunk. */
 export function lamp(): string {
@@ -1081,10 +1150,10 @@ export function lamp(): string {
   s.push(inked('M410 226l14 2l2 18l-22 -2z', '#f2c230', 1.8));
   s.push(path('M412 228l10 1.6', { stroke: '#fff4b0', sw: 1.4 }));
   s.push(ellipse(415, 245, 11, 2.4, { fill: '#fff4c8', stroke: INK, sw: 1.2 }));
-  return box(LAMP_BOX.x, LAMP_BOX.y, s.join(''));
+  return box(LAMP_BOX.x, LAMP_BOX.y, group(s, `translate(0 ${DESK_DY})`));
 }
 
-export const LAMPGLOW_BOX = { x: 340, y: 196, w: 280, h: 120 };
+export const LAMPGLOW_BOX = { x: 340, y: 196 + DESK_DY, w: 280, h: 120 };
 
 /** The lamp switched on: warm light from the shade onto the desk. */
 export function lampGlow(): string {
@@ -1094,17 +1163,17 @@ export function lampGlow(): string {
   s.push(path('M405 246L426 248L470 294L370 294Z', { fill: 'url(#brCone)' }));
   s.push(glow('brLampPool', 420, 292, 70, '#ffe08a', 0.5, 9));
   s.push(glow('brLampWall', 410, 238, 120, '#ffe7a0', 0.18, 80));
-  return box(LAMPGLOW_BOX.x, LAMPGLOW_BOX.y, s.join(''));
+  return box(LAMPGLOW_BOX.x, LAMPGLOW_BOX.y, group(s, `translate(0 ${DESK_DY})`));
 }
 
-export const CLOCK_BOX = { x: 566, y: 244, w: 40, h: 48 };
-const CLK = { x: 586, y: 271, r: 12.5 };
+export const CLOCK_BOX = { x: 566, y: 244 + DESK_DY, w: 40, h: 48 };
+const CLK = { x: 586, y: 271 + DESK_DY, r: 12.5 };
 
 /** The red alarm clock with two bells, at ten to eight. */
 export function alarmClock(): string {
   const { x, y, r } = CLK;
   const s: string[] = [];
-  s.push(ellipse(x, 289, 14, 2, { fill: '#2a1a18', opacity: 0.3 }));
+  s.push(ellipse(x, y + 18, 14, 2, { fill: '#2a1a18', opacity: 0.3 }));
   s.push(path(`M${x - 8} ${y + 10}l-4 8M${x + 8} ${y + 10}l4 8`, { stroke: INK, sw: 3 }));
   s.push(path(`M${x - 8} ${y - 11}q8 -8 16 0`, { stroke: INK, sw: 2 }));
   for (const bx of [x - 9, x + 9]) {
@@ -1145,28 +1214,29 @@ export const CLOCKHAND_FRAMES: SvgImageAsset[] = Array.from({ length: 12 }, (_, 
 
 // ---- the chair (an occluder) --------------------------------------------------------------
 
-export const CHAIR_BOX = { x: 440, y: 286, w: 90, h: 104 };
+export const CHAIR_BOX = { x: 440, y: 298, w: 90, h: 92 };
 
-/** Kit's red chair, pulled out from the desk, seen from behind. */
+/** Kit's red chair, pulled out from the desk, seen from behind (a kid's
+ *  chair: the backrest comes up to the desk top). */
 export function chair(): string {
   const s: string[] = [];
   s.push(ellipse(484, 386, 34, 4, { fill: '#2a1a18', opacity: 0.35 }));
   // Far legs (towards the desk), the seat, the near legs and the backrest.
-  for (const lx of [462, 502]) s.push(inked(`M${lx} 352h5v20h-5z`, '#a8442a', 1.4));
-  s.push(inked('M452 346L514 346L518 356L448 356Z', '#e2603e', 2));
-  s.push(path('M456 348H510', { stroke: '#ff9a72', sw: 1.6 }));
-  s.push(inked('M448 356H518V361H448Z', '#b8482c', 1.6));
-  s.push(inked(blob([[456, 345], [466, 340], [500, 340], [510, 345], [500, 350], [466, 350]]), '#f2c230', 1.6));
-  s.push(path('M470 344q12 -3 26 0', { stroke: '#fff0a0', sw: 1.4 }));
+  for (const lx of [462, 502]) s.push(inked(`M${lx} 354h5v18h-5z`, '#a8442a', 1.4));
+  s.push(inked('M452 348L514 348L518 358L448 358Z', '#e2603e', 2));
+  s.push(path('M456 350H510', { stroke: '#ff9a72', sw: 1.6 }));
+  s.push(inked('M448 358H518V363H448Z', '#b8482c', 1.6));
+  s.push(inked(blob([[456, 347], [466, 342], [500, 342], [510, 347], [500, 352], [466, 352]]), '#f2c230', 1.6));
+  s.push(path('M470 346q12 -3 26 0', { stroke: '#fff0a0', sw: 1.4 }));
   for (const lx of [450, 510]) {
-    s.push(inked(`M${lx} 300h7v86h-7z`, '#d8573a', 1.8));
-    s.push(line([lx + 2, 304], [lx + 2, 382], '#ff9a72', 1.2, 0.8));
+    s.push(inked(`M${lx} 312h7v74h-7z`, '#d8573a', 1.8));
+    s.push(line([lx + 2, 316], [lx + 2, 382], '#ff9a72', 1.2, 0.8));
   }
-  s.push(inked('M444 294q40 -10 78 0v12q-39 -8 -78 0z', '#d8573a', 2));
-  s.push(path('M450 297q34 -7 66 0', { stroke: '#ff9a72', sw: 1.6 }));
-  s.push(inked('M457 318h53v7h-53z', '#c84e32', 1.4));
+  s.push(inked('M444 306q40 -10 78 0v11q-39 -8 -78 0z', '#d8573a', 2));
+  s.push(path('M450 309q34 -7 66 0', { stroke: '#ff9a72', sw: 1.6 }));
+  s.push(inked('M457 327h53v6h-53z', '#c84e32', 1.4));
   // A heart cut into the top rail.
-  s.push(path('M480 300q-3 -4 0 -5.5q2 -0.6 3 1.2q1 -1.8 3 -1.2q3 1.5 0 5.5l-3 2.5z', { fill: '#7a2a1a', stroke: INK, sw: 0.8 }));
+  s.push(path('M480 312q-3 -4 0 -5.5q2 -0.6 3 1.2q1 -1.8 3 -1.2q3 1.5 0 5.5l-3 2.5z', { fill: '#7a2a1a', stroke: INK, sw: 0.8 }));
   return box(CHAIR_BOX.x, CHAIR_BOX.y, s.join(''));
 }
 
@@ -1242,7 +1312,7 @@ export function schoolBag(): string {
 export function sunbeam(): string {
   return [
     defs(
-      linear('brBeam', 480, 120, 556, 410, [[0, '#ffe9a0', 0.95], [0.7, '#ffd77a', 0.7], [1, '#ffd77a', 0.25]]),
+      linear('brBeam', 480, 120, 556, 410, [[0, '#ffe9a0', 0.95], [0.6, '#ffd060', 0.8], [1, '#ffb83a', 0.45]]),
       `<filter id="brBeamBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>`
     ),
     path('M420 150L540 112L636 384L476 424Z', { fill: 'url(#brBeam)', extra: 'filter="url(#brBeamBlur)"' }),
