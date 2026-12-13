@@ -1,0 +1,1307 @@
+import type { SvgImageAsset } from '../../engine/types';
+import {
+  INK,
+  blob,
+  circle,
+  defs,
+  ellipse,
+  glow,
+  grainDefs,
+  grainOverlay,
+  group,
+  inked,
+  line,
+  linear,
+  path,
+  poly,
+  puff,
+  radial,
+  rect,
+  rng,
+  text,
+  vignette,
+  type Pt,
+} from '../../game/art/toon';
+
+/**
+ * The Plums' kitchen at 21 Crumpet Street, eight ten on a sunny Monday —
+ * wider than a screen, so it scrolls. Left to right: the stairs down from
+ * Kit's attic (red runner, a banister in front), the cream fridge covered in
+ * family photos, the old black-and-cream oven pulled away from the wall (a
+ * dark slit behind its right end), the mint counter with Bubbles' bowl and
+ * the teapot under the plate cupboard, Dad's dripping pipe, the back window
+ * onto the garden behind the round table with Grandpa's Turbo-Toaster,
+ * Grandma's corner (armchair, knitting basket, the clock) and the hall with
+ * the coats, the shoe rack and the green front door.
+ *
+ * The garden is its own layer under the backdrop (a bird can fly past
+ * behind the window frame). Everything that changes or moves — the basket,
+ * the toast, the plate, the lamp, the cups, the clock's minute hand, the
+ * fish — is a small layer of its own. All functions draw in room
+ * coordinates (1280×450) and return SVG markup.
+ */
+
+export const KI = {
+  w: 1280,
+  h: 450,
+  /** Where the back wall meets the floor. */
+  base: 334,
+  /** The ceiling's lower edge at the back wall. */
+  ceil: 22,
+  /** The stairs climb to the left from the floor at x1; one step is run × rise. */
+  stairs: { x1: 172, rise: 22, run: 20 },
+  /** The banister's newel post (centre) and the handrail's height over the treads. */
+  newel: { x: 166, top: 258 },
+  fridge: { x: 180, y: 188, w: 112 },
+  /** Pulled forward: its front stands at y `front`, the counter's at `base`. */
+  oven: { x: 300, x1: 440, front: 356 },
+  /** The dark slit between the oven's right side and the counter. */
+  slit: { x: 446, x1: 462 },
+  coin: { x: 454, y: 329 },
+  counter: { x0: 462, x1: 640, top: 278 },
+  bowl: { x: 506, y: 250, r: 27 },
+  teapot: { x: 594, y: 262 },
+  cupboard: { x: 470, y: 96, w: 162, h: 104 },
+  pipe: { x: 654 },
+  /** The drip falls from the wet spot into the bucket. */
+  drip: { x: 678, y: 26, to: 318 },
+  bucket: { x: 678, y: 338 },
+  /** The glass of the back window. */
+  window: { x: 692, y: 100, w: 198, h: 140 },
+  /** The ceiling lamp: where its cord hangs from, and the shade's bottom. */
+  lamp: { x: 778, y: 94 },
+  toast: { x: 846, y: 14 },
+  table: { cx: 785, cy: 334, rx: 86, ry: 15, feet: 410 },
+  /** The toaster on the table: centre x, standing on y. */
+  toaster: { x: 768, y: 336 },
+  plate: { x: 832, y: 333 },
+  basket: { x: 1024, y: 342 },
+  clock: { x: 1000, y: 116, r: 24 },
+  hall: { x: 1062 },
+  door: { x: 1160, y: 150, w: 90 },
+};
+
+const n1 = (v: number) => Math.round(v * 10) / 10;
+const { base: BASE, ceil: CEIL } = KI;
+
+// ---- palette ------------------------------------------------------------------------
+
+const TILE = '#f2c94c';
+const MINT = '#8fd3b6';
+const MINT_SHADE = '#5fae92';
+const MINT_LIGHT = '#bdeed8';
+const CREAM = '#f4ead0';
+const CREAM_SHADE = '#d8c69c';
+const WOOD = '#c98b4a';
+const WOOD_SHADE = '#97602e';
+const WOOD_LIGHT = '#e6ad6c';
+const RED = '#d8352a';
+const RED_SHADE = '#a32a22';
+const CHROME = '#d4d9e2';
+const CHROME_SHADE = '#9aa2b0';
+const GREEN = '#3f8f4f';
+const GREEN_SHADE = '#2b6a39';
+const GREEN_LIGHT = '#66b475';
+const SKIN = '#f6cba2';
+const HAND = "'Comic Sans MS', 'Trebuchet MS', sans-serif";
+
+/** Where the back window's garden shows through the backdrop. */
+const WIN = KI.window;
+const SEE_THROUGH = `M${WIN.x} ${WIN.y}V${WIN.y + WIN.h}H${WIN.x + WIN.w}V${WIN.y}Z`;
+
+// ---- wall, ceiling, floor ------------------------------------------------------------------
+
+/** The yellow tiles (a pattern), a red-and-white border, the light on them. */
+function wall(): string {
+  const s: string[] = [];
+  const x1 = KI.hall.x;
+  s.push(rect(176, CEIL, x1 - 176, BASE - CEIL, { fill: 'url(#kiTile)' }));
+  // The border row: red and white tiles, like the floor.
+  for (let x = 176, k = 0; x < x1; x += 13, k++) s.push(rect(x, 196, 13, 13, { fill: k % 2 ? '#f7efe2' : '#d84a3a' }));
+  s.push(path(`M176 196H${x1}M176 209H${x1}`, { stroke: '#a8302a', sw: 1.6 }));
+  // Morning sun round the window, shadow in the corners.
+  s.push(glow('kiSunWall', 790, 170, 330, '#fff6c8', 0.55, 200));
+  s.push(rect(176, CEIL, x1 - 176, BASE - CEIL, { fill: 'url(#kiWallShade)' }));
+  // The skirting board.
+  s.push(rect(176, BASE - 7, x1 - 176, 7, { fill: '#c98b4a', stroke: INK, sw: 1.6 }));
+  return s.join('');
+}
+
+/** The stairwell's wall: cream wallpaper with little flowers. */
+function stairWall(): string {
+  const s: string[] = [rect(0, 0, 178, BASE, { fill: '#f3dfa6' })];
+  const r = rng(3);
+  for (let y = 12; y < BASE; y += 22) {
+    for (let x = (y / 22) % 2 ? 6 : 17; x < 176; x += 22) {
+      const col = r() < 0.5 ? '#e0705a' : '#6aae7a';
+      s.push(circle(x, y, 2.4, { fill: col, opacity: 0.75 }) + circle(x, y, 0.9, { fill: '#fff6d8' }));
+    }
+  }
+  s.push(rect(0, 0, 178, BASE, { fill: 'url(#kiWallShade)' }));
+  // A trim where the wallpaper meets the tiles.
+  s.push(inked(`M172 ${CEIL}h8V${BASE}h-8z`, '#e8d7a8', 1.8));
+  return s.join('');
+}
+
+function ceiling(): string {
+  const s: string[] = [];
+  s.push(inked(poly([[-10, -10], [1290, -10], [1290, CEIL], [-10, CEIL]]), '#fbf3df', 2.4));
+  s.push(path(`M0 ${CEIL - 6}H1290`, { stroke: '#e6d6b2', sw: 4, opacity: 0.8 }));
+  s.push(path(`M0 ${CEIL + 2}H1290`, { stroke: '#b98a3a', sw: 3, opacity: 0.35 }));
+  // The stairwell up to the attic: a dark hole in the ceiling.
+  s.push(defs(linear('kiWell', 0, 0, 0, 90, [[0, '#1a1022'], [1, '#5a3a3a']])));
+  s.push(inked(`M-10 -10H74L56 ${CEIL + 30}L-10 ${CEIL + 64}Z`, 'url(#kiWell)', 2.4));
+  // Dad's shower is upstairs: a wet stain round the pipe, a crack.
+  s.push(path(blob([[612, 2], [668, -2], [722, 4], [716, 20], [690, 24], [650, 23], [618, 18]]), { fill: '#a8b8c0', opacity: 0.55 }));
+  s.push(path(blob([[630, 6], [668, 4], [704, 8], [696, 18], [660, 19], [636, 15]]), { fill: '#8a9ca8', opacity: 0.5 }));
+  s.push(path('M560 6l14 4l8 -3l12 6', { stroke: '#c8b48a', sw: 1.2 }));
+  return s.join('');
+}
+
+/** Red-and-white checks running back to the wall. */
+function floor(): string {
+  const s: string[] = [];
+  const VX = 640;
+  const VY = -1300;
+  const xAt = (x: number, y: number) => VX + ((x - VX) * (y - VY)) / (BASE - VY);
+  const rows = [BASE, 344, 356, 370, 386, 405, 426, 450, 478];
+  for (let i = 0; i < rows.length - 1; i++) {
+    for (let x = -460, j = 0; x < 1740; x += 44, j++) {
+      const q: Pt[] = [
+        [xAt(x, rows[i]), rows[i]],
+        [xAt(x + 44, rows[i]), rows[i]],
+        [xAt(x + 44, rows[i + 1]), rows[i + 1]],
+        [xAt(x, rows[i + 1]), rows[i + 1]],
+      ];
+      s.push(path(poly(q), { fill: (i + j) % 2 ? '#f7efe2' : '#d84a3a' }));
+    }
+  }
+  // Grout lines.
+  for (const y of rows) s.push(path(`M0 ${y}H1280`, { stroke: '#8a2a24', sw: 0.8, opacity: 0.35 }));
+  s.push(rect(0, BASE, 1280, 120, { fill: 'url(#kiFloorShade)' }));
+  // A soft shine where the window light hits the tiles.
+  s.push(glow('kiFloorSun', 760, 420, 260, '#fff6d0', 0.3, 40));
+  return group(s, undefined, 'clip-path="url(#kiFloorClip)"');
+}
+
+// ---- the stairs ----------------------------------------------------------------------------
+
+/** The stairs, side on against the wall: wooden steps under a red runner
+ *  with brass rods, the stringer, panelling with a little cupboard door
+ *  below. (The banister in front is a layer of its own.) */
+function stairs(): string {
+  const { x1, rise, run } = KI.stairs;
+  const s: string[] = [];
+  const steps = 12;
+  const nose = (k: number): Pt => [x1 - run * (k - 1), BASE - rise * k];
+  // The underside: panelling from the floor up to the stringer.
+  const slope = rise / run;
+  const under: Pt[] = [[x1, BASE], [x1 - 6, BASE - 26]];
+  under.push([-10, BASE - 26 - (x1 - 6 + 10) * slope], [-10, BASE]);
+  s.push(inked(poly(under), '#dcb070', 2.4));
+  for (let x = 20; x < x1 - 10; x += 26) {
+    const top = BASE - 30 - (x1 - x - 6) * slope;
+    s.push(path(`M${x} ${BASE - 8}V${n1(top + 6)}`, { stroke: '#b98a4a', sw: 1.4 }));
+  }
+  // The under-stairs cupboard door, with a heart.
+  s.push(inked(`M60 ${BASE - 2}V250h50V${BASE - 2}z`, '#e2b878', 2));
+  s.push(rect(66, 258, 38, 70, { stroke: '#b98a4a', sw: 1.4 }, 2));
+  s.push(path('M85 276q-6 -7 -10 -2q-3 5 10 13q13 -8 10 -13q-4 -5 -10 2z', { fill: '#7a4a2a', stroke: INK, sw: 1 }));
+  s.push(circle(100, 296, 2.6, { fill: '#c8a040', stroke: INK, sw: 1 }));
+  // The stringer.
+  s.push(inked(poly([[x1 + 2, BASE], [-10, BASE - (x1 + 12) * slope], [-10, BASE - (x1 + 12) * slope - 28], [x1 + 2, BASE - 28]]), WOOD, 2.4));
+  s.push(path(`M${x1} ${BASE - 24}L-10 ${n1(BASE - 24 - (x1 + 10) * slope)}`, { stroke: WOOD_LIGHT, sw: 2, opacity: 0.8 }));
+  // The steps: sawtooth profile, each tread with a red runner and a brass rod.
+  for (let k = 1; k <= steps; k++) {
+    const [nx, ny] = nose(k);
+    s.push(inked(`M${nx} ${ny + rise}V${ny}H${nx - run}V${ny + rise + 4}Z`, WOOD, 1.8));
+    s.push(path(`M${nx + 1} ${ny - 1}H${nx - run}`, { stroke: WOOD_LIGHT, sw: 2 }));
+    // The runner over the nose and down the riser.
+    s.push(inked(`M${nx - run + 2} ${ny - 2}H${nx + 2}V${ny + rise - 2}H${nx - 3}V${ny + 3}H${nx - run + 2}Z`, RED, 1.4));
+    s.push(path(`M${nx - 2} ${ny + 4}V${ny + rise - 3}`, { stroke: RED_SHADE, sw: 2 }));
+    s.push(path(`M${nx - run + 3} ${ny}H${nx}`, { stroke: '#f06a50', sw: 1.4 }));
+    s.push(path(`M${nx - 5} ${ny + rise - 2}h8`, { stroke: '#e8c050', sw: 2.4 }) + circle(nx + 3, ny + rise - 2, 1.4, { fill: '#f8e08a' }));
+  }
+  // Pictures up the stairs: the sea, a bus, an elephant (who drew that?).
+  const frames: Array<[number, number, string]> = [[118, 190, 'sea'], [76, 150, 'bus'], [34, 110, 'ele']];
+  for (const [fx, fy, what] of frames) {
+    const inner: string[] = [inked('M-15 -12h30v24h-30z', '#c8964a', 1.6), rect(-12, -9, 24, 18, { fill: '#fdf6e4' })];
+    if (what === 'sea') inner.push(rect(-12, -2, 24, 11, { fill: '#5aa8d8' }), circle(5, -4, 3, { fill: '#ffd34a' }), path('M-10 2q3 -2 6 0t6 0t6 0', { stroke: '#ffffff', sw: 1 }));
+    if (what === 'bus') inner.push(rect(-9, -5, 18, 10, { fill: RED, stroke: INK, sw: 0.8 }, 2), rect(-7, -3, 4, 3, { fill: '#cfe8f4' }), rect(-1, -3, 4, 3, { fill: '#cfe8f4' }), circle(-5, 6, 1.6, { fill: INK }), circle(5, 6, 1.6, { fill: INK }));
+    if (what === 'ele') inner.push(path('M-7 4q-2 -10 6 -10q8 0 7 8q4 0 4 4h-3q0 -3 -2 -2v4h-3v-3h-5v3h-3z', { fill: '#9aa3ad', stroke: INK, sw: 0.8 }), circle(1, -3, 0.9, { fill: INK }));
+    s.push(group(inner, `translate(${fx} ${fy}) rotate(${what === 'bus' ? 3 : -3})`));
+  }
+  return s.join('');
+}
+
+/** The banister in front of the stairs: newel post, handrail, spindles. */
+export function banister(): string {
+  const { x1, rise, run } = KI.stairs;
+  const slope = rise / run;
+  const { x: px, top } = KI.newel;
+  const s: string[] = [];
+  const railAt = (x: number) => top + 4 - (px - x) * slope;
+  const treadAt = (x: number) => {
+    const k = Math.max(1, Math.ceil((x1 - x) / run));
+    return BASE - rise * k;
+  };
+  // Spindles: one on every tread.
+  for (let x = px - 12; x > -12; x -= run / 2 + 0.01) {
+    const t = treadAt(x);
+    const r = railAt(x);
+    s.push(inked(`M${n1(x - 2)} ${n1(r)}V${t}h4V${n1(r)}z`, '#f4ead0', 1.2));
+    s.push(path(`M${n1(x - 2.6)} ${n1(t - 6)}h5.2M${n1(x - 2.6)} ${n1(r + 5)}h5.2`, { stroke: INK, sw: 1 }));
+  }
+  // The handrail: dark polished wood.
+  const a: Pt = [px, top + 2];
+  const b: Pt = [-20, railAt(-20)];
+  s.push(path(`M${a[0]} ${a[1]}L${n1(b[0])} ${n1(b[1])}`, { stroke: INK, sw: 10 }) + path(`M${a[0]} ${a[1]}L${n1(b[0])} ${n1(b[1])}`, { stroke: '#8a4a22', sw: 7 }));
+  s.push(path(`M${a[0]} ${a[1] - 2}L${n1(b[0])} ${n1(b[1] - 2)}`, { stroke: '#c87a44', sw: 2 }));
+  // The newel post with its ball.
+  s.push(inked(`M${px - 8} ${BASE + 10}V${top + 14}h16V${BASE + 10}z`, '#8a4a22', 2.2));
+  s.push(path(`M${px + 3} ${top + 16}V${BASE + 6}`, { stroke: '#c87a44', sw: 2.4 }));
+  s.push(inked(`M${px - 10} ${top + 14}h20v-6h-20z`, '#7a3e1a', 1.8));
+  s.push(inked(`M${px - 10} ${BASE + 4}h20v8h-20z`, '#7a3e1a', 1.8));
+  s.push(circle(px, top, 9, { fill: '#8a4a22', stroke: INK, sw: 2 }) + circle(px - 3, top - 3, 3, { fill: '#d88a52', opacity: 0.8 }));
+  return s.join('');
+}
+
+// ---- left: fridge, oven -----------------------------------------------------------------------
+
+/** A tiny photo on the fridge (frame w×h, picture drawn by `inner`). */
+function photo(x: number, y: number, w: number, h: number, rot: number, bg: string, inner: string[]): string {
+  return group(
+    [
+      path(`M1 2h${w}v${h}h${-w}z`, { fill: '#000000', opacity: 0.2 }),
+      inked(`M0 0h${w}v${h}h${-w}z`, '#fbf8f0', 1.2),
+      rect(2, 2, w - 4, h - 7, { fill: bg }),
+      group(inner, undefined, `clip-path="url(#kiPh${Math.round(x)})"`),
+      `<clipPath id="kiPh${Math.round(x)}"><rect x="2" y="2" width="${w - 4}" height="${h - 7}"/></clipPath>`,
+    ],
+    `translate(${x} ${y}) rotate(${rot})`
+  );
+}
+
+function magnet(x: number, y: number, kind: 'apple' | 'lemon' | 'pear' | 'cherry' | 'straw'): string {
+  switch (kind) {
+    case 'apple':
+      return circle(x, y, 4, { fill: RED, stroke: INK, sw: 1 }) + path(`M${x} ${y - 4}l1 -3`, { stroke: '#5a3a1a', sw: 1 }) + ellipse(x + 2, y - 6, 2, 1, { fill: '#5aa83a' });
+    case 'lemon':
+      return ellipse(x, y, 5, 3.6, { fill: '#ffe04a', stroke: INK, sw: 1 });
+    case 'pear':
+      return path(`M${x} ${y - 5}q-2 3 -4 6q-1 4 4 4q5 0 4 -4q-2 -3 -4 -6z`, { fill: '#a8d04a', stroke: INK, sw: 1 });
+    case 'cherry':
+      return circle(x - 2, y + 2, 2.4, { fill: RED, stroke: INK, sw: 0.8 }) + circle(x + 3, y + 2, 2.4, { fill: RED, stroke: INK, sw: 0.8 }) + path(`M${x - 2} ${y}q2 -5 5 -5M${x + 3} ${y}l0 -5`, { stroke: '#3a7a2a', sw: 0.8 });
+    default:
+      return path(`M${x - 4} ${y - 2}q4 -3 8 0q0 6 -4 8q-4 -2 -4 -8z`, { fill: '#e8404a', stroke: INK, sw: 1 }) + path(`M${x - 3} ${y - 3}l3 -2l3 2`, { stroke: '#3a8a2a', sw: 1.2 });
+  }
+}
+
+/** The family on the fridge door: Mum and her bus 30, Dad singing in a
+ *  shower cap, Grandma on skates, Grandpa on a camel, baby Kit. */
+function photos(): string {
+  const s: string[] = [];
+  // Mum, in her bus driver's cap, in front of a red bus with a big 30.
+  s.push(
+    photo(196, 246, 44, 34, -4, '#a8d8f0', [
+      inked('M6 8h40v20h-40z', RED, 1),
+      rect(8, 10, 8, 6, { fill: '#d8eef8' }),
+      rect(18, 10, 8, 6, { fill: '#d8eef8' }),
+      rect(28, 10, 8, 6, { fill: '#d8eef8' }),
+      text(38, 17, '30', { size: 8, fill: '#ffe066', stroke: INK, sw: 1 }),
+      circle(14, 27, 2.6, { fill: INK }),
+      circle(34, 27, 2.6, { fill: INK }),
+      path('M8 34q0 -10 6 -12h4q6 2 6 12z', { fill: '#2b3a67', stroke: INK, sw: 0.8 }),
+      circle(16, 16, 4.6, { fill: SKIN, stroke: INK, sw: 0.8 }),
+      path('M10.6 14.4q5.4 -6 10.8 0z', { fill: '#2b3a67', stroke: INK, sw: 0.8 }),
+      path('M10 14.4h12', { stroke: '#ffd34a', sw: 1.2 }),
+      path('M14 18q2 2 4 0', { stroke: INK, sw: 0.8 }),
+    ])
+  );
+  // Dad with a shower cap and a microphone, singing.
+  s.push(
+    photo(246, 244, 28, 34, 5, '#bfe2f2', [
+      circle(8, 8, 2, { stroke: '#ffffff', sw: 0.8 }),
+      circle(22, 12, 1.6, { stroke: '#ffffff', sw: 0.8 }),
+      path('M5 34q0 -9 9 -10q9 1 9 10z', { fill: '#f0f0f4', stroke: INK, sw: 0.8 }),
+      circle(14, 15, 6, { fill: SKIN, stroke: INK, sw: 0.8 }),
+      path('M7.6 13q0 -8 6.4 -8q6.4 0 6.4 8q-6.4 -2.4 -12.8 0z', { fill: '#f08ab8', stroke: INK, sw: 0.8 }),
+      circle(10.4, 8, 0.9, { fill: '#ffffff' }) + circle(16, 7, 0.9, { fill: '#ffffff' }),
+      ellipse(14, 18.4, 2.4, 2, { fill: '#7a2a2a', stroke: INK, sw: 0.6 }),
+      path('M22 22l-3 -4', { stroke: INK, sw: 1.6 }) + circle(22.6, 22.4, 1.8, { fill: '#5a5a62', stroke: INK, sw: 0.6 }),
+      text(23, 9, '♪', { size: 7, fill: INK, weight: 700 }),
+    ])
+  );
+  // Grandma on skates, arms out.
+  s.push(
+    photo(198, 284, 28, 34, 3, '#c8ecb0', [
+      path('M3 22h22', { stroke: '#8ac070', sw: 6 }),
+      path('M8 12l-5 -3M20 12l5 -3', { stroke: '#f28bb8', sw: 2.2 }),
+      path('M9 11h10l1 9h-12z', { fill: '#f28bb8', stroke: INK, sw: 0.8 }),
+      path('M11 20l-2 5M17 20l2 5', { stroke: '#f28bb8', sw: 2.4 }),
+      path('M6 26h6M16 26h6', { stroke: '#f08a2c', sw: 2 }),
+      circle(7, 28, 1, { fill: INK }) + circle(11, 28, 1, { fill: INK }) + circle(17, 28, 1, { fill: INK }) + circle(21, 28, 1, { fill: INK }),
+      circle(14, 7, 3.8, { fill: SKIN, stroke: INK, sw: 0.8 }),
+      circle(14, 2.4, 3, { fill: '#f2f2f2', stroke: INK, sw: 0.8 }),
+      path('M1 14h4M0 18h4', { stroke: '#ffffff', sw: 0.8 }),
+    ])
+  );
+  // Grandpa in a sun hat on a camel.
+  s.push(
+    photo(228, 288, 34, 28, -3, '#ffe2a0', [
+      circle(28, 6, 3.4, { fill: '#ffb030' }),
+      path('M2 22q6 -2 30 0v6h-30z', { fill: '#f0c070' }),
+      path('M6 20q0 -8 5 -8q3 -6 6 0q3 -6 6 0q4 0 4 6l4 -6l2 1l-3 9h-2v6h-2v-5h-14v5h-2z', { fill: '#c8904a', stroke: INK, sw: 0.7 }),
+      path('M15 8h4l1 4h-6z', { fill: '#3a8ad8', stroke: INK, sw: 0.6 }),
+      circle(17, 6, 2.4, { fill: SKIN, stroke: INK, sw: 0.6 }),
+      path('M13 5h8M15 5q2 -4 4 0', { fill: '#f4e2a0', stroke: INK, sw: 0.7 }),
+    ])
+  );
+  // Baby Kit: one orange curl.
+  s.push(
+    photo(262, 282, 22, 28, 6, '#ffc8d8', [
+      circle(11, 13, 7, { fill: SKIN, stroke: INK, sw: 0.8 }),
+      path('M9 6q2 -5 5 -2q-3 0 -2 3', { fill: '#f08a2c', stroke: '#c45f14', sw: 0.8 }),
+      circle(8.6, 12, 0.9, { fill: INK }) + circle(13.4, 12, 0.9, { fill: INK }),
+      path('M8.4 15.4q2.6 2.6 5.2 0', { stroke: INK, sw: 0.8 }),
+      circle(6.6, 14.6, 1.4, { fill: '#f28bb8', opacity: 0.6 }) + circle(15.4, 14.6, 1.4, { fill: '#f28bb8', opacity: 0.6 }),
+    ])
+  );
+  s.push(magnet(214, 247, 'apple'), magnet(260, 245, 'lemon'), magnet(210, 286, 'cherry'), magnet(246, 290, 'pear'), magnet(272, 284, 'straw'));
+  return s.join('');
+}
+
+/** The tall cream fridge: rounded top, chrome handles, Kit's drawing and a
+ *  shopping list on the freezer door, the photos below; an elephant cookie
+ *  jar and a plant on top. */
+function fridge(): string {
+  const { x, y, w } = KI.fridge;
+  const s: string[] = [];
+  s.push(ellipse(x + w / 2, BASE + 3, w / 2 + 6, 5, { fill: '#5a2020', opacity: 0.3 }));
+  s.push(inked(`M${x} ${BASE + 1}V${y + 18}Q${x} ${y} ${x + 18} ${y}H${x + w - 18}Q${x + w} ${y} ${x + w} ${y + 18}V${BASE + 1}Z`, CREAM, 3));
+  // Cel shade down the right, a highlight down the left.
+  s.push(path(`M${x + w - 14} ${y + 6}Q${x + w - 3} ${y + 8} ${x + w - 3} ${y + 20}V${BASE - 2}H${x + w - 14}Z`, { fill: CREAM_SHADE, opacity: 0.8 }));
+  s.push(path(`M${x + 8} ${y + 22}V${BASE - 10}`, { stroke: '#fffbef', sw: 4, opacity: 0.8 }));
+  // The seam between freezer and fridge door; the doors' edges.
+  s.push(path(`M${x + 3} 240H${x + w - 3}`, { stroke: INK, sw: 2.4 }));
+  s.push(path(`M${x + 4} 244H${x + w - 4}`, { stroke: '#fffbef', sw: 1.6, opacity: 0.8 }));
+  // Chrome handles (hinges on the left).
+  for (const [hy, hh] of [[204, 26], [252, 44]] as Pt[]) {
+    s.push(inked(`M${x + w - 12} ${hy}h6v${hh}h-6z`, CHROME, 1.6));
+    s.push(path(`M${x + w - 10} ${hy + 3}v${hh - 6}`, { stroke: '#ffffff', sw: 1.4 }));
+  }
+  s.push(rect(x + 2, BASE - 7, w - 4, 6, { fill: '#6a5a50', stroke: INK, sw: 1.2 }));
+  for (let gx = x + 8; gx < x + w - 8; gx += 6) s.push(line([gx, BASE - 6], [gx, BASE - 2], '#3a2a2a', 1));
+  // The badge.
+  s.push(group([rect(-14, -4, 28, 8, { fill: CHROME, stroke: INK, sw: 1 }, 3), text(0, 2.6, 'FROSTY', { size: 5.6, fill: '#4a5a8a' })], `translate(${x + 30} 232)`));
+  // Kit's crayon elephant ("I LOVE ELEPHANTS") and the shopping list.
+  s.push(
+    group(
+      [
+        inked('M0 0h40v32h-40z', '#ffffff', 1.2),
+        path('M8 22q-2 -12 10 -12q12 0 12 10q6 0 6 6h-4q0 -4 -3 -3v5h-4v-4h-8v4h-4z', { fill: '#9ad0f0', stroke: '#3a6ab8', sw: 1.2 }),
+        path('M30 20q4 4 2 8', { stroke: '#3a6ab8', sw: 1.4 }),
+        circle(24, 14, 1.2, { fill: INK }),
+        path('M4 6l2 -2l2 2l2 -2', { stroke: '#e8404a', sw: 1 }),
+        text(20, 8, 'I ♥ ELEPHANTS', { size: 4.6, fill: '#e8404a', family: HAND, weight: 700 }),
+      ],
+      `translate(${x + 14} 198) rotate(-5)`
+    )
+  );
+  s.push(magnet(x + 34, 197, 'apple'));
+  s.push(
+    group(
+      [inked('M0 0h22v28h-22z', '#fff8c8', 1), text(11, 6, 'MILK', { size: 4.4, fill: '#3a3a8a', family: HAND, weight: 700 }), text(11, 12, 'TEA', { size: 4.4, fill: '#3a3a8a', family: HAND, weight: 700 }), text(11, 18, 'EGGS', { size: 4.4, fill: '#3a3a8a', family: HAND, weight: 700 }), path('M4 22h14', { stroke: '#3a3a8a', sw: 0.8 })],
+      `translate(${x + 62} 202) rotate(4)`
+    )
+  );
+  s.push(magnet(x + 73, 203, 'lemon'));
+  s.push(photos());
+  // On top: an elephant cookie jar (of course) and a trailing plant.
+  const tx = x + 28;
+  // Big flappy ears, pink inside, behind the jar's head.
+  s.push(inked(`M${tx - 12} ${y - 22}q-16 -6 -18 6q0 12 12 14z`, '#9aa3ad', 1.8) + path(`M${tx - 13} ${y - 18}q-10 -2 -10 6q1 5 6 7`, { fill: '#f4a6b8' }));
+  s.push(inked(`M${tx + 12} ${y - 22}q16 -6 18 6q0 12 -12 14z`, '#9aa3ad', 1.8) + path(`M${tx + 13} ${y - 18}q10 -2 10 6q-1 5 -6 7`, { fill: '#f4a6b8' }));
+  s.push(inked(`M${tx - 16} ${y}q-2 -22 16 -24q18 2 16 24z`, '#9aa3ad', 2));
+  s.push(path(`M${tx + 10} ${y - 18}q4 8 2 16`, { stroke: '#7a838d', sw: 3, opacity: 0.6 }));
+  // The lid's knob, the eyes, and the trunk curling up at the front.
+  s.push(inked(`M${tx - 8} ${y - 24}h16v-4h-16z`, '#c8ccd4', 1.2));
+  s.push(circle(tx - 6, y - 15, 1.8, { fill: INK }) + circle(tx + 6, y - 15, 1.8, { fill: INK }));
+  const trunk = `M${tx} ${y - 12}q-1 9 3 11q5 2 7 -4`;
+  s.push(path(trunk, { stroke: INK, sw: 6.4 }) + path(trunk, { stroke: '#9aa3ad', sw: 3.4 }));
+  s.push(path(`M${tx - 10} ${y - 3}q4 2 8 1`, { stroke: '#6f7882', sw: 1.2 }));
+  s.push(circle(tx - 10, y - 10, 2.2, { fill: '#f4a6b8', opacity: 0.7 }) + circle(tx + 10, y - 10, 2.2, { fill: '#f4a6b8', opacity: 0.7 }));
+  const px = x + 82;
+  s.push(inked(`M${px - 10} ${y}l2 -14h16l2 14z`, '#d8703a', 1.6));
+  for (const [dx, dy, ex] of [[-6, -14, -20], [0, -16, 2], [6, -14, 22], [-2, -14, -12], [4, -15, 14]] as Array<[number, number, number]>) {
+    s.push(path(`M${px + dx} ${y + dy}q${ex / 2} -14 ${ex} -6`, { stroke: '#3a8a3a', sw: 3 }) + path(`M${px + dx} ${y + dy}q${ex / 2} -14 ${ex} -6`, { stroke: '#6ac05a', sw: 1.4 }));
+  }
+  s.push(path(`M${px + 6} ${y - 6}q14 20 8 46`, { stroke: '#3a8a3a', sw: 2.4 }) + path(`M${px + 14} ${y + 30}l6 2M${px + 12} ${y + 18}l-5 3`, { stroke: '#6ac05a', sw: 2 }));
+  return s.join('');
+}
+
+/** The old oven, black and cream, pulled away from the wall; a kettle on
+ *  it, the slit behind its right end, the shelf and the utensils above. */
+function oven(): string {
+  const { x, x1, front } = KI.oven;
+  const w = x1 - x;
+  const s: string[] = [];
+  // The slit: dark, a shadow on the floor.
+  s.push(defs(linear('kiSlit', 0, 250, 0, BASE, [[0, '#3a2a30'], [1, '#100a12']])));
+  s.push(rect(KI.slit.x - 4, 262, KI.slit.x1 - KI.slit.x + 4, BASE - 262 + 2, { fill: 'url(#kiSlit)' }));
+  s.push(ellipse(x + w / 2 + 6, front + 2, w / 2 + 14, 5, { fill: '#5a2020', opacity: 0.32 }));
+  s.push(path(`M${KI.slit.x} ${BASE}L${KI.slit.x1} ${BASE}L${KI.slit.x1 - 6} ${front - 2}H${KI.slit.x}Z`, { fill: '#1e1218', opacity: 0.5 }));
+  s.push(ovenBody());
+  return s.join('');
+}
+
+/** The oven's front right corner, cut out as an occluder: Peanut and Kit
+ *  standing at the slit are behind the oven's front. */
+export function ovenSlice(): string {
+  const { x1, front } = KI.oven;
+  return defs(`<clipPath id="kiOvenSlice"><path d="M${x1 - 18} 262H${x1 + 8}V${front + 4}H${x1 - 18}Z"/></clipPath>`) + group(ovenBody(), undefined, 'clip-path="url(#kiOvenSlice)"');
+}
+
+function ovenBody(): string {
+  const { x, x1, front } = KI.oven;
+  const w = x1 - x;
+  const s: string[] = [];
+  // Its right side, seen because it stands forward.
+  s.push(inked(`M${x1} 270L${x1 + 7} 262V${BASE + 2}L${x1} ${front}Z`, CREAM_SHADE, 2));
+  // The back panel with knobs.
+  s.push(inked(`M${x + 2} 270V244Q${x + 2} 238 ${x + 8} 238H${x1 - 8}Q${x1 - 2} 238 ${x1 - 2} 244V270Z`, CREAM, 2.4));
+  s.push(rect(x + 8, 246, w - 16, 16, { fill: '#2a2430', stroke: INK, sw: 1.4 }, 3));
+  for (const kx of [x + 22, x + 44, x + 96, x + 118]) {
+    s.push(circle(kx, 254, 5.4, { fill: CREAM, stroke: INK, sw: 1.4 }) + line([kx, 249.6], [kx, 252.6], INK, 1.6));
+  }
+  s.push(circle(x + 70, 254, 6.4, { fill: '#f8f2e0', stroke: INK, sw: 1.4 }));
+  s.push(line([x + 70, 254], [x + 70, 249.6], INK, 1.2) + line([x + 70, 254], [x + 73, 254], INK, 1.2));
+  // The cooktop: black enamel, two burners, a chrome edge.
+  s.push(inked(`M${x - 2} 270H${x1 + 2}L${x1 + 4} 282H${x - 4}Z`, '#2a2430', 2.2));
+  s.push(ellipse(x + 40, 275, 20, 3.4, { stroke: '#6a6070', sw: 1.6 }) + ellipse(x + 100, 275, 20, 3.4, { stroke: '#6a6070', sw: 1.6 }));
+  s.push(path(`M${x - 4} 282H${x1 + 4}`, { stroke: CHROME, sw: 3 }));
+  // The body: cream, a black door with a window and a chrome handle.
+  s.push(inked(`M${x - 2} 282H${x1 + 2}V${front - 6}H${x - 2}Z`, CREAM, 2.6));
+  s.push(path(`M${x1 - 10} 288V${front - 10}`, { stroke: CREAM_SHADE, sw: 8, opacity: 0.7 }));
+  s.push(inked(`M${x + 10} 292H${x1 - 10}V${front - 14}H${x + 10}Z`, '#26202c', 2.2));
+  s.push(rect(x + 22, 306, w - 44, 24, { fill: '#3a3440', stroke: '#6a6070', sw: 1.4 }, 3));
+  s.push(path(`M${x + 28} 326l12 -16M${x + 44} 326l8 -12`, { stroke: '#ffffff', sw: 2, opacity: 0.25 }));
+  s.push(path(`M${x + 18} 297H${x1 - 18}`, { stroke: INK, sw: 6 }) + path(`M${x + 18} 297H${x1 - 18}`, { stroke: CHROME, sw: 3.6 }) + path(`M${x + 20} 296H${x1 - 20}`, { stroke: '#ffffff', sw: 1, opacity: 0.8 }));
+  s.push(text(x + w / 2, front - 18, 'ROYAL', { size: 6.6, fill: '#e8c060', spacing: 1 }));
+  s.push(inked(`M${x - 2} ${front - 6}H${x1 + 2}V${front}H${x - 2}Z`, '#1e1824', 1.8));
+  for (const fx of [x + 6, x1 - 12]) s.push(inked(`M${fx} ${front}h6v3h-6z`, '#1e1824', 1));
+  // A red kettle on the back burner.
+  const kx = x + 104;
+  s.push(inked(`M${kx - 18} 272q-2 -16 18 -18q20 2 18 18z`, RED, 2));
+  s.push(path(`M${kx - 12} 268q2 -8 8 -10`, { stroke: '#ff8a7a', sw: 2, opacity: 0.8 }));
+  s.push(inked(`M${kx + 14} 262l14 -10l2 3l-12 10z`, RED_SHADE, 1.4));
+  s.push(path(`M${kx - 12} 252q12 -14 24 0`, { stroke: INK, sw: 4.4 }) + path(`M${kx - 12} 252q12 -14 24 0`, { stroke: '#2a2430', sw: 2.4 }));
+  s.push(circle(kx, 253, 3, { fill: '#2a2430', stroke: INK, sw: 1 }));
+  // The shelf above: tea, sugar, a cookbook, a cactus.
+  s.push(inked(`M${x + 2} 166h${w - 4}v6h${-w + 4}z`, WOOD, 1.8));
+  for (const bx of [x + 14, x1 - 18]) s.push(inked(`M${bx} 172h4l-4 12z`, WOOD_SHADE, 1.2));
+  const jar = (jx: number, label: string, col: string) =>
+    inked(`M${jx - 11} 166v-22q0 -3 3 -3h16q3 0 3 3v22z`, '#f4f4f0', 1.6) +
+    inked(`M${jx - 9} 141v-5h18v5z`, col, 1.2) +
+    rect(jx - 10, 150, 20, 9, { fill: col, stroke: INK, sw: 0.8 }) +
+    text(jx, 157, label, { size: 5.4, fill: '#ffffff' });
+  s.push(jar(x + 22, 'TEA', '#3a8a5a'), jar(x + 48, 'SUGAR', '#3a6ab8'));
+  s.push(inked(`M${x + 66} 166v-26h8v26z`, '#e8404a', 1.4) + inked(`M${x + 74} 166v-30h9v30z`, '#3a8ad8', 1.4) + inked(`M${x + 83} 166l4 -24l7 1l-4 23z`, '#f2c230', 1.4));
+  s.push(inked(`M${x + 106} 166l2 -10h14l2 10z`, '#d8703a', 1.4) + inked(`M${x + 110} 156q-2 -16 5 -18q7 2 5 18z`, '#5aa84a', 1.4));
+  // The utensil rail: ladle, whisk, spatula, a little pan.
+  s.push(path(`M${x + 8} 200H${x1 - 8}`, { stroke: INK, sw: 4 }) + path(`M${x + 8} 200H${x1 - 8}`, { stroke: CHROME, sw: 2 }));
+  const hook = (hx: number) => path(`M${hx} 200v4q0 3 -3 3`, { stroke: INK, sw: 1.2 });
+  s.push(hook(x + 24) + path(`M${x + 21} 207v18`, { stroke: INK, sw: 3 }) + path(`M${x + 21} 207v18`, { stroke: CHROME, sw: 1.4 }) + inked(`M${x + 14} 225q7 10 14 0z`, CHROME, 1.4));
+  s.push(hook(x + 50) + path(`M${x + 47} 207v8`, { stroke: INK, sw: 2.4 }) + inked(`M${x + 47} 214q-8 10 0 20q8 -10 0 -20z`, '#f4f4f8', 1.2) + path(`M${x + 47} 216v16M${x + 43} 220q4 12 4 12q4 -12 4 -12`, { stroke: '#9aa2b0', sw: 0.8 }));
+  s.push(hook(x + 74) + path(`M${x + 71} 207v14`, { stroke: INK, sw: 3 }) + path(`M${x + 71} 207v14`, { stroke: WOOD, sw: 1.6 }) + inked(`M${x + 65} 221h12v12h-12z`, '#2a2430', 1.2));
+  s.push(hook(x + 104) + path(`M${x + 101} 207l0 10`, { stroke: INK, sw: 3 }) + inked(`M${x + 88} 217h26q0 14 -13 14q-13 0 -13 -14z`, '#c87a3a', 1.6) + path(`M${x + 92} 221q9 6 18 0`, { stroke: '#e8a060', sw: 1.4 }));
+  return s.join('');
+}
+
+/** The wall calendar over the oven: today is circled. */
+function calendar(): string {
+  return group(
+    [
+      path('M1 2h56v66h-56z', { fill: '#000000', opacity: 0.18 }),
+      inked('M0 0h56v66h-56z', '#fbf8f0', 1.6),
+      rect(0, 0, 56, 26, { fill: '#5aa8d8', stroke: INK, sw: 1.2 }),
+      path('M6 22q8 -14 14 -6q6 -10 12 -2q6 -8 14 2q4 -2 6 4h-46z', { fill: '#3a8a4a' }),
+      circle(44, 8, 4, { fill: '#ffd34a' }),
+      text(28, 35, 'MONDAY', { size: 7, fill: RED }),
+      ...[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((c) => rect(4 + c * 7, 39 + r * 6.4, 5.4, 4.6, { fill: '#e8e0d0' }))),
+      ellipse(11, 41.4, 6, 4.4, { stroke: RED, sw: 1.4 }),
+      text(30, 64, 'MY TALK!', { size: 5, fill: RED, family: HAND, weight: 700 }),
+      circle(28, -2, 2, { fill: '#5a5a62', stroke: INK, sw: 0.8 }),
+    ],
+    'translate(340 72) rotate(2)'
+  );
+}
+
+// ---- the middle: counter, cupboard, pipe, window -----------------------------------------------
+
+/** The mint counter and its worktop; what stands on it (but not the fish). */
+function counter(): string {
+  const { x0, x1, top } = KI.counter;
+  const s: string[] = [];
+  s.push(inked(`M${x0} ${top + 8}H${x1}V${BASE}H${x0}Z`, MINT, 2.6));
+  // Drawers, doors, knobs, cel shade.
+  for (let k = 0; k < 3; k++) {
+    const dx = x0 + 4 + k * 58;
+    s.push(inked(`M${dx} ${top + 12}h54v12h-54z`, MINT_LIGHT, 1.4) + inked(`M${dx + 21} ${top + 16}h12v3h-12z`, '#e8c050', 1));
+  }
+  for (const [dx, dw] of [[x0 + 4, 84], [x0 + 92, 82]] as Pt[]) {
+    s.push(inked(`M${dx} ${top + 28}h${dw}v${BASE - top - 36}h${-dw}z`, MINT, 1.6));
+    s.push(rect(dx + 6, top + 34, dw - 12, BASE - top - 48, { stroke: MINT_SHADE, sw: 1.6 }, 2));
+    s.push(circle(dk(dx, dw), top + 40, 2.8, { fill: '#e8c050', stroke: INK, sw: 1 }));
+  }
+  s.push(path(`M${x1 - 8} ${top + 12}V${BASE - 6}`, { stroke: MINT_SHADE, sw: 6, opacity: 0.5 }));
+  s.push(rect(x0, BASE - 6, x1 - x0, 6, { fill: MINT_SHADE, stroke: INK, sw: 1.4 }));
+  // The worktop.
+  s.push(inked(`M${x0 - 4} ${top}H${x1 + 4}V${top + 9}H${x0 - 4}Z`, WOOD, 2.4));
+  s.push(path(`M${x0 - 2} ${top + 2}H${x1 + 2}`, { stroke: WOOD_LIGHT, sw: 2 }));
+  // The doily under the fishbowl.
+  s.push(ellipse(KI.bowl.x, top, 34, 4, { fill: '#fbf8f0', stroke: INK, sw: 1.2 }));
+  for (let a = 0; a < 12; a++) s.push(circle(KI.bowl.x + Math.cos((a / 12) * Math.PI * 2) * 30, top + Math.sin((a / 12) * Math.PI * 2) * 3.4, 1.4, { fill: '#e8e0d0' }));
+  // A jar of wooden spoons.
+  const jx = 552;
+  s.push(inked(`M${jx - 9} ${top}v-20h18v20z`, '#5a9ad8', 1.6));
+  for (const [dx, h] of [[-5, 34], [0, 40], [5, 30]] as Pt[]) s.push(path(`M${jx + dx} ${top - 18}l${dx / 2} ${-h + 18}`, { stroke: INK, sw: 3 }) + path(`M${jx + dx} ${top - 18}l${dx / 2} ${-h + 18}`, { stroke: WOOD_LIGHT, sw: 1.6 }));
+  s.push(ellipse(jx - 1, top - 40, 4, 6, { fill: WOOD_LIGHT, stroke: INK, sw: 1.2 }));
+  // The teapot (red, white spots), on a mat.
+  const { x: tx, y: ty } = KI.teapot;
+  s.push(ellipse(tx, top, 24, 3, { fill: '#e8404a', opacity: 0.6 }));
+  s.push(path(`M${tx + 16} ${ty - 6}q14 -2 12 10q-2 8 -12 6`, { stroke: INK, sw: 5 }) + path(`M${tx + 16} ${ty - 6}q14 -2 12 10q-2 8 -12 6`, { stroke: RED, sw: 2.6 }));
+  s.push(inked(`M${tx - 18} ${ty - 2}q-10 -6 -14 -16l4 -2q6 8 14 10z`, RED, 1.6));
+  s.push(inked(`M${tx - 20} ${top}q-6 -22 20 -26q26 4 20 26z`, RED, 2.2));
+  s.push(path(`M${tx - 12} ${ty - 12}q6 -6 14 -6`, { stroke: '#ff8a7a', sw: 2.4, opacity: 0.9 }));
+  for (const [sx, sy] of [[-10, -4], [2, -10], [10, 2], [-2, 6], [12, -8]] as Pt[]) s.push(circle(tx + sx, ty + sy, 1.8, { fill: '#fbf2e8' }));
+  s.push(inked(`M${tx - 10} ${ty - 22}q10 -6 20 0z`, RED_SHADE, 1.4) + circle(tx, ty - 26, 2.8, { fill: RED, stroke: INK, sw: 1 }));
+  // A bowl of apples and oranges at the end.
+  const fx = 622;
+  s.push(circle(fx - 8, top - 10, 6, { fill: '#f0902a', stroke: INK, sw: 1.2 }) + circle(fx + 4, top - 12, 6, { fill: RED, stroke: INK, sw: 1.2 }) + circle(fx - 2, top - 18, 5.4, { fill: '#8ac83a', stroke: INK, sw: 1.2 }));
+  s.push(path(`M${fx + 4} ${top - 18}l1 -4`, { stroke: '#5a3a1a', sw: 1.2 }) + circle(fx + 2, top - 14, 1.4, { fill: '#ffffff', opacity: 0.6 }));
+  s.push(inked(`M${fx - 18} ${top - 8}q18 14 36 0z`, '#f4f0e4', 1.6) + path(`M${fx - 14} ${top - 5}q14 8 28 0`, { stroke: '#3a8ad8', sw: 1.2 }));
+  return s.join('');
+}
+
+/** A door's knob position (right of the middle of the left door, left of the right one). */
+function dk(dx: number, dw: number): number {
+  return dx < KI.counter.x0 + 50 ? dx + dw - 10 : dx + 10;
+}
+
+/** The fishbowl's water, pebbles and plant (the fish and the glass's shine
+ *  are layers on top). */
+function bowlWater(): string {
+  const { x, y, r } = KI.bowl;
+  const s: string[] = [];
+  s.push(defs(radial('kiWater', x - 6, y - 6, r + 4, [[0, '#d8f4ff'], [0.7, '#8ad0ec'], [1, '#5aaed4']])));
+  s.push(path(`M${x - r + 3} ${y - 8}A${r} ${r} 0 1 0 ${x + r - 3} ${y - 8}Z`, { fill: 'url(#kiWater)' }));
+  s.push(ellipse(x, y - 8, r - 3, 3, { fill: '#c8f0ff', stroke: '#5aaed4', sw: 1 }));
+  const rr = rng(13);
+  for (let k = 0; k < 16; k++) s.push(circle(x - 16 + rr() * 32, y + r - 6 - rr() * 4, 2 + rr() * 1.6, { fill: ['#e8a05a', '#d8d0c0', '#5a9ad8', '#e85a7a'][k % 4], stroke: INK, sw: 0.5 }));
+  s.push(path(`M${x + 10} ${y + r - 8}q-6 -14 2 -26M${x + 12} ${y + r - 8}q8 -10 2 -22`, { stroke: '#3a9a4a', sw: 2.4 }));
+  s.push(path(`M${x - r} ${y - 8}A${r} ${r} 0 1 0 ${x + r} ${y - 8}`, { stroke: INK, sw: 2.4 }));
+  return s.join('');
+}
+
+/** The fishbowl's glass over the fish: rim, shine, a bubble. */
+export function bowlGlass(): string {
+  const { x, y, r } = KI.bowl;
+  return [
+    path(`M${x - r} ${y - 8}A${r} ${r} 0 1 0 ${x + r} ${y - 8}`, { stroke: INK, sw: 2.6 }),
+    ellipse(x, y - 8, r, 4.4, { stroke: INK, sw: 2, fill: '#e8f8ff', opacity: 0.35 }),
+    path(`M${x - r + 7} ${y - 2}q-2 16 8 24`, { stroke: '#ffffff', sw: 3.4, opacity: 0.7 }),
+    path(`M${x + r - 9} ${y + 2}q2 6 -1 10`, { stroke: '#ffffff', sw: 2, opacity: 0.5 }),
+  ].join('');
+}
+
+/** Bubbles, the goldfish: two frames of a tail flap (frame 40×28, facing right). */
+function goldfish(f: number): string {
+  const tail = f ? 'M10 14L1 6L3 14L1 22Z' : 'M10 14L2 9L4 14L2 19Z';
+  return [
+    inked(tail, '#f08a2c', 1.4),
+    inked('M9 14q4 -9 14 -9q10 0 13 9q-3 9 -13 9q-10 0 -14 -9z', '#ff9a2a', 1.6),
+    path('M16 8q6 -6 10 -2', { fill: '#f2701a', stroke: INK, sw: 1.2 }),
+    path('M18 21q4 4 8 2', { fill: '#f2701a', stroke: INK, sw: 1 }),
+    path('M14 11q6 -4 12 -3', { stroke: '#ffd08a', sw: 1.6 }),
+    circle(29, 12, 2.8, { fill: '#ffffff', stroke: INK, sw: 1 }),
+    circle(29.8, 12, 1.4, { fill: INK }),
+    path('M34 16q1.4 1 0 2', { stroke: INK, sw: 1 }),
+    f ? circle(38, 8, 1.6, { stroke: '#ffffff', sw: 0.8 }) : '',
+  ].join('');
+}
+
+export const FISH = { w: 40, h: 28 };
+export const FISH_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `kitchen-bubbles-${f}`, width: FISH.w, height: FISH.h, svg: goldfish(f) }));
+
+/** The plate cupboard over the counter: mint, glass doors, white plates. */
+function plateCupboard(): string {
+  const { x, y, w, h } = KI.cupboard;
+  const s: string[] = [];
+  s.push(path(`M${x + 4} ${y + 6}h${w}v${h}h${-w}z`, { fill: '#7a5a1a', opacity: 0.2 }));
+  s.push(inked(`M${x} ${y}h${w}v${h}h${-w}z`, MINT, 2.6));
+  s.push(inked(`M${x - 6} ${y - 8}h${w + 12}v9h${-w - 12}z`, MINT_LIGHT, 2));
+  s.push(inked(`M${x - 3} ${y + h - 2}h${w + 6}v6h${-w - 6}z`, MINT_SHADE, 1.6));
+  const doorW = (w - 12) / 2;
+  for (const dx of [x + 4, x + 8 + doorW]) {
+    s.push(inked(`M${dx} ${y + 5}h${doorW}v${h - 10}h${-doorW}z`, MINT, 1.8));
+    // The glass, the shelves and plates behind it.
+    const gx = dx + 6;
+    const gw = doorW - 12;
+    const gy = y + 11;
+    const gh = h - 22;
+    s.push(rect(gx, gy, gw, gh, { fill: '#e4f2ec', stroke: INK, sw: 1.4 }));
+    s.push(path(`M${gx} ${gy + 38}h${gw}M${gx} ${gy + gh - 2}h${gw}`, { stroke: '#b8d0c8', sw: 2 }));
+    for (let px = gx + 5; px < gx + gw - 4; px += 6) s.push(ellipse(px, gy + 24, 2.4, 13, { fill: '#ffffff', stroke: '#8a9ca8', sw: 1 }));
+    for (let k = 0; k < 4; k++) s.push(ellipse(gx + gw / 2 - 10, gy + 76 - k * 3.4, 12, 2.6, { fill: '#ffffff', stroke: '#8a9ca8', sw: 0.9 }));
+    s.push(inked(`M${gx + gw - 22} ${gy + 76}v-12h12v12z`, dx === x + 4 ? '#3a8ad8' : '#e8404a', 1) + path(`M${gx + gw - 10} ${gy + 67}q4 0 4 4t-4 4`, { stroke: INK, sw: 1 }));
+    s.push(path(`M${gx + 4} ${gy + gh - 8}l${gw - 14} ${-gh + 16}M${gx + 14} ${gy + gh - 4}l${gw - 18} ${-gh + 20}`, { stroke: '#ffffff', sw: 3, opacity: 0.55 }));
+    s.push(circle(dx === x + 4 ? dx + doorW - 4 : dx + 4, y + h / 2 + 6, 2.6, { fill: '#e8c050', stroke: INK, sw: 1 }));
+  }
+  // On top: a striped jug with daisies, a little pot.
+  const jx = x + 34;
+  s.push(inked(`M${jx - 10} ${y - 8}q-4 -18 2 -24h16q6 6 2 24z`, '#fbf8f0', 1.6));
+  for (const sy of [y - 26, y - 18]) s.push(path(`M${jx - 11} ${sy}h22`, { stroke: '#3a6ab8', sw: 2 }));
+  for (const [dx, dy] of [[-8, -46], [0, -52], [8, -44]] as Pt[]) {
+    s.push(path(`M${jx} ${y - 32}L${jx + dx} ${y + dy + 4}`, { stroke: '#3a8a3a', sw: 1.4 }));
+    s.push(circle(jx + dx, y + dy, 5, { fill: '#ffffff', stroke: INK, sw: 1 }) + circle(jx + dx, y + dy, 2, { fill: '#ffd34a' }));
+  }
+  s.push(inked(`M${x + 120} ${y - 8}l2 -12h18l2 12z`, '#3a8ad8', 1.4) + path(`M${x + 124} ${y - 14}h14`, { stroke: '#ffffff', sw: 1.4 }));
+  return s.join('');
+}
+
+/** The cups on their hooks under the cupboard (they rattle when Dad sings). */
+export function cups(): string {
+  const { x, y, h } = KI.cupboard;
+  const yb = y + h + 4;
+  const s: string[] = [path(`M${x + 8} ${yb}h146`, { stroke: INK, sw: 3 }) + path(`M${x + 8} ${yb}h146`, { stroke: WOOD, sw: 1.6 })];
+  const cols = ['#e8404a', '#3a8ad8', '#ffd34a', '#5aa86a', '#f28bb8'];
+  cols.forEach((col, k) => {
+    const cx = x + 22 + k * 30;
+    s.push(path(`M${cx} ${yb}v4`, { stroke: INK, sw: 1.4 }));
+    s.push(inked(`M${cx - 8} ${yb + 6}h16l-2 16h-12z`, col, 1.6));
+    s.push(path(`M${cx + 7} ${yb + 9}q6 0 5 5t-6 4`, { stroke: INK, sw: 1.6 }));
+    s.push(path(`M${cx - 5} ${yb + 9}v9`, { stroke: '#ffffff', sw: 1.6, opacity: 0.55 }));
+  });
+  return s.join('');
+}
+
+/** Dad's pipe: from the floor up into the ceiling, brackets, a leaky joint,
+ *  a bucket under the drip. */
+function pipe(): string {
+  const px = KI.pipe.x;
+  const s: string[] = [];
+  s.push(path(`M${px + 3} ${CEIL}V${BASE}`, { stroke: '#b8902a', sw: 6, opacity: 0.25 }));
+  s.push(path(`M${px} ${-4}V${BASE}`, { stroke: INK, sw: 12 }) + path(`M${px} ${-4}V${BASE}`, { stroke: '#c8783a', sw: 8.6 }));
+  s.push(path(`M${px - 2} -4V${BASE}`, { stroke: '#f0a868', sw: 2.4 }) + path(`M${px + 3} -4V${BASE}`, { stroke: '#8a4a22', sw: 2 }));
+  for (const by of [70, 160, 250]) s.push(inked(`M${px - 8} ${by}h16v6h-16z`, CHROME, 1.4));
+  // The joint near the ceiling: wet.
+  s.push(inked(`M${px - 8} 34h16v10h-16z`, '#b8682a', 1.6));
+  s.push(path(`M${px - 6} 46q-2 8 0 14M${px + 5} 46q2 6 0 10`, { stroke: '#8ac8e8', sw: 1.6, opacity: 0.9 }));
+  s.push(path(blob([[px + 8, 30], [px + 40, 26], [px + 46, 44], [px + 30, 62], [px + 10, 56]]), { fill: '#b8a050', opacity: 0.22 }));
+  // The bucket.
+  const { x: bx, y: by } = KI.bucket;
+  s.push(ellipse(bx, by + 1, 18, 3, { fill: '#5a2020', opacity: 0.3 }));
+  s.push(inked(`M${bx - 14} ${by - 22}h28l-3 22h-22z`, '#8a9ab0', 2));
+  s.push(ellipse(bx, by - 22, 14, 3.4, { fill: '#5a7ab0', stroke: INK, sw: 1.6 }));
+  s.push(ellipse(bx, by - 21.4, 10, 2, { fill: '#9ad0ec' }));
+  s.push(path(`M${bx - 14} ${by - 20}q14 -18 28 0`, { stroke: INK, sw: 1.4 }));
+  s.push(path(`M${bx - 10} ${by - 16}v12`, { stroke: '#ffffff', sw: 2, opacity: 0.5 }));
+  return s.join('');
+}
+
+/** The back window: white frame, the left casement swung open into the
+ *  garden, blue curtains, a sill with a pot of herbs. */
+function windowFrame(): string {
+  const { x, y, w, h } = WIN;
+  const s: string[] = [];
+  // The open casement, outside, nearly edge-on.
+  s.push(inked(`M${x} ${y + 2}L${x + 30} ${y + 14}V${y + h - 12}L${x} ${y + h - 2}Z`, '#f4f4ee', 1.8));
+  s.push(path(`M${x + 6} ${y + 10}L${x + 24} ${y + 18}V${y + h - 16}L${x + 6} ${y + h - 10}Z`, { fill: '#cfe8f4', opacity: 0.5, stroke: INK, sw: 1 }));
+  // The frame.
+  s.push(path(`M${x - 10} ${y - 10}H${x + w + 10}V${y + h + 4}H${x - 10}Z M${x} ${y}V${y + h}H${x + w}V${y}Z`, { fill: '#f8f6ee', stroke: INK, sw: 2.6, extra: 'fill-rule="evenodd"' }));
+  s.push(path(`M${x - 6} ${y - 6}H${x + w + 6}`, { stroke: '#ffffff', sw: 2 }));
+  // The closed right casement: mullion, transom, glass.
+  const mx = x + w / 2;
+  s.push(rect(mx - 4, y, 8, h, { fill: '#f8f6ee', stroke: INK, sw: 1.8 }));
+  s.push(rect(mx + 4, y + 52, w / 2 - 4, 6, { fill: '#f8f6ee', stroke: INK, sw: 1.4 }));
+  s.push(rect(mx + 4, y, w / 2 - 4, h, { fill: '#e8f6ff', opacity: 0.22 }));
+  s.push(path(`M${mx + 14} ${y + 44}l22 -36M${mx + 28} ${y + 48}l14 -22M${mx + 20} ${y + h - 10}l30 -50`, { stroke: '#ffffff', sw: 3, opacity: 0.4 }));
+  s.push(path(`M${mx + 4} ${y + 2}v${h - 4}`, { stroke: INK, sw: 1.4 }));
+  s.push(inked(`M${mx + 10} ${y + 84}h4v14h-4z`, CHROME, 1));
+  // The sill and the herbs.
+  s.push(inked(`M${x - 16} ${y + h + 2}H${x + w + 16}v9H${x - 16}z`, '#fbf8f0', 2));
+  s.push(path(`M${x - 14} ${y + h + 4}H${x + w + 14}`, { stroke: '#ffffff', sw: 1.6 }));
+  s.push(inked(`M${x + w - 46} ${y + h + 2}l2 -16h22l2 16z`, '#d8703a', 1.6));
+  for (const [dx, ex] of [[-4, -10], [0, 0], [4, 10], [-2, -4], [2, 6]] as Pt[]) {
+    s.push(path(`M${x + w - 35 + dx} ${y + h - 14}q${ex} -10 ${ex * 1.4} -18`, { stroke: '#3a8a3a', sw: 2 }) + circle(x + w - 35 + dx + ex * 1.4, y + h - 32, 3, { fill: '#5ab84a', stroke: INK, sw: 0.8 }));
+  }
+  // The curtains: cornflower blue, white dots, tied back.
+  const curtain = (cx: number, dir: 1 | -1) => {
+    const out = cx - dir * 4;
+    const d = `M${out} ${y - 16}h${dir * 30}q${dir * -10} 50 ${dir * -18} 70q${dir * 4} 40 ${dir * -6} 80h${dir * -10}q${dir * -6} -70 0 -150z`;
+    const dots: string[] = [];
+    const r = rng(cx);
+    for (let k = 0; k < 18; k++) dots.push(circle(out + dir * (4 + r() * 18), y - 8 + r() * 150, 1.8, { fill: '#ffffff', opacity: 0.85 }));
+    return inked(d, '#5a86d8', 2) + group(dots, undefined, `clip-path="url(#kiCurtain${cx})"`) + `<clipPath id="kiCurtain${cx}"><path d="${d}"/></clipPath>` + path(`M${out + dir * 8} ${y + 56}q${dir * 8} 4 ${dir * 16} 0`, { stroke: '#ffd34a', sw: 3.6 });
+  };
+  s.push(curtain(x - 10, 1), curtain(x + w + 10, -1));
+  s.push(path(`M${x - 26} ${y - 18}H${x + w + 26}`, { stroke: INK, sw: 5 }) + path(`M${x - 26} ${y - 18}H${x + w + 26}`, { stroke: WOOD, sw: 3 }));
+  s.push(circle(x - 28, y - 18, 4, { fill: WOOD, stroke: INK, sw: 1.4 }) + circle(x + w + 28, y - 18, 4, { fill: WOOD, stroke: INK, sw: 1.4 }));
+  return s.join('');
+}
+
+// ---- right: Grandma's corner, the hall --------------------------------------------------------
+
+/** Grandma's corner: her armchair (she never sits in it), a sampler, a
+ *  shelf with her skating trophy and a radio, the clock's face. */
+function grandmaCorner(): string {
+  const s: string[] = [];
+  // The armchair: pink with roses.
+  const ax = 930;
+  s.push(ellipse(ax + 36, BASE + 4, 44, 5, { fill: '#5a2020', opacity: 0.3 }));
+  s.push(inked(`M${ax + 6} ${BASE - 40}V250q0 -18 30 -20q30 2 30 20V${BASE - 40}z`, '#e87aa8', 2.4));
+  s.push(path(`M${ax + 14} 256q22 -14 44 0`, { stroke: '#f8a8c8', sw: 3, opacity: 0.8 }));
+  for (const [rx, ry] of [[ax + 22, 262], [ax + 48, 270], [ax + 34, 284]] as Pt[]) s.push(circle(rx, ry, 4, { fill: '#d8405a', stroke: INK, sw: 0.8 }) + path(`M${rx - 2} ${ry}q2 -3 4 0`, { stroke: '#ffb0c0', sw: 0.8 }));
+  s.push(inked(`M${ax} ${BASE - 6}V280q0 -8 8 -8q8 0 8 8V${BASE - 6}z`, '#d8608e', 2));
+  s.push(inked(`M${ax + 56} ${BASE - 6}V280q0 -8 8 -8q8 0 8 8V${BASE - 6}z`, '#d8608e', 2));
+  s.push(inked(`M${ax + 14} ${BASE - 8}V296q0 -4 4 -4h36q4 0 4 4V${BASE - 8}z`, '#f08ab8', 2));
+  s.push(rect(ax + 2, BASE - 8, 68, 6, { fill: '#c04a7a', stroke: INK, sw: 1.4 }));
+  for (const fx of [ax + 4, ax + 62]) s.push(inked(`M${fx} ${BASE - 2}h6l-1 6h-4z`, WOOD_SHADE, 1));
+  // A crocheted cushion.
+  s.push(inked(blob([[ax + 22, 280], [ax + 50, 276], [ax + 54, 294], [ax + 20, 296]]), '#ffd34a', 1.6));
+  s.push(path(`M${ax + 28} 286h20M${ax + 38} 280v14`, { stroke: '#e8a02a', sw: 1.4 }));
+  // The sampler: HOME SWEET HOME.
+  s.push(group([inked('M0 0h48v36h-48z', WOOD, 2), rect(4, 4, 40, 28, { fill: '#fbf6e4' }), text(24, 15, 'HOME', { size: 7, fill: RED }), text(24, 23, 'SWEET', { size: 5.6, fill: '#3a8a5a' }), text(24, 30, 'HOME', { size: 7, fill: RED }), path('M8 8l3 3l3 -3M34 8l3 3l3 -3', { stroke: '#3a6ab8', sw: 1 })], `translate(${ax + 12} 172) rotate(-2)`));
+  // The shelf: a trophy (CLUB No. 1), a radio.
+  s.push(inked('M1022 198h74v6h-74z', WOOD, 1.8) + inked('M1030 204h4l-4 10z', WOOD_SHADE, 1) + inked('M1084 204h4l-4 10z', WOOD_SHADE, 1));
+  s.push(inked('M1034 198l2 -6h12l2 6z', '#8a5a2a', 1.2) + inked('M1036 192q-4 -16 6 -18q10 2 6 18z', '#f2c230', 1.6));
+  s.push(path('M1036 178q-6 0 -6 5t6 4M1048 178q6 0 6 5t-6 4', { stroke: INK, sw: 1.6 }));
+  s.push(text(1042, 186, '1', { size: 7, fill: '#8a5a1a' }));
+  s.push(inked('M1058 198v-18q0 -3 3 -3h28q3 0 3 3v18z', '#3a8ad8', 1.6));
+  s.push(rect(1062, 182, 14, 12, { fill: '#2a2430', stroke: INK, sw: 1 }, 2));
+  for (let gy = 184; gy < 194; gy += 3) s.push(line([1063, gy], [1075, gy], '#5a5060', 1));
+  s.push(circle(1083, 186, 3, { fill: '#f4f0e4', stroke: INK, sw: 1 }) + circle(1083, 193, 2, { fill: '#f4f0e4', stroke: INK, sw: 1 }));
+  s.push(path('M1088 177l8 -14', { stroke: INK, sw: 1.4 }));
+  // The clock: red rim, cream face, the hour hand (the minute hand is a layer).
+  const { x: cx, y: cy, r } = KI.clock;
+  s.push(circle(cx + 2, cy + 3, r + 2, { fill: '#7a3a1a', opacity: 0.25 }));
+  s.push(circle(cx, cy, r, { fill: RED, stroke: INK, sw: 2.6 }));
+  s.push(circle(cx, cy, r - 5, { fill: '#fdf8ea', stroke: INK, sw: 1.6 }));
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    const r0 = k % 3 ? r - 9 : r - 11;
+    s.push(line([n1(cx + Math.sin(a) * r0), n1(cy - Math.cos(a) * r0)], [n1(cx + Math.sin(a) * (r - 7)), n1(cy - Math.cos(a) * (r - 7))], INK, k % 3 ? 1 : 2));
+  }
+  const hA = ((8 + 10 / 60) / 12) * Math.PI * 2;
+  s.push(line([cx, cy], [n1(cx + Math.sin(hA) * 10), n1(cy - Math.cos(hA) * 10)], INK, 3));
+  s.push(path(`M${cx - 8} ${cy - r + 4}q8 -4 16 0`, { stroke: '#ff8a7a', sw: 2, opacity: 0.8 }));
+  return s.join('');
+}
+
+/** The clock's minute hand, at ten past (its own layer: it jumps). */
+export const HAND_BOX = { x: KI.clock.x - 20, y: KI.clock.y - 20, w: 40, h: 40 };
+export function minuteHand(): string {
+  const a = (10 / 60) * Math.PI * 2;
+  const c = 20;
+  return line([c, c], [n1(c + Math.sin(a) * 15), n1(c - Math.cos(a) * 15)], INK, 2) + circle(c, c, 2.2, { fill: RED, stroke: INK, sw: 1 });
+}
+
+/** The hall: an archway, wallpaper, coats, the shoe rack, the green front
+ *  door with its letterbox and fanlight, the doormat. */
+function hall(): string {
+  const hx = KI.hall.x;
+  const { x: dx, y: dy, w: dw } = KI.door;
+  const s: string[] = [];
+  // Wallpaper: teal stripes; white panelling below.
+  s.push(rect(hx, 0, 1290 - hx, BASE, { fill: '#5aa6a0' }));
+  for (let x = hx + 6; x < 1290; x += 18) s.push(rect(x, 0, 7, BASE, { fill: '#78bcb4' }));
+  for (let x = hx + 15; x < 1290; x += 18) s.push(path(`M${x} 0V${BASE}`, { stroke: '#ffe8a8', sw: 1, opacity: 0.5 }));
+  s.push(rect(hx, 0, 1290 - hx, BASE, { fill: 'url(#kiWallShade)' }));
+  s.push(inked(`M${hx} 262H1290V${BASE}H${hx}Z`, '#f4f0e4', 2));
+  for (let x = hx + 10; x < 1280; x += 40) s.push(rect(x, 270, 30, 56, { stroke: '#c8c0a8', sw: 1.4 }, 2));
+  s.push(path(`M${hx} 262H1290`, { stroke: '#c8c0a8', sw: 3 }));
+  // The coats on their hooks: Mum's bus driver jacket, Dad's long coat,
+  // Grandma's pink jacket, Kit's yellow raincoat.
+  s.push(inked(`M${hx + 10} 160h${dx - hx - 20}v8h${-(dx - hx - 20)}z`, WOOD, 1.8));
+  const coat = (cx: number, len: number, col: string, shade: string, extra = '') =>
+    path(`M${cx} 168v4`, { stroke: INK, sw: 2 }) +
+    inked(`M${cx - 6} 172q-14 4 -16 ${len * 0.5}l-2 ${len * 0.5}h36l-2 ${-len * 0.5}q-2 ${-len * 0.5 + 4} -16 ${-len * 0.5 - 4}z`, col, 2) +
+    path(`M${cx} 174v${len - 4}`, { stroke: shade, sw: 2 }) +
+    path(`M${cx - 6} 172l6 10l6 -10`, { stroke: INK, sw: 1.4, fill: shade }) +
+    extra;
+  s.push(coat(hx + 26, 96, '#7a5a3a', '#5a3e24'));
+  s.push(coat(hx + 52, 80, '#2b3a67', '#1c2748', path(`M${hx + 36} 214h32`, { stroke: '#ffd34a', sw: 3 })));
+  s.push(coat(hx + 78, 62, '#f28bb8', '#cf6596'));
+  // Mum's driver's cap on the last hook, Kit's raincoat.
+  s.push(inked(`M${hx + 66} 156q12 -12 24 0z`, '#2b3a67', 1.6) + path(`M${hx + 66} 156h26`, { stroke: '#ffd34a', sw: 2 }) + inked(`M${hx + 88} 156h8l-2 3h-6z`, '#1c2748', 1));
+  // The shoe rack: Dad's, Mum's, Kit's wellies and Grandma's spare skates.
+  s.push(inked(`M${hx + 8} 300h82v4h-82zM${hx + 8} 328h82v4h-82z`, WOOD, 1.6));
+  s.push(inked(`M${hx + 8} 300h4v36h-4zM${hx + 86} 300h4v36h-4z`, WOOD_SHADE, 1.4));
+  s.push(inked(`M${hx + 14} 300q0 -10 8 -10h6q4 0 6 6h4v4z`, '#5a3a24', 1.4) + inked(`M${hx + 38} 300q0 -9 6 -9h4q4 0 6 6h2v3z`, RED, 1.4));
+  // The skates: pink boots, orange flames, four wheels.
+  for (const sx of [hx + 60, hx + 72]) {
+    s.push(inked(`M${sx} 298v-16q0 -4 4 -4h4v12q6 0 8 6v2z`, '#f28bb8', 1.4));
+    s.push(path(`M${sx + 2} 292q3 -4 4 0q2 -5 4 0`, { stroke: '#f08a2c', sw: 1.6 }));
+  }
+  for (const wx of [hx + 62, hx + 68, hx + 74, hx + 80, hx + 86]) s.push(circle(wx, 299, 1.8, { fill: '#ffd34a', stroke: INK, sw: 0.8 }));
+  s.push(inked(`M${hx + 16} 328v-16h8v12h8v4z`, '#ffd34a', 1.4) + inked(`M${hx + 34} 328v-16h8v12h8v4z`, '#ffd34a', 1.4));
+  s.push(inked(`M${hx + 56} 328q0 -8 8 -8h10q4 0 6 5h4v3z`, '#3a3a44', 1.4));
+  // The front door: a deep green, panels, brass, a fanlight, number 21.
+  s.push(inked(`M${dx - 10} ${BASE}V${dy - 40}H${dx + dw + 10}V${BASE}H${dx + dw}V${dy}H${dx}V${BASE}Z`, '#f8f6ee', 2.4));
+  s.push(path(`M${dx} ${dy - 4}a${dw / 2} 34 0 0 1 ${dw} 0Z`, { fill: '#ffeaa0', stroke: INK, sw: 2 }));
+  for (let k = 1; k < 6; k++) {
+    const a = Math.PI - (k / 6) * Math.PI;
+    s.push(line([dx + dw / 2, dy - 4], [n1(dx + dw / 2 + Math.cos(a) * dw / 2), n1(dy - 4 - Math.sin(a) * 34)], INK, 1.4));
+  }
+  s.push(glow('kiFanlight', dx + dw / 2, dy - 10, 60, '#fff6c8', 0.4, 30));
+  s.push(inked(`M${dx} ${BASE}V${dy}H${dx + dw}V${BASE}Z`, GREEN, 2.8));
+  s.push(path(`M${dx + dw - 8} ${dy + 4}V${BASE - 4}`, { stroke: GREEN_SHADE, sw: 8, opacity: 0.7 }));
+  s.push(path(`M${dx + 6} ${dy + 6}V${BASE - 6}`, { stroke: GREEN_LIGHT, sw: 3, opacity: 0.6 }));
+  for (const [py, ph] of [[dy + 12, 66], [dy + 104, 70]] as Pt[]) {
+    s.push(rect(dx + 12, py, 28, ph, { stroke: GREEN_SHADE, sw: 2.4 }, 3) + rect(dx + 50, py, 28, ph, { stroke: GREEN_SHADE, sw: 2.4 }, 3));
+    s.push(path(`M${dx + 14} ${py + 2}h24M${dx + 52} ${py + 2}h24`, { stroke: GREEN_LIGHT, sw: 1.4 }));
+  }
+  s.push(group([circle(0, 0, 9, { fill: '#e8c050', stroke: INK, sw: 1.4 }), text(0, 3.4, '21', { size: 9, fill: '#6a4a10' })], `translate(${dx + dw / 2} ${dy + 92})`));
+  s.push(inked(`M${dx + 24} 260h42v10h-42z`, '#e8c050', 1.8) + rect(dx + 28, 263, 34, 4, { fill: '#5a3a10' }));
+  s.push(circle(dx + dw - 12, 236, 5, { fill: '#e8c050', stroke: INK, sw: 1.6 }) + circle(dx + dw - 13.6, 234.4, 1.6, { fill: '#fff4b8' }));
+  s.push(path(`M${dx + dw - 12} 246v6`, { stroke: INK, sw: 2.6 }));
+  // The doormat.
+  s.push(inked(`M${dx - 4} ${BASE + 6}h${dw + 8}l6 14h${-dw - 20}z`, '#b88a4a', 1.8));
+  s.push(text(dx + dw / 2, BASE + 17, 'HELLO', { size: 8, fill: '#6a4a24' }));
+  // The archway between kitchen and hall.
+  s.push(inked(`M${hx - 8} ${BASE + 2}V${CEIL - 4}h14V${BASE + 2}z`, '#f4f0e4', 2.2));
+  s.push(path(`M${hx + 3} ${CEIL}V${BASE}`, { stroke: '#d8d0b8', sw: 3 }));
+  // A light switch and a little brass lamp on the hall wall.
+  s.push(inked(`M${dx - 22} 220h10v14h-10z`, '#f8f6ee', 1.2) + rect(dx - 19, 223, 4, 8, { fill: '#d8d0c0', stroke: INK, sw: 0.6 }));
+  s.push(inked(`M${dx + dw + 14} 196q-6 -16 6 -20q12 4 6 20z`, '#ffe8a0', 1.6) + glow('kiSconce', dx + dw + 20, 186, 40, '#fff0b0', 0.5));
+  return s.join('');
+}
+
+// ---- the garden behind the window -----------------------------------------------------------
+
+/** The garden on a sunny morning: sky, the neighbours' roofs, the fence,
+ *  the lawn, flowers and the apple tree. Under the backdrop. */
+export function garden(): string {
+  const { x, y, w, h } = WIN;
+  const s: string[] = [];
+  s.push(defs(linear('kiSky', 0, y, 0, y + h, [[0, '#5ab4ec'], [0.6, '#a8dcf4'], [1, '#e8f4d8']])));
+  s.push(rect(x - 12, y - 12, w + 24, h + 24, { fill: 'url(#kiSky)' }));
+  s.push(glow('kiSun', x + w - 30, y + 18, 50, '#fffbe0', 0.7) + circle(x + w - 30, y + 18, 11, { fill: '#fff6c0' }));
+  s.push(path(puff(x + 54, y + 24, 22, 7, 5, 4), { fill: '#ffffff', opacity: 0.9 }));
+  s.push(path(puff(x + 130, y + 36, 16, 5, 4, 9), { fill: '#ffffff', opacity: 0.8 }));
+  // The neighbours' roofs and chimneys.
+  s.push(inked(`M${x - 10} ${y + 92}l30 -26l30 26z`, '#c8604a', 1.4) + inked(`M${x + 6} ${y + 92}v-10h28v10z`, '#e8d4b0', 1));
+  s.push(inked(`M${x + 120} ${y + 90}l38 -30l40 30z`, '#b8503a', 1.4) + inked(`M${x + 168} ${y + 72}v-14h8v20z`, '#a8402a', 1.2));
+  s.push(rect(x + 24, y + 70, 6, 10, { fill: '#a8402a', stroke: INK, sw: 1 }));
+  // The far hedge, the fence, the lawn.
+  s.push(path(puff(x + w / 2, y + 96, w / 2 + 20, 10, 9, 21), { fill: '#3f8a3a', stroke: INK, sw: 1.2 }));
+  s.push(rect(x - 12, y + 98, w + 24, 60, { fill: '#7ac850' }));
+  s.push(rect(x - 12, y + 98, w + 24, 6, { fill: '#5aa83a', opacity: 0.6 }));
+  for (let fx = x - 8; fx < x + w + 10; fx += 11) s.push(inked(`M${fx} ${y + 106}v-18l4 -4l4 4v18z`, '#f4ead0', 1));
+  s.push(path(`M${x - 12} ${y + 94}H${x + w + 12}M${x - 12} ${y + 102}H${x + w + 12}`, { stroke: '#d8c49a', sw: 2 }));
+  // A washing line with a spare school shirt and two socks (one red, one yellow).
+  s.push(path(`M${x + 20} ${y + 72}q60 10 120 0`, { stroke: '#f4f4ee', sw: 1 }));
+  s.push(inked(`M${x + 50} ${y + 76}h18l2 10h-4v12h-14v-12h-4z`, '#ffffff', 1));
+  s.push(inked(`M${x + 84} ${y + 78}h6v10l4 4h-8z`, RED, 1) + inked(`M${x + 100} ${y + 78}h6v10l4 4h-8z`, '#ffd34a', 1));
+  // Flowers along the bottom.
+  const r = rng(29);
+  for (let k = 0; k < 18; k++) {
+    const fx = x + 4 + r() * (w - 8);
+    const fy = y + h - 6 - r() * 18;
+    s.push(path(`M${n1(fx)} ${n1(fy)}v8`, { stroke: '#3a8a3a', sw: 1.2 }) + circle(fx, fy, 2.6, { fill: ['#ff6a8a', '#ffd34a', '#ffffff', '#b06aff'][k % 4], stroke: INK, sw: 0.6 }));
+  }
+  // The apple tree.
+  const tx = x + 128;
+  s.push(inked(`M${tx - 7} ${y + h + 4}q2 -40 -2 -60l8 -2q2 20 6 62z`, '#8a5a2a', 1.6));
+  s.push(path(`M${tx - 2} ${y + 90}l-18 -16M${tx + 2} ${y + 84}l16 -18`, { stroke: '#8a5a2a', sw: 4 }));
+  s.push(path(puff(tx, y + 54, 50, 36, 9, 33, 0.18), { fill: '#3f9a3a', stroke: INK, sw: 1.8 }));
+  s.push(path(puff(tx - 12, y + 44, 30, 20, 7, 35, 0.2), { fill: '#5ab84a' }));
+  s.push(path(puff(tx + 18, y + 38, 16, 10, 5, 37, 0.2), { fill: '#7ad05a', opacity: 0.8 }));
+  for (const [ax, ay] of [[-30, 50], [-14, 30], [6, 58], [22, 36], [36, 60], [-24, 72], [14, 76], [-2, 40]] as Pt[]) s.push(circle(tx + ax, y + ay, 4, { fill: '#e83a2a', stroke: INK, sw: 1 }) + circle(tx + ax - 1.2, y + ay - 1.4, 1.2, { fill: '#ffffff', opacity: 0.7 }));
+  s.push(circle(tx + 40, y + h - 4, 4, { fill: '#e83a2a', stroke: INK, sw: 1 }));
+  return s.join('');
+}
+
+/** A small bird crossing the garden (frame 30×16). */
+export function bird(): string {
+  return [
+    path('M4 9q6 -8 11 -1q5 -7 11 1', { fill: 'none', stroke: INK, sw: 2.4 }),
+    ellipse(15, 9, 4, 2.6, { fill: '#5a4a6a', stroke: INK, sw: 1 }),
+    path('M19 8l3 1l-3 1', { fill: '#f0a02a' }),
+  ].join('');
+}
+
+// ---- the backdrop -------------------------------------------------------------------------------
+
+/** The window's light lying on the floor, slanting forward and left, with
+ *  the shadow of its cross bar in it. */
+function sunPatch(): string {
+  const { x, w } = WIN;
+  const top = BASE + 6;
+  const bot = 448;
+  const sl = (yy: number) => ((yy - top) / (bot - top)) * 110; // how far left it has slid
+  const at = (fx: number, yy: number) => n1(x + 10 + fx * (w - 20) * (0.86 + ((yy - top) / (bot - top)) * 0.3) - sl(yy));
+  const quad = (f0: number, f1: number, y0: number, y1: number) => `M${at(f0, y0)} ${y0}L${at(f1, y0)} ${y0}L${at(f1, y1)} ${y1}L${at(f0, y1)} ${y1}Z`;
+  const mid = top + (bot - top) * 0.55;
+  return group(
+    [
+      defs(linear('kiSunFloor', 0, top, 0, bot, [[0, '#fffbe6', 0.62], [1, '#fff4c0', 0.3]])),
+      path(quad(0, 0.47, top, mid - 3), { fill: 'url(#kiSunFloor)' }),
+      path(quad(0.53, 1, top, mid - 3), { fill: 'url(#kiSunFloor)' }),
+      path(quad(0, 0.47, mid + 3, bot), { fill: 'url(#kiSunFloor)' }),
+      path(quad(0.53, 1, mid + 3, bot), { fill: 'url(#kiSunFloor)' }),
+    ],
+    undefined,
+    'style="mix-blend-mode:screen"'
+  );
+}
+
+export function kitchenBg(): string {
+  return [
+    defs(
+      grainDefs(31),
+      linear('kiWallShade', 0, CEIL, 0, BASE, [[0, '#7a4a10', 0.16], [0.35, '#7a4a10', 0], [0.85, '#7a4a10', 0.04], [1, '#5a2a10', 0.2]]),
+      linear('kiFloorShade', 0, BASE, 0, 450, [[0, '#3a1010', 0.32], [0.25, '#3a1010', 0.08], [1, '#2a0a10', 0.22]]),
+      `<pattern id="kiTile" width="26" height="26" patternUnits="userSpaceOnUse" x="0" y="${BASE % 26}">` +
+        `<rect width="26" height="26" fill="${TILE}"/>` +
+        `<path d="M3 23V3H23" fill="none" stroke="#fbe092" stroke-width="1.6"/>` +
+        `<path d="M23 4V23H4" fill="none" stroke="#d9a832" stroke-width="1.2"/>` +
+        `<path d="M0 0.5H26M0.5 0V26" fill="none" stroke="#fff3cc" stroke-width="1.6"/></pattern>`,
+      `<clipPath id="kiFloorClip"><path d="M-10 ${BASE}H1290V460H-10Z"/></clipPath>`,
+      `<clipPath id="kiOpaque"><path clip-rule="evenodd" d="M0 0H1280V450H0Z ${SEE_THROUGH}"/></clipPath>`
+    ),
+    group([stairWall(), wall(), ceiling(), floor()], undefined, 'clip-path="url(#kiOpaque)"'),
+    calendar(),
+    stairs(),
+    fridge(),
+    oven(),
+    counter(),
+    bowlWater(),
+    plateCupboard(),
+    pipe(),
+    windowFrame(),
+    grandmaCorner(),
+    hall(),
+    // The sunlight on the floor under the window, shadows under the table.
+    sunPatch(),
+    ellipse(KI.table.cx, KI.table.feet - 2, 110, 12, { fill: '#5a1a1a', opacity: 0.28 }),
+    group([vignette('kiVig', KI.w, KI.h, 0.32, '#3a1a10'), grainOverlay(KI.w, KI.h, 0.3, 0.2)], undefined, 'clip-path="url(#kiOpaque)"'),
+  ].join('');
+}
+
+// ---- layers ------------------------------------------------------------------------------------
+
+/** The fridge open: milk, cheese, jam, eggs… and Grandma's OLD skates. */
+export function fridgeOpen(): string {
+  const { x, w } = KI.fridge;
+  const s: string[] = [];
+  // The inside.
+  s.push(inked(`M${x + 6} 246H${x + w - 6}V${BASE - 8}H${x + 6}Z`, '#f8fbff', 2));
+  s.push(glow('kiFridgeLight', x + w / 2, 256, 70, '#e8f8ff', 0.8, 40));
+  for (const sy of [276, 304]) s.push(path(`M${x + 8} ${sy}H${x + w - 8}`, { stroke: '#a8c8d8', sw: 2.4 }));
+  // Top shelf: milk, cheese.
+  s.push(inked(`M${x + 16} 274v-18q0 -4 4 -6v-4h8v4q4 2 4 6v18z`, '#ffffff', 1.4) + rect(x + 16, 260, 16, 8, { fill: '#3a8ad8' }));
+  s.push(inked(`M${x + 44} 274l30 -2l-6 -14z`, '#ffd34a', 1.6) + circle(x + 56, 268, 2, { fill: '#e8b830' }) + circle(x + 64, 270, 1.6, { fill: '#e8b830' }));
+  s.push(inked(`M${x + 82} 274v-12h12v12z`, '#e8404a', 1.2) + inked(`M${x + 81} 262h14v-3h-14z`, '#ffffff', 1));
+  // Middle shelf: eggs.
+  for (let k = 0; k < 5; k++) s.push(ellipse(x + 24 + k * 12, 297, 5, 6.4, { fill: '#f8ecd8', stroke: INK, sw: 1 }));
+  // Bottom: Grandma's old skates.
+  for (const sx of [x + 22, x + 56]) {
+    s.push(inked(`M${sx} 326v-14q0 -4 4 -4h8v10q10 0 12 6v2z`, '#a8a0d8', 1.4));
+    for (const wx of [sx + 4, sx + 12, sx + 20]) s.push(circle(wx, 328, 2.2, { fill: '#5a5a62', stroke: INK, sw: 0.8 }));
+  }
+  // The door, swung open to the left.
+  s.push(inked(`M${x + 4} 240L${x - 44} 252V${BASE + 6}L${x + 4} ${BASE - 4}Z`, CREAM, 2.4));
+  s.push(path(`M${x - 4} 252L${x - 36} 260V${BASE - 2}L${x - 4} ${BASE - 8}Z`, { fill: '#f8fbff', stroke: INK, sw: 1.4 }));
+  for (const sy of [276, 306]) s.push(path(`M${x - 34} ${sy + 4}L${x - 6} ${sy}`, { stroke: '#a8c8d8', sw: 3 }));
+  s.push(inked(`M${x - 28} 278v-14h6v14z`, '#5aa86a', 1) + inked(`M${x - 18} 276v-16h6v16z`, '#ffffff', 1));
+  return s.join('');
+}
+
+/** A 50p coin glinting in the dark slit behind the oven. */
+export function coinGlint(): string {
+  const { x, y } = KI.coin;
+  return [
+    ellipse(x, y + 2, 6, 2.4, { fill: '#c8ccd4', stroke: INK, sw: 1 }),
+    path(`M${x - 3} ${y + 1}h4`, { stroke: '#ffffff', sw: 1 }),
+    path(`M${x + 4} ${y - 8}v8M${x} ${y - 4}h8M${x + 1.4} ${y - 6.6}l5.2 5.2M${x + 6.6} ${y - 6.6}l-5.2 5.2`, { stroke: '#ffffff', sw: 1.4 }),
+    glow('kiGlint', x + 4, y - 4, 9, '#ffffff', 0.9),
+  ].join('');
+}
+
+/** The 50p for the roll across the floor: a seven-sided silver coin, on edge (frame 14×14). */
+export function rollingCoin(): string {
+  return circle(7, 7, 6, { fill: '#d4d9e2', stroke: INK, sw: 1.4 }) + path('M4 5q3 -3 6 0', { stroke: '#ffffff', sw: 1.2 }) + text(7, 9.6, '50', { size: 5, fill: '#5a5e68' });
+}
+
+/** A dust cloud out of the slit (frame 90×70). */
+export function dustPuff(): string {
+  // A cartoon cloud of old dust: inked puffs, a darker belly, flying specks.
+  const cloud = (cx: number, cy: number, rx: number, ry: number, n: number, seed: number, fill: string) =>
+    path(puff(cx, cy, rx, ry, n, seed), { fill, stroke: INK, sw: 2.2 });
+  return [
+    cloud(46, 42, 36, 22, 8, 7, '#857a70'),
+    cloud(30, 32, 22, 16, 6, 3, '#a39a90'),
+    cloud(60, 28, 22, 15, 6, 5, '#b5ada4'),
+    path(puff(48, 48, 24, 9, 6, 9), { fill: '#5e554e', opacity: 0.55 }),
+    path('M20 26q6 -6 14 -4M52 20q6 -4 12 -1', { stroke: '#e8e2da', sw: 2, opacity: 0.8 }),
+    circle(8, 16, 2.4, { fill: '#6a6058', stroke: INK, sw: 1 }),
+    circle(82, 12, 3, { fill: '#8a8078', stroke: INK, sw: 1 }),
+    circle(84, 56, 2, { fill: '#6a6058', stroke: INK, sw: 1 }),
+    circle(6, 54, 1.8, { fill: '#8a8078', stroke: INK, sw: 1 }),
+  ].join('');
+}
+
+/** Steam curling up from the teapot's spout (frame 40×50). */
+export function steam(): string {
+  return [
+    path('M10 48q-6 -8 0 -16t0 -16q-4 -6 2 -12', { stroke: '#ffffff', sw: 3.4, opacity: 0.75 }),
+    path('M24 46q6 -8 0 -16t2 -14', { stroke: '#ffffff', sw: 2.6, opacity: 0.6 }),
+  ].join('');
+}
+
+/** A drop of water from the wet ceiling (frame 8×12). */
+export function drop(): string {
+  return path('M4 1q-4 6 -3 8q1 3 3 3q2 0 3 -3q1 -2 -3 -8z', { fill: '#9ad4f0', stroke: '#3a7ab8', sw: 1 });
+}
+
+/** The ceiling lamp: cord, a red enamel shade, the bulb's glow. Frame
+ *  80×120, cord at its top centre (the layer swings round that point). */
+export const LAMP_BOX = { w: 80, h: 124 };
+export function lamp(): string {
+  const cx = LAMP_BOX.w / 2;
+  const bottom = KI.lamp.y;
+  return [
+    glow('kiLampGlow', cx, bottom + 4, 38, '#fff2b0', 0.6, 22),
+    path(`M${cx} 0V${bottom - 34}`, { stroke: INK, sw: 2 }),
+    inked(`M${cx - 5} ${bottom - 36}h10v8h-10z`, '#c8ccd4', 1.4),
+    inked(`M${cx - 32} ${bottom}Q${cx - 30} ${bottom - 30} ${cx} ${bottom - 30}Q${cx + 30} ${bottom - 30} ${cx + 32} ${bottom}Z`, RED, 2.4),
+    path(`M${cx - 18} ${bottom - 22}q8 -6 16 -6`, { stroke: '#ff8a7a', sw: 3, opacity: 0.9 }),
+    ellipse(cx, bottom, 32, 5, { fill: '#fff4d8', stroke: INK, sw: 2 }),
+    circle(cx, bottom + 3, 7, { fill: '#fffbe0', stroke: INK, sw: 1.4 }),
+  ].join('');
+}
+
+/** The toast, stuck to the ceiling next to the lamp, seen from below. */
+export const TOAST_BOX = { x: KI.toast.x - 34, y: 0, w: 70, h: 54 };
+export function toastOnCeiling(): string {
+  const { x, y } = KI.toast;
+  return group(
+    [
+      path('M-22 -6q0 -10 10 -10q6 -6 12 -2q6 -6 14 0q8 0 8 10v16h-44z', { fill: '#7a4a1a', opacity: 0.3 }),
+      inked('M-24 -10q0 -10 10 -10q6 -6 12 -2q6 -6 14 0q8 0 8 10v18h-44z', '#c8783a', 2),
+      path('M-20 -8q0 -7 7 -7q5 -4 10 -1q5 -4 10 0q6 0 6 7v13h-33z', { fill: '#f0c070' }),
+      path('M-14 -4q8 4 18 -2', { stroke: '#ffe8a0', sw: 2.4, opacity: 0.9 }),
+      path('M-28 -16l-6 -6M26 -18l6 -6M-30 4l-8 2M30 6l8 2', { stroke: INK, sw: 1.6 }),
+      circle(-6, 18, 1.6, { fill: '#c8783a' }),
+      circle(6, 24, 1.2, { fill: '#c8783a' }),
+    ],
+    `translate(${x} ${y + 22}) scale(1 0.7) rotate(-8)`
+  );
+}
+
+/** A toast slice, flying (frame 36×32; spins round its centre). */
+export const FLY_BOX = { w: 36, h: 32 };
+export function flyingToast(): string {
+  return [
+    inked('M4 28V12q0 -10 10 -10q4 -2 8 0q10 0 10 10v16z', '#c8783a', 2),
+    path('M8 25V13q0 -6 7 -7q3 -1 6 0q7 1 7 7v12z', { fill: '#f0c070' }),
+    path('M11 12q6 -3 12 0', { stroke: '#ffe8a0', sw: 2, opacity: 0.9 }),
+  ].join('');
+}
+
+/** The kitchen table with four chairs and the Turbo-Toaster (toast in its
+ *  slots while there is some): an occluder at the near chairs' feet. */
+export function table(toastIn: boolean): string {
+  const { cx, cy, rx, ry, feet } = KI.table;
+  const s: string[] = [];
+  const chairBack = (x: number, yTop: number, flip: boolean) => {
+    const d = flip ? -1 : 1;
+    return (
+      inked(`M${x - 18} ${yTop + 38}V${yTop + 8}q0 -8 8 -8h20q8 0 8 8V${yTop + 38}`, WOOD, 2.2) +
+      path(`M${x - 8} ${yTop + 8}V${yTop + 38}M${x} ${yTop + 6}V${yTop + 38}M${x + 8} ${yTop + 8}V${yTop + 38}`, { stroke: WOOD_SHADE, sw: 2.4 }) +
+      path(`M${x - 14 * d} ${yTop + 4}q${12 * d} -4 ${24 * d} 0`, { stroke: WOOD_LIGHT, sw: 2 })
+    );
+  };
+  // The far chairs: their backs show over the table.
+  s.push(chairBack(cx - 46, 290, false), chairBack(cx + 50, 290, true));
+  // The pedestal and its feet.
+  s.push(inked(`M${cx - 9} ${cy + 18}h18v${feet - cy - 34}h-18z`, WOOD_SHADE, 2));
+  s.push(inked(`M${cx - 40} ${feet - 6}q40 -14 80 0v6h-80z`, WOOD_SHADE, 2));
+  // The top: honey wood, a lace runner, the edge.
+  s.push(inked(`M${cx - rx} ${cy}A${rx} ${ry} 0 0 1 ${cx + rx} ${cy}V${cy + 7}A${rx} ${ry} 0 0 1 ${cx - rx} ${cy + 7}Z`, WOOD_SHADE, 2.4));
+  s.push(ellipse(cx, cy, rx, ry, { fill: WOOD, stroke: INK, sw: 2.4 }));
+  s.push(path(`M${cx - rx + 14} ${cy - 6}q${rx - 14} -10 ${rx * 1.4} -4`, { stroke: WOOD_LIGHT, sw: 3, opacity: 0.8 }));
+  s.push(ellipse(cx - 6, cy + 1, 52, 8, { fill: '#fbf8f0', stroke: '#c8b898', sw: 1.2 }));
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    s.push(circle(cx - 6 + Math.cos(a) * 52, cy + 1 + Math.sin(a) * 8, 1.4, { fill: '#fbf8f0', stroke: '#c8b898', sw: 0.6 }));
+  }
+  // The Turbo-Toaster: chrome, red rocket fins, a big red button.
+  const { x: tx, y: ty } = KI.toaster;
+  s.push(ellipse(tx, ty, 30, 4, { fill: '#5a2a1a', opacity: 0.35 }));
+  s.push(inked(`M${tx - 30} ${ty - 2}q-6 -4 -6 -20l8 8z`, RED, 1.8));
+  s.push(inked(`M${tx + 30} ${ty - 2}q6 -4 6 -20l-8 8z`, RED, 1.8));
+  if (toastIn) {
+    s.push(inked(`M${tx - 15} ${ty - 34}q0 -8 7 -8q7 0 7 8v4h-14z`, '#e8a860', 1.4));
+    s.push(inked(`M${tx + 1} ${ty - 34}q0 -8 7 -8q7 0 7 8v4h-14z`, '#e8a860', 1.4));
+  }
+  s.push(inked(`M${tx - 26} ${ty}V${ty - 26}q0 -10 12 -10h28q12 0 12 10V${ty}Z`, CHROME, 2.4));
+  s.push(path(`M${tx + 16} ${ty - 32}q8 2 8 10V${ty - 2}`, { stroke: CHROME_SHADE, sw: 5, opacity: 0.8 }));
+  s.push(path(`M${tx - 20} ${ty - 30}q2 -2 8 -2`, { stroke: '#ffffff', sw: 2.4 }));
+  s.push(path(`M${tx - 16} ${ty - 34}h14M${tx + 2} ${ty - 34}h14`, { stroke: INK, sw: 3.4 }));
+  s.push(path(`M${tx - 26} ${ty - 14}H${tx + 26}`, { stroke: RED, sw: 3 }));
+  s.push(text(tx - 4, ty - 18, 'TURBO', { size: 6.4, fill: RED, stroke: '#ffffff', sw: 1.4 }));
+  s.push(path(`M${tx - 24} ${ty - 6}l4 -3l4 3l4 -3`, { stroke: '#f08a2c', sw: 1.4 }));
+  s.push(circle(tx + 15, ty - 7, 5.4, { fill: '#ff3a2a', stroke: INK, sw: 1.8 }) + circle(tx + 13.6, ty - 8.6, 1.8, { fill: '#ffb0a0' }));
+  // The near chairs, their backs to us.
+  const nearChair = (x: number) =>
+    inked(`M${x - 16} ${feet}V${cy + 8}`, 'none', 2) +
+    path(`M${x - 15} ${feet}V${cy + 22}M${x + 15} ${feet}V${cy + 22}`, { stroke: INK, sw: 6 }) +
+    path(`M${x - 15} ${feet}V${cy + 22}M${x + 15} ${feet}V${cy + 22}`, { stroke: WOOD, sw: 3.4 }) +
+    inked(`M${x - 18} ${cy + 26}V${cy - 4}q0 -9 9 -9h18q9 0 9 9V${cy + 26}Z`, WOOD, 2.4) +
+    rect(x - 12, cy + 2, 24, 18, { stroke: WOOD_SHADE, sw: 2 }, 3) +
+    path(`M${x - 13} ${cy - 8}q13 -4 26 0`, { stroke: WOOD_LIGHT, sw: 2.4 }) +
+    inked(`M${x - 22} ${cy + 26}h44v6h-44z`, WOOD_SHADE, 2);
+  s.push(nearChair(cx - 58), nearChair(cx + 62));
+  return s.join('');
+}
+
+/** A white plate with a blue rim, on the table. */
+export function plate(): string {
+  const { x, y } = KI.plate;
+  return ellipse(x, y + 1.4, 21, 6, { fill: '#5a2a1a', opacity: 0.3 }) + ellipse(x, y, 20, 5.6, { fill: '#ffffff', stroke: INK, sw: 1.8 }) + ellipse(x, y, 13, 3.4, { stroke: '#5a86d8', sw: 1.4 });
+}
+
+/** Crumbs on the plate (after breakfast). */
+export function crumbs(): string {
+  const { x, y } = KI.plate;
+  return [[-6, -1], [-2, 1], [3, -1.4], [7, 0.6], [0, -2], [-9, 1.2]].map(([dx, dy]) => circle(x + dx, y + dy, 1.2, { fill: '#c8783a' })).join('');
+}
+
+/** The knitting basket: the long red-and-yellow scarf (its end trailing
+ *  over the rim, needles in it) — or, once it's Kit's, only balls of wool. */
+export const BASKET_BOX = { x: 968, y: 262, w: 136, h: 108 };
+export function basket(scarfTaken: boolean): string {
+  const { x, y } = KI.basket;
+  const s: string[] = [];
+  s.push(ellipse(x, y + 2, 34, 5, { fill: '#5a2020', opacity: 0.3 }));
+  // Its back half, then what's in it, then its front.
+  s.push(inked(`M${x - 30} ${y - 30}q30 -10 60 0z`, '#8a5a2a', 1.6));
+  /** A knitted band along a path: ink, red, yellow stripes across it. */
+  const band = (d: string, w: number) =>
+    path(d, { stroke: INK, sw: w + 3.4 }) +
+    path(d, { stroke: RED, sw: w }) +
+    `<path d="${d}" fill="none" stroke="#ffd34a" stroke-width="${w}" stroke-dasharray="5 7"/>` +
+    path(d, { stroke: '#ffffff', sw: 1.2, opacity: 0.35, extra: `transform="translate(-${n1(w / 4)} -${n1(w / 4)})"` });
+  if (!scarfTaken) {
+    // The pile of scarf in the basket: loops on loops.
+    s.push(band(`M${x - 22} ${y - 30}q6 -14 20 -8q14 -10 24 4`, 11));
+    s.push(band(`M${x - 18} ${y - 34}q14 -12 30 -2`, 10));
+    // …and its long end, over the rim, down to the floor and away along it.
+    const end = `M${x + 8} ${y - 36}C${x + 32} ${y - 44} ${x + 42} ${y - 30} ${x + 37} ${y - 12}S${x + 36} ${y + 14} ${x + 56} ${y + 15}S${x + 82} ${y + 8} ${x + 72} ${y + 22}`;
+    s.push(ellipse(x + 58, y + 22, 24, 4, { fill: '#5a2020', opacity: 0.25 }));
+    s.push(band(end, 12));
+    // The fringe at its end.
+    const fx = x + 72;
+    const fy = y + 22;
+    s.push(path(`M${fx - 5} ${fy + 4}l-2 6M${fx - 1} ${fy + 5}l0 7M${fx + 3} ${fy + 5}l2 6M${fx + 7} ${fy + 3}l3 5`, { stroke: INK, sw: 3.4}));
+    s.push(path(`M${fx - 5} ${fy + 4}l-2 6M${fx - 1} ${fy + 5}l0 7M${fx + 3} ${fy + 5}l2 6M${fx + 7} ${fy + 3}l3 5`, { stroke: '#ffd34a', sw: 1.8}));
+  } else {
+    s.push(circle(x - 12, y - 30, 10, { fill: RED, stroke: INK, sw: 1.6 }) + path(`M${x - 20} ${y - 32}q8 -6 16 2M${x - 18} ${y - 26}q8 -4 14 0`, { stroke: '#a32a22', sw: 1.2 }));
+    s.push(circle(x + 10, y - 28, 9, { fill: '#ffd34a', stroke: INK, sw: 1.6 }) + path(`M${x + 3} ${y - 30}q7 -6 14 2M${x + 4} ${y - 24}q6 -4 12 0`, { stroke: '#d8a82a', sw: 1.2 }));
+  }
+  // The needles.
+  s.push(path(`M${x - 4} ${y - 30}l-14 -26M${x + 4} ${y - 30}l10 -28`, { stroke: INK, sw: 3 }) + path(`M${x - 4} ${y - 30}l-14 -26M${x + 4} ${y - 30}l10 -28`, { stroke: '#c8ccd4', sw: 1.4 }));
+  s.push(circle(x - 18, y - 56, 2.4, { fill: '#f28bb8', stroke: INK, sw: 1 }) + circle(x + 14, y - 58, 2.4, { fill: '#f28bb8', stroke: INK, sw: 1 }));
+  // The basket's front: wicker.
+  s.push(inked(`M${x - 32} ${y - 30}q32 10 64 0l-6 30q-26 6 -52 0z`, '#c8904a', 2.2));
+  for (let k = 0; k < 4; k++) s.push(path(`M${x - 30 + k} ${y - 22 + k * 7}q${30 - k} ${8 - k} ${60 - k * 2} 0`, { stroke: '#8a5a2a', sw: 1.4 }));
+  for (let wx = x - 24; wx < x + 26; wx += 8) s.push(path(`M${wx} ${y - 24}v24`, { stroke: '#e0b070', sw: 1.2, opacity: 0.8 }));
+  if (!scarfTaken) {
+    // Where the end hangs over the front rim, it's in front of the wicker.
+    s.push(band(`M${x + 30} ${y - 30}C${x + 40} ${y - 26} ${x + 38} ${y - 18} ${x + 37} ${y - 12}`, 12));
+  }
+  return s.join('');
+}
+
+/** The morning sun through the window: a soft beam onto the floor (FRONT). */
+export function sunbeam(): string {
+  const { x, y, w, h } = WIN;
+  return (
+    defs(linear('kiBeam', 0, y, 0, 450, [[0, '#fff6c8', 0.9], [0.6, '#fff0b0', 0.55], [1, '#fff0b0', 0]])) +
+    path(`M${x + 6} ${y + 4}L${x + w - 6} ${y + 4}L${x + w - 70} 450L${x - 150} 450Z`, { fill: 'url(#kiBeam)' }) +
+    path(`M${x + 4} ${y + h}L${x + w - 4} ${y + h}L${x + w - 54} 420L${x - 110} 420Z`, { fill: '#fff6c8', opacity: 0.25 })
+  );
+}
+
+// ---- inventory icons (64×48) -------------------------------------------------------------------
+
+const shadow = (cx: number, rx: number) => ellipse(cx, 42, rx, 3.2, { fill: '#000000', opacity: 0.28 });
+
+/** Fifty pence: the seven-sided silver coin, a big 50. */
+function iconFiftyPence(): string {
+  const pts: Pt[] = [];
+  for (let k = 0; k < 7; k++) {
+    const a = -Math.PI / 2 + (k / 7) * Math.PI * 2;
+    pts.push([Math.cos(a) * 17, Math.sin(a) * 17]);
+  }
+  // Curved sides: each edge bows out a little.
+  let d = `M${n1(pts[0][0])} ${n1(pts[0][1])}`;
+  for (let k = 0; k < 7; k++) {
+    const a = pts[k];
+    const b = pts[(k + 1) % 7];
+    const mx = (a[0] + b[0]) / 2;
+    const my = (a[1] + b[1]) / 2;
+    d += `Q${n1(mx * 1.12)} ${n1(my * 1.12)} ${n1(b[0])} ${n1(b[1])}`;
+  }
+  return [
+    shadow(32, 17),
+    group(
+      [
+        path(d + 'Z', { fill: '#cfd4dc', stroke: INK, sw: 2.4 }),
+        path(d + 'Z', { stroke: '#eef0f4', sw: 1, extra: 'transform="scale(0.86)"' }),
+        path('M-9 -8A12 12 0 0 1 4 -13', { stroke: '#ffffff', sw: 2 }),
+        text(0, 6.5, '50', { size: 16, fill: '#5a5e68' }),
+        text(0, 13, 'PENCE', { size: 4.4, fill: '#7a7e88' }),
+      ],
+      'translate(32 23) rotate(-10)'
+    ),
+  ].join('');
+}
+
+/** The scarf: red-and-yellow stripes, coiled, with fringes. */
+function iconScarf(): string {
+  const d1 = 'M6 30q4 -18 26 -18q20 0 26 14q-8 -6 -24 -6q-18 0 -28 10z';
+  const d2 = 'M38 22q10 2 10 12l-2 10h-9l1 -10q0 -6 -6 -8z';
+  const stripe = (d: string, id: string) =>
+    inked(d, RED, 2) +
+    `<clipPath id="${id}"><path d="${d}"/></clipPath>` +
+    group(Array.from({ length: 10 }, (_, k) => path(`M${-10 + k * 8} 0l26 48`, { stroke: '#ffd34a', sw: 3.4 })), undefined, `clip-path="url(#${id})"`);
+  return [
+    shadow(32, 22),
+    stripe(d1, 'icS1'),
+    stripe(d2, 'icS2'),
+    path('M38 44v3M41 44v3M44 44v3', { stroke: RED, sw: 1.6 }),
+    path('M12 26q10 -10 22 -10', { stroke: '#ffffff', sw: 1.6, opacity: 0.6 }),
+  ].join('');
+}
+
+/** A white plate with a blue rim. */
+function iconPlate(): string {
+  return [
+    shadow(32, 22),
+    ellipse(32, 26, 24, 13, { fill: '#ffffff', stroke: INK, sw: 2.4 }),
+    ellipse(32, 26, 16, 8, { stroke: '#5a86d8', sw: 1.8 }),
+    ellipse(32, 26.6, 15, 7.4, { fill: '#f0f4f8' }),
+    path('M14 22q6 -6 16 -7', { stroke: '#ffffff', sw: 2, opacity: 0.9 }),
+  ].join('');
+}
+
+export const KITCHEN_ICONS: SvgImageAsset[] = [
+  { key: 'icon-fiftypence', width: 64, height: 48, svg: iconFiftyPence() },
+  { key: 'icon-scarf', width: 64, height: 48, svg: iconScarf() },
+  { key: 'icon-plate', width: 64, height: 48, svg: iconPlate() },
+];
+
