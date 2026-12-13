@@ -48,7 +48,7 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return engine.state.getFlag('grandmaGlasses') ? 'grandma-glasses' : 'grandma';
     },
-    baseScale: 0.85,
+    baseScale: 0.9,
     speed: 220,
   },
   bellows: { id: 'bellows', name: t('Mr Bellows', 'Herr Bellows'), talkColor: '#ffb36b', textureSet: 'bellows', baseScale: 1.1 },
@@ -64,7 +64,7 @@ export const ACTORS: Record<string, ActorDef> = {
       const s = engine.state;
       return s.getFlag('dollopScared') && !s.getFlag('dollopDown') ? 'dollop-eek' : 'dollop';
     },
-    baseScale: 1.12,
+    baseScale: 1.02,
   },
   /** Wanda sits at the canteen table (`wanda-sit`, seated in idle and talk)
    *  until she leaves with the peanuts (flag strawTaken: standing `wanda`). */
@@ -75,9 +75,9 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return engine.state.getFlag('strawTaken') ? 'wanda' : 'wanda-sit';
     },
-    baseScale: 0.82,
+    baseScale: 0.88,
   },
-  twigg: { id: 'twigg', name: t('Mrs Twigg', 'Frau Twigg'), talkColor: '#a6ecc6', textureSet: 'twigg', baseScale: 1.1 },
+  twigg: { id: 'twigg', name: t('Mrs Twigg', 'Frau Twigg'), talkColor: '#a6ecc6', textureSet: 'twigg', baseScale: 1.0 },
 
   // ---- voices ----
   peanutvoice: voice('peanutvoice', t('Peanut', 'Peanut'), PEANUT),

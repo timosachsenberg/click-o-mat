@@ -1,4 +1,575 @@
-import { placeholder } from './placeholder';
+import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
+import { INK, blob, circle, ellipse, group, path, type Pt } from '../../../game/art/toon';
+import { OUT, P, clipped, far, fist, idsFor, ik, limb, openHand, r1, rot, shaded, toward, walkFront, walkSide, dirOf, type LegJ } from './people';
 
-/** Mr Bellows, the loud market man. */
-export const BELLOWS_ACTOR = placeholder('bellows', 72, 124, '#2f8f4e');
+/**
+ * Mr Bellows, the market man: a huge barrel of a man on short legs and small
+ * boots. Bald and shiny under a brown flat cap one size too small, a giant
+ * ginger handlebar moustache, big red cheeks, a white shirt with the sleeves
+ * rolled up, a green-and-white striped apron (a banana in its pocket) and
+ * brown trousers. Idle: fists on his hips, chest heaving. Talk: he SHOUTS —
+ * a huge open mouth, one arm flung up and out.
+ */
+
+const W = 108;
+const H = 124;
+const CX = 54;
+const SOLE = 122;
+const ANKLE = SOLE - 5;
+const THIGH = 16;
+const SHIN = 14;
+const UPPER = 17;
+const FORE = 16;
+const TORSO = 44;
+
+const SKIN = '#f4c09a';
+const SKIN_SH = '#d48f6a';
+const CHEEK = '#ea4a44';
+const STACHE = '#d9762b';
+const STACHE_SH = '#a8521a';
+const STACHE_HI = '#f4a05a';
+const CAP = '#7a5232';
+const CAP_SH = '#553820';
+const SHIRT = '#f7f4ec';
+const SHIRT_SH = '#d4ccbc';
+const APRON_G = '#3f9a52';
+const APRON_W = '#f2f6ee';
+const APRON_SH = '#2c7a3e';
+const TROUSERS = '#6e4a2e';
+const TROUSERS_SH = '#4e3220';
+const BOOT = '#3c2818';
+
+type View = 'front' | 'back' | 'side';
+type BMouth = 'grin' | 'shout' | 'o' | 'half';
+
+interface BPose {
+  hip: Pt;
+  legs: [LegJ, LegJ];
+  breath: number;
+  /** Hand targets (side: [far, near]; front/back: [screen-left, screen-right]). */
+  hands: [Pt, Pt];
+  /** Which hands are open (thrown out) rather than fists. */
+  open: [boolean, boolean];
+  mouth: BMouth;
+  blink: boolean;
+  tilt: number;
+  headDy: number;
+  roll: number;
+}
+
+// ---- head ------------------------------------------------------------------------
+
+const HEAD: Pt[] = [
+  [0, -21],
+  [11, -19],
+  [17, -10],
+  [18.6, 1],
+  [18.4, 10],
+  [13.6, 17.6],
+  [0, 21],
+  [-13.6, 17.6],
+  [-18.4, 10],
+  [-18.6, 1],
+  [-17, -10],
+  [-11, -19],
+];
+
+/** One half of the handlebar moustache (the right one; mirror for the left). */
+const STACHE_R = 'M0.6 6.6C4.4 4.6 9.4 5 13.6 7.2C17.2 9 20.4 8.6 22 5.6C23.2 3.2 21.8 0.4 19.4 0.8C17.6 1.2 17.6 3.6 19.2 4C18.6 6.2 15.6 6.4 13 5.2C9.6 3 4.6 2 0.6 3.4Z';
+
+function moustache(open: boolean): string {
+  const half = (flip: boolean) =>
+    group(
+      path(STACHE_R, { fill: STACHE, stroke: INK, sw: 1.6 }) + path('M3 5.6C7 4.6 10.6 5.4 14 7', { stroke: STACHE_SH, sw: 1 }) + path('M3.6 3.8C7 3 10 3.6 12.6 4.8', { stroke: STACHE_HI, sw: 0.9 }),
+      flip ? 'scale(-1 1)' : undefined
+    );
+  return group(half(false) + half(true), open ? 'translate(0 -1.4)' : undefined);
+}
+
+function mouthFront(m: BMouth): string {
+  if (m === 'shout') {
+    // A huge open shout: teeth, tongue, the jaw dropped.
+    return (
+      path('M-9.4 9.4Q0 12 9.4 9.4Q9 21.4 0 23.4Q-9 21.4 -9.4 9.4Z', { fill: '#5a1420', stroke: INK, sw: 1.8 }) +
+      path('M-8.4 10.2Q0 12.4 8.4 10.2L7.8 12.6Q0 14.6 -7.8 12.6Z', { fill: '#ffffff' }) +
+      path('M-5.4 20.6Q0 16.6 5.4 20.6Q0 23 -5.4 20.6Z', { fill: '#e8607a' })
+    );
+  }
+  if (m === 'o') return ellipse(0, 14, 4.6, 5.2, { fill: '#5a1420', stroke: INK, sw: 1.7 }) + ellipse(0, 16.6, 2.6, 1.6, { fill: '#e8607a' });
+  if (m === 'half') {
+    return path('M-7 10Q0 12 7 10Q6 16.4 0 17Q-6 16.4 -7 10Z', { fill: '#5a1420', stroke: INK, sw: 1.6 }) + path('M-6 10.6Q0 12.2 6 10.6L5.6 12Q0 13.4 -5.6 12Z', { fill: '#ffffff' });
+  }
+  // A broad, toothy grin under the moustache.
+  return path('M-8.4 10Q0 12.4 8.4 10Q6.4 15.6 0 16Q-6.4 15.6 -8.4 10Z', { fill: '#ffffff', stroke: INK, sw: 1.6 }) + path('M-6.6 12.6Q0 14 6.6 12.6', { stroke: '#c8bcae', sw: 0.8 });
+}
+
+/** The flat cap: too small, perched on the crown and tipped to one side. */
+function capFront(): string {
+  return group(
+    path('M-13.4 -15.6Q-14 -24.4 -2 -26Q12 -27.4 14.6 -19Q15 -16.4 12.6 -15.2Q0 -13.4 -13.4 -15.6Z', { fill: CAP, stroke: INK, sw: OUT }) +
+      path('M2 -25.4Q11 -25.6 13.6 -19.4Q12 -17 9.4 -16.4Q8.4 -21.4 2 -25.4Z', { fill: CAP_SH }) +
+      path('M-9 -23.4Q-1 -26 8 -23.6', { stroke: '#9a6a44', sw: 1.1 }) +
+      // The peak, sticking out over the forehead.
+      path('M-12.6 -15.8Q0 -13 13 -15.6Q12.6 -11 0 -10.2Q-12.2 -11 -12.6 -15.8Z', { fill: CAP_SH, stroke: INK, sw: OUT }) +
+      circle(1, -25.6, 1.6, { fill: CAP_SH, stroke: INK, sw: 1 }) +
+      // Tweed flecks.
+      [[-8, -20], [-2, -22], [5, -21], [9, -18.4], [-5, -17.6]].map(([x, y]) => circle(x, y, 0.5, { fill: '#a87a50' })).join(''),
+    'rotate(9 0 -16)'
+  );
+}
+
+function headFront(r: { mouth: BMouth; blink: boolean }, id: (n: string) => string): string {
+  const s: string[] = [];
+  const shout = r.mouth === 'shout';
+  // The jaw drops when he shouts: the lower half of the head stretches.
+  const shape = HEAD.map(([x, y]) => [x * (shout && y > 4 ? 0.97 : 1), y + (shout && y > 4 ? 2.6 : 0)] as Pt);
+  // Ears, with the last ginger fuzz above them.
+  for (const x of [-18.4, 18.4]) {
+    s.push(ellipse(x, 2, 3.6, 5.4, { fill: SKIN, stroke: INK, sw: OUT }));
+    s.push(path(`M${x * 0.98} 0Q${x * 1.05} 2 ${x * 0.98} 4.4`, { stroke: SKIN_SH, sw: 1.4 }));
+  }
+  s.push(shaded(blob(shape), SKIN, SKIN_SH, id('head'), 3.6, 1.2));
+  for (const sg of [-1, 1]) {
+    s.push(path(blob([[sg * 18.8, -6.4], [sg * 17.4, -1.6], [sg * 15.6, 1], [sg * 15.8, -4], [sg * 16.8, -8.6]]), { fill: STACHE, stroke: INK, sw: 1.3 }));
+  }
+  // Shine on the bald dome.
+  s.push(ellipse(-8, -11.6, 4.4, 2.4, { fill: '#ffffff', opacity: 0.7, extra: 'transform="rotate(-28 -8 -11.6)"' }));
+  s.push(circle(-3.2, -14.6, 1.1, { fill: '#ffffff', opacity: 0.8 }));
+  // Forehead creases.
+  s.push(path('M-6 -6.6Q0 -8 6 -6.6M-4 -9.4Q0 -10.4 4 -9.4', { stroke: SKIN_SH, sw: 1 }));
+  // Big red cheeks.
+  s.push(ellipse(-11.4, 7.4, 5, 3.8, { fill: CHEEK, opacity: 0.55 }));
+  s.push(ellipse(11.4, 7.4, 5, 3.8, { fill: CHEEK, opacity: 0.55 }));
+  // Small jolly eyes under bushy ginger brows.
+  for (const x of [-7.2, 7.2]) {
+    if (r.blink || shout) {
+      s.push(path(shout ? `M${x - 3} -2.6L${x + 2.6 * Math.sign(-x)} -1.6L${x + 3} -2.6` : `M${x - 3} -2Q${x} 0.4 ${x + 3} -2`, { stroke: INK, sw: 1.7 }));
+    } else {
+      s.push(ellipse(x, -2.4, 2.6, 3, { fill: '#ffffff', stroke: INK, sw: 1.4 }));
+      s.push(circle(x + 0.4, -2, 1.6, { fill: INK }));
+      s.push(circle(x + 0.9, -2.6, 0.5, { fill: '#ffffff' }));
+    }
+  }
+  const browY = shout ? -9.6 : -7.6;
+  s.push(path(`M-12 ${browY + 1.6}Q-7.4 ${browY - 2.4} -2.6 ${browY + 0.4}L-2.8 ${browY + 2.4}Q-7.4 ${browY} -11.6 ${browY + 3.4}Z`, { fill: STACHE, stroke: INK, sw: 1.2 }));
+  s.push(path(`M12 ${browY + 1.6}Q7.4 ${browY - 2.4} 2.6 ${browY + 0.4}L2.8 ${browY + 2.4}Q7.4 ${browY} 11.6 ${browY + 3.4}Z`, { fill: STACHE, stroke: INK, sw: 1.2 }));
+  s.push(mouthFront(r.mouth));
+  if (!shout) s.push(path('M-6 21Q0 23.4 6 21', { stroke: SKIN_SH, sw: 1.3 }));
+  s.push(moustache(shout));
+  // The nose: a big round red-tipped bulb.
+  s.push(ellipse(0, 3, 5.4, 5, { fill: '#f0a080', stroke: INK, sw: 1.8 }));
+  s.push(circle(-1.8, 1.4, 1.4, { fill: '#ffffff', opacity: 0.7 }));
+  s.push(capFront());
+  return s.join('');
+}
+
+function headBack(): string {
+  const s: string[] = [];
+  for (const x of [-18.4, 18.4]) s.push(ellipse(x, 2, 3.6, 5.4, { fill: SKIN, stroke: INK, sw: OUT }));
+  // The moustache's tips stick out on both sides, even from behind.
+  s.push(group(path(STACHE_R, { fill: STACHE, stroke: INK, sw: 1.6 }), 'translate(0 2)'));
+  s.push(group(path(STACHE_R, { fill: STACHE, stroke: INK, sw: 1.6 }), 'translate(0 2) scale(-1 1)'));
+  s.push(path(blob(HEAD), { fill: SKIN, stroke: INK, sw: OUT }));
+  s.push(path(blob(HEAD.map(([x, y]) => [x * 0.9 + 1.6, y * 0.92] as Pt)), { fill: SKIN_SH, opacity: 0.35 }));
+  // The ginger horseshoe round the back, low down.
+  s.push(path('M-18.4 1C-18 8 -14 13 -10 14.6C-8 16.4 -6 15 -4 16.4C-2 17.4 2 17.4 4 16.4C6 15 8 16.4 10 14.6C14 13 18 8 18.4 1C16 6 12 9.4 0 10.4C-12 9.4 -16 6 -18.4 1Z', { fill: STACHE, stroke: INK, sw: 1.4 }));
+  s.push(path('M-9 12.6l-1 2M-3 13.6v2.2M3 13.6v2.2M9 12.6l1 2', { stroke: STACHE_SH, sw: 0.9 }));
+  s.push(ellipse(-7, -9, 5, 2.6, { fill: '#ffffff', opacity: 0.6, extra: 'transform="rotate(-22 -7 -9)"' }));
+  s.push(path('M-6 18Q0 20 6 18', { stroke: SKIN_SH, sw: 1.3 }));
+  s.push(capFront().replace(/#9a6a44/g, CAP_SH));
+  return s.join('');
+}
+
+const PROFILE: Pt[] = [
+  [-15, -2],
+  [-13, -13],
+  [-4, -20],
+  [8, -19],
+  [15.6, -11],
+  [18, 0],
+  [18.6, 10],
+  [14, 18],
+  [3, 21.6],
+  [-7, 19],
+  [-13, 12],
+];
+
+function headSide(r: { mouth: BMouth; blink: boolean }, id: (n: string) => string): string {
+  const s: string[] = [];
+  const shout = r.mouth === 'shout';
+  const shape = PROFILE.map(([x, y]) => [x, y + (shout && y > 4 ? 2.6 : 0)] as Pt);
+  s.push(shaded(blob(shape), SKIN, SKIN_SH, id('head'), -3.4, 1.2));
+  s.push(ellipse(-4, 2, 3.6, 5.4, { fill: SKIN, stroke: INK, sw: OUT }));
+  s.push(path('M-4.6 0Q-2.4 2 -4.6 4.4', { stroke: SKIN_SH, sw: 1.3 }));
+  s.push(path(blob([[-15.4, -4], [-13.6, 6], [-8.6, 9.4], [-8.4, 4.6], [-11.4, -3]]), { fill: STACHE, stroke: INK, sw: 1.3 }));
+  s.push(ellipse(0, -13, 5, 2.4, { fill: '#ffffff', opacity: 0.7, extra: 'transform="rotate(-12 0 -13)"' }));
+  s.push(ellipse(10, 8, 4.6, 3.6, { fill: CHEEK, opacity: 0.55 }));
+  if (r.blink || shout) s.push(path(shout ? 'M7.4 -3L10.6 -1.6L13 -3' : 'M7.6 -2Q10.2 0.4 12.8 -2', { stroke: INK, sw: 1.6 }));
+  else {
+    s.push(ellipse(10.4, -2.4, 2.2, 3, { fill: '#ffffff', stroke: INK, sw: 1.3 }));
+    s.push(circle(11.4, -2, 1.4, { fill: INK }));
+  }
+  const by = shout ? -9.4 : -7.4;
+  s.push(path(`M6.4 ${by + 1}Q10.4 ${by - 2.6} 15 ${by + 0.6}L14.6 ${by + 2.4}Q10.4 ${by} 6.6 ${by + 3}Z`, { fill: STACHE, stroke: INK, sw: 1.2 }));
+  if (shout) {
+    s.push(path('M9.6 11Q15 11.6 19 9.6Q19.6 20 13 23.4Q8.6 21 9.6 11Z', { fill: '#5a1420', stroke: INK, sw: 1.7 }));
+    s.push(path('M10.4 11.4Q15 12 18.6 10.2L18.2 12.4Q14.6 13.6 10.6 13.2Z', { fill: '#ffffff' }));
+    s.push(path('M11.4 20.6Q15 17.6 17.6 19.6Q15 22.4 11.4 20.6Z', { fill: '#e8607a' }));
+  } else if (r.mouth === 'o') s.push(ellipse(14.6, 13.6, 2.8, 3.8, { fill: '#5a1420', stroke: INK, sw: 1.5 }));
+  else if (r.mouth === 'half') s.push(path('M11 11.2Q15 11.6 18 10.4Q17.6 16 14 16.6Q11 15.6 11 11.2Z', { fill: '#5a1420', stroke: INK, sw: 1.5 }));
+  else s.push(path('M11.4 11Q15.4 11.4 18 10.6Q16.6 15 13.6 15Q11.6 14 11.4 11Z', { fill: '#ffffff', stroke: INK, sw: 1.4 }));
+  // The moustache lobe sweeping back, its tip curled up.
+  s.push(group(path(STACHE_R, { fill: STACHE, stroke: INK, sw: 1.6 }) + path('M3 5.6C7 4.6 10.6 5.4 14 7', { stroke: STACHE_SH, sw: 1 }), `translate(18.6 ${shout ? 3.4 : 4.6}) scale(-0.92 0.92)`));
+  s.push(group(path(STACHE_R, { fill: far(STACHE), stroke: INK, sw: 1.4 }), `translate(17.4 ${shout ? 3.4 : 4.6}) scale(0.4 0.8)`));
+  s.push(ellipse(19.6, 2.6, 4.6, 4.8, { fill: '#f0a080', stroke: INK, sw: 1.8 }));
+  s.push(circle(18.4, 1, 1.2, { fill: '#ffffff', opacity: 0.7 }));
+  // The cap from the side: a flat crown and the peak forward.
+  s.push(
+    group(
+      path('M-11 -17Q-10.6 -25.6 2 -26.4Q12 -26.6 14 -20Q13.6 -16.6 12 -16Q0 -14.6 -11 -17Z', { fill: CAP, stroke: INK, sw: OUT }) +
+        path('M10.6 -16.4Q17 -16 21.6 -14Q20.4 -11.4 14 -12Q10.6 -12.6 10.6 -16.4Z', { fill: CAP_SH, stroke: INK, sw: OUT }) +
+        path('M-6 -23Q2 -25.6 9 -23', { stroke: '#9a6a44', sw: 1.1 }),
+      'rotate(-6 0 -18)'
+    )
+  );
+  return s.join('');
+}
+
+// ---- body ------------------------------------------------------------------------
+
+const BODY: Pt[] = [
+  [-21, -44],
+  [-11, -47.6],
+  [0, -48.6],
+  [11, -47.6],
+  [21, -44],
+  [27, -37],
+  [30.6, -25],
+  [29.6, -12],
+  [24, -2],
+  [14, 4],
+  [0, 5.6],
+  [-14, 4],
+  [-24, -2],
+  [-29.6, -12],
+  [-30.6, -25],
+  [-27, -37],
+];
+
+const APRON: Pt[] = [
+  [-13, -41],
+  [13, -41],
+  [21.6, -31],
+  [26, -17],
+  [25.6, -2],
+  [24, 16.4],
+  [0, 18],
+  [-24, 16.4],
+  [-25.6, -2],
+  [-26, -17],
+  [-21.6, -31],
+];
+
+function stripes(x0: number, x1: number, y0: number, y1: number, w: number): string {
+  let s = '';
+  for (let x = x0; x < x1; x += w * 2) s += path(`M${r1(x)} ${r1(y0)}H${r1(x + w)}V${r1(y1)}H${r1(x)}Z`, { fill: APRON_W });
+  return s;
+}
+
+function banana(x: number, y: number): string {
+  return (
+    path(`M${x} ${y}Q${x + 2} ${y - 9} ${x + 8} ${y - 11}Q${x + 5} ${y - 7} ${x + 4} ${y}Z`, { fill: '#f6d23a', stroke: INK, sw: 1.3 }) +
+    path(`M${x + 7.4} ${y - 11}l1.6 -1`, { stroke: '#6a4a20', sw: 1.6 }) +
+    path(`M${x + 1.6} ${y - 1}Q${x + 3} ${y - 6.6} ${x + 6.6} ${y - 9.6}`, { stroke: '#d8a820', sw: 0.9 })
+  );
+}
+
+function torsoFront(hip: Pt, breath: number, back: boolean, id: (n: string) => string): string {
+  const k = 1 + breath * 0.02;
+  const body = BODY.map(([x, y]) => [hip[0] + x * k, hip[1] + y - (y < -30 ? breath * 0.8 : 0)] as Pt);
+  const d = blob(body);
+  const s: string[] = [];
+  s.push(`<defs><clipPath id="${id('body')}"><path d="${d}"/></clipPath></defs>`);
+  s.push(path(d, { fill: SHIRT }));
+  s.push(clipped(id('body'), ellipse(hip[0] + 26, hip[1] - 22, 12, 30, { fill: SHIRT_SH }) + path(`M${r1(hip[0] - 20)} ${r1(hip[1] - 30)}Q${r1(hip[0] - 25)} ${r1(hip[1] - 18)} ${r1(hip[0] - 22)} ${r1(hip[1] - 6)}`, { stroke: SHIRT_SH, sw: 1.2 })));
+  s.push(path(d, { stroke: INK, sw: OUT }));
+  if (back) {
+    // Apron straps crossing on his back, and the bow of the apron strings.
+    s.push(path(`M${r1(hip[0] - 14)} ${r1(hip[1] - 46)}L${r1(hip[0] + 20)} ${r1(hip[1] - 14)}M${r1(hip[0] + 14)} ${r1(hip[1] - 46)}L${r1(hip[0] - 20)} ${r1(hip[1] - 14)}`, { stroke: INK, sw: 5.6 }));
+    s.push(path(`M${r1(hip[0] - 14)} ${r1(hip[1] - 46)}L${r1(hip[0] + 20)} ${r1(hip[1] - 14)}M${r1(hip[0] + 14)} ${r1(hip[1] - 46)}L${r1(hip[0] - 20)} ${r1(hip[1] - 14)}`, { stroke: APRON_G, sw: 3 }));
+    s.push(path(`M${r1(hip[0] - 29)} ${r1(hip[1] - 12)}Q${r1(hip[0])} ${r1(hip[1] - 8)} ${r1(hip[0] + 29)} ${r1(hip[1] - 12)}`, { stroke: INK, sw: 5.6 }));
+    s.push(path(`M${r1(hip[0] - 29)} ${r1(hip[1] - 12)}Q${r1(hip[0])} ${r1(hip[1] - 8)} ${r1(hip[0] + 29)} ${r1(hip[1] - 12)}`, { stroke: APRON_G, sw: 3 }));
+    s.push(path(blob(([[-7, -14], [-1, -10], [-7, -6], [-9, -10]] as Pt[]).map(([x, y]) => [hip[0] + x, hip[1] + y] as Pt)), { fill: APRON_G, stroke: INK, sw: 1.3 }));
+    s.push(path(blob(([[7, -14], [1, -10], [7, -6], [9, -10]] as Pt[]).map(([x, y]) => [hip[0] + x, hip[1] + y] as Pt)), { fill: APRON_G, stroke: INK, sw: 1.3 }));
+    s.push(path(`M${r1(hip[0] - 1)} ${r1(hip[1] - 9)}l-4 12M${r1(hip[0] + 1)} ${r1(hip[1] - 9)}l3 11`, { stroke: INK, sw: 4 }) + path(`M${r1(hip[0] - 1)} ${r1(hip[1] - 9)}l-4 12M${r1(hip[0] + 1)} ${r1(hip[1] - 9)}l3 11`, { stroke: APRON_G, sw: 2 }));
+    s.push(circle(hip[0], hip[1] - 10, 2.4, { fill: APRON_SH, stroke: INK, sw: 1.2 }));
+    return s.join('');
+  }
+  // Open collar, a tuft of ginger chest hair.
+  const ny = hip[1] - 48.4 - breath * 0.8;
+  s.push(path(`M${r1(hip[0] - 4)} ${r1(ny + 1)}L${r1(hip[0])} ${r1(ny + 7)}L${r1(hip[0] + 4)} ${r1(ny + 1)}Z`, { fill: SKIN_SH, stroke: INK, sw: 1.2 }));
+  s.push(path(`M${r1(hip[0] - 1.4)} ${r1(ny + 3.4)}l1 1.6M${r1(hip[0] + 1.2)} ${r1(ny + 3)}l-0.8 1.8`, { stroke: STACHE, sw: 1.2 }));
+  s.push(path(`M${r1(hip[0] - 10)} ${r1(ny - 0.6)}L${r1(hip[0] - 4)} ${r1(ny + 1)}L${r1(hip[0] - 3)} ${r1(ny + 6)}L${r1(hip[0] - 9)} ${r1(ny + 3.6)}Z`, { fill: SHIRT, stroke: INK, sw: 1.3 }));
+  s.push(path(`M${r1(hip[0] + 10)} ${r1(ny - 0.6)}L${r1(hip[0] + 4)} ${r1(ny + 1)}L${r1(hip[0] + 3)} ${r1(ny + 6)}L${r1(hip[0] + 9)} ${r1(ny + 3.6)}Z`, { fill: SHIRT, stroke: INK, sw: 1.3 }));
+  // The striped apron with its neck strap.
+  const ap = APRON.map(([x, y]) => [hip[0] + x * (y < 0 ? k : 1), hip[1] + y - (y < -30 ? breath * 0.8 : 0)] as Pt);
+  const da = blob(ap);
+  s.push(path(`M${r1(hip[0] - 12)} ${r1(hip[1] - 41)}L${r1(hip[0] - 9)} ${r1(ny + 2)}M${r1(hip[0] + 12)} ${r1(hip[1] - 41)}L${r1(hip[0] + 9)} ${r1(ny + 2)}`, { stroke: INK, sw: 5.4 }));
+  s.push(path(`M${r1(hip[0] - 12)} ${r1(hip[1] - 41)}L${r1(hip[0] - 9)} ${r1(ny + 2)}M${r1(hip[0] + 12)} ${r1(hip[1] - 41)}L${r1(hip[0] + 9)} ${r1(ny + 2)}`, { stroke: APRON_G, sw: 3 }));
+  s.push(`<defs><clipPath id="${id('apron')}"><path d="${da}"/></clipPath></defs>`);
+  s.push(path(da, { fill: APRON_G }));
+  s.push(clipped(id('apron'), stripes(hip[0] - 26.6, hip[0] + 30, hip[1] - 50, hip[1] + 24, 3.4) + ellipse(hip[0] + 24, hip[1] - 14, 9, 40, { fill: APRON_SH, opacity: 0.45 }) + path(`M${r1(hip[0] - 30)} ${r1(hip[1] - 2)}Q${r1(hip[0])} ${r1(hip[1] + 4)} ${r1(hip[0] + 30)} ${r1(hip[1] - 2)}`, { stroke: APRON_SH, sw: 1.4, opacity: 0.7 })));
+  s.push(path(da, { stroke: INK, sw: OUT }));
+  // Pocket with a banana and a pencil in it.
+  s.push(banana(hip[0] - 13, hip[1] - 10));
+  s.push(path(`M${r1(hip[0] + 6)} ${r1(hip[1] - 9)}l2.4 -10`, { stroke: INK, sw: 3.4 }) + path(`M${r1(hip[0] + 6)} ${r1(hip[1] - 9)}l2.4 -10`, { stroke: '#f2c230', sw: 1.6 }));
+  s.push(path(`M${r1(hip[0] - 15)} ${r1(hip[1] - 10)}H${r1(hip[0] + 11)}V${r1(hip[1] + 1)}Q${r1(hip[0] - 2)} ${r1(hip[1] + 2.6)} ${r1(hip[0] - 15)} ${r1(hip[1] + 1)}Z`, { fill: APRON_SH, stroke: INK, sw: 1.5 }));
+  s.push(path(`M${r1(hip[0] - 15)} ${r1(hip[1] - 8.4)}H${r1(hip[0] + 11)}`, { stroke: APRON_W, sw: 0.8, opacity: 0.6 }));
+  return s.join('');
+}
+
+const BODY_SIDE: Pt[] = [
+  [-12, -45],
+  [4, -48.6],
+  [18, -43.6],
+  [29, -32],
+  [34, -18],
+  [32, -5],
+  [23, 3.4],
+  [6, 5.6],
+  [-10, 4.6],
+  [-16, -6],
+  [-17, -22],
+  [-15, -36],
+];
+
+function torsoSide(hip: Pt, breath: number, id: (n: string) => string): string {
+  const k = 1 + breath * 0.02;
+  const body = BODY_SIDE.map(([x, y]) => [hip[0] + x * (x > 0 ? k : 1), hip[1] + y - (y < -30 ? breath * 0.8 : 0)] as Pt);
+  const d = blob(body);
+  // The apron covers the front of the belly and hangs down past it.
+  const ap: Pt[] = [
+    [hip[0] + 10, hip[1] - 45],
+    [hip[0] + 19, hip[1] - 42.6],
+    [hip[0] + 30 * k, hip[1] - 31],
+    [hip[0] + 35 * k, hip[1] - 18],
+    [hip[0] + 33 * k, hip[1] - 4],
+    [hip[0] + 29, hip[1] + 8],
+    [hip[0] + 27, hip[1] + 16.4],
+    [hip[0] + 13, hip[1] + 17.4],
+    [hip[0] + 16, hip[1] + 7],
+    [hip[0] + 21 * k, hip[1] - 4],
+    [hip[0] + 23 * k, hip[1] - 18],
+    [hip[0] + 19, hip[1] - 31],
+    [hip[0] + 12, hip[1] - 40],
+  ];
+  const da = blob(ap);
+  return (
+    `<defs><clipPath id="${id('body')}"><path d="${d}"/></clipPath><clipPath id="${id('apron')}"><path d="${da}"/></clipPath></defs>` +
+    path(d, { fill: SHIRT }) +
+    clipped(id('body'), ellipse(hip[0] - 14, hip[1] - 20, 9, 30, { fill: SHIRT_SH }) + path(`M${r1(hip[0] - 14)} ${r1(hip[1] - 2)}Q${r1(hip[0] + 6)} ${r1(hip[1] + 4)} ${r1(hip[0] + 26)} ${r1(hip[1] - 4)}L${r1(hip[0] + 30)} ${r1(hip[1] + 8)}L${r1(hip[0] - 18)} ${r1(hip[1] + 8)}Z`, { fill: SHIRT_SH }) + path(`M${r1(hip[0] - 4)} ${r1(hip[1] - 36)}Q${r1(hip[0] + 10)} ${r1(hip[1] - 40)} ${r1(hip[0] + 16)} ${r1(hip[1] - 34)}`, { stroke: SHIRT_SH, sw: 1.2 })) +
+    path(d, { stroke: INK, sw: OUT }) +
+    // Apron string round the middle, the bow at the back.
+    path(`M${r1(hip[0] - 15)} ${r1(hip[1] - 12)}Q${r1(hip[0])} ${r1(hip[1] - 9)} ${r1(hip[0] + 20)} ${r1(hip[1] - 12)}`, { stroke: INK, sw: 5.4 }) +
+    path(`M${r1(hip[0] - 15)} ${r1(hip[1] - 12)}Q${r1(hip[0])} ${r1(hip[1] - 9)} ${r1(hip[0] + 20)} ${r1(hip[1] - 12)}`, { stroke: APRON_G, sw: 3 }) +
+    path(blob([[hip[0] - 15, hip[1] - 12], [hip[0] - 21, hip[1] - 16], [hip[0] - 21, hip[1] - 8]]), { fill: APRON_G, stroke: INK, sw: 1.3 }) +
+    path(`M${r1(hip[0] - 16)} ${r1(hip[1] - 11)}l-3 10`, { stroke: INK, sw: 4 }) +
+    path(`M${r1(hip[0] - 16)} ${r1(hip[1] - 11)}l-3 10`, { stroke: APRON_G, sw: 2 }) +
+    // The neck strap.
+    path(`M${r1(hip[0] + 9)} ${r1(hip[1] - 44)}L${r1(hip[0] + 2)} ${r1(hip[1] - 49)}`, { stroke: INK, sw: 5.4 }) +
+    path(`M${r1(hip[0] + 9)} ${r1(hip[1] - 44)}L${r1(hip[0] + 2)} ${r1(hip[1] - 49)}`, { stroke: APRON_G, sw: 3 }) +
+    path(da, { fill: APRON_G }) +
+    clipped(id('apron'), stripes(hip[0] + 4, hip[0] + 38, hip[1] - 50, hip[1] + 24, 3.4) + ellipse(hip[0] + 15, hip[1] - 10, 5, 40, { fill: APRON_SH, opacity: 0.45 })) +
+    path(da, { stroke: INK, sw: OUT }) +
+    path(`M${r1(hip[0] + 34.6)} ${r1(hip[1] - 10)}l1.6 -9`, { stroke: INK, sw: 3.4 }) +
+    path(`M${r1(hip[0] + 34.6)} ${r1(hip[1] - 10)}l1.6 -9`, { stroke: '#f2c230', sw: 1.6 })
+  );
+}
+
+// ---- limbs -------------------------------------------------------------------------
+
+function legArt(l: LegJ, isFar: boolean, shadeSide: number): string {
+  const c = isFar ? far(TROUSERS) : TROUSERS;
+  const cs = isFar ? far(TROUSERS_SH) : TROUSERS_SH;
+  return limb([l.hip, l.knee, l.ankle], [12, 10.6], [c, c], [cs, cs], shadeSide);
+}
+
+function bootSide(ankle: Pt, rotRad: number, isFar: boolean): string {
+  const b = isFar ? far(BOOT) : BOOT;
+  return group(
+    path(blob([[-6, -3.6], [3, -4.4], [9.6, -1.4], [12.6, 2.4], [11.6, 5.4], [-6.6, 5.4], [-7.4, 1]]), { fill: b, stroke: INK, sw: OUT }) +
+      path('M-6.6 3.8H12', { stroke: '#1e140c', sw: 1.6 }) +
+      path('M1 -3.6l2 2.4M4 -3l1.6 2.4', { stroke: '#a8865a', sw: 0.9 }),
+    `translate(${P(ankle)}) rotate(${r1((rotRad * 180) / Math.PI)})`
+  );
+}
+
+function bootFront(ankle: Pt, lift: number): string {
+  return group(
+    path(blob([[-6.4, -3], [6.4, -3], [7.8, 2], [6.8, 5.4], [-6.8, 5.4], [-7.8, 2]]), { fill: BOOT, stroke: INK, sw: OUT }) + path('M-6.8 3.8H6.8', { stroke: '#1e140c', sw: 1.6 }) + path('M-1.6 -2.4l3.2 1.6M-1.6 -0.4l3.2 -1.6', { stroke: '#a8865a', sw: 0.9 }),
+    `translate(${P(ankle)}) scale(${r1(1 + lift * 0.03)})`
+  );
+}
+
+/** A rolled-up shirt sleeve, a hairy forearm, a big hand. */
+function arm(shoulder: Pt, hand: Pt, bend: number, open: boolean, isFar: boolean, shadeSide: number): string {
+  const { mid, end } = ik(shoulder, hand, UPPER, FORE, bend);
+  const sh = isFar ? far(SHIRT) : SHIRT;
+  const shS = isFar ? far(SHIRT_SH) : SHIRT_SH;
+  const sk = isFar ? far(SKIN) : SKIN;
+  let s = limb([shoulder, mid, end], [12.4, 10], [sh, sk], [shS, SKIN_SH], shadeSide);
+  // The rolled cuff above the elbow.
+  const c0 = toward(mid, dirOf(mid, shoulder), 1.6);
+  const c1 = toward(mid, dirOf(mid, shoulder), 5);
+  s += path(`M${P(c0)}L${P(c1)}`, { stroke: INK, sw: 16.4, extra: '' }).replace('stroke-linecap="round"', 'stroke-linecap="butt"');
+  s += path(`M${P(c0)}L${P(c1)}`, { stroke: sh, sw: 12 }).replace('stroke-linecap="round"', 'stroke-linecap="butt"');
+  // Ginger forearm hair.
+  const fa = dirOf(mid, end);
+  for (const t of [0.35, 0.55, 0.75]) {
+    const q = toward(mid, fa, FORE * t);
+    s += path(`M${P(toward(q, fa - 1.3, 1.6))}l${r1(Math.cos(fa) * 1.6)} ${r1(Math.sin(fa) * 1.6)}`, { stroke: STACHE_SH, sw: 0.8 });
+  }
+  const hd = toward(end, fa, 2);
+  s += open ? openHand(hd, fa, 5, sk, SKIN_SH, bend) : fist(hd, fa, 5.6, sk, SKIN_SH);
+  return s;
+}
+
+// ---- poses -------------------------------------------------------------------------
+
+function standLegs(view: View): { hip: Pt; legs: [LegJ, LegJ] } {
+  if (view === 'side') {
+    const w = walkSide(CX - 2, ANKLE, THIGH, SHIN, 0, 8, 0, 0, 2);
+    w.legs[0].ankle = [CX - 5, ANKLE];
+    w.legs[1].ankle = [CX + 1, ANKLE];
+    for (const l of w.legs) l.knee = ik(l.hip, l.ankle, THIGH, SHIN, 1).mid;
+    return { hip: [CX - 2, w.hipY + 1], legs: w.legs };
+  }
+  const hipY = ANKLE - (THIGH + SHIN - 1);
+  const legs = [-1, 1].map((side) => {
+    const hip: Pt = [CX + side * 8.6, hipY];
+    const ankle: Pt = [CX + side * 11, ANKLE];
+    return { hip, knee: [(hip[0] + ankle[0]) / 2 + side * 1.4, (hip[1] + ankle[1]) / 2] as Pt, ankle, rot: 0, lift: 0 };
+  }) as [LegJ, LegJ];
+  return { hip: [CX, hipY], legs };
+}
+
+function akimbo(view: View, hip: Pt): [Pt, Pt] {
+  return view === 'side' ? [[hip[0] + 4, hip[1] - 20], [hip[0] + 2, hip[1] - 19]] : [[hip[0] - 29.6, hip[1] - 21], [hip[0] + 29.6, hip[1] - 21]];
+}
+
+function idlePose(view: View, f: number): BPose {
+  const { hip, legs } = standLegs(view);
+  const breath = [0, 0, 1, 1, 1, 1, 0, 0][f];
+  return { hip, legs, breath, hands: akimbo(view, [hip[0], hip[1] - breath * 0.4]), open: [false, false], mouth: 'grin', blink: f === 6, tilt: 0, headDy: -breath * 0.8, roll: 0 };
+}
+
+function talkPose(view: View, f: number): BPose {
+  const { hip, legs } = standLegs(view);
+  const sy = hip[1] - TORSO;
+  const fling: Pt[] = view === 'side'
+    ? [[hip[0] + 35, sy + 9], [hip[0] + 33, sy + 15], [hip[0] + 34, sy + 5], [hip[0] + 35, sy + 12]]
+    : [[hip[0] + 40, sy - 21], [hip[0] + 42, sy - 10], [hip[0] + 37, sy - 26], [hip[0] + 41, sy - 15]];
+  const hands = akimbo(view, hip);
+  hands[1] = fling[f];
+  return {
+    hip,
+    legs,
+    breath: 1,
+    hands,
+    open: [false, true],
+    mouth: (['shout', 'o', 'shout', 'half'] as BMouth[])[f],
+    blink: false,
+    tilt: view === 'side' ? [-7, -3, -8, -4][f] : [-4, 2, -5, 1][f],
+    headDy: [-2, -1, -2.4, -0.6][f],
+    roll: 0,
+  };
+}
+
+function walkPose(view: View, f: number): BPose {
+  if (view === 'side') {
+    const w = walkSide(CX - 2, ANKLE, THIGH, SHIN, f, 8, 0.4, 0.75, 2);
+    const hip: Pt = [CX - 2, w.hipY];
+    const sy = hip[1] - TORSO;
+    const sw = Math.sin(w.phase);
+    return {
+      hip,
+      legs: w.legs,
+      breath: 0,
+      hands: [toward([hip[0] - 3, sy + 2], Math.PI / 2 + sw * 0.5, 30), toward([hip[0], sy + 2], Math.PI / 2 - sw * 0.5, 30)],
+      open: [false, false],
+      mouth: 'grin',
+      blink: false,
+      tilt: 0,
+      headDy: 0,
+      roll: 0,
+    };
+  }
+  const w = walkFront(CX, ANKLE, THIGH + SHIN - 1, 8.6, f, 8, 5, 2, 11);
+  const hip: Pt = [CX, w.hipY];
+  const sw = Math.sin(w.phase);
+  return {
+    hip,
+    legs: w.legs,
+    breath: 0,
+    hands: [[hip[0] - 33, hip[1] - 14 - sw * 3], [hip[0] + 33, hip[1] - 14 + sw * 3]],
+    open: [false, false],
+    mouth: 'grin',
+    blink: false,
+    tilt: sw * 2.4,
+    headDy: 0,
+    roll: sw * 1.6,
+  };
+}
+
+// ---- assembly ------------------------------------------------------------------------
+
+function drawFront(p: BPose, back: boolean, id: (n: string) => string): string {
+  const s: string[] = [];
+  const [ll, rl] = p.legs;
+  s.push(legArt(ll, false, 1), legArt(rl, false, 1));
+  s.push(bootFront(ll.ankle, ll.lift), bootFront(rl.ankle, rl.lift));
+  const sy = p.hip[1] - TORSO - p.breath * 0.8 + 3;
+  const shL: Pt = [p.hip[0] - 22, sy];
+  const shR: Pt = [p.hip[0] + 22, sy];
+  const arms = arm(shL, p.hands[0], -1, p.open[0], false, 1) + arm(shR, p.hands[1], 1, p.open[1], false, 1);
+  let upper = '';
+  if (back) upper += arms + torsoFront(p.hip, p.breath, true, id);
+  else upper += torsoFront(p.hip, p.breath, false, id) + arms;
+  const hc: Pt = [p.hip[0], sy - 16 + p.headDy];
+  upper += group(back ? headBack() : headFront({ mouth: p.mouth, blink: p.blink }, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
+  s.push(rot(upper, p.roll, p.hip));
+  return s.join('');
+}
+
+function drawSide(p: BPose, id: (n: string) => string): string {
+  const s: string[] = [];
+  const [fl, nl] = p.legs;
+  const sy = p.hip[1] - TORSO - p.breath * 0.8 + 3;
+  s.push(arm([p.hip[0] - 3, sy + 1], p.hands[0], -1, p.open[0], true, -1));
+  s.push(legArt(fl, true, -1), bootSide(fl.ankle, fl.rot, true));
+  s.push(legArt(nl, false, -1), bootSide(nl.ankle, nl.rot, false));
+  s.push(torsoSide(p.hip, p.breath, id));
+  s.push(arm([p.hip[0], sy], p.hands[1], -1, p.open[1], false, -1));
+  const hc: Pt = [p.hip[0] + 4, sy - 15 + p.headDy];
+  s.push(group(headSide({ mouth: p.mouth, blink: p.blink }, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
+  return s.join('');
+}
+
+function draw(variant: ActorVariant, pose: string, f: number): string {
+  const id = idsFor('bellows', variant, pose, f);
+  const view: View = variant;
+  const p = pose === 'walk' ? walkPose(view, f) : pose === 'talk' ? talkPose(view, f) : idlePose(view, f);
+  return view === 'side' ? drawSide(p, id) : drawFront(p, view === 'back', id);
+}
+
+export const BELLOWS_ACTOR: SvgActorAsset = {
+  key: 'bellows',
+  width: W,
+  height: H,
+  poses: {
+    idle: { frames: 8, frameRate: 4 },
+    walk: { frames: 8, frameRate: 9 },
+    talk: { frames: 4, frameRate: 6 },
+  },
+  draw,
+};
