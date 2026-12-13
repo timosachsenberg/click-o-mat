@@ -1503,7 +1503,7 @@ screen's New Game/Continue, and the developer scene picker (`verify-dev`).
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~15 min)
+npm test                               # all suites (~25 min)
 node tests/run-all.mjs ink title       # just the suites matching those names
 ```
 

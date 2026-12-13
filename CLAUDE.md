@@ -20,7 +20,7 @@ npm run preview                      # serve the built dist/
 node tools/gen-music.mjs             # re-render the adventure's music files → public/audio/ (needs ffmpeg)
 
 npx playwright install chromium      # one-time browser download before first test run
-npm test                             # all e2e suites (~15 min) — starts its own dev server on :5199
+npm test                             # all e2e suites (~25 min) — starts its own dev server on :5199
 node tests/run-all.mjs ink title     # run only suites whose filename contains these substrings
 BASE_URL='https://site/?game=demo' node tests/smoke.mjs   # smoke-test a deployed build
 ```
