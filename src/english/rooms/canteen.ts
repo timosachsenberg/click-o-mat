@@ -74,7 +74,7 @@ const BENCH_SPOT = P(882, 371);
 const COUNTER_SPOT = P(252, 362);
 /** In front of the long table, under the rules poster: she paints rule
  *  number five from here (a big, strong woman reaches over a table). */
-const POSTER_SPOT = P(438, 416);
+const POSTER_SPOT = P(428, 416);
 /** Where she lands when she climbs down from the bench. */
 const HOP_DOWN = P(904, 420);
 /** Where Kit stands to talk to her, on the bench or at the counter. */
@@ -246,11 +246,17 @@ async function dollopClimbsDown(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo('dollop', POSTER_SPOT.x, POSTER_SPOT.y);
   ctx.face('dollop', 'up');
   ctx.face('player', 'left');
-  for (let k = 0; k < 3; k++) {
-    ctx.sfx('step');
-    await ctx.wait(240);
-  }
-  await ctx.tween(r5, { alpha: 1 }, 900);
+  // Big brush strokes: she sways with each one while the paint appears.
+  const d = ctx.actor('dollop').sprite;
+  const strokes = (async () => {
+    for (const a of [5, -4, 5, -4, 4, -3, 0]) {
+      ctx.sfx('step');
+      await ctx.tween(d, { angle: a, ease: 'Sine.easeInOut' }, 170);
+    }
+  })();
+  await ctx.tween(r5, { alpha: 1 }, 1200);
+  await strokes;
+  d.setAngle(0);
   // Back to her pots; from there the new rule is in full view.
   await ctx.walkTo('dollop', COUNTER_SPOT.x, COUNTER_SPOT.y);
   ctx.face('dollop', 'right');
@@ -359,7 +365,7 @@ const HOTSPOTS: HotspotDef[] = [
     on: { lookat: t('The Breakfast Club tables.', 'Die Tische vom Frühstücksklub.') },
   }),
   at('banner', t('banner', 'Banner'), R(484, 40, 242, 56), P(600, 420), 'up', {
-    on: { lookat: t("'Breakfast Club.' Breakfast at school. With beans, of course.", '„Breakfast Club“. Frühstück in der Schule. Natürlich mit Bohnen.') },
+    on: { lookat: t('"Breakfast Club." Breakfast at school. With beans, of course.', '„Breakfast Club“. Frühstück in der Schule. Natürlich mit Bohnen.') },
   }),
   at('pictures', t('pictures', 'Bilder'), R(488, 104, 198, 46), P(600, 420), 'up', {
     on: { lookat: t('Pictures by the children. A sun, a rainbow… and beans. And an elephant!', 'Bilder von den Kindern. Eine Sonne, ein Regenbogen … und Bohnen. Und ein Elefant!') },
@@ -397,7 +403,7 @@ const HOTSPOTS: HotspotDef[] = [
     },
   }),
   at('menu', t('menu', 'Speiseplan'), R(144, 68, 202, 108), P(240, 380), 'up', {
-    on: { lookat: t("'Monday: beans. Tuesday: beans. Wednesday: beans and more beans.'", '„Montag: Bohnen. Dienstag: Bohnen. Mittwoch: Bohnen und noch mehr Bohnen.“') },
+    on: { lookat: t('"Monday: beans. Tuesday: beans. Wednesday: beans and more beans."', '„Montag: Bohnen. Dienstag: Bohnen. Mittwoch: Bohnen und noch mehr Bohnen.“') },
   }),
   at('beans', t('beans', 'Bohnen'), R(122, 236, 108, 54), P(184, 372), 'up', {
     on: {
@@ -943,15 +949,16 @@ const room: RoomDef = {
       },
     },
     {
-      // Wanda sips her juice: the box squeezes.
-      every: [5000, 10000],
+      // Wanda picks up her juice box and sips (her own `sip` pose holds the
+      // box, so the one on the table hides meanwhile) — until her juice is
+      // finished: she says so when she becomes Kit's friend.
+      every: [6000, 11000],
       run: async (ctx) => {
-        if (!wandaHere(ctx.state)) return;
+        if (!wandaHere(ctx.state) || ctx.flag('wandaFriend') || ctx.busy) return;
         const j = ctx.layerObj('juice');
-        if (j.originY !== 40 / 44) j.setOrigin(14 / 30, 40 / 44).setPosition(JUICE.x + 14, JUICE.y + 40);
-        await ctx.tween(j, { scaleY: 0.88, scaleX: 1.08, ease: 'Sine.easeOut' }, 240, { skippable: false });
-        await ctx.wait(300);
-        await ctx.tween(j, { scaleY: 1, scaleX: 1, ease: 'Back.easeOut' }, 260, { skippable: false });
+        j.setVisible(false);
+        await ctx.animate('wanda', 'sip', 1700);
+        j.setVisible(true);
       },
     },
     {
