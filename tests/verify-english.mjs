@@ -85,12 +85,23 @@ await page.waitForTimeout(2000);
 await settleAll();
 const scenes = await ev(() => window.__engine.devScenes.map((s) => ({ id: s.id, room: s.room })));
 check('every room has developer scenes', ['bedroom', 'kitchen', 'market', 'canteen', 'classroom'].every((r) => scenes.some((s) => s.room === r)), scenes.map((s) => s.id).join(' '));
+// Some scenes end in a dialog waiting for a choice (Mrs Twigg's question, the
+// talk): a jump is refused then, so the next scene starts from its link.
+let inDialog = false;
 for (const s of scenes) {
   const before = errors.length;
-  const ok = await ev((id) => window.__engine.devJump(window.__engine.devScenes.find((x) => x.id === id)), s.id);
+  let ok = true;
+  if (inDialog) {
+    await open(withGame('english', { dev: s.id }));
+    await click(480, 300);
+    await page.waitForTimeout(2000);
+  } else {
+    ok = await ev((id) => window.__engine.devJump(window.__engine.devScenes.find((x) => x.id === id)), s.id);
+  }
   for (let i = 0; i < 40 && (await room()) !== s.room; i++) await page.waitForTimeout(150);
   await page.waitForTimeout(400);
-  await settleAll();
+  await settle();
+  inDialog = await ev(() => window.__engine.dialogMode);
   check(`dev scene ${s.id}`, ok !== false && (await room()) === s.room && errors.length === before, errors.slice(before).join(' | '));
 }
 

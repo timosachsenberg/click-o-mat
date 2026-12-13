@@ -118,7 +118,7 @@ const SCARF_ON = t("I put on my scarf. It's warm.", 'Ich ziehe meinen Schal an. 
 const HIGH_NOTE = t('The toast comes down when your dad sings the high note.', 'Der Toast kommt runter, wenn dein Papa den hohen Ton singt.');
 const NOT_HUNGRY = t("No more toast, thank you. I'm not hungry now.", 'Kein Toast mehr, danke. Ich habe jetzt keinen Hunger.');
 const TOO_FAST = t("Grandma? She's too fast!", 'Oma? Sie ist zu schnell!');
-const HMM_NO = t('Hmm. No.', 'Hmm. Nein.');
+const HMM_NO = t('Hmm. No.', 'Hm. Nein.');
 const DAD_UPSTAIRS = t('Dad is upstairs.', 'Papa ist oben.');
 
 // ---- helpers ----------------------------------------------------------------------------------

@@ -240,7 +240,7 @@ async function startTalk(ctx: ScriptContext): Promise<void> {
 
 /** The straw into the fish tank or the vase: one drop. */
 const fillStraw: Script = async (ctx) => {
-  await ctx.playerSay(t('I put the straw in the water. My finger is on top. One drop!', 'Ich stecke den Strohhalm ins Wasser. Mein Finger ist oben drauf. Ein Tropfen!'));
+  await ctx.playerSay(t('I put the straw in the water. My finger is on top. One drop!', 'Ich stecke den Strohhalm ins Wasser. Mein Finger ist obendrauf. Ein Tropfen!'));
   ctx.removeItem('straw');
   ctx.addItem('strawwater');
   if (ctx.flag('talkStarted') && ctx.easyMode) await ctx.playerSay(t("Now let's use the straw with Peanut!", 'Jetzt benutze ich den Strohhalm mit Peanut!'));
