@@ -9,11 +9,13 @@ import { GAME_W, GAME_H } from './engine/constants';
 import { chooseRendererType, installCanvasTextureUploadFix } from './engine/renderCompat';
 import { CONTENT as DEMO } from './game';
 import { CONTENT as GOA } from './goa';
+import { CONTENT as ENGLISH } from './english';
 
-// Two games ship in one page: the adventure ("Folge dem Bass") and the
-// engine demo. The title screen picks between them; a pick reloads the page
-// with ?game=<id> and is remembered for the next visit.
-const GAMES = { goa: GOA, demo: DEMO };
+// Three games ship in one page: the adventure ("Folge dem Bass"), the
+// English adventure for beginners ("Just Add Water!") and the engine demo.
+// The title screen picks between them; a pick reloads the page with
+// ?game=<id> and is remembered for the next visit.
+const GAMES = { goa: GOA, english: ENGLISH, demo: DEMO };
 type GameId = keyof typeof GAMES;
 const GAME_KEY = 'click-o-mat-game';
 const isGame = (id: string | null): id is GameId => !!id && Object.hasOwn(GAMES, id);
@@ -36,6 +38,7 @@ engine.launcher = {
   current,
   games: [
     { id: 'goa', label: 'SPIEL' },
+    { id: 'english', label: 'ENGLISH' },
     { id: 'demo', label: 'DEMO' },
   ],
   select: (id) => {

@@ -1,0 +1,93 @@
+import { engine } from '../engine/Engine';
+import type { ActorDef } from '../engine/types';
+import { t } from './lang';
+
+/**
+ * Everybody in "Just Add Water!" (the art is in `art/cast.ts`). The bodiless
+ * voices — people off-screen, painted crowds, Peanut squeaking from a shelf or
+ * a paper bag — use the blank `voice` texture set: place one where the sound
+ * comes from and let it talk.
+ */
+
+const voice = (id: string, name: string, talkColor: string): ActorDef => ({ id, name, talkColor, textureSet: 'voice' });
+
+const KIT = '#ffd36e';
+const PEANUT = '#d3dbe4';
+const GRANDMA = '#ff9fcf';
+const WANDA = '#9fd8ff';
+
+export const ACTORS: Record<string, ActorDef> = {
+  /** Kit Plum, 11. Tie and scarf show once she wears them (flags tieOn and
+   *  scarfOn): the engine reads `textureSet` at every pose change, so a
+   *  getter swaps the art after `ctx.repaint()`. */
+  player: {
+    id: 'player',
+    name: t('Kit', 'Kit'),
+    talkColor: KIT,
+    get textureSet() {
+      const s = engine.state;
+      return `kit${s.getFlag('tieOn') ? '-tie' : ''}${s.getFlag('scarfOn') ? '-scarf' : ''}`;
+    },
+    baseScale: 0.8,
+    speed: 190,
+  },
+  /** Peanut, hamster-sized (on floors and desks). */
+  peanut: { id: 'peanut', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanut', speed: 90 },
+  /** Peanut riding on Kit's hair: a frame as tall as Kit, placed at her feet
+   *  (x, y + 1), so it scales and sorts like her. Same baseScale as Kit. */
+  peanutonkit: { id: 'peanutonkit', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanutonkit', baseScale: 0.8 },
+  /** Peanut after one drop of water: as big as a cat. */
+  peanutcat: { id: 'peanutcat', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanutcat', speed: 70 },
+  mouse: { id: 'mouse', name: t('mouse', 'Maus'), talkColor: '#f2d7b6', textureSet: 'mouse', speed: 120 },
+  /** Grandma Plum on in-line skates; her glasses go from her bun onto her
+   *  nose in K2 (flag grandmaGlasses). */
+  grandma: {
+    id: 'grandma',
+    name: t('Grandma', 'Oma'),
+    talkColor: GRANDMA,
+    get textureSet() {
+      return engine.state.getFlag('grandmaGlasses') ? 'grandma-glasses' : 'grandma';
+    },
+    baseScale: 0.85,
+    speed: 220,
+  },
+  bellows: { id: 'bellows', name: t('Mr Bellows', 'Herr Bellows'), talkColor: '#ffb36b', textureSet: 'bellows', baseScale: 1.1 },
+  /** Mrs Dollop: scared on the bench (`dollop-eek`: knees together, ladle
+   *  up, shaking — idle and talk alike) from the canteen intro until Peanut is
+   *  in the pencil case. A texture set rather than a stance, because a stance
+   *  only replaces idle: she would stand up straight to talk. */
+  dollop: {
+    id: 'dollop',
+    name: t('Mrs Dollop', 'Frau Dollop'),
+    talkColor: '#d7b0ff',
+    get textureSet() {
+      const s = engine.state;
+      return s.getFlag('dollopScared') && !s.getFlag('dollopDown') ? 'dollop-eek' : 'dollop';
+    },
+    baseScale: 1.12,
+  },
+  /** Wanda sits at the canteen table (`wanda-sit`, seated in idle and talk)
+   *  until she leaves with the peanuts (flag strawTaken: standing `wanda`). */
+  wanda: {
+    id: 'wanda',
+    name: t('Wanda', 'Wanda'),
+    talkColor: WANDA,
+    get textureSet() {
+      return engine.state.getFlag('strawTaken') ? 'wanda' : 'wanda-sit';
+    },
+    baseScale: 0.82,
+  },
+  twigg: { id: 'twigg', name: t('Mrs Twigg', 'Frau Twigg'), talkColor: '#a6ecc6', textureSet: 'twigg', baseScale: 1.1 },
+
+  // ---- voices ----
+  peanutvoice: voice('peanutvoice', t('Peanut', 'Peanut'), PEANUT),
+  grandmavoice: voice('grandmavoice', t('Grandma', 'Oma'), GRANDMA),
+  dadvoice: voice('dadvoice', t('Dad', 'Papa'), '#86c9ff'),
+  mumvoice: voice('mumvoice', t('Mum', 'Mama'), '#ffab8a'),
+  drivervoice: voice('drivervoice', t('bus driver', 'Busfahrer'), '#e6e6e6'),
+  crowdvoice: voice('crowdvoice', t('people', 'Leute'), '#e8dcc0'),
+  statue: voice('statue', t('silver man', 'Silbermann'), '#dfe7f0'),
+  classvoice: voice('classvoice', t('classmates', 'Klassenkameraden'), '#f4f0a0'),
+  wandaclass: voice('wandaclass', t('Wanda', 'Wanda'), WANDA),
+  grandpavoice: voice('grandpavoice', t('Grandpa', 'Opa'), '#ffd9a6'),
+};
