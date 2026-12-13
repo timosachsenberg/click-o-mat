@@ -74,14 +74,15 @@ const BENCH_SPOT = P(882, 371);
 const COUNTER_SPOT = P(252, 362);
 /** In front of the long table, under the rules poster: she paints rule
  *  number five from here (a big, strong woman reaches over a table). */
-const POSTER_SPOT = P(438, 416);
+const POSTER_SPOT = P(428, 416);
 /** Where she lands when she climbs down from the bench. */
 const HOP_DOWN = P(904, 420);
 /** Where Kit stands to talk to her, on the bench or at the counter. */
 const KIT_AT_BENCH = P(790, 414);
-const KIT_AT_COUNTER = P(322, 400);
-/** Across the long table from Wanda, a step to her side (not in front of her). */
-const KIT_AT_WANDA = P(CT.wanda.x + 56, 424);
+const KIT_AT_COUNTER = P(372, 412);
+/** In front of the long table, well to Wanda's right: Kit faces her in
+ *  profile, and her lines stay clear of Wanda's face. */
+const KIT_AT_WANDA = P(CT.wanda.x + 170, 424);
 /** In front of the classroom door. */
 const DOOR_SPOT = P(904, 412);
 /** Where Wanda steps out from her seat, at the left end of the long table. */
@@ -90,6 +91,10 @@ const WANDA_OUT = P(388, 380);
 const onBench = (s: GameState): boolean => !!s.getFlag('dollopScared') && !s.getFlag('dollopDown');
 const down = (s: GameState): boolean => !!s.getFlag('dollopDown');
 const wandaHere = (s: GameState): boolean => !s.getFlag('strawTaken');
+/** Kit has told Wanda her name: the dialog's first choice ("Hi! My name is
+ *  Kit…", `once`) is used up — or they are friends already (dev scenes). */
+const WANDA_HI = 'wanda:main:0';
+const introduced = (s: GameState): boolean => s.usedChoices.includes(WANDA_HI) || !!s.getFlag('wandaFriend');
 
 // ---- walk area -------------------------------------------------------------------------
 // The floor in front of the counter and the wall. The long table stands from
@@ -119,6 +124,11 @@ async function peanutPeek(ctx: ScriptContext, pose = 'sniff', ms = 1300): Promis
   ctx.face('player', 'down');
   ctx.place('peanutonkit', p.x, p.y + 1, 'down');
   await ctx.animate('peanutonkit', pose, ms);
+}
+
+/** Peanut out in the open while Mrs Dollop is on her bench: she sees "the mouse". */
+async function dollopSeesPeanut(ctx: ScriptContext): Promise<void> {
+  if (onBench(ctx.state)) await ctx.say('dollop', L.eekNear());
 }
 
 function peanutAway(ctx: ScriptContext): void {
@@ -201,6 +211,7 @@ async function hidePeanut(ctx: ScriptContext): Promise<void> {
     return;
   }
   await peanutPeek(ctx, 'sniff', 700);
+  await dollopSeesPeanut(ctx);
   await ctx.playerSay(t('Peanut, look! An elephant house!', 'Peanut, schau! Ein Elefantenhaus!'));
   // Out come the pencil case's things: they tumble onto the floor beside
   // Kit (below her lines, on the side with more room), then into her bag.
@@ -246,11 +257,17 @@ async function dollopClimbsDown(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo('dollop', POSTER_SPOT.x, POSTER_SPOT.y);
   ctx.face('dollop', 'up');
   ctx.face('player', 'left');
-  for (let k = 0; k < 3; k++) {
-    ctx.sfx('step');
-    await ctx.wait(240);
-  }
-  await ctx.tween(r5, { alpha: 1 }, 900);
+  // Big brush strokes: she sways with each one while the paint appears.
+  const d = ctx.actor('dollop').sprite;
+  const strokes = (async () => {
+    for (const a of [5, -4, 5, -4, 4, -3, 0]) {
+      ctx.sfx('step');
+      await ctx.tween(d, { angle: a, ease: 'Sine.easeInOut' }, 170);
+    }
+  })();
+  await ctx.tween(r5, { alpha: 1 }, 1200);
+  await strokes;
+  d.setAngle(0);
   // Back to her pots; from there the new rule is in full view.
   await ctx.walkTo('dollop', COUNTER_SPOT.x, COUNTER_SPOT.y);
   ctx.face('dollop', 'right');
@@ -298,6 +315,7 @@ async function wandaTrade(ctx: ScriptContext): Promise<void> {
 async function waterGag(ctx: ScriptContext): Promise<void> {
   await peanutPeek(ctx, 'sniff', 1100);
   await ctx.playerSay(L.noWater());
+  await dollopSeesPeanut(ctx);
   peanutAway(ctx);
 }
 
@@ -331,7 +349,8 @@ async function talkToWandaWithPeanuts(ctx: ScriptContext): Promise<void> {
     await ctx.say('wanda', L.wandaHungry());
     await talk(ctx, 'wandaStraw');
   } else {
-    await ctx.say('wanda', t('For me? Er… thank you. But who are you?', 'Für mich? Äh … danke. Aber wer bist du?'));
+    if (introduced(ctx.state)) await ctx.say('wanda', t('For me? Er… thank you.', 'Für mich? Äh … danke.'));
+    else await ctx.say('wanda', t('For me? Er… thank you. But who are you?', 'Für mich? Äh … danke. Aber wer bist du?'));
     await talk(ctx, 'wanda');
   }
 }
@@ -359,7 +378,7 @@ const HOTSPOTS: HotspotDef[] = [
     on: { lookat: t('The Breakfast Club tables.', 'Die Tische vom Frühstücksklub.') },
   }),
   at('banner', t('banner', 'Banner'), R(484, 40, 242, 56), P(600, 420), 'up', {
-    on: { lookat: t("'Breakfast Club.' Breakfast at school. With beans, of course.", '„Breakfast Club“. Frühstück in der Schule. Natürlich mit Bohnen.') },
+    on: { lookat: t('"Breakfast Club." Breakfast at school. With beans, of course.', '„Breakfast Club“. Frühstück in der Schule. Natürlich mit Bohnen.') },
   }),
   at('pictures', t('pictures', 'Bilder'), R(488, 104, 198, 46), P(600, 420), 'up', {
     on: { lookat: t('Pictures by the children. A sun, a rainbow… and beans. And an elephant!', 'Bilder von den Kindern. Eine Sonne, ein Regenbogen … und Bohnen. Und ein Elefant!') },
@@ -397,7 +416,7 @@ const HOTSPOTS: HotspotDef[] = [
     },
   }),
   at('menu', t('menu', 'Speiseplan'), R(144, 68, 202, 108), P(240, 380), 'up', {
-    on: { lookat: t("'Monday: beans. Tuesday: beans. Wednesday: beans and more beans.'", '„Montag: Bohnen. Dienstag: Bohnen. Mittwoch: Bohnen und noch mehr Bohnen.“') },
+    on: { lookat: t('"Monday: beans. Tuesday: beans. Wednesday: beans and more beans."', '„Montag: Bohnen. Dienstag: Bohnen. Mittwoch: Bohnen und noch mehr Bohnen.“') },
   }),
   at('beans', t('beans', 'Bohnen'), R(122, 236, 108, 54), P(184, 372), 'up', {
     on: {
@@ -410,6 +429,7 @@ const HOTSPOTS: HotspotDef[] = [
         peanut: async (ctx) => {
           await peanutPeek(ctx, 'sniff', 1100);
           await ctx.playerSay(t('No, Peanut. Beans are for children.', 'Nein, Peanut. Bohnen sind für Kinder.'));
+          await dollopSeesPeanut(ctx);
           peanutAway(ctx);
         },
         straw: t('Beans with a straw? No!', 'Bohnen mit einem Strohhalm? Nein!'),
@@ -485,7 +505,7 @@ const HOTSPOTS: HotspotDef[] = [
       use: t('No time to sit down!', 'Keine Zeit zum Hinsetzen!'),
     },
   }),
-  at('juice', t('juice', 'Saft'), R(JUICE.x, JUICE.y, JUICE.w, JUICE.h - 4), KIT_AT_WANDA, 'up', {
+  at('juice', t('juice', 'Saft'), R(JUICE.x, JUICE.y, JUICE.w, JUICE.h - 4), KIT_AT_WANDA, 'left', {
     on: {
       lookat: (ctx) => ctx.playerSay(ctx.flag('strawTaken') ? t('No straw now.', 'Jetzt ohne Strohhalm.') : t("Wanda's juice. With a straw.", 'Wandas Saft. Mit einem Strohhalm.')),
       pickup: t("That's Wanda's.", 'Der gehört Wanda.'),
@@ -498,7 +518,7 @@ const HOTSPOTS: HotspotDef[] = [
     name: t('Wanda', 'Wanda'),
     actor: 'wanda',
     walkTo: KIT_AT_WANDA,
-    facing: 'up',
+    facing: 'left',
     defaultVerb: 'talkto',
     visible: wandaHere,
     on: {
@@ -694,8 +714,10 @@ function wandaNodes(back: 'main' | 'end'): Record<string, DialogNode> {
     main: {
       choices: [
         {
+          // Keep it first: its used-choice key is WANDA_HI (`introduced`).
           text: t("Hi! My name is Kit. What's your name?", 'Hallo! Ich heiße Kit. Wie heißt du?'),
           once: true,
+          if: (s) => !introduced(s),
           script: (ctx) => ctx.say('wanda', t("Hi. I'm Wanda. I'm new here.", 'Hallo. Ich bin Wanda. Ich bin neu hier.')),
         },
         {
@@ -713,8 +735,9 @@ function wandaNodes(back: 'main' | 'end'): Record<string, DialogNode> {
           },
         },
         {
+          // Only once she knows who Kit is.
           text: t('Are you OK?', 'Alles in Ordnung?'),
-          if: (s) => !s.getFlag('wandaFriend'),
+          if: (s) => !s.getFlag('wandaFriend') && introduced(s),
           script: (ctx) => ctx.say('wanda', t("Well… I'm a bit lonely. I haven't got a friend here.", 'Na ja … ich bin ein bisschen einsam. Ich habe hier keine Freunde.')),
           next: 'lonely',
         },
@@ -738,7 +761,11 @@ function wandaNodes(back: 'main' | 'end'): Record<string, DialogNode> {
           script: (ctx) => ctx.say('wanda', L.wandaHungry()),
           next: 'straw',
         },
-        { text: t('Bye!', 'Tschüss!'), end: true, script: (ctx) => ctx.say('wanda', t('Bye, Kit!', 'Tschüss, Kit!')) },
+        {
+          text: t('Bye!', 'Tschüss!'),
+          end: true,
+          script: (ctx) => ctx.say('wanda', introduced(ctx.state) ? t('Bye, Kit!', 'Tschüss, Kit!') : t('Bye!', 'Tschüss!')),
+        },
       ],
     },
     lonely: {
@@ -943,10 +970,11 @@ const room: RoomDef = {
       },
     },
     {
-      // Wanda sips her juice: the box squeezes.
+      // Wanda sips her juice: the box squeezes — until her juice is finished
+      // (she says so when she becomes Kit's friend).
       every: [5000, 10000],
       run: async (ctx) => {
-        if (!wandaHere(ctx.state)) return;
+        if (!wandaHere(ctx.state) || ctx.flag('wandaFriend')) return;
         const j = ctx.layerObj('juice');
         if (j.originY !== 40 / 44) j.setOrigin(14 / 30, 40 / 44).setPosition(JUICE.x + 14, JUICE.y + 40);
         await ctx.tween(j, { scaleY: 0.88, scaleX: 1.08, ease: 'Sine.easeOut' }, 240, { skippable: false });
