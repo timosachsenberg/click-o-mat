@@ -28,17 +28,18 @@ export const ACTORS: Record<string, ActorDef> = {
       const s = engine.state;
       return `kit${s.getFlag('tieOn') ? '-tie' : ''}${s.getFlag('scarfOn') ? '-scarf' : ''}`;
     },
-    baseScale: 0.8,
+    baseScale: 0.86,
+    headroom: 38,
     speed: 190,
   },
   /** Peanut, hamster-sized (on floors and desks). */
-  peanut: { id: 'peanut', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanut', speed: 90 },
+  peanut: { id: 'peanut', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanut', headroom: 15, speed: 90 },
   /** Peanut riding on Kit's hair: a frame as tall as Kit, placed at her feet
    *  (x, y + 1), so it scales and sorts like her. Same baseScale as Kit. */
-  peanutonkit: { id: 'peanutonkit', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanutonkit', baseScale: 0.8 },
+  peanutonkit: { id: 'peanutonkit', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanutonkit', baseScale: 0.86, headroom: 13 },
   /** Peanut after one drop of water: as big as a cat. */
-  peanutcat: { id: 'peanutcat', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanutcat', speed: 70 },
-  mouse: { id: 'mouse', name: t('mouse', 'Maus'), talkColor: '#f2d7b6', textureSet: 'mouse', speed: 120 },
+  peanutcat: { id: 'peanutcat', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanutcat', headroom: 31, speed: 70 },
+  mouse: { id: 'mouse', name: t('mouse', 'Maus'), talkColor: '#f2d7b6', textureSet: 'mouse', headroom: 6, speed: 120 },
   /** Grandma Plum on in-line skates; her glasses go from her bun onto her
    *  nose in K2 (flag grandmaGlasses). */
   grandma: {
