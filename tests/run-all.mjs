@@ -25,6 +25,7 @@ const ALL_SUITES = [
   'smoke.mjs',
   'verify-goa.mjs',
   'verify-hoelderlin.mjs',
+  'verify-english.mjs',
   'verify-renderer.mjs',
   'verify-continue.mjs',
   'verify-slotmgmt.mjs',
