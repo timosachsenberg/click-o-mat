@@ -120,9 +120,14 @@ function skateSide(ankle: Pt, rotRad: number, isFar: boolean): string {
 /** Front (or back) view skate: the boot head-on, one wheel under it. */
 function skateFront(ankle: Pt, side: number, back: boolean): string {
   const s: string[] = [];
+  // An in-line skate head-on: a second wheel peeking out behind the front
+  // one, both held in the grey frame's two side plates.
+  s.push(path('M-1.2 6H2.2V11.2Q2.2 13.2 0.5 13.2Q-1.2 13.2 -1.2 11.2Z', { fill: WHEEL_SH, stroke: INK, sw: 1.1 }));
   s.push(path('M-1.7 6H1.7V12.2Q1.7 14.6 0 14.6Q-1.7 14.6 -1.7 12.2Z', { fill: WHEEL, stroke: INK, sw: 1.2 }));
   s.push(path('M-1.7 10.6H1.7', { stroke: WHEEL_SH, sw: 1 }));
-  s.push(path('M-3.6 5.6H3.6V8.4H-3.6Z', { fill: CHASSIS, stroke: INK, sw: 1.1 }));
+  for (const o of [-1, 1]) s.push(path(`M${o * 1.8} 6.6L${o * 3.8} 6.6L${o * 3.4} 11.8L${o * 1.8} 12.2Z`, { fill: CHASSIS, stroke: INK, sw: 1 }));
+  s.push(path('M-4 5.4H4V8H-4Z', { fill: CHASSIS, stroke: INK, sw: 1.1 }));
+  s.push(circle(0, 11.6, 0.7, { fill: CHASSIS, stroke: INK, sw: 0.6 }));
   const boot: Pt[] = back
     ? [[-5.6, -9.4], [5.6, -9.4], [6.6, -2], [6.4, 4], [5.2, 6.6], [-5.2, 6.6], [-6.4, 4], [-6.6, -2]]
     : [[-5.6, -9.4], [5.6, -9.4], [6.2, -3], [7.4, 2.6], [6.4, 6.6], [-6.4, 6.6], [-7.4, 2.6], [-6.2, -3]];
@@ -183,7 +188,21 @@ function arm(shoulder: Pt, hand: Pt, bend: number, isFar: boolean, shadeSide: nu
 
 // ---- knitting ------------------------------------------------------------------
 
-function needle(from: Pt, to: Pt, knob = 1.9): string {
+function needle(from: Pt, to: Pt, knob = 1.9, pointed = false): string {
+  if (pointed) {
+    // A slim needle with a sharp point at `to`.
+    const a = Math.atan2(to[1] - from[1], to[0] - from[0]);
+    const base = toward(to, a + Math.PI, 2.6);
+    const n = a + Math.PI / 2;
+    const tip = `M${P(toward(base, n, 1.05))}L${P(toward(to, a, 0.6))}L${P(toward(base, n, -1.05))}Z`;
+    return (
+      path(`M${P(from)}L${P(base)}`, { stroke: INK, sw: 3 }) +
+      path(tip, { fill: INK, stroke: INK, sw: 1.2 }) +
+      path(`M${P(from)}L${P(base)}`, { stroke: NEEDLE, sw: 1.2 }) +
+      path(`M${P(toward(base, n, 0.45))}L${P(toward(to, a, -0.6))}L${P(toward(base, n, -0.45))}Z`, { fill: NEEDLE }) +
+      circle(from[0], from[1], knob, { fill: KNOB, stroke: INK, sw: 1 })
+    );
+  }
   return (
     path(`M${P(from)}L${P(to)}`, { stroke: INK, sw: 3.4 }) +
     path(`M${P(from)}L${P(to)}`, { stroke: NEEDLE, sw: 1.5 }) +
@@ -245,12 +264,11 @@ const PROFILE: Pt[] = [
   [-13.6, 3],
 ];
 
-/** Two needles stuck through the bun in an X (bx, by = bun centre): one
- *  shallow, one steep, both poking out a little on either side. */
+/** Two long knitting needles crossed through the bun in a flat X (bx, by =
+ *  bun centre): a red knob sticks out on one side, the point on the other. */
 function bunNeedles(bx: number, by: number, side = false): string {
-  const a = side ? needle([bx - 14.6, by - 2.4], [bx + 10.4, by + 5.6], 1.4) : needle([bx - 14.4, by - 4], [bx + 13.4, by + 4.6], 1.4);
-  const b = side ? needle([bx + 4.6, by - 13.4], [bx - 3.4, by + 9.6], 1.4) : needle([bx + 4.8, by - 13.6], [bx - 4.2, by + 9.4], 1.4);
-  return a + b;
+  if (side) return needle([bx - 17, by - 7], [bx + 15.6, by + 1.6], 1.5, true) + needle([bx + 14.6, by - 9.6], [bx - 16.4, by + 1.4], 1.5, true);
+  return needle([bx - 18.4, by - 7.4], [bx + 17.6, by + 1.6], 1.5, true) + needle([bx + 18.4, by - 7.4], [bx - 17.6, by + 1.6], 1.5, true);
 }
 
 function bun(bx: number, by: number, r: number): string {
