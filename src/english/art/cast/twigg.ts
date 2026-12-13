@@ -1,5 +1,5 @@
 import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
-import { INK, blob, circle, ellipse, group, path, type Pt } from '../../../game/art/toon';
+import { INK, blob, circle, curve, ellipse, group, path, type Pt } from '../../../game/art/toon';
 import { OUT, P, clipped, dirOf, far, fist, idsFor, ik, limb, mitt, openHand, r1, seg, shaded, toward, walkFront, walkSide, type LegJ } from './people';
 
 /**
@@ -85,6 +85,8 @@ interface TPose {
   headDy: number;
   /** Seated (the ride). */
   sit: boolean;
+  /** Front walk: the skirt's hem swings this far toward the stepping leg. */
+  hemSway?: number;
 }
 
 // ---- props -------------------------------------------------------------------------
@@ -246,15 +248,36 @@ function mouthFront(m: TMouth): string {
 function headBack(id: (n: string) => string): string {
   const s: string[] = [];
   for (const x of [-10.4, 10.4]) s.push(ellipse(x, 1.6, 2.4, 3.6, { fill: SKIN, stroke: INK, sw: 1.4 }));
-  const d = blob([[-11, 4], [-11.8, -6], [-8.6, -14], [0, -16.4], [8.6, -14], [11.8, -6], [11, 4], [6, 11], [0, 12.6], [-6, 11]]);
+  // The back of her head is all hair, combed up from the nape into the bun.
+  // Only the skull's outer contour is inked; at the nape the hair ends in a
+  // few small tufts over the neck (drawn before the head), so the skin there
+  // is only as wide as the neck.
+  const outer: Pt[] = [[-5.6, 10.2], [-9.4, 7.4], [-11.4, 2], [-11.8, -6], [-8.6, -14], [0, -16.4], [8.6, -14], [11.8, -6], [11.4, 2], [9.4, 7.4], [5.6, 10.2]];
+  const nape: Pt[] = [[3.8, 11.6], [2.1, 10], [0, 12], [-2.1, 10], [-3.8, 11.6]];
+  const d = blob([...outer, ...nape]);
   s.push(`<defs><clipPath id="${id('hair')}"><path d="${d}"/></clipPath></defs>`);
   s.push(path(d, { fill: HAIR }));
-  s.push(clipped(id('hair'), ellipse(10, 0, 4, 14, { fill: HAIR_SH }) + path('M-6 11Q-9 0 -4 -14M6 11Q9 0 4 -14M0 12.6V-15', { stroke: HAIR_SH, sw: 0.9 })));
-  s.push(path(d, { stroke: INK, sw: OUT }));
-  s.push(path('M-11 0Q0 6 11 0', { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
+  s.push(
+    clipped(
+      id('hair'),
+      ellipse(10, -2, 4, 14, { fill: HAIR_SH }) +
+        path('M-8.4 7Q-9.4 -6 -2.4 -13.6M8.4 7Q9.4 -6 2.4 -13.6M-3.4 10.6Q-4.4 -4 -0.8 -14M3.4 10.6Q4.4 -4 0.8 -14', { stroke: HAIR_SH, sw: 0.9 }) +
+        path('M-7.4 2Q-7 -7 -3 -12.4', { stroke: HAIR_HI, sw: 1.3 })
+    )
+  );
+  s.push(path(curve(outer), { stroke: INK, sw: OUT }));
+  s.push(path(curve([[5.6, 10.2], ...nape, [-5.6, 10.2]]), { stroke: HAIR_SH, sw: 0.9 }));
+  // A shadow where the bun sits on the skull.
+  s.push(ellipse(0, -10.4, 7.6, 2.6, { fill: HAIR_SH, stroke: INK, sw: 1 }));
   s.push(bun(0, -14, id('bun')));
   s.push(pencils(0, -14, false));
   return s.join('');
+}
+
+/** Seen from behind, the glasses chain hangs from her ears down behind the
+ *  neck and collar (drawn before them, so only its two strands show). */
+function chainBack(): string {
+  return path('M-10.2 3.6Q-9.4 15.4 0 19Q9.4 15.4 10.2 3.6', { stroke: CHAIN, sw: 0.9, extra: 'stroke-dasharray="1 0.8"' });
 }
 
 const PROFILE: Pt[] = [
@@ -325,13 +348,15 @@ const JACKET: Pt[] = [
 function skirtFront(p: TPose): Pt[] {
   const [l, r] = p.legs;
   const hem = p.hip[1] + 32;
+  const sw = p.hemSway ?? 0;
   return [
     [p.hip[0] - 9, p.hip[1] - 5],
     [p.hip[0] + 9, p.hip[1] - 5],
     [p.hip[0] + 10.6, p.hip[1] + 4],
-    [Math.max(r.knee[0] + 5.6, p.hip[0] + 10.4), hem],
-    [p.hip[0], hem + 1.4],
-    [Math.min(l.knee[0] - 5.6, p.hip[0] - 10.4), hem],
+    // The hem swings to the stepping side and rises a little over that knee.
+    [Math.max(r.knee[0] + 5.6, p.hip[0] + 10.4) + sw, hem - Math.max(0, sw) * 0.8],
+    [p.hip[0] + sw, hem + 1.4],
+    [Math.min(l.knee[0] - 5.6, p.hip[0] - 10.4) + sw, hem - Math.max(0, -sw) * 0.8],
     [p.hip[0] - 10.6, p.hip[1] + 4],
   ];
 }
@@ -608,10 +633,13 @@ function walkPose(view: View, f: number): TPose {
     p.hands[0] = toward([p.hip[0] - 1, sy + 1], Math.PI / 2 + sw * 0.3, 37);
     p.free = 'hang';
   } else {
-    const w = walkFront(CX, ANKLE, THIGH + SHIN - 0.4, 4.4, f, 8, 4, 1.2, 4);
+    // Short steps under the long skirt: each shoe lifts well clear, the hem
+    // swings to the stepping leg, the shoulders bob.
+    const w = walkFront(CX, ANKLE, THIGH + SHIN - 0.4, 4.4, f, 8, 6.4, 1.8, 4);
     p.hip = [CX, w.hipY];
     p.legs = w.legs;
     const sw = Math.sin(w.phase);
+    p.hemSway = -sw * 2;
     tuckFront(p);
     p.hands[1] = [p.hip[0] + 13, p.hip[1] - 2 + sw * 2.4];
     p.free = 'hang';
@@ -702,7 +730,7 @@ function drawFront(p: TPose, back: boolean, id: (n: string) => string): string {
   const hc: Pt = [p.hip[0], tor.neck[1] - 25.4 + p.headDy];
   const head = group(back ? headBack(id) : headFront(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
   if (back) {
-    s.push(ptr, aL.art, aR.art, tor.art, neckArt(tor.neck, hc, false), head);
+    s.push(ptr, aL.art, aR.art, tor.art, group(chainBack(), `translate(${P(hc)}) rotate(${r1(p.tilt)})`), neckArt(tor.neck, hc, false), head);
     return s.join('');
   }
   if (p.pBehind) s.push(ptr);

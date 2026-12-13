@@ -21,11 +21,22 @@ const H = 120;
 const CX = 32;
 const SOLE = 118;
 const ANKLE = SOLE - 4;
-const THIGH = 17;
-const SHIN = 17;
-const TORSO = 34;
-const UPPER = 13;
-const FORE = 12;
+// Kid proportions next to Kit: a big head (HEAD_K), a short body and short
+// limbs — she is only a little taller than Kit, her eyes just above Kit's.
+const THIGH = 13.6;
+const SHIN = 13.6;
+const TORSO = 28;
+const UPPER = 11.6;
+const FORE = 10.6;
+/** The head (drawn at 1:1 in its own coordinates) is scaled up by this. */
+const HEAD_K = 1.2;
+/** The blazer shapes are drawn for a 34 px torso and squashed to TORSO. */
+const TORSO_K = TORSO / 34;
+/** Seated she slumps a little (shy, and so she rises when she stands up):
+ *  the torso is squashed a bit more. */
+const SIT_SLUMP = 0.86;
+const torsoK = (p: WPose): number => TORSO_K * (p.sit ? SIT_SLUMP : 1);
+const torsoLen = (p: WPose): number => TORSO * (p.sit ? SIT_SLUMP : 1);
 
 /** The seated frame is shorter; its bottom is the floor. */
 const H_SIT = 114;
@@ -195,11 +206,11 @@ const FACE: Pt[] = [
 const HAIR_FRONT: Pt[] = [
   [-15.4, 4],
   [-16.4, -6],
-  [-13, -15],
-  [-6, -19.4],
-  [0, -18],
-  [6, -19.4],
-  [13, -15],
+  [-13.2, -15.6],
+  [-6, -20.6],
+  [0, -19.2],
+  [6, -20.6],
+  [13.2, -15.6],
   [16.4, -6],
   [15.4, 4],
   [13.6, -2],
@@ -230,7 +241,7 @@ function mouthFront(m: WMouth): string {
 function headFront(h: HeadP, id: (n: string) => string): string {
   const s: string[] = [];
   // Hair behind the face (the back of the head).
-  s.push(path(blob([[-15.6, 6], [-16.6, -6], [-12, -17], [0, -20], [12, -17], [16.6, -6], [15.6, 6], [10, 9], [-10, 9]]), { fill: HAIR_SH, stroke: INK, sw: OUT }));
+  s.push(path(blob([[-15.6, 6], [-16.6, -6], [-12.4, -18], [0, -21.2], [12.4, -18], [16.6, -6], [15.6, 6], [10, 9], [-10, 9]]), { fill: HAIR_SH, stroke: INK, sw: OUT }));
   for (const x of [-14.2, 14.2]) {
     s.push(ellipse(x, 2.6, 2.8, 3.8, { fill: SKIN, stroke: INK, sw: 1.5 }));
     s.push(path(`M${x} 1.2q${x < 0 ? 1.2 : -1.2} 1 0 2.6`, { stroke: SKIN_SH, sw: 0.9 }));
@@ -240,10 +251,10 @@ function headFront(h: HeadP, id: (n: string) => string): string {
   s.push(ellipse(8.4, 6.6, 3.2, 2.1, { fill: CHEEK, opacity: 0.55 }));
   for (const [x, y] of [[-9.6, 5], [-7.6, 6.2], [8, 5.2]] as Pt[]) s.push(circle(x, y, 0.45, { fill: '#d89a7a' }));
   // Big shy eyes, glancing away; brows lifted in the middle.
-  s.push(eye(-5.4, 0.4, 3.3, 3.9, h.blink, h.look, 0.58, IRIS));
-  s.push(eye(5.4, 0.4, 3.3, 3.9, h.blink, h.look, 0.58, IRIS));
-  if (!h.blink) s.push(path('M-8.6 -1.6l-1.3 -1.1M8.6 -1.6l1.3 -1.1', { stroke: INK, sw: 1 }));
-  s.push(path('M-8.4 -5.4Q-5.6 -7 -2.6 -6.6M8.4 -5.4Q5.6 -7 2.6 -6.6', { stroke: HAIR_SH, sw: 1.5 }));
+  s.push(eye(-5.4, 1.2, 3.3, 3.9, h.blink, h.look, 0.58, IRIS));
+  s.push(eye(5.4, 1.2, 3.3, 3.9, h.blink, h.look, 0.58, IRIS));
+  if (!h.blink) s.push(path('M-8.6 -0.8l-1.3 -1.1M8.6 -0.8l1.3 -1.1', { stroke: INK, sw: 1 }));
+  s.push(path('M-8.4 -4.6Q-5.6 -6.2 -2.6 -5.8M8.4 -4.6Q5.6 -6.2 2.6 -5.8', { stroke: HAIR_SH, sw: 1.5 }));
   s.push(path('M-0.4 3.8q1.6 1.2 0 2.6', { stroke: SKIN_SH, sw: 1.3 }));
   s.push(mouthFront(h.mouth));
   // The hair: parted in the middle, combed back to the plaits.
@@ -251,7 +262,7 @@ function headFront(h: HeadP, id: (n: string) => string): string {
   s.push(path(blob(HAIR_FRONT), { fill: HAIR }));
   s.push(clipped(id('hair'), ellipse(13, -2, 6, 16, { fill: HAIR_SH }) + path('M-11 -6Q-8 -13 -2 -15.4M3 -15.4Q9 -13 11.6 -7', { stroke: HAIR_HI, sw: 1.6 }) + path('M-7 -9Q-10 -4 -12.6 0M7 -9Q10 -4 12.6 0', { stroke: HAIR_SH, sw: 0.8 })));
   s.push(path(blob(HAIR_FRONT), { stroke: INK, sw: OUT }));
-  s.push(path('M0 -18L0 -10', { stroke: HAIR_SH, sw: 1 }));
+  s.push(path('M0 -19.2L0 -10', { stroke: HAIR_SH, sw: 1 }));
   // Hair clips: a little red slide on one side.
   s.push(path('M-12.4 -7.6l4 -2.2', { stroke: INK, sw: 2.8 }) + path('M-12.4 -7.6l4 -2.2', { stroke: '#d8352a', sw: 1.4 }));
   return s.join('');
@@ -259,23 +270,25 @@ function headFront(h: HeadP, id: (n: string) => string): string {
 
 /** The plaits in the front view (drawn over the shoulders, after the body). */
 function plaitsFront(hc: Pt, sway: number, heldEnd?: Pt): string {
-  return plait([hc[0] - 13.4, hc[1] + 6], heldEnd ?? [hc[0] - 14.4 + sway, hc[1] + 38], -1.6, 6) + plait([hc[0] + 13.4, hc[1] + 6], [hc[0] + 14.4 + sway, hc[1] + 38], 1.6, 6);
+  const k = HEAD_K;
+  return plait([hc[0] - 13.4 * k, hc[1] + 6 * k], heldEnd ?? [hc[0] - 14.4 * k + sway, hc[1] + 37], -1.6, 6, 3.1 * k) + plait([hc[0] + 13.4 * k, hc[1] + 6 * k], [hc[0] + 14.4 * k + sway, hc[1] + 37], 1.6, 6, 3.1 * k);
 }
 
 function headBack(id: (n: string) => string): string {
   const s: string[] = [];
   for (const x of [-14.2, 14.2]) s.push(ellipse(x, 2.6, 2.8, 3.8, { fill: SKIN, stroke: INK, sw: 1.5 }));
-  const d = blob([[-15.6, 4], [-16.6, -6], [-13, -16], [0, -20], [13, -16], [16.6, -6], [15.6, 4], [11, 12], [0, 15], [-11, 12]]);
+  const d = blob([[-15.6, 4], [-16.6, -6], [-13.4, -17], [0, -21.2], [13.4, -17], [16.6, -6], [15.6, 4], [11, 12], [0, 15], [-11, 12]]);
   s.push(`<defs><clipPath id="${id('hair')}"><path d="${d}"/></clipPath></defs>`);
   s.push(path(d, { fill: HAIR }));
   s.push(clipped(id('hair'), ellipse(12, 0, 7, 18, { fill: HAIR_SH }) + path('M-6 13Q-10 2 -6 -12M6 13Q10 2 6 -12M-12 4Q-12 -8 -8 -14M12 4Q12 -8 8 -14', { stroke: HAIR_SH, sw: 0.9 }) + path('M-9 -10Q-4 -16 0 -16.6', { stroke: HAIR_HI, sw: 1.6 })));
   s.push(path(d, { stroke: INK, sw: OUT }));
-  s.push(path('M0 -19.4V14', { stroke: HAIR_SH, sw: 1.2 }));
+  s.push(path('M0 -20.6V14', { stroke: HAIR_SH, sw: 1.2 }));
   return s.join('');
 }
 
 function plaitsBack(hc: Pt, sway: number): string {
-  return plait([hc[0] - 6, hc[1] + 10], [hc[0] - 9 + sway, hc[1] + 40], -1, 6) + plait([hc[0] + 6, hc[1] + 10], [hc[0] + 9 + sway, hc[1] + 40], 1, 6);
+  const k = HEAD_K;
+  return plait([hc[0] - 6 * k, hc[1] + 10 * k], [hc[0] - 9 * k + sway, hc[1] + 39], -1, 6, 3.1 * k) + plait([hc[0] + 6 * k, hc[1] + 10 * k], [hc[0] + 9 * k + sway, hc[1] + 39], 1, 6, 3.1 * k);
 }
 
 const PROFILE: Pt[] = [
@@ -299,22 +312,22 @@ function headSide(h: HeadP, id: (n: string) => string): string {
   s.push(path(blob([[13.2, -0.4], [16.6, 3.2], [15.4, 5.6], [12.6, 5.4]]), { fill: SKIN, stroke: INK, sw: 1.4 }));
   s.push(ellipse(7.4, 7, 3, 2, { fill: CHEEK, opacity: 0.55 }));
   s.push(circle(9.6, 5.4, 0.45, { fill: '#d89a7a' }) + circle(7.6, 6, 0.45, { fill: '#d89a7a' }));
-  if (h.blink) s.push(path('M5.6 1Q8 2.8 10.4 1', { stroke: INK, sw: 1.5 }));
+  if (h.blink) s.push(path('M5.6 1.8Q8 3.6 10.4 1.8', { stroke: INK, sw: 1.5 }));
   else {
-    s.push(ellipse(8, 0.6, 2.6, 3.7, { fill: '#ffffff', stroke: INK, sw: 1.3 }));
-    s.push(ellipse(8.8 + h.look[0] * 0.6, 1 + h.look[1], 1.6, 2, { fill: IRIS }));
-    s.push(circle(9 + h.look[0] * 0.6, 1.1 + h.look[1], 1, { fill: INK }));
-    s.push(circle(9.4, 0, 0.5, { fill: '#ffffff' }));
-    s.push(path('M10.4 -1.6l1.4 -1', { stroke: INK, sw: 1 }));
+    s.push(ellipse(8, 1.4, 2.6, 3.7, { fill: '#ffffff', stroke: INK, sw: 1.3 }));
+    s.push(ellipse(8.8 + h.look[0] * 0.6, 1.8 + h.look[1], 1.6, 2, { fill: IRIS }));
+    s.push(circle(9 + h.look[0] * 0.6, 1.9 + h.look[1], 1, { fill: INK }));
+    s.push(circle(9.4, 0.8, 0.5, { fill: '#ffffff' }));
+    s.push(path('M10.4 -0.8l1.4 -1', { stroke: INK, sw: 1 }));
   }
-  s.push(path('M5 -5.4Q8 -7 11 -5.8', { stroke: HAIR_SH, sw: 1.5 }));
+  s.push(path('M5 -4.6Q8 -6.2 11 -5', { stroke: HAIR_SH, sw: 1.5 }));
   if (h.mouth === 'a') s.push(path('M9.6 9.6Q11.8 9.2 13 9.8Q12.4 12.8 10.6 12.6Z', { fill: '#7a2a36', stroke: INK, sw: 1.1 }));
   else if (h.mouth === 'o') s.push(ellipse(11.6, 10.6, 1.4, 1.8, { fill: '#7a2a36', stroke: INK, sw: 1.1 }));
   else if (h.mouth === 'grin') s.push(path('M8.6 9.4Q11 10 13.2 9.2Q12.6 12.6 10 12.4Z', { fill: '#7a2a36', stroke: INK, sw: 1.1 }) + path('M9.4 9.8Q11 10.4 12.6 9.8L12.4 10.6Q11 11 9.6 10.6Z', { fill: '#ffffff' }));
   else if (h.mouth === 'sip') s.push(circle(12.4, 10.2, 1.2, { fill: '#c46a74', stroke: INK, sw: 1 }));
   else s.push(path('M9 9.6Q11 11 13 9.4', { stroke: INK, sw: 1.4 }));
   // Hair: back and top, combed to a plait behind the ear.
-  const d = blob([[-13.4, 8], [-14, -4], [-10.6, -14], [-1, -18.6], [8.4, -16], [13, -9], [12.4, -6.4], [6, -9.6], [-1, -9], [-4.6, -3], [-5.6, 5]]);
+  const d = blob([[-13.4, 8], [-14, -4], [-11, -15.2], [-1, -19.8], [8.6, -17.2], [13, -9], [12.4, -6.4], [6, -9.6], [-1, -9], [-4.6, -3], [-5.6, 5]]);
   s.push(`<defs><clipPath id="${id('hair')}"><path d="${d}"/></clipPath></defs>`);
   s.push(path(d, { fill: HAIR }));
   s.push(clipped(id('hair'), ellipse(-12, 0, 6, 14, { fill: HAIR_SH }) + path('M-1 -12Q-9 -8 -11 4M4 -12.4Q-4 -8 -7 2', { stroke: HAIR_SH, sw: 0.9 }) + path('M-6 -14Q2 -17.6 8 -13.4', { stroke: HAIR_HI, sw: 1.6 })));
@@ -325,7 +338,8 @@ function headSide(h: HeadP, id: (n: string) => string): string {
 }
 
 function plaitSide(hc: Pt, sway: number): string {
-  return plait([hc[0] - 7.4, hc[1] + 7], [hc[0] - 8 + sway, hc[1] + 38], -1.4, 6);
+  const k = HEAD_K;
+  return plait([hc[0] - 7.4 * k, hc[1] + 7 * k], [hc[0] - 8.6 * k + sway, hc[1] + 37], -1.4, 6, 3.1 * k);
 }
 
 // ---- body ------------------------------------------------------------------------
@@ -346,7 +360,19 @@ const BLAZER_FRONT: Pt[] = [
   [-12.4, -29],
 ];
 
+/** Squash torso art drawn for a 34 px torso to the pose's torso (about the hip). */
+function squash(markup: string, hip: Pt, k: number): string {
+  return group(markup, `translate(0 ${r1(hip[1])}) scale(1 ${k.toFixed(4)}) translate(0 ${r1(-hip[1])})`);
+}
+const squashPt = (q: Pt, hip: Pt, k: number): Pt => [q[0], hip[1] + (q[1] - hip[1]) * k];
+
 function torsoFront(p: WPose, back: boolean, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
+  const t = torsoFront34(p, back, id);
+  const k = torsoK(p);
+  return { body: squash(t.body, p.hip, k), neck: squashPt(t.neck, p.hip, k), badge: t.badge && squash(t.badge, p.hip, k) };
+}
+
+function torsoFront34(p: WPose, back: boolean, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
   const hip = p.hip;
   const lift = p.breath * 0.6;
   const at = (list: Pt[]) => list.map(([x, y]) => [hip[0] + x, hip[1] + y - (y < -20 ? lift : 0)] as Pt);
@@ -398,6 +424,12 @@ const BLAZER_SIDE: Pt[] = [
 ];
 
 function torsoSide(p: WPose, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
+  const t = torsoSide34(p, id);
+  const k = torsoK(p);
+  return { body: squash(t.body, p.hip, k), neck: squashPt(t.neck, p.hip, k), badge: squash(t.badge, p.hip, k) };
+}
+
+function torsoSide34(p: WPose, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
   const hip = p.hip;
   const lift = p.breath * 0.6;
   const pts = (p.sit ? BLAZER_SIDE.map(([x, y]) => [x + (y > -4 ? 3 : 0), Math.min(y, 2.4)] as Pt) : BLAZER_SIDE).map(([x, y]) => [hip[0] + x, hip[1] + y - (y < -20 ? lift : 0)] as Pt);
@@ -560,7 +592,7 @@ function sitPose(view: View, f: number, pose: string): WPose {
   const p = base(view);
   p.sit = true;
   p.toesIn = false;
-  const hipY = SOLE_SIT - SEAT - 4.6;
+  const hipY = SOLE_SIT - SEAT - 3.4;
   const talk = pose === 'talk';
   const sip = pose === 'sip';
   // The legs swing in turn from the knees (idle, 8 frames), passing through
@@ -580,7 +612,7 @@ function sitPose(view: View, f: number, pose: string): WPose {
       const ankle: Pt = [knee[0] + Math.sin(a) * SHIN, knee[1] + Math.cos(a) * SHIN];
       return { hip: h, knee, ankle, rot: -a * 0.5 + 0.1, lift: 0 };
     }) as [LegJ, LegJ];
-    const sy = hipY - TORSO;
+    const sy = hipY - TORSO * SIT_SLUMP;
     p.hands = [[hx + 13, hipY - 3], [hx + 14, hipY - 4]];
     p.grip = 'lap';
     if (talk) {
@@ -603,7 +635,7 @@ function sitPose(view: View, f: number, pose: string): WPose {
       const ankle: Pt = [knee[0] + side * 0.6, knee[1] + len];
       return { hip: h, knee, ankle, rot: 0, lift: 0 };
     }) as [LegJ, LegJ];
-    const sy = hipY - TORSO;
+    const sy = hipY - TORSO * SIT_SLUMP;
     p.hands = [[CX - 6.4, hipY - 2], [CX + 6.4, hipY - 2]];
     p.grip = 'lap';
     if (talk) {
@@ -620,9 +652,11 @@ function sitPose(view: View, f: number, pose: string): WPose {
   p.look = talk ? (f % 2 ? [0.1, 0.1] : [-0.2, 0.3]) : sip ? [0.2, -0.2] : [-0.3, 0.4];
   // One blink per swing cycle (not every other frame: she is not dozing).
   p.blink = !talk && !sip && f === 6;
+  // Seated, her head sinks a little between her shoulders (shy).
+  p.headDy = 3.4;
   if (talk) {
     p.mouth = (['a', 'shy', 'o', 'grin'] as WMouth[])[f];
-    p.headDy = [-0.4, 0, -0.6, 0][f];
+    p.headDy = 3.4 + [-0.4, 0, -0.6, 0][f];
   }
   if (sip) p.mouth = 'sip';
   return p;
@@ -630,14 +664,22 @@ function sitPose(view: View, f: number, pose: string): WPose {
 
 // ---- assembly ------------------------------------------------------------------------
 
-function juiceBox(c: Pt, side: boolean): string {
-  const w = side ? 4 : 6.4;
+/** A bright juice box with a white label, its straw running up to `tip`
+ *  (her mouth). */
+function juiceBox(c: Pt, side: boolean, tip: Pt): string {
+  const w = side ? 5.6 : 8;
+  const h = 10.6;
+  const x0 = c[0] - w / 2;
+  const y0 = c[1] - h / 2;
+  const top: Pt = [c[0] + (side ? 1 : 1.8), y0];
   return (
-    path(`M${r1(c[0] - w / 2)} ${r1(c[1] - 4)}h${w}v9h${-w}Z`, { fill: '#ffb02e', stroke: INK, sw: 1.2 }) +
-    path(`M${r1(c[0] - w / 2)} ${r1(c[1] - 1.4)}h${w}`, { stroke: '#f06a1e', sw: 1.6 }) +
-    circle(c[0] + (side ? 0 : 0.6), c[1] + 1.6, side ? 1 : 1.5, { fill: '#e2302a' }) +
-    path(`M${r1(c[0] + (side ? 0.8 : 1.4))} ${r1(c[1] - 4)}L${r1(c[0] + (side ? 3.6 : 1.4))} ${r1(c[1] - 10.6)}`, { stroke: INK, sw: 2.2 }) +
-    path(`M${r1(c[0] + (side ? 0.8 : 1.4))} ${r1(c[1] - 4)}L${r1(c[0] + (side ? 3.6 : 1.4))} ${r1(c[1] - 10.6)}`, { stroke: '#ffffff', sw: 1 })
+    seg(top, tip, INK, 2.4) +
+    seg(top, tip, '#ffffff', 1.1) +
+    path(`M${r1(x0)} ${r1(y0)}h${w}v${h}h${-w}Z`, { fill: '#ff9a1e', stroke: INK, sw: 1.3 }) +
+    path(`M${r1(x0 + w)} ${r1(y0 + 0.8)}v${r1(h - 1.4)}`, { stroke: '#e0701a', sw: 1.4 }) +
+    path(`M${r1(x0 + 1)} ${r1(c[1] - 1.8)}h${r1(w - 2.4)}v4.4h${r1(-(w - 2.4))}Z`, { fill: '#ffffff' }) +
+    circle(c[0] - 0.4, c[1] + 0.4, side ? 1.2 : 1.5, { fill: '#e2302a' }) +
+    path(`M${r1(c[0] - 0.4)} ${r1(c[1] - 1.1)}l0.6 -0.8`, { stroke: '#3a8a3a', sw: 0.8 })
   );
 }
 
@@ -676,16 +718,16 @@ function drawFront(p: WPose, back: boolean, id: (n: string) => string): string {
   const s: string[] = [];
   s.push(legsFront(p, back));
   const tor = torsoFront(p, back, id);
-  const sy = p.hip[1] - TORSO - p.breath * 0.6 + 1.2;
+  const sy = p.hip[1] - torsoLen(p) - p.breath * 0.6 + 1.2;
   const shL: Pt = [p.hip[0] - 10, sy];
   const shR: Pt = [p.hip[0] + 10, sy];
-  const hc: Pt = [p.hip[0], tor.neck[1] - 17.4 + p.headDy];
+  const hc: Pt = [p.hip[0], tor.neck[1] - 17.4 * HEAD_K + p.headDy];
   // Sipping: the juice box at her mouth, a hand at each side of it.
-  const box: Pt = [p.hip[0] + 0.4, hc[1] + 21.6];
-  const hands: [Pt, Pt] = p.grip === 'juice' && !back ? [[box[0] - 4.6, box[1] + 2], [box[0] + 4.6, box[1] + 2]] : p.hands;
+  const box: Pt = [p.hip[0] + 0.4, hc[1] + 25.6 * HEAD_K];
+  const hands: [Pt, Pt] = p.grip === 'juice' && !back ? [[box[0] - 1.4, box[1] + 5.4], [p.hip[0] + 6.4, p.hip[1] - 2]] : p.hands;
   const aL = arm(shL, hands[0], -1, false, 1);
   const aR = arm(shR, hands[1], 1, false, 1);
-  const head = group(back ? headBack(id) : headFront(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
+  const head = group(back ? headBack(id) : headFront(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)}) scale(${HEAD_K})`);
   if (back) {
     s.push(aL.art, aR.art, tor.body, head, plaitsBack(hc, p.sway));
     return s.join('');
@@ -703,7 +745,7 @@ function drawFront(p: WPose, back: boolean, id: (n: string) => string): string {
   if (held) s.push(aL.art, aR.art, tor.badge, calc, both ? aL.hand : '', aR.hand);
   else s.push(calc, aL.art, aR.art, tor.badge);
   s.push(head);
-  if (p.grip === 'juice') s.push(juiceBox(box, false), aL.hand, aR.hand);
+  if (p.grip === 'juice') s.push(juiceBox(box, false, [hc[0] + 0.6 * HEAD_K, hc[1] + 10.6 * HEAD_K]), aL.hand);
   // Plaits in front of the shoulders; a twiddling hand holds the end of one.
   s.push(plaitsFront(hc, p.sway, p.grip === 'plait' ? [aL.end[0], aL.end[1] - 1] : undefined));
   if (p.grip === 'plait') s.push(aL.hand);
@@ -714,9 +756,9 @@ function drawSide(p: WPose, id: (n: string) => string): string {
   const s: string[] = [];
   const [fl, nl] = p.legs;
   const tor = torsoSide(p, id);
-  const sy = p.hip[1] - TORSO - p.breath * 0.6 + 1.6;
-  const hc: Pt = [tor.neck[0] + 1, tor.neck[1] - 17 + p.headDy];
-  const box: Pt = [hc[0] + 8.8, hc[1] + 20.8];
+  const sy = p.hip[1] - torsoLen(p) - p.breath * 0.6 + 1.6;
+  const hc: Pt = [tor.neck[0] + 1, tor.neck[1] - 17 * HEAD_K + p.headDy];
+  const box: Pt = [hc[0] + 9.4 * HEAD_K, hc[1] + 23.4 * HEAD_K];
   const juice = p.grip === 'juice';
   const aF = arm([p.hip[0] - 1.4, sy + 0.6], juice ? [box[0] - 1, box[1] + 3] : p.hands[0], -1, true, -1);
   const aN = arm([p.hip[0] + 0.6, sy], juice ? [box[0] - 0.6, box[1] + 1.4] : p.hands[1], -1, false, -1);
@@ -732,8 +774,8 @@ function drawSide(p: WPose, id: (n: string) => string): string {
   }
   s.push(tor.badge, plaitSide(hc, p.sway));
   s.push(aN.art);
-  s.push(group(headSide(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
-  if (juice) s.push(juiceBox(box, true), aN.hand);
+  s.push(group(headSide(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)}) scale(${HEAD_K})`));
+  if (juice) s.push(juiceBox(box, true, [hc[0] + 12.6 * HEAD_K, hc[1] + 10.4 * HEAD_K]), aN.hand);
   return s.join('');
 }
 
