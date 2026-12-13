@@ -13,6 +13,7 @@ import {
   FISHJUMP,
   HEAD_BOX,
   MUG_BOX,
+  PENCILCASE,
   PIGEON,
   RING_BOX,
   TWIGG_FLY,
@@ -33,6 +34,7 @@ import {
   mug,
   paperBall,
   peanutGiant,
+  pencilCase,
   pigeon,
   popStar,
   ringRing,
@@ -168,7 +170,7 @@ const twiggLate: DialogDef = {
   nodes: {
     main: {
       choices: [
-        { text: t('Hi, Mrs Twigg!', 'Hallo, Frau Twigg!'), once: true, script: lateWrong(() => t("Hi? HI? You're late, Kit!", 'Hallo? HALLO? Du bist zu spät, Kit!')) },
+        { text: t('Hi, Mrs Twigg!', 'Hallo, Frau Twigg!'), once: true, script: lateWrong(() => t("Hi? HI? You're late, Kit!", 'Hallo? HALLO? Du kommst zu spät, Kit!')) },
         { text: t("It's Grandma's fault.", 'Oma ist schuld.'), once: true, script: lateWrong(() => t('Hmm. And what do you say?', 'Hm. Und was sagt man da?'), true) },
         {
           text: t("Sorry, I'm late.", 'Entschuldigung, dass ich zu spät komme.'),
@@ -182,7 +184,7 @@ const twiggLate: DialogDef = {
           },
         },
         { text: t("Where's my chair?", 'Wo ist mein Stuhl?'), once: true, script: lateWrong(() => t("Next to Wanda's desk. But first…?", 'Neben Wandas Tisch. Aber zuerst …?'), true) },
-        { text: t('Elephants are my favourite animals.', 'Elefanten sind meine Lieblingstiere.'), once: true, script: lateWrong(() => t("…What? You're LATE, Kit!", '… Wie bitte? Du bist ZU SPÄT, Kit!')) },
+        { text: t('Elephants are my favourite animals.', 'Elefanten sind meine Lieblingstiere.'), once: true, script: lateWrong(() => t("…What? You're LATE, Kit!", '… Wie bitte? Du kommst ZU SPÄT, Kit!')) },
       ],
     },
   },
@@ -210,6 +212,8 @@ async function startTalk(ctx: ScriptContext): Promise<void> {
   ctx.sfx('step');
   ctx.setFlag('talkStarted');
   await ctx.repaint();
+  // The pencil case is still in her hand (the inventory) until Peanut comes out.
+  ctx.layerObj('pencilcase').setAlpha(0);
   ctx.face('twigg', 'right');
   const tie = !!ctx.flag('tieOn');
   const scarf = !!ctx.flag('scarfOn');
@@ -221,10 +225,11 @@ async function startTalk(ctx: ScriptContext): Promise<void> {
   );
   await ctx.say('twigg', t("Now, Kit. Your talk: \"My favourite animal.\" Where's your photo?", 'So, Kit. Dein Vortrag: „Mein Lieblingstier“. Wo ist dein Foto?'));
   await ctx.playerSay(t("I haven't got a photo. I've got something better!", 'Ich habe kein Foto. Ich habe etwas Besseres!'));
-  // The pencil case opens, and Peanut climbs out onto the desk.
+  // The pencil case goes on the desk and opens, and Peanut climbs out of it.
   ctx.removeItem('peanutcase');
+  ctx.layerObj('pencilcase').setAlpha(1);
   ctx.sfx('open');
-  ctx.place('peanut', PEANUT_SPOT.x - 34, PEANUT_SPOT.y, 'right');
+  ctx.place('peanut', PENCILCASE.mouth.x, PEANUT_SPOT.y, 'right');
   await ctx.animate('peanut', 'walk');
   await ctx.tween(ctx.actor('peanut').sprite, { x: PEANUT_SPOT.x }, 700);
   await ctx.animate('peanut', null);
@@ -362,6 +367,12 @@ const pause = () => ({
   },
 });
 
+/** With the German help on, every choice takes two lines, and only three fit
+ *  on the first page: in the rounds with "Er… one moment, please." one wrong
+ *  answer steps aside, so the pause (the way to Peanut's facts) is never
+ *  hidden on a second page. */
+const plainChoices = () => !engine.glossOn;
+
 const classLaughs = (line: () => string): Script => async (ctx) => ctx.say('classvoice', line());
 const haha = () => t('Ha ha ha!', 'Ha ha ha!');
 
@@ -422,14 +433,14 @@ const talk: DialogDef = {
     r3: {
       choices: [
         { text: t('His name is Peanut.', 'Er heißt Peanut.'), script: right(3), next: 'r4' },
-        { text: t('His name is Football.', 'Er heißt Fußball.'), script: wrong(3, async (ctx) => peanutNo(ctx, L.toot())) },
+        { text: t('His name is Football.', 'Er heißt Fußball.'), if: plainChoices, script: wrong(3, async (ctx) => peanutNo(ctx, L.toot())) },
         { text: t('His name is Mr Wobble.', 'Er heißt Herr Wobble.'), script: wrong(3, async (ctx) => ctx.playerSay(t('No, wait. Mr Wobble is a toy.', 'Nein, Moment. Herr Wobble ist ein Spielzeug.'))) },
         pause(),
       ],
     },
     r4: {
       choices: [
-        { text: t("He's from the fridge.", 'Er kommt aus dem Kühlschrank.'), script: wrong(4, classLaughs(haha)) },
+        { text: t("He's from the fridge.", 'Er kommt aus dem Kühlschrank.'), if: plainChoices, script: wrong(4, classLaughs(haha)) },
         { text: t("He's from India.", 'Er kommt aus Indien.'), script: right(4), next: 'r5' },
         { text: t("He's from Crumpet Street.", 'Er kommt aus der Crumpet Street.'), script: wrong(4, async (ctx) => ctx.playerSay(t('Well… now, yes. But no.', 'Na ja … jetzt schon. Aber nein.'))) },
         pause(),
@@ -437,7 +448,7 @@ const talk: DialogDef = {
     },
     r5: {
       choices: [
-        { text: t("He's ninety.", 'Er ist neunzig.'), script: wrong(5, async (ctx) => peanutNo(ctx, L.toot())) },
+        { text: t("He's ninety.", 'Er ist neunzig.'), if: plainChoices, script: wrong(5, async (ctx) => peanutNo(ctx, L.toot())) },
         { text: t("He's eleven. Like me.", 'Er ist elf. Wie ich.'), script: wrong(5, classLaughs(() => t('Ha ha!', 'Ha ha!'))) },
         { text: t("He's one day old.", 'Er ist einen Tag alt.'), script: right(5), next: 'r6' },
         pause(),
@@ -446,14 +457,14 @@ const talk: DialogDef = {
     r6: {
       choices: [
         { text: t('He likes peanuts.', 'Er mag Erdnüsse.'), script: right(6), next: 'r7' },
-        { text: t('He likes homework.', 'Er mag Hausaufgaben.'), script: wrong(6, classLaughs(() => t('Booo!', 'Buuuh!'))) },
+        { text: t('He likes homework.', 'Er mag Hausaufgaben.'), if: plainChoices, script: wrong(6, classLaughs(() => t('Booo!', 'Buuuh!'))) },
         { text: t('He likes water. A lot of water!', 'Er mag Wasser. Viel Wasser!'), script: wrong(6, async (ctx) => ctx.playerSay(t('No! NO! Not a lot of water!', 'Nein! NEIN! Nicht viel Wasser!'))) },
         pause(),
       ],
     },
     r7: {
       choices: [
-        { text: t("He doesn't like peanuts.", 'Er mag keine Erdnüsse.'), script: wrong(7, async (ctx) => peanutNo(ctx, t('TOOT!', 'TÖRÖÖ!'))) },
+        { text: t("He doesn't like peanuts.", 'Er mag keine Erdnüsse.'), if: plainChoices, script: wrong(7, async (ctx) => peanutNo(ctx, t('TOOT!', 'TÖRÖÖ!'))) },
         { text: t("He doesn't like mice.", 'Er mag keine Mäuse.'), script: right(7), end: true },
         { text: t("He doesn't like Mrs Twigg.", 'Er mag Frau Twigg nicht.'), script: wrong(7, trunkHug) },
         pause(),
@@ -530,7 +541,8 @@ async function liftTwigg(ctx: ScriptContext): Promise<void> {
   await Promise.all([
     ctx.tween(fly, { x: TWIGG_SEAT.x - seat.x, ease: 'Sine.easeInOut' }, 1000),
     (async () => {
-      await ctx.tween(fly, { y: -60, ease: 'Sine.easeOut' }, 600);
+      // The top of the arc keeps her head (and raised arms) on screen.
+      await ctx.tween(fly, { y: 2 - TWIGG_FLY.top, ease: 'Sine.easeOut' }, 600);
       await ctx.tween(fly, { y: TWIGG_SEAT.y - seat.y, ease: 'Quad.easeIn' }, 400);
     })(),
   ]);
@@ -853,7 +865,7 @@ const HOTSPOTS: HotspotDef[] = [
     },
     onItem: { use: { straw: t("That's Mrs Twigg's tea!", 'Das ist Frau Twiggs Tee!') } },
   }),
-  at('door', t('door', 'Tür'), R(0, 104, 110, 210), P(62, 336), 'up', {
+  at('door', t('door', 'Tür'), R(0, 104, 110, 210), P(62, 322), 'up', {
     defaultVerb: 'use',
     on: { lookat: t('The door. The canteen is down there.', 'Die Tür. Da unten ist die Kantine.'), use: useDoor, open: useDoor, close: t('The door is closed.', 'Die Tür ist zu.') },
   }),
@@ -908,11 +920,12 @@ const HOTSPOTS: HotspotDef[] = [
   {
     id: 'wandaseat',
     name: t('Wanda', 'Wanda'),
-    rect: R(CL.wandaDesk - 42, 300, 84, 112),
+    rect: R(CL.wandaDesk - 40, 316, 80, 108),
     // At her desk Kit stands behind her; after the chapter Wanda sits in the
-    // middle of the floor, and Kit stands beside her chair, not in front of it.
+    // middle of the floor, and Kit stands beside her chair (level with it),
+    // not in front of it.
     get walkTo() {
-      return engine.state.getFlag('chapterDone') ? P(CL.wandaDesk - 56, 432) : P(CL.wandaDesk - 30, 432);
+      return engine.state.getFlag('chapterDone') ? P(CL.wandaDesk - 58, 424) : P(CL.wandaDesk - 30, 432);
     },
     get facing(): Facing {
       return engine.state.getFlag('chapterDone') ? 'right' : 'up';
@@ -1064,6 +1077,10 @@ const room: RoomDef = {
     // Kit's desk sits lower in the depth order than the front row, so tiny
     // Peanut (feet on its top, y 371) stands on it.
     { id: 'kitdesk', depth: 365, ...KITDESK_BOX, svg: local(KITDESK_BOX.x, KITDESK_BOX.y, kitDesk()), visible: (s) => st(s) < ST.GIANT },
+    // The open pencil case on it: in front of tiny Peanut, who climbs out of
+    // it; behind him once he is as big as a cat.
+    { id: 'pencilcase', depth: 372, ...box(PENCILCASE), svg: local(PENCILCASE.x, PENCILCASE.y, pencilCase()), visible: (s) => on(s, 'talkStarted') && !on(s, 'peanutBig') },
+    { id: 'pencilcasebig', depth: 366, ...box(PENCILCASE), svg: local(PENCILCASE.x, PENCILCASE.y, pencilCase()), visible: (s) => on(s, 'peanutBig') && st(s) < ST.GIANT },
     { id: 'frontpupil', depth: 410, ...FRONT_BOX, svg: local(FRONT_BOX.x, FRONT_BOX.y, frontPupil()), visible: (s) => st(s) < ST.GIANT },
     { id: 'wandadesk', depth: 410, ...WANDADESK_BOX, svg: local(WANDADESK_BOX.x, WANDADESK_BOX.y, wandaDesk()), visible: (s) => st(s) < ST.GIANT },
     { id: 'wandaseat', depth: 410, ...WANDASEAT_BOX, svg: local(WANDASEAT_BOX.x, WANDASEAT_BOX.y, wandaSeat()), visible: (s) => on(s, 'strawTaken') && st(s) < ST.GIANT },
@@ -1092,8 +1109,8 @@ const room: RoomDef = {
       ? [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(350, 362), P(770, 362), P(950, 362), P(952, 446), P(8, 446)]
       : [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(348, 418), P(712, 418), P(770, 362), P(950, 362), P(952, 446), P(8, 446)],
   // After the chapter Wanda keeps her chair in the middle of the floor.
-  holes: (s) => (on(s, 'chapterDone') && on(s, 'strawTaken') ? [[P(626, 386), P(696, 386), P(696, 418), P(626, 418)]] : []),
-  scaling: { yTop: 320, scaleTop: 0.88, yBottom: 445, scaleBottom: 1.1 },
+  holes: (s) => (on(s, 'chapterDone') && on(s, 'strawTaken') ? [[P(626, 386), P(696, 386), P(696, 426), P(626, 426)]] : []),
+  scaling: { yTop: 320, scaleTop: 0.94, yBottom: 445, scaleBottom: 1.1 },
 
   get music() {
     return engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
