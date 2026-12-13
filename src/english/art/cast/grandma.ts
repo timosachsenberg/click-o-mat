@@ -21,8 +21,10 @@ const CX = 38;
 const GROUND = 128;
 /** The skate boots are tall: the ankle sits high above the wheels. */
 const ANKLE = GROUND - 14.4;
-const THIGH = 14.5;
-const SHIN = 14;
+const THIGH = 13.4;
+const SHIN = 13;
+/** Hip to shoulder line: a short, round little body. */
+const TORSO = 25;
 const UPPER = 10.5;
 const FORE = 10.5;
 
@@ -162,7 +164,7 @@ function legSide(l: LegJ, isFar: boolean): string {
 }
 
 /** A tracksuit arm with its elbow pad, cuff and hand. */
-function arm(shoulder: Pt, hand: Pt, bend: number, isFar: boolean, shadeSide: number, holding = true): { art: string; end: Pt; dir: number } {
+function arm(shoulder: Pt, hand: Pt, bend: number, isFar: boolean, shadeSide: number, holding = true): { art: string; upper: string; end: Pt; dir: number } {
   const { mid, end } = ik(shoulder, hand, UPPER, FORE, bend);
   const c = isFar ? far(SUIT) : SUIT;
   const cs = isFar ? far(SUIT_SH) : SUIT_SH;
@@ -170,20 +172,22 @@ function arm(shoulder: Pt, hand: Pt, bend: number, isFar: boolean, shadeSide: nu
   const cuff = toward(end, dirOf(end, mid), 2.4);
   s += path(`M${P(cuff)}L${P(toward(cuff, dirOf(end, mid), 0.1))}`, { stroke: INK, sw: 8.6 });
   s += path(`M${P(cuff)}L${P(toward(cuff, dirOf(end, mid), 0.1))}`, { stroke: isFar ? far(SUIT_DK) : SUIT_DK, sw: 6.2 });
-  s += circle(mid[0], mid[1], 4.1, { fill: isFar ? far(PAD) : PAD, stroke: INK, sw: 1.4 });
-  s += circle(mid[0] - 1, mid[1] - 1.2, 1.2, { fill: '#c49af0', opacity: isFar ? 0.4 : 0.9 });
+  const pad = circle(mid[0], mid[1], 4.1, { fill: isFar ? far(PAD) : PAD, stroke: INK, sw: 1.4 }) + circle(mid[0] - 1, mid[1] - 1.2, 1.2, { fill: '#c49af0', opacity: isFar ? 0.4 : 0.9 });
+  s += pad;
   const dir = dirOf(mid, end);
   if (holding) s += fist(toward(end, dir, 1), dir, 3.4, isFar ? far(SKIN) : SKIN, SKIN_SH);
-  return { art: s, end: toward(end, dir, 1), dir };
+  // The upper arm and elbow pad alone: seen from behind they lie over her back.
+  const upper = limb([shoulder, mid], [7.4], [c], [cs], shadeSide) + pad;
+  return { art: s, upper, end: toward(end, dir, 1), dir };
 }
 
 // ---- knitting ------------------------------------------------------------------
 
-function needle(from: Pt, to: Pt): string {
+function needle(from: Pt, to: Pt, knob = 1.9): string {
   return (
     path(`M${P(from)}L${P(to)}`, { stroke: INK, sw: 3.4 }) +
     path(`M${P(from)}L${P(to)}`, { stroke: NEEDLE, sw: 1.5 }) +
-    circle(from[0], from[1], 1.9, { fill: KNOB, stroke: INK, sw: 1 })
+    circle(from[0], from[1], knob, { fill: KNOB, stroke: INK, sw: 1 })
   );
 }
 
@@ -241,10 +245,11 @@ const PROFILE: Pt[] = [
   [-13.6, 3],
 ];
 
-/** Two needles stuck crosswise through the bun (bx, by = bun centre). */
+/** Two needles stuck through the bun in an X (bx, by = bun centre): one
+ *  shallow, one steep, both poking out a little on either side. */
 function bunNeedles(bx: number, by: number, side = false): string {
-  const a = side ? needle([bx - 15, by - 11], [bx + 6, by + 6]) : needle([bx - 13, by - 13], [bx + 7, by + 5]);
-  const b = side ? needle([bx + 4, by - 17], [bx - 4, by + 7]) : needle([bx + 13, by - 13], [bx - 7, by + 5]);
+  const a = side ? needle([bx - 14.6, by - 2.4], [bx + 10.4, by + 5.6], 1.4) : needle([bx - 14.4, by - 4], [bx + 13.4, by + 4.6], 1.4);
+  const b = side ? needle([bx + 4.6, by - 13.4], [bx - 3.4, by + 9.6], 1.4) : needle([bx + 4.8, by - 13.6], [bx - 4.2, by + 9.4], 1.4);
   return a + b;
 }
 
@@ -352,13 +357,33 @@ function headFront(o: HeadOpts, id: (n: string) => string): string {
   return s.join('');
 }
 
-function headBack(o: HeadOpts): string {
+/** From behind: the round head, the hair combed up from the nape into the
+ *  bun, ears and neck (the collar, drawn over it, hides the neck's end). */
+function headBack(o: HeadOpts, id: (n: string) => string): string {
   const s: string[] = [];
-  for (const x of [-15.2, 15.2]) s.push(ellipse(x, 3, 2.8, 4, { fill: SKIN, stroke: INK, sw: 1.6 }));
-  s.push(path(puff(0, -2, 17, 17.4, 9, 23, 0.1), { fill: HAIR, stroke: INK, sw: OUT }));
-  s.push(path(curve([[-9, -10], [-10, 0], [-7, 10]]), { stroke: HAIR_SH, sw: 1.3 }));
-  s.push(path(curve([[0, -14], [1, -2], [0, 11]]), { stroke: HAIR_SH, sw: 1.3 }));
-  s.push(path(curve([[9, -10], [10, 0], [7, 10]]), { stroke: HAIR_SH, sw: 1.3 }));
+  // The neck going down into the collar, then the back of the head.
+  s.push(shaded(blob([[0, -16], [10, -14], [15, -6], [15.4, 2], [12.4, 8], [7, 10.4], [-7, 10.4], [-12.4, 8], [-15.4, 2], [-15, -6], [-10, -14]]), SKIN, SKIN_SH, id('skull'), 3.2, 1));
+  s.push(path('M-6.2 2H6.2L6.8 20H-6.8Z', { fill: SKIN }));
+  s.push(path('M-6.2 5L-6.8 20M6.2 5L6.8 20', { stroke: INK, sw: 1.6 }));
+  s.push(path('M3 6Q4 12 3.6 19', { stroke: SKIN_SH, sw: 1.8 }));
+  // Hair: round over the skull, narrower at the nape, where it is combed
+  // up and leaves the neck bare in a little arch.
+  const cap = blob([[-13.6, 7.8], [-16.4, 0], [-16, -8.6], [-11, -16.6], [0, -19.8], [11, -16.6], [16, -8.6], [16.4, 0], [13.6, 7.8], [9.4, 6.6], [5.4, 4.6], [2.4, 4.2], [0, 3], [-2.4, 4.2], [-5.4, 4.6], [-9.4, 6.6]]);
+  s.push(shaded(cap, HAIR, HAIR_SH, id('hair'), 3, 1.4));
+  // A shadow of hair on the nape, and the swept-up waves curling round
+  // the head to the bun.
+  s.push(path('M-6.4 6.4Q0 4.4 6.4 6.4', { stroke: SKIN_SH, sw: 1.3, opacity: 0.6 }));
+  s.push(path(curve([[-11.6, 6], [-14, -3], [-10.4, -11], [-4.6, -16]]), { stroke: HAIR_SH, sw: 1.3 }));
+  s.push(path(curve([[-4.4, 4.2], [-7.6, -3.6], [-5.4, -11], [-1.6, -16.4]]), { stroke: HAIR_SH, sw: 1.2 }));
+  s.push(path(curve([[3.2, 4.2], [5.6, -4.4], [3, -12]]), { stroke: HAIR_SH, sw: 1.2 }));
+  s.push(path(curve([[10.6, 6], [13.4, -2], [10.6, -10.6], [5, -16]]), { stroke: HAIR_SH, sw: 1.3 }));
+  s.push(path(curve([[-9, -4], [-9.4, -9], [-6.4, -13]]), { stroke: '#ffffff', sw: 1.2 }));
+  // Ears from behind, with the pearls dangling.
+  for (const x of [-15.6, 15.6]) {
+    s.push(ellipse(x, 3, 2.8, 4.2, { fill: SKIN, stroke: INK, sw: 1.6 }));
+    s.push(path(`M${x - Math.sign(x) * 0.4} 0Q${x + Math.sign(x) * 1.2} 3 ${x - Math.sign(x) * 0.2} 6`, { stroke: SKIN_SH, sw: 1 }));
+    s.push(circle(x * 1.02, 8.4, 1.5, { fill: '#fbf6ff', stroke: INK, sw: 0.9 }));
+  }
   s.push(bunNeedles(0, -26));
   s.push(bun(0, -26, 10.6));
   if (!o.glasses) {
@@ -366,7 +391,9 @@ function headBack(o: HeadOpts): string {
     s.push(path('M-12.6 -18Q-10 -22 -6.4 -24.6M12.6 -18Q10 -22 6.4 -24.6', { stroke: INK, sw: 3.2 }));
     s.push(path('M-12.6 -18Q-10 -22 -6.4 -24.6M12.6 -18Q10 -22 6.4 -24.6', { stroke: GLASSES, sw: 1.6 }));
   } else {
-    s.push(path('M-15.6 0.4L-13.4 -1.2M15.6 0.4L13.4 -1.2', { stroke: GLASSES, sw: 1.6 }));
+    // On her nose: the temples hook round behind the ears.
+    s.push(path('M-17.4 -0.4Q-16.4 -1.4 -15 -1.4M17.4 -0.4Q16.4 -1.4 15 -1.4', { stroke: INK, sw: 3 }));
+    s.push(path('M-17.4 -0.4Q-16.4 -1.4 -15 -1.4M17.4 -0.4Q16.4 -1.4 15 -1.4', { stroke: GLASSES, sw: 1.5 }));
   }
   return s.join('');
 }
@@ -417,33 +444,34 @@ function headSide(o: HeadOpts, id: (n: string) => string): string {
 
 // ---- body ----------------------------------------------------------------------
 
+/** Round as a dumpling: almost as wide as she is tall. */
 const BODY_FRONT: Pt[] = [
-  [-10.6, -29],
-  [-5, -31],
-  [5, -31],
-  [10.6, -29],
-  [15.4, -22.6],
-  [18.6, -12],
-  [17.2, -3],
-  [12.8, 2.2],
-  [0, 3.8],
-  [-12.8, 2.2],
-  [-17.2, -3],
-  [-18.6, -12],
-  [-15.4, -22.6],
+  [-11.4, -26.4],
+  [-5.4, -28.2],
+  [5.4, -28.2],
+  [11.4, -26.4],
+  [17, -20.4],
+  [20.6, -10.6],
+  [19, -2.4],
+  [14, 2.4],
+  [0, 4],
+  [-14, 2.4],
+  [-19, -2.4],
+  [-20.6, -10.6],
+  [-17, -20.4],
 ];
 
 const BODY_SIDE: Pt[] = [
-  [-7, -29.6],
-  [4.6, -30.6],
-  [12, -25],
-  [17.6, -13],
-  [16.2, -2.4],
-  [10, 2.8],
-  [-9, 3.4],
-  [-14.2, -3],
-  [-13.4, -15],
-  [-11, -25],
+  [-7.6, -27],
+  [5, -28],
+  [13.4, -22.6],
+  [19.6, -11.6],
+  [18, -2],
+  [11, 3],
+  [-10, 3.6],
+  [-15.8, -2.6],
+  [-15, -13.6],
+  [-12.2, -22.6],
 ];
 
 function torsoFront(hip: Pt, breath: number, back: boolean, id: (n: string) => string): string {
@@ -453,22 +481,22 @@ function torsoFront(hip: Pt, breath: number, back: boolean, id: (n: string) => s
   s.push(`<defs><clipPath id="${id('body')}"><path d="${d}"/></clipPath></defs>`);
   s.push(path(d, { fill: SUIT }));
   const inner: string[] = [];
-  inner.push(ellipse(hip[0] + 15, hip[1] - 12, 9, 22, { fill: SUIT_SH }));
+  inner.push(ellipse(hip[0] + 17, hip[1] - 11, 9.4, 21, { fill: SUIT_SH }));
   // Ribbed hem.
   inner.push(path(`M${r1(hip[0] - 22)} ${r1(hip[1] - 1.6)}Q${r1(hip[0])} ${r1(hip[1] + 0.8)} ${r1(hip[0] + 22)} ${r1(hip[1] - 1.6)}L${r1(hip[0] + 22)} ${r1(hip[1] + 9)}L${r1(hip[0] - 22)} ${r1(hip[1] + 9)}Z`, { fill: SUIT_DK }));
   for (let x = -14; x <= 14; x += 3.5) inner.push(path(`M${r1(hip[0] + x)} ${r1(hip[1] + 0.2)}V${r1(hip[1] + 5)}`, { stroke: SUIT_SH, sw: 0.9 }));
   if (back) {
     // A flame on her back: Hilltop In-line Skating Club.
-    inner.push(group(flames(), `translate(${r1(hip[0] - 2.6)} ${r1(hip[1] - 19)}) scale(1.05)`));
+    inner.push(group(flames(), `translate(${r1(hip[0] - 2.6)} ${r1(hip[1] - 16.4)}) scale(1.05)`));
   } else {
     // The zip, following the round tummy.
-    inner.push(path(`M${r1(hip[0] + 0.4)} ${r1(hip[1] - 30)}Q${r1(hip[0] + 1.6)} ${r1(hip[1] - 14)} ${r1(hip[0] + 0.6)} ${r1(hip[1] + 1)}`, { stroke: SUIT_DK, sw: 1.3 }));
-    inner.push(path(`M${r1(hip[0] - 0.6)} ${r1(hip[1] - 26)}l1 4l-2 0Z`, { fill: '#e8e8f0', stroke: INK, sw: 0.7 }));
+    inner.push(path(`M${r1(hip[0] + 0.4)} ${r1(hip[1] - 27.4)}Q${r1(hip[0] + 1.8)} ${r1(hip[1] - 13)} ${r1(hip[0] + 0.6)} ${r1(hip[1] + 1)}`, { stroke: SUIT_DK, sw: 1.3 }));
+    inner.push(path(`M${r1(hip[0] - 0.6)} ${r1(hip[1] - 23.6)}l1 4l-2 0Z`, { fill: '#e8e8f0', stroke: INK, sw: 0.7 }));
   }
   s.push(clipped(id('body'), inner.join('')));
   s.push(path(d, { stroke: INK, sw: OUT }));
   // Stand-up collar.
-  const ny = hip[1] - 31 - breath * 0.6;
+  const ny = hip[1] - 28.2 - breath * 0.6;
   s.push(path(`M${r1(hip[0] - 6.6)} ${r1(ny + 1.4)}Q${r1(hip[0])} ${r1(ny + 3.4)} ${r1(hip[0] + 6.6)} ${r1(ny + 1.4)}L${r1(hip[0] + 6)} ${r1(ny - 2)}Q${r1(hip[0])} ${r1(ny - 0.4)} ${r1(hip[0] - 6)} ${r1(ny - 2)}Z`, { fill: SUIT_DK, stroke: INK, sw: 1.4 }));
   return s.join('');
 }
@@ -477,15 +505,15 @@ function torsoSide(hip: Pt, breath: number, id: (n: string) => string): string {
   const pts = BODY_SIDE.map(([x, y]) => [hip[0] + x * (1 + breath * 0.015), hip[1] + y - (y < -20 ? breath * 0.6 : 0)] as Pt);
   const d = blob(pts);
   const inner =
-    ellipse(hip[0] - 13, hip[1] - 12, 7.4, 22, { fill: SUIT_SH }) +
+    ellipse(hip[0] - 14.6, hip[1] - 11, 7.6, 21, { fill: SUIT_SH }) +
     path(`M${r1(hip[0] - 22)} ${r1(hip[1] - 1.4)}Q${r1(hip[0])} ${r1(hip[1] + 0.8)} ${r1(hip[0] + 22)} ${r1(hip[1] - 2)}L${r1(hip[0] + 22)} ${r1(hip[1] + 9)}L${r1(hip[0] - 22)} ${r1(hip[1] + 9)}Z`, { fill: SUIT_DK }) +
-    path(`M${r1(hip[0] + 12.6)} ${r1(hip[1] - 27)}Q${r1(hip[0] + 16)} ${r1(hip[1] - 12)} ${r1(hip[0] + 12.4)} ${r1(hip[1] + 1)}`, { stroke: SUIT_DK, sw: 1.2 });
+    path(`M${r1(hip[0] + 13.6)} ${r1(hip[1] - 24.4)}Q${r1(hip[0] + 18)} ${r1(hip[1] - 11)} ${r1(hip[0] + 13.4)} ${r1(hip[1] + 1)}`, { stroke: SUIT_DK, sw: 1.2 });
   return (
     `<defs><clipPath id="${id('body')}"><path d="${d}"/></clipPath></defs>` +
     path(d, { fill: SUIT }) +
     clipped(id('body'), inner) +
     path(d, { stroke: INK, sw: OUT }) +
-    path(`M${r1(hip[0] - 5)} ${r1(hip[1] - 31.6)}Q${r1(hip[0] + 1)} ${r1(hip[1] - 29.6)} ${r1(hip[0] + 5.6)} ${r1(hip[1] - 31.4)}L${r1(hip[0] + 5)} ${r1(hip[1] - 34)}Q${r1(hip[0])} ${r1(hip[1] - 32.4)} ${r1(hip[0] - 4.6)} ${r1(hip[1] - 34.6)}Z`, { fill: SUIT_DK, stroke: INK, sw: 1.3 })
+    path(`M${r1(hip[0] - 5)} ${r1(hip[1] - 28.8)}Q${r1(hip[0] + 1)} ${r1(hip[1] - 26.8)} ${r1(hip[0] + 5.6)} ${r1(hip[1] - 28.6)}L${r1(hip[0] + 5)} ${r1(hip[1] - 31.2)}Q${r1(hip[0])} ${r1(hip[1] - 29.6)} ${r1(hip[0] - 4.6)} ${r1(hip[1] - 31.8)}Z`, { fill: SUIT_DK, stroke: INK, sw: 1.3 })
   );
 }
 
@@ -513,13 +541,17 @@ function drawFront(p: GPose, back: boolean, id: (n: string) => string): string {
   const [ll, rl] = p.legs;
   s.push(legFront(ll, -1, back), legFront(rl, 1, back));
   s.push(skateFront(ll.ankle, -1, back), skateFront(rl.ankle, 1, back));
-  const sy = p.hip[1] - 27.4 - p.breath * 0.6;
-  const shL: Pt = [p.hip[0] - 11.6, sy];
-  const shR: Pt = [p.hip[0] + 11.6, sy];
-  const armL = arm(shL, p.hands[0], -1, false, 1);
-  const armR = arm(shR, p.hands[1], 1, false, 1);
+  const sy = p.hip[1] - TORSO - p.breath * 0.6;
+  const shL: Pt = [p.hip[0] - 12, sy];
+  const shR: Pt = [p.hip[0] + 12, sy];
+  // A wagging arm bends its elbow down and out (in the back view the pose is
+  // mirrored: the left arm wags).
+  const wag = p.knit === 'wag';
+  const armL = arm(shL, p.hands[0], back && wag ? 1 : -1, false, 1);
+  const armR = arm(shR, p.hands[1], !back && wag ? -1 : 1, false, 1);
   let knitBack = '';
   let knitFront = '';
+  let wagFront = '';
   if (p.knit === 'both') {
     const k = knitBoth(armL.end, armR.end, p.click, id('strip'));
     knitBack = k.back;
@@ -531,19 +563,31 @@ function drawFront(p: GPose, back: boolean, id: (n: string) => string): string {
     knitFront = needle([h[0] - 4.4, h[1] + 2.4], [h[0] + 11, h[1] - 0.4]);
     const w = armR.end;
     const a = -Math.PI / 2 + p.wag * 0.32;
-    knitFront += needle(toward(w, a + Math.PI, 3.6), toward(w, a, 14));
-  }
-  if (back) {
-    s.push(armL.art, armR.art);
-    s.push(torsoFront(p.hip, p.breath, true, id));
-  } else {
-    s.push(torsoFront(p.hip, p.breath, false, id));
-    s.push(knitBack, knitFront);
-    // Hands back on top of the needles.
-    s.push(armL.art, armR.art);
+    // Wagged in front of her face: over the head, the fist again over it.
+    wagFront = needle(toward(w, a + Math.PI, 3.6), toward(w, a, 14)) + fist(w, armR.dir, 3.4, SKIN, SKIN_SH);
   }
   const hc: Pt = [p.hip[0], sy - 15.6 + p.headDy];
-  s.push(group(HEAD_FRONT_SLOT, `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
+  const head = group(HEAD_FRONT_SLOT, `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
+  if (back) {
+    // Mirrored pose: the wagging hand is the screen-left one now.
+    if (p.knit === 'wag') {
+      const w = armL.end;
+      const a = -Math.PI / 2 - p.wag * 0.32;
+      s.push(needle(toward(w, a + Math.PI, 3.6), toward(w, a, 14)));
+    }
+    s.push(armL.art, armR.art);
+    // The head before the body, so the collar closes round the neck; the
+    // upper arms and elbow pads over the back.
+    s.push(head);
+    s.push(torsoFront(p.hip, p.breath, true, id));
+    s.push(armL.upper, armR.upper);
+    return s.join('');
+  }
+  s.push(torsoFront(p.hip, p.breath, false, id));
+  s.push(knitBack, knitFront);
+  // Hands back on top of the needles.
+  s.push(armL.art, armR.art);
+  s.push(head, wagFront);
   return s.join('');
 }
 
@@ -554,7 +598,7 @@ function drawSide(p: GPose, id: (n: string) => string): string {
   const s: string[] = [];
   const [fl, nl] = p.legs;
   const hip = p.hip;
-  const sy = hip[1] - 27.4 - p.breath * 0.6;
+  const sy = hip[1] - TORSO - p.breath * 0.6;
   const shF: Pt = [hip[0] - 1.6, sy + 0.6];
   const shN: Pt = [hip[0] + 0.8, sy];
   const armF = arm(shF, p.hands[0], -1, true, -1);
@@ -625,14 +669,14 @@ function standLegs(view: View, hipX = CX): { legs: [LegJ, LegJ]; hip: Pt } {
 
 function base(view: View): GPose {
   const { legs, hip } = standLegs(view);
-  const sy = hip[1] - 27.4;
+  const sy = hip[1] - TORSO;
   return {
     view,
     hip,
     legs,
     lean: 0,
     breath: 0,
-    hands: view === 'side' ? [[hip[0] + 13.6, sy + 10.6], [hip[0] + 14.6, sy + 9.6]] : [[hip[0] - 7.6, sy + 16.6], [hip[0] + 7.6, sy + 15.6]],
+    hands: view === 'side' ? [[hip[0] + 13.6, sy + 10], [hip[0] + 14.6, sy + 9]] : [[hip[0] - 7.6, sy + 15.6], [hip[0] + 7.6, sy + 14.6]],
     knit: 'both',
     click: 0,
     wag: 0,
@@ -663,14 +707,14 @@ function idlePose(view: View, f: number): GPose {
 
 function talkPose(view: View, f: number): GPose {
   const p = base(view);
-  const sy = p.hip[1] - 27.4;
+  const sy = p.hip[1] - TORSO;
   p.knit = 'wag';
   p.wag = [-1, 1, -0.6, 0.8][f];
   p.mouth = (['a', 'smile', 'o', 'grin'] as GMouth[])[f];
   p.tilt = [3, -1, 2, 0][f];
   p.headDy = -(f % 2) * 0.8;
   if (view === 'side') p.hands = [[p.hip[0] + 14, sy + 12], [p.hip[0] + 18.6 + p.wag * 0.6, sy + 0.6]];
-  else p.hands = [[p.hip[0] - 5, sy + 16.4], [p.hip[0] + 18.6 + p.wag * 1.4, sy - 8]];
+  else p.hands = [[p.hip[0] - 5, sy + 15.4], [p.hip[0] + 21.4 + p.wag * 1.4, sy - 5.4]];
   return p;
 }
 
@@ -700,7 +744,7 @@ const STRIDE_FRONT: Array<[number, number]> = [
  *  (front), then swap — leaning in, knitting all the way. */
 function skatePose(view: View, f: number): GPose {
   const p = base(view);
-  const sy0 = p.hip[1] - 27.4;
+  const sy0 = p.hip[1] - TORSO;
   const a = f % 8;
   const b = (f + 4) % 8;
   if (view === 'side') {
@@ -718,7 +762,7 @@ function skatePose(view: View, f: number): GPose {
       return { hip: h, knee: mid, ankle: end, rot: lift > 1 ? -0.22 - lift * 0.03 : 0, lift };
     }) as [LegJ, LegJ];
     p.lean = 15 + Math.sin((f / 8) * Math.PI * 4) * 1.5;
-    const sy = hipY - 27.4;
+    const sy = hipY - TORSO;
     p.hands = [[hipX + 13.6, sy + 10.6], [hipX + 14.6, sy + 9.6]];
     p.click = f % 2;
     p.whoosh = (f % 4) * 1.2;
@@ -733,7 +777,7 @@ function skatePose(view: View, f: number): GPose {
       const ankle: Pt = [CX + side * (7 - dx), ANKLE - lift];
       return { hip: h, knee: [(h[0] + ankle[0]) / 2 + side * 1.8, (h[1] + ankle[1]) / 2 - 0.4] as Pt, ankle, rot: 0, lift };
     }) as [LegJ, LegJ];
-    const sy = hipY - 27.4;
+    const sy = hipY - TORSO;
     p.hands = [[hipX - 7.6, sy + 16.4], [hipX + 7.6, sy + 15.6]];
     p.tilt = -sway * 1.2;
     p.click = f % 2;
@@ -741,6 +785,14 @@ function skatePose(view: View, f: number): GPose {
   void sy0;
   p.mouth = 'smile';
   return p;
+}
+
+/** The back view mirrors the front pose about the frame centre, so the
+ *  needle she wags is in the same hand when she turns round. */
+function mirrored(p: GPose): GPose {
+  const mx = (q: Pt): Pt => [2 * CX - q[0], q[1]];
+  const ml = (l: LegJ): LegJ => ({ ...l, hip: mx(l.hip), knee: mx(l.knee), ankle: mx(l.ankle) });
+  return { ...p, hip: mx(p.hip), legs: [ml(p.legs[1]), ml(p.legs[0])], hands: [mx(p.hands[1]), mx(p.hands[0])], tilt: -p.tilt };
 }
 
 // ---- texture sets ----------------------------------------------------------------
@@ -752,7 +804,7 @@ function figure(glasses: boolean, key: string) {
     const p = pose === 'walk' ? skatePose(view, f) : pose === 'talk' ? talkPose(view, f) : idlePose(view, f);
     const ho: HeadOpts = { glasses, blink: p.blink, mouth: p.mouth };
     if (view === 'side') return drawSide(p, id).replace(HEAD_SIDE_SLOT, headSide(ho, id));
-    if (view === 'back') return drawFront(p, true, id).replace(HEAD_FRONT_SLOT, headBack(ho));
+    if (view === 'back') return drawFront(mirrored(p), true, id).replace(HEAD_FRONT_SLOT, headBack(ho, id));
     return drawFront(p, false, id).replace(HEAD_FRONT_SLOT, headFront(ho, id));
   };
 }

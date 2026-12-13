@@ -12,8 +12,8 @@ import { OUT, P, clipped, dirOf, eye, far, idsFor, ik, limb, mitt, r1, seg, shad
  *    walk, talk (fiddling with a plait).
  *  - `wanda-sit`: seated on the canteen bench, no bench drawn — the seat top
  *    is `SEAT` px above the frame bottom, her feet dangle above the floor;
- *    idle swings her legs (2 frames), talk seated, walk = idle, and `sip`
- *    (sipping from a juice box, 2 frames) for an ambient.
+ *    idle swings her legs (8 frames, one blink), talk seated, walk = idle,
+ *    and `sip` (sipping from a juice box, 2 frames) for an ambient.
  */
 
 const W = 64;
@@ -164,11 +164,14 @@ function tie(knot: Pt, tip: Pt, id: string): string {
   );
 }
 
-function badge(c: Pt): string {
-  return (
-    path(`M${r1(c[0] - 2.4)} ${r1(c[1] - 2.4)}H${r1(c[0] + 2.4)}V${r1(c[1])}Q${r1(c[0] + 2.4)} ${r1(c[1] + 2.4)} ${r1(c[0])} ${r1(c[1] + 3.2)}Q${r1(c[0] - 2.4)} ${r1(c[1] + 2.4)} ${r1(c[0] - 2.4)} ${r1(c[1])}Z`, { fill: BADGE_R, stroke: INK, sw: 0.9 }) +
-    circle(c[0], c[1] - 0.2, 1.1, { fill: BADGE_Y }) +
-    path(`M${r1(c[0])} ${r1(c[1] - 2)}v0.6M${r1(c[0] - 1.7)} ${r1(c[1] - 0.2)}h0.6M${r1(c[0] + 1.1)} ${r1(c[1] - 0.2)}h0.6`, { stroke: BADGE_Y, sw: 0.6 })
+/** The school badge: a yellow sun on a red shield (`sx` squeezes it for
+ *  the side view). */
+function badge(c: Pt, k = 1, sx = 1): string {
+  return group(
+    path('M-2.4 -2.4H2.4V0Q2.4 2.4 0 3.2Q-2.4 2.4 -2.4 0Z', { fill: BADGE_R, stroke: INK, sw: 0.9 }) +
+      circle(0, -0.1, 1.15, { fill: BADGE_Y }) +
+      path('M0 -2V-1.4M-1.9 -0.1H-1.3M1.3 -0.1H1.9M-1.3 -1.4l0.4 0.4M1.3 -1.4l-0.4 0.4M0 1.2V1.8', { stroke: BADGE_Y, sw: 0.6 }),
+    `translate(${P(c)}) scale(${r1(k * sx * 100) / 100} ${r1(k * 100) / 100})`
   );
 }
 
@@ -343,7 +346,7 @@ const BLAZER_FRONT: Pt[] = [
   [-12.4, -29],
 ];
 
-function torsoFront(p: WPose, back: boolean, id: (n: string) => string): { body: string; neck: Pt } {
+function torsoFront(p: WPose, back: boolean, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
   const hip = p.hip;
   const lift = p.breath * 0.6;
   const at = (list: Pt[]) => list.map(([x, y]) => [hip[0] + x, hip[1] + y - (y < -20 ? lift : 0)] as Pt);
@@ -358,7 +361,7 @@ function torsoFront(p: WPose, back: boolean, id: (n: string) => string): { body:
     // The back seam, a vent and the collar.
     s.push(path(`M${r1(hip[0])} ${r1(neck[1] + 2)}V${r1(hip[1] + (p.sit ? 3 : 6))}`, { stroke: BLAZER_SH, sw: 1.2 }));
     s.push(path(`M${r1(hip[0] - 5)} ${r1(neck[1] + 0.6)}Q${r1(hip[0])} ${r1(neck[1] + 3)} ${r1(hip[0] + 5)} ${r1(neck[1] + 0.6)}`, { stroke: BLAZER_SH, sw: 2 }));
-    return { body: s.join(''), neck };
+    return { body: s.join(''), neck, badge: '' };
   }
   // Shirt V, the tight tie, lapels.
   const v = at([[-4.8, -35.4], [4.8, -35.4], [0, -16]]);
@@ -373,10 +376,10 @@ function torsoFront(p: WPose, back: boolean, id: (n: string) => string): { body:
   s.push(path(`M${P(r[0])}L${P(r[1])}L${P(r[2])}L${P(r[3])}`, { fill: BLAZER_HI, stroke: INK, sw: 1.2 }));
   s.push(path(`M${r1(hip[0])} ${r1(hip[1] - 16)}V${r1(hip[1] + (p.sit ? 3 : 7))}`, { stroke: INK, sw: 1.1 }));
   s.push(circle(hip[0] - 1.6, hip[1] - 12, 1, { fill: '#e8c040', stroke: INK, sw: 0.7 }) + circle(hip[0] - 1.6, hip[1] - 5, 1, { fill: '#e8c040', stroke: INK, sw: 0.7 }));
-  // The breast pocket with the school badge (a sun on a red shield).
-  s.push(path(`M${r1(hip[0] + 4.4)} ${r1(hip[1] - 25 - lift)}h6`, { stroke: BLAZER_SH, sw: 1.2 }));
-  s.push(badge([hip[0] + 7.4, hip[1] - 27.4 - lift]));
-  return { body: s.join(''), neck };
+  // The breast pocket; its badge (a sun on a red shield, like Kit's) is
+  // drawn over the arms by the caller, so her hands never hide it.
+  s.push(path(`M${r1(hip[0] + 3.6)} ${r1(hip[1] - 23.4 - lift)}h6`, { stroke: BLAZER_SH, sw: 1.2 }));
+  return { body: s.join(''), neck, badge: badge([hip[0] + 6.4, hip[1] - 26.6 - lift], 1.15) };
 }
 
 const BLAZER_SIDE: Pt[] = [
@@ -394,7 +397,7 @@ const BLAZER_SIDE: Pt[] = [
   [-8.6, -28],
 ];
 
-function torsoSide(p: WPose, id: (n: string) => string): { body: string; neck: Pt } {
+function torsoSide(p: WPose, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
   const hip = p.hip;
   const lift = p.breath * 0.6;
   const pts = (p.sit ? BLAZER_SIDE.map(([x, y]) => [x + (y > -4 ? 3 : 0), Math.min(y, 2.4)] as Pt) : BLAZER_SIDE).map(([x, y]) => [hip[0] + x, hip[1] + y - (y < -20 ? lift : 0)] as Pt);
@@ -410,7 +413,7 @@ function torsoSide(p: WPose, id: (n: string) => string): { body: string; neck: P
     path(`M${r1(neck[0] + 4.6)} ${r1(neck[1] + 2.4)}L${r1(hip[0] + 7.6)} ${r1(hip[1] - 22)}`, { stroke: INK, sw: 3.2 }) +
     path(`M${r1(neck[0] + 4.6)} ${r1(neck[1] + 2.4)}L${r1(hip[0] + 7.6)} ${r1(hip[1] - 22)}`, { stroke: TIE_R, sw: 1.6 }) +
     path(`M${r1(neck[0] - 4)} ${r1(neck[1] + 0.6)}Q${r1(neck[0])} ${r1(neck[1] + 3)} ${r1(neck[0] + 3)} ${r1(neck[1] + 1)}`, { stroke: BLAZER_SH, sw: 1.6 });
-  return { body: s, neck };
+  return { body: s, neck, badge: badge([hip[0] + 5.2, hip[1] - 25.6 - lift], 1.1, 0.6) };
 }
 
 // ---- limbs -------------------------------------------------------------------------
@@ -560,8 +563,12 @@ function sitPose(view: View, f: number, pose: string): WPose {
   const hipY = SOLE_SIT - SEAT - 4.6;
   const talk = pose === 'talk';
   const sip = pose === 'sip';
-  // The legs swing in turn (idle); still while she talks or sips.
-  const sw: [number, number] = talk || sip ? [0.15, -0.1] : f % 2 ? [-0.6, 0.85] : [0.85, -0.6];
+  // The legs swing in turn from the knees (idle, 8 frames), passing through
+  // the hanging pose she keeps while she talks or sips — so starting or
+  // stopping a line never snaps the legs.
+  const rest: [number, number] = [0.12, -0.04];
+  const amp = talk || sip ? 0 : 0.62 * Math.sin((f / 8) * Math.PI * 2);
+  const sw: [number, number] = [rest[0] + amp, rest[1] - amp];
   if (view === 'side') {
     const hx = CX - 9;
     p.hip = [hx, hipY];
@@ -611,7 +618,8 @@ function sitPose(view: View, f: number, pose: string): WPose {
   p.breath = sip ? f % 2 : 0;
   p.tilt = view === 'front' ? 3 : 1;
   p.look = talk ? (f % 2 ? [0.1, 0.1] : [-0.2, 0.3]) : sip ? [0.2, -0.2] : [-0.3, 0.4];
-  p.blink = !talk && !sip && f === 1 && view === 'side';
+  // One blink per swing cycle (not every other frame: she is not dozing).
+  p.blink = !talk && !sip && f === 6;
   if (talk) {
     p.mouth = (['a', 'shy', 'o', 'grin'] as WMouth[])[f];
     p.headDy = [-0.4, 0, -0.6, 0][f];
@@ -692,8 +700,8 @@ function drawFront(p: WPose, back: boolean, id: (n: string) => string): string {
       : path(`M${r1(tor.neck[0] - 4.6)} ${r1(tor.neck[1] + 1)}L${r1(cc[0] - 2.4)} ${r1(cc[1] - 5.6)}M${r1(tor.neck[0] + 4.6)} ${r1(tor.neck[1] + 1)}L${r1(cc[0] + 2.4)} ${r1(cc[1] - 5.6)}`, { stroke: '#f4f0e6', sw: 0.9 }) +
         calculator(cc, p.sway * 2, false);
   const held = both || p.grip === 'plait';
-  if (held) s.push(aL.art, aR.art, calc, both ? aL.hand : '', aR.hand);
-  else s.push(calc, aL.art, aR.art);
+  if (held) s.push(aL.art, aR.art, tor.badge, calc, both ? aL.hand : '', aR.hand);
+  else s.push(calc, aL.art, aR.art, tor.badge);
   s.push(head);
   if (p.grip === 'juice') s.push(juiceBox(box, false), aL.hand, aR.hand);
   // Plaits in front of the shoulders; a twiddling hand holds the end of one.
@@ -722,7 +730,7 @@ function drawSide(p: WPose, id: (n: string) => string): string {
     s.push(path(`M${r1(tor.neck[0] + 3)} ${r1(tor.neck[1] + 1)}L${r1(cc[0])} ${r1(cc[1] - 5.6)}`, { stroke: '#f4f0e6', sw: 0.9 }));
     s.push(calculator(cc, p.grip === 'calc' || p.grip === 'lap' ? 70 : p.sway * 3, p.grip !== 'calc' && p.grip !== 'lap'));
   }
-  s.push(plaitSide(hc, p.sway));
+  s.push(tor.badge, plaitSide(hc, p.sway));
   s.push(aN.art);
   s.push(group(headSide(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
   if (juice) s.push(juiceBox(box, true), aN.hand);
@@ -750,7 +758,7 @@ export const WANDA_CAST: SvgActorAsset[] = [
     key: 'wanda-sit',
     width: W,
     height: H_SIT,
-    poses: { idle: { frames: 2, frameRate: 3 }, walk: { frames: 2, frameRate: 3 }, talk: { frames: 4, frameRate: 7 }, sip: { frames: 2, frameRate: 3 } },
+    poses: { idle: { frames: 8, frameRate: 7 }, walk: { frames: 8, frameRate: 7 }, talk: { frames: 4, frameRate: 7 }, sip: { frames: 2, frameRate: 3 } },
     draw: render('wanda-sit', true),
   },
 ];

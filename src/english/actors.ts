@@ -48,7 +48,7 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return engine.state.getFlag('grandmaGlasses') ? 'grandma-glasses' : 'grandma';
     },
-    baseScale: 0.9,
+    baseScale: 0.85,
     speed: 220,
   },
   bellows: { id: 'bellows', name: t('Mr Bellows', 'Herr Bellows'), talkColor: '#ffb36b', textureSet: 'bellows', baseScale: 1.1 },

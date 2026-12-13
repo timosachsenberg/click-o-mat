@@ -68,6 +68,11 @@ interface TPose {
   /** Pointer: the hand that holds it (index into hands) and its direction. */
   pHand: number;
   pAng: number;
+  /** Visible pointer length ahead of the grip, and behind it (default 50 / 7). */
+  pLen?: number;
+  pBack?: number;
+  /** Front view: the pointer passes behind her body (tucked under the arm). */
+  pBehind?: boolean;
   /** The other hand: 'palm' (open, tapped), 'finger' (raised), 'hip', 'wave', 'skirt'. */
   free: 'palm' | 'finger' | 'hip' | 'wave' | 'skirt' | 'hang';
   freeAng?: number;
@@ -86,6 +91,8 @@ interface TPose {
 
 /** The long wooden pointer from a grip `g`, pointing along `ang`. */
 function pointer(g: Pt, ang: number, len = 50, back = 7): string {
+  len = len || 50;
+  back = back || 7;
   const butt = toward(g, ang + Math.PI, back);
   const tip = toward(g, ang, len);
   const n = ang + Math.PI / 2;
@@ -155,8 +162,8 @@ function pencils(bx: number, by: number, side: boolean): string {
   let s = '';
   // Three pencils jabbed into the bun, any old how.
   const set: Array<[number, number, number, number]> = side
-    ? [[-3, -6, -62, 12], [0.6, -12, -8, 13], [3, -4, 38, 11]]
-    : [[-4, -6, -48, 12], [0.6, -13, 10, 13], [4, -4, 64, 11]];
+    ? [[-3, -6, -62, 12], [0.6, -11, -14, 10], [3, -4, 40, 11]]
+    : [[-4, -6, -50, 12], [1.4, -11.4, 20, 9], [4, -4, 64, 11]];
   for (const [dx, dy, a, len] of set) {
     const base: Pt = [bx + dx, by + dy];
     const ang = ((a - 90) * Math.PI) / 180;
@@ -225,13 +232,15 @@ function headFront(h: HeadP, id: (n: string) => string): string {
   return s.join('');
 }
 
+const LIP = '#b8586a';
+
 function mouthFront(m: TMouth): string {
-  if (m === 'a') return path('M-3.4 11Q0 10.2 3.4 11Q2.6 14.6 0 14.6Q-2.6 14.6 -3.4 11Z', { fill: '#6a2430', stroke: INK, sw: 1.2 }) + path('M-2.6 11.2Q0 10.8 2.6 11.2L2.4 12.2Q0 11.8 -2.4 12.2Z', { fill: '#ffffff' });
-  if (m === 'o') return ellipse(0, 12.2, 1.8, 2.4, { fill: '#6a2430', stroke: INK, sw: 1.2 });
-  if (m === 'e') return path('M-3.6 11.2Q0 12.6 3.6 11.2Q3 13.2 0 13.4Q-3 13.2 -3.6 11.2Z', { fill: '#ffffff', stroke: INK, sw: 1.1 });
-  if (m === 'wheee') return path('M-4 10.4Q0 9.6 4 10.4Q3.4 16 0 16.2Q-3.4 16 -4 10.4Z', { fill: '#6a2430', stroke: INK, sw: 1.2 }) + path('M-2.4 14.6Q0 13.2 2.4 14.6', { stroke: '#e8607a', sw: 1.2 });
-  // Pursed: a thin, strict line with tucked corners.
-  return path('M-3.4 11.6Q0 11 3.4 11.6', { stroke: INK, sw: 1.5 }) + path('M-3.6 11.4l-0.6 0.8M3.6 11.4l0.6 0.8', { stroke: INK, sw: 1 });
+  if (m === 'a') return path('M-3.2 10.2Q0 9.4 3.2 10.2Q2.4 13.6 0 13.6Q-2.4 13.6 -3.2 10.2Z', { fill: '#6a2430', stroke: INK, sw: 1.1 }) + path('M-2.4 10.4Q0 10 2.4 10.4L2.2 11.3Q0 10.9 -2.2 11.3Z', { fill: '#ffffff' });
+  if (m === 'o') return ellipse(0, 11.2, 1.7, 2.2, { fill: '#6a2430', stroke: INK, sw: 1.1 });
+  if (m === 'e') return path('M-3.4 10.3Q0 11.6 3.4 10.3Q2.8 12.2 0 12.4Q-2.8 12.2 -3.4 10.3Z', { fill: '#ffffff', stroke: INK, sw: 1 });
+  if (m === 'wheee') return path('M-4 9.6Q0 8.8 4 9.6Q3.4 15.2 0 15.4Q-3.4 15.2 -4 9.6Z', { fill: '#6a2430', stroke: INK, sw: 1.2 }) + path('M-2.4 13.8Q0 12.4 2.4 13.8', { stroke: '#e8607a', sw: 1.2 });
+  // Pursed: small, tight rose lips.
+  return path('M-2.8 10.4Q-1.4 9.6 0 10Q1.4 9.6 2.8 10.4Q1.4 11.4 0 11.3Q-1.4 11.4 -2.8 10.4Z', { fill: LIP, stroke: INK, sw: 0.9 }) + path('M-2.4 10.4H2.4', { stroke: '#7a2a3a', sw: 0.6 });
 }
 
 function headBack(id: (n: string) => string): string {
@@ -279,10 +288,10 @@ function headSide(h: HeadP, id: (n: string) => string): string {
   s.push(path(`M3.4 ${-5.4 - h.brows}Q6.4 ${-8.4 - h.brows * 1.4} 9.6 ${-6.4 - h.brows}`, { stroke: HAIR_SH, sw: 1.5 }));
   s.push(catEyes([6.4], 0.4, true));
   s.push(path('M1.8 -0.6L-4 0.4', { stroke: INK, sw: 2.2 }) + path('M1.8 -0.6L-4 0.4', { stroke: GLASS, sw: 1 }));
-  if (h.mouth === 'a') s.push(path('M6.4 10.6Q8.8 10.4 10.4 10.8Q9.8 14 7.6 13.8Z', { fill: '#6a2430', stroke: INK, sw: 1.1 }));
-  else if (h.mouth === 'o' || h.mouth === 'wheee') s.push(ellipse(9, 11.6, 1.4, h.mouth === 'wheee' ? 2.6 : 1.9, { fill: '#6a2430', stroke: INK, sw: 1.1 }));
-  else if (h.mouth === 'e') s.push(path('M6.4 10.8Q8.6 11.6 10.4 10.8Q9.6 12.8 7.6 12.6Z', { fill: '#ffffff', stroke: INK, sw: 1 }));
-  else s.push(path('M6.4 11.4H10', { stroke: INK, sw: 1.5 }));
+  if (h.mouth === 'a') s.push(path('M5.4 9.8Q7.4 9.6 8.8 9.8Q8.4 12.8 6.6 12.6Q5.2 12 5.4 9.8Z', { fill: '#6a2430', stroke: INK, sw: 1 }));
+  else if (h.mouth === 'o' || h.mouth === 'wheee') s.push(ellipse(7, 10.8, 1.3, h.mouth === 'wheee' ? 2.3 : 1.7, { fill: '#6a2430', stroke: INK, sw: 1 }));
+  else if (h.mouth === 'e') s.push(path('M5.2 10Q7.2 10.8 8.8 10Q8.2 11.8 6.6 11.8Q5.4 11.4 5.2 10Z', { fill: '#ffffff', stroke: INK, sw: 0.9 }));
+  else s.push(path('M5.4 10.2Q7 9.6 8.9 10.1Q7.4 11.2 5.6 10.8Z', { fill: LIP, stroke: INK, sw: 0.8 }));
   const hd = blob([[-9.6, 6], [-10.6, -4], [-8, -12.4], [0, -15.4], [7.4, -12.6], [10, -6], [8.6, -5], [4, -9], [-2, -8.6], [-4.4, -3], [-4.6, 4]]);
   s.push(`<defs><clipPath id="${id('hair')}"><path d="${hd}"/></clipPath></defs>`);
   s.push(path(hd, { fill: HAIR }));
@@ -340,7 +349,7 @@ function torsoFront(p: TPose, back: boolean, id: (n: string) => string): { art: 
     s.push(clipped(id('skirt'), ellipse(hip[0] + 10, hip[1] + 14, 4, 24, { fill: TWEED_SH })) + tweed(id('skirt'), hip[0] - 16, hip[1] - 6, hip[0] + 16, hip[1] + 36));
     s.push(path(sd, { stroke: INK, sw: OUT }));
     if (!back) s.push(path(`M${r1(hip[0] + 3)} ${r1(hip[1] + 18)}L${r1(hip[0] + 3.4)} ${r1(hip[1] + 32.6)}`, { stroke: TWEED_SH, sw: 1.1 }));
-    else s.push(path(`M${r1(hip[0])} ${r1(hip[1] + 20)}V${r1(hip[1] + 33)}`, { stroke: INK, sw: 1.1 }));
+    else s.push(path(`M${r1(hip[0])} ${r1(hip[1] + 27.4)}V${r1(hip[1] + 33)}`, { stroke: TWEED_SH, sw: 1.1 }));
   }
   const d = blob(at(JACKET));
   s.push(`<defs><clipPath id="${id('jacket')}"><path d="${d}"/></clipPath></defs>`);
@@ -524,9 +533,12 @@ function idlePose(view: View, f: number): TPose {
   // Tap, tap: the pointer's tip bounces in her palm.
   const tap = f % 2;
   if (view === 'side') {
-    p.hands = [[p.hip[0] + 13, p.hip[1] - 12 + tap], [p.hip[0] + 4, p.hip[1] - 8]];
+    // Held at the hip, angled up in front of her (the tip stays in the frame).
+    const grip: Pt = [p.hip[0] + 3, p.hip[1] - 6];
+    p.pAng = -0.8 - tap * 0.07;
+    const palm = toward(grip, p.pAng, 25);
+    p.hands = [[palm[0] + 1.6, palm[1] + 4 + tap * 0.6], grip];
     p.pHand = 1;
-    p.pAng = -0.12 - tap * 0.05;
     p.free = 'palm';
   } else {
     p.hands = [[p.hip[0] - 9, p.hip[1] - 7], [p.hip[0] + 16, p.hip[1] - 13 + tap * 1.4]];
@@ -548,17 +560,37 @@ function talkPose(view: View, f: number): TPose {
   p.free = 'finger';
   // A raised finger that wags; the pointer hangs from the other hand.
   if (view === 'side') {
-    p.hands = [[p.hip[0] + 2, p.hip[1] + 2], [p.hip[0] + 14, sy + 4 + (f % 2) * 1.6]];
-    p.pHand = 0;
-    p.pAng = Math.PI * 0.66;
+    tuckSide(p, 0);
+    p.hands[1] = [p.hip[0] + 14, sy + 4 + (f % 2) * 1.6];
     p.freeAng = -Math.PI / 2 + (f % 2 ? 0.25 : -0.05);
   } else {
-    p.hands = [[p.hip[0] - 12, p.hip[1] + 2], [p.hip[0] + 19, sy + 2 + (f % 2) * 1.6]];
-    p.pHand = 0;
-    p.pAng = Math.PI / 2 + 0.16;
+    tuckFront(p);
+    p.hands[1] = [p.hip[0] + 19, sy + 2 + (f % 2) * 1.6];
     p.freeAng = -Math.PI / 2 + (f % 2 ? 0.3 : -0.1);
   }
   return p;
+}
+
+/** The pointer tucked under her arm like a swagger stick: the fist at the
+ *  waist, the stick running up behind the arm and out behind the shoulder
+ *  (front view: hands[0]). */
+function tuckFront(p: TPose): void {
+  p.hands[0] = [p.hip[0] - 10.6, p.hip[1] - 5];
+  p.pHand = 0;
+  p.pAng = -Math.PI / 2 - 0.24;
+  p.pLen = 50;
+  p.pBack = 6;
+  p.pBehind = true;
+}
+
+/** Side view: tucked under the far (0) or near (1) arm, the stick running
+ *  back and up past the armpit. */
+function tuckSide(p: TPose, hand: number): void {
+  p.hands[hand] = [p.hip[0] + (hand ? 8 : 6), p.hip[1] - 10];
+  p.pHand = hand;
+  p.pAng = Math.PI + 1.02;
+  p.pLen = 44;
+  p.pBack = 7;
 }
 
 function walkPose(view: View, f: number): TPose {
@@ -572,17 +604,16 @@ function walkPose(view: View, f: number): TPose {
     p.legs = w.legs;
     const sy = p.hip[1] - TORSO;
     const sw = Math.sin(w.phase);
-    p.hands = [toward([p.hip[0] - 1, sy + 1], Math.PI / 2 + sw * 0.3, 37), [p.hip[0] + 7, p.hip[1] - 10]];
-    p.pHand = 1;
-    p.pAng = -0.1 + sw * 0.04;
+    tuckSide(p, 1);
+    p.hands[0] = toward([p.hip[0] - 1, sy + 1], Math.PI / 2 + sw * 0.3, 37);
     p.free = 'hang';
   } else {
     const w = walkFront(CX, ANKLE, THIGH + SHIN - 0.4, 4.4, f, 8, 4, 1.2, 4);
     p.hip = [CX, w.hipY];
     p.legs = w.legs;
     const sw = Math.sin(w.phase);
-    p.hands = [[p.hip[0] - 13, p.hip[1] - 2 - sw * 2], [p.hip[0] + 13, p.hip[1] - 2 + sw * 2]];
-    p.pAng = Math.PI / 2 + 0.25;
+    tuckFront(p);
+    p.hands[1] = [p.hip[0] + 13, p.hip[1] - 2 + sw * 2.4];
     p.free = 'hang';
     p.tilt = sw * 1.2;
   }
@@ -598,9 +629,9 @@ function pointPose(view: View, f: number): TPose {
   p.free = 'hip';
   const tap = f % 2;
   if (view === 'side') {
-    p.hands = [[p.hip[0] - 6, p.hip[1] - 12], [p.hip[0] + 23, sy - 6 - tap]];
+    p.hands = [[p.hip[0] - 6, p.hip[1] - 12], [p.hip[0] + 20, sy - 6 - tap]];
     p.pHand = 1;
-    p.pAng = -0.98 - tap * 0.05;
+    p.pAng = -1.22 - tap * 0.05;
     p.tilt = -6;
   } else {
     p.hands = [[p.hip[0] - 15, p.hip[1] - 14], [p.hip[0] + 21, sy - 13 - tap]];
@@ -667,13 +698,14 @@ function drawFront(p: TPose, back: boolean, id: (n: string) => string): string {
   const aL = arm(shL, p.hands[0], -1, kinds[0], false, 1, p.free === 'palm' ? -0.3 : p.freeAng);
   const aR = arm(shR, p.hands[1], 1, kinds[1], false, 1, p.free === 'palm' ? Math.PI + 0.3 : p.freeAng);
   const held = p.pHand === 0 ? aL : aR;
-  const ptr = pointer(held.end, p.pAng, p.sit ? 40 : 50);
+  const ptr = pointer(held.end, p.pAng, p.pLen ?? (p.sit ? 40 : 50), p.pBack);
   const hc: Pt = [p.hip[0], tor.neck[1] - 25.4 + p.headDy];
   const head = group(back ? headBack(id) : headFront(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
   if (back) {
     s.push(ptr, aL.art, aR.art, tor.art, neckArt(tor.neck, hc, false), head);
     return s.join('');
   }
+  if (p.pBehind) s.push(ptr);
   s.push(tor.art);
   // The whistle on its string.
   const wc: Pt = [p.hip[0] - 4.6, p.hip[1] - 23 - p.breath * 0.6];
@@ -683,7 +715,7 @@ function drawFront(p: TPose, back: boolean, id: (n: string) => string): string {
   if (p.free === 'palm') {
     // The pointer rests in her open palm: the palm under the tip, the grip on top.
     s.push(aL.art, aR.art, ptr, held.hand);
-  } else s.push(ptr, aL.art, aR.art);
+  } else s.push(p.pBehind ? '' : ptr, aL.art, aR.art);
   s.push(head);
   return s.join('');
 }
@@ -697,7 +729,7 @@ function drawSide(p: TPose, id: (n: string) => string): string {
   const aF = arm([p.hip[0] - 1.4, sy + 0.6], p.hands[0], -1, kinds[0], true, -1, p.free === 'palm' ? Math.PI - 0.2 : p.freeAng);
   const aN = arm([p.hip[0] + 0.6, sy], p.hands[1], -1, kinds[1], false, -1, p.free === 'palm' ? Math.PI - 0.2 : p.freeAng);
   const held = p.pHand === 0 ? aF : aN;
-  const ptr = pointer(held.end, p.pAng);
+  const ptr = pointer(held.end, p.pAng, p.pLen, p.pBack);
   const hc: Pt = [tor.neck[0] + 2.4, tor.neck[1] - 24.6 + p.headDy];
   if (p.pHand === 0) s.push(ptr);
   s.push(aF.art);
@@ -722,7 +754,25 @@ function draw(variant: ActorVariant, pose: string, f: number): string {
   if (pose === 'ride') return drawFront(ridePose(f), variant === 'back', id);
   const view: View = variant;
   const p = pose === 'walk' ? walkPose(view, f) : pose === 'talk' ? talkPose(view, f) : pose === 'point' ? pointPose(view, f) : idlePose(view, f);
-  return view === 'side' ? drawSide(p, id) : drawFront(p, view === 'back', id);
+  if (view === 'back') return drawFront(mirrored(p), true, id);
+  return view === 'side' ? drawSide(p, id) : drawFront(p, false, id);
+}
+
+/** Seen from behind, her right hand is on the screen's right: mirror the
+ *  front pose about the centre line. */
+function mirrored(p: TPose): TPose {
+  const m = (q: Pt): Pt => [2 * CX - q[0], q[1]];
+  const leg = (l: LegJ): LegJ => ({ ...l, hip: m(l.hip), knee: m(l.knee), ankle: m(l.ankle) });
+  return {
+    ...p,
+    hip: m(p.hip),
+    legs: [leg(p.legs[1]), leg(p.legs[0])],
+    hands: [m(p.hands[1]), m(p.hands[0])],
+    pHand: 1 - p.pHand,
+    pAng: Math.PI - p.pAng,
+    freeAng: p.freeAng === undefined ? undefined : Math.PI - p.freeAng,
+    tilt: -p.tilt,
+  };
 }
 
 export const TWIGG_ACTOR: SvgActorAsset = {

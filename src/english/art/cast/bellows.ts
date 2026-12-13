@@ -12,9 +12,9 @@ import { OUT, P, clipped, far, fist, idsFor, ik, limb, openHand, r1, rot, shaded
  */
 
 const W = 108;
-const H = 124;
+const H = 130;
 const CX = 54;
-const SOLE = 122;
+const SOLE = H - 2;
 const ANKLE = SOLE - 5;
 const THIGH = 16;
 const SHIN = 14;
@@ -74,16 +74,28 @@ const HEAD: Pt[] = [
   [-11, -19],
 ];
 
-/** One half of the handlebar moustache (the right one; mirror for the left). */
-const STACHE_R = 'M0.6 6.6C4.4 4.6 9.4 5 13.6 7.2C17.2 9 20.4 8.6 22 5.6C23.2 3.2 21.8 0.4 19.4 0.8C17.6 1.2 17.6 3.6 19.2 4C18.6 6.2 15.6 6.4 13 5.2C9.6 3 4.6 2 0.6 3.4Z';
+/** One half of the big bushy handlebar moustache (the right one; mirror for
+ *  the left): a thick mass under the nose, tapering out to a tip that curls
+ *  up beside the cheek. */
+const STACHE_R = 'M-0.4 3.8C4 2.2 9.4 2.8 13.2 4.8C14.8 5.6 15.8 5 16.2 3.6C16.6 6.8 14.8 9.6 11.6 10.8C7.6 12.2 3.2 12 -0.4 10.6Z';
+/** The tip's upward curl (a fat stroke). */
+const CURL_R = 'M15.6 4.4C17.6 2.4 17.2 -0.8 15 -0.8C13.4 -0.8 13.2 1.2 14.6 1.6';
+
+function stacheHalf(fill: string, shade: string, hi: string): string {
+  return (
+    path(CURL_R, { stroke: INK, sw: 4.6 }) +
+    path(STACHE_R, { fill, stroke: INK, sw: 1.8 }) +
+    path(CURL_R, { stroke: fill, sw: 2.2 }) +
+    // Shade underneath, hair strokes, a highlight on top.
+    path('M0.4 9.6C4.4 10.6 8.6 10.2 12.2 8.4C11 10 8 11 4.6 11.2C2.8 11.2 1.4 10.8 0.4 10.4Z', { fill: shade }) +
+    path('M2.6 6.2l1.6 2.6M5.6 5.8l1.4 2.8M8.6 6.2l1 2.4M11.4 6.8l0.6 1.8', { stroke: shade, sw: 0.8 }) +
+    path('M1.4 4.6C5 3.6 9 4 12.4 5.6', { stroke: hi, sw: 1 })
+  );
+}
 
 function moustache(open: boolean): string {
-  const half = (flip: boolean) =>
-    group(
-      path(STACHE_R, { fill: STACHE, stroke: INK, sw: 1.6 }) + path('M3 5.6C7 4.6 10.6 5.4 14 7', { stroke: STACHE_SH, sw: 1 }) + path('M3.6 3.8C7 3 10 3.6 12.6 4.8', { stroke: STACHE_HI, sw: 0.9 }),
-      flip ? 'scale(-1 1)' : undefined
-    );
-  return group(half(false) + half(true), open ? 'translate(0 -1.4)' : undefined);
+  const half = stacheHalf(STACHE, STACHE_SH, STACHE_HI);
+  return group(half + group(half, 'scale(-1 1)'), open ? 'translate(0 -2.6)' : undefined);
 }
 
 function mouthFront(m: BMouth): string {
@@ -166,9 +178,9 @@ function headFront(r: { mouth: BMouth; blink: boolean }, id: (n: string) => stri
 function headBack(): string {
   const s: string[] = [];
   for (const x of [-18.4, 18.4]) s.push(ellipse(x, 2, 3.6, 5.4, { fill: SKIN, stroke: INK, sw: OUT }));
-  // The moustache's tips stick out on both sides, even from behind.
-  s.push(group(path(STACHE_R, { fill: STACHE, stroke: INK, sw: 1.6 }), 'translate(0 2)'));
-  s.push(group(path(STACHE_R, { fill: STACHE, stroke: INK, sw: 1.6 }), 'translate(0 2) scale(-1 1)'));
+  // The moustache's curled tips stick out on both sides, even from behind.
+  s.push(group(stacheHalf(STACHE, STACHE_SH, STACHE_HI), 'translate(3.4 0.6) scale(1.06)'));
+  s.push(group(stacheHalf(STACHE, STACHE_SH, STACHE_HI), 'translate(-3.4 0.6) scale(-1.06 1.06)'));
   s.push(path(blob(HEAD), { fill: SKIN, stroke: INK, sw: OUT }));
   s.push(path(blob(HEAD.map(([x, y]) => [x * 0.9 + 1.6, y * 0.92] as Pt)), { fill: SKIN_SH, opacity: 0.35 }));
   // The ginger horseshoe round the back, low down.
@@ -218,9 +230,11 @@ function headSide(r: { mouth: BMouth; blink: boolean }, id: (n: string) => strin
   } else if (r.mouth === 'o') s.push(ellipse(14.6, 13.6, 2.8, 3.8, { fill: '#5a1420', stroke: INK, sw: 1.5 }));
   else if (r.mouth === 'half') s.push(path('M11 11.2Q15 11.6 18 10.4Q17.6 16 14 16.6Q11 15.6 11 11.2Z', { fill: '#5a1420', stroke: INK, sw: 1.5 }));
   else s.push(path('M11.4 11Q15.4 11.4 18 10.6Q16.6 15 13.6 15Q11.6 14 11.4 11Z', { fill: '#ffffff', stroke: INK, sw: 1.4 }));
-  // The moustache lobe sweeping back, its tip curled up.
-  s.push(group(path(STACHE_R, { fill: STACHE, stroke: INK, sw: 1.6 }) + path('M3 5.6C7 4.6 10.6 5.4 14 7', { stroke: STACHE_SH, sw: 1 }), `translate(18.6 ${shout ? 3.4 : 4.6}) scale(-0.92 0.92)`));
-  s.push(group(path(STACHE_R, { fill: far(STACHE), stroke: INK, sw: 1.4 }), `translate(17.4 ${shout ? 3.4 : 4.6}) scale(0.4 0.8)`));
+  // The far half pokes forward past the lip and curls up; the near half
+  // sweeps back over the cheek, fat, its tip curled up beside the cheek.
+  const sy0 = shout ? 1 : 2.6;
+  s.push(group(stacheHalf(far(STACHE), far(STACHE_SH), STACHE), `translate(18.6 ${sy0 - 0.6}) scale(0.62 0.9)`));
+  s.push(group(stacheHalf(STACHE, STACHE_SH, STACHE_HI), `translate(20 ${sy0}) scale(-0.72 0.92)`));
   s.push(ellipse(19.6, 2.6, 4.6, 4.8, { fill: '#f0a080', stroke: INK, sw: 1.8 }));
   s.push(circle(18.4, 1, 1.2, { fill: '#ffffff', opacity: 0.7 }));
   // The cap from the side: a flat crown and the peak forward.
@@ -328,62 +342,89 @@ function torsoFront(hip: Pt, breath: number, back: boolean, id: (n: string) => s
   return s.join('');
 }
 
+/** In profile he is a barrel too: a round chest and a huge belly pushing
+ *  far out in front, a rounded back. */
 const BODY_SIDE: Pt[] = [
-  [-12, -45],
-  [4, -48.6],
-  [18, -43.6],
-  [29, -32],
-  [34, -18],
-  [32, -5],
-  [23, 3.4],
-  [6, 5.6],
-  [-10, 4.6],
-  [-16, -6],
-  [-17, -22],
-  [-15, -36],
+  [-12, -45.4],
+  [4, -48.8],
+  [17, -45.4],
+  [27, -38],
+  [35, -27],
+  [39.6, -15],
+  [38.6, -3.6],
+  [32, 3.6],
+  [17, 7.2],
+  [1, 6.6],
+  [-11, 4.6],
+  [-17.6, -5],
+  [-19.4, -20],
+  [-17.6, -34],
 ];
 
 function torsoSide(hip: Pt, breath: number, id: (n: string) => string): string {
-  const k = 1 + breath * 0.02;
-  const body = BODY_SIDE.map(([x, y]) => [hip[0] + x * (x > 0 ? k : 1), hip[1] + y - (y < -30 ? breath * 0.8 : 0)] as Pt);
-  const d = blob(body);
-  // The apron covers the front of the belly and hangs down past it.
-  const ap: Pt[] = [
-    [hip[0] + 10, hip[1] - 45],
-    [hip[0] + 19, hip[1] - 42.6],
-    [hip[0] + 30 * k, hip[1] - 31],
-    [hip[0] + 35 * k, hip[1] - 18],
-    [hip[0] + 33 * k, hip[1] - 4],
-    [hip[0] + 29, hip[1] + 8],
-    [hip[0] + 27, hip[1] + 16.4],
-    [hip[0] + 13, hip[1] + 17.4],
-    [hip[0] + 16, hip[1] + 7],
-    [hip[0] + 21 * k, hip[1] - 4],
-    [hip[0] + 23 * k, hip[1] - 18],
-    [hip[0] + 19, hip[1] - 31],
-    [hip[0] + 12, hip[1] - 40],
-  ];
-  const da = blob(ap);
-  return (
-    `<defs><clipPath id="${id('body')}"><path d="${d}"/></clipPath><clipPath id="${id('apron')}"><path d="${da}"/></clipPath></defs>` +
-    path(d, { fill: SHIRT }) +
-    clipped(id('body'), ellipse(hip[0] - 14, hip[1] - 20, 9, 30, { fill: SHIRT_SH }) + path(`M${r1(hip[0] - 14)} ${r1(hip[1] - 2)}Q${r1(hip[0] + 6)} ${r1(hip[1] + 4)} ${r1(hip[0] + 26)} ${r1(hip[1] - 4)}L${r1(hip[0] + 30)} ${r1(hip[1] + 8)}L${r1(hip[0] - 18)} ${r1(hip[1] + 8)}Z`, { fill: SHIRT_SH }) + path(`M${r1(hip[0] - 4)} ${r1(hip[1] - 36)}Q${r1(hip[0] + 10)} ${r1(hip[1] - 40)} ${r1(hip[0] + 16)} ${r1(hip[1] - 34)}`, { stroke: SHIRT_SH, sw: 1.2 })) +
-    path(d, { stroke: INK, sw: OUT }) +
-    // Apron string round the middle, the bow at the back.
-    path(`M${r1(hip[0] - 15)} ${r1(hip[1] - 12)}Q${r1(hip[0])} ${r1(hip[1] - 9)} ${r1(hip[0] + 20)} ${r1(hip[1] - 12)}`, { stroke: INK, sw: 5.4 }) +
-    path(`M${r1(hip[0] - 15)} ${r1(hip[1] - 12)}Q${r1(hip[0])} ${r1(hip[1] - 9)} ${r1(hip[0] + 20)} ${r1(hip[1] - 12)}`, { stroke: APRON_G, sw: 3 }) +
-    path(blob([[hip[0] - 15, hip[1] - 12], [hip[0] - 21, hip[1] - 16], [hip[0] - 21, hip[1] - 8]]), { fill: APRON_G, stroke: INK, sw: 1.3 }) +
-    path(`M${r1(hip[0] - 16)} ${r1(hip[1] - 11)}l-3 10`, { stroke: INK, sw: 4 }) +
-    path(`M${r1(hip[0] - 16)} ${r1(hip[1] - 11)}l-3 10`, { stroke: APRON_G, sw: 2 }) +
-    // The neck strap.
-    path(`M${r1(hip[0] + 9)} ${r1(hip[1] - 44)}L${r1(hip[0] + 2)} ${r1(hip[1] - 49)}`, { stroke: INK, sw: 5.4 }) +
-    path(`M${r1(hip[0] + 9)} ${r1(hip[1] - 44)}L${r1(hip[0] + 2)} ${r1(hip[1] - 49)}`, { stroke: APRON_G, sw: 3 }) +
-    path(da, { fill: APRON_G }) +
-    clipped(id('apron'), stripes(hip[0] + 4, hip[0] + 38, hip[1] - 50, hip[1] + 24, 3.4) + ellipse(hip[0] + 15, hip[1] - 10, 5, 40, { fill: APRON_SH, opacity: 0.45 })) +
-    path(da, { stroke: INK, sw: OUT }) +
-    path(`M${r1(hip[0] + 34.6)} ${r1(hip[1] - 10)}l1.6 -9`, { stroke: INK, sw: 3.4 }) +
-    path(`M${r1(hip[0] + 34.6)} ${r1(hip[1] - 10)}l1.6 -9`, { stroke: '#f2c230', sw: 1.6 })
+  const k = 1 + breath * 0.025;
+  const at = (list: Pt[], hang = false): Pt[] => list.map(([x, y]) => [hip[0] + (x > 8 && !(hang && y > 6) ? 8 + (x - 8) * k : x), hip[1] + y - (y < -30 ? breath * 0.8 : 0)] as Pt);
+  const d = blob(at(BODY_SIDE));
+  // The apron tents over the belly: the bib from the chest strap, its side
+  // seam curving down the middle of him, its front on the belly, then it
+  // hangs straight down from the belly's lowest point.
+  const ap = at(
+    [
+      [8.6, -44.6],
+      [17.6, -46.6],
+      [28.4, -38.6],
+      [36.6, -27],
+      [41.4, -14.6],
+      [40.2, -3],
+      [35.4, 5.4],
+      [33.4, 12],
+      [31.6, 18.6],
+      [22, 19.6],
+      [13.4, 18.4],
+      [13.6, 8],
+      [15.4, -4],
+      [16, -16],
+      [13.6, -30],
+    ],
+    true
   );
+  const da = blob(ap);
+  const s: string[] = [];
+  s.push(`<defs><clipPath id="${id('body')}"><path d="${d}"/></clipPath><clipPath id="${id('apron')}"><path d="${da}"/></clipPath></defs>`);
+  s.push(path(d, { fill: SHIRT }));
+  s.push(
+    clipped(
+      id('body'),
+      ellipse(hip[0] - 16, hip[1] - 20, 9, 30, { fill: SHIRT_SH }) +
+        // The underside of the barrel in shade.
+        path(`M${r1(hip[0] - 20)} ${r1(hip[1] - 4)}Q${r1(hip[0] + 8)} ${r1(hip[1] + 4)} ${r1(hip[0] + 36)} ${r1(hip[1] - 8)}L${r1(hip[0] + 40)} ${r1(hip[1] + 10)}L${r1(hip[0] - 20)} ${r1(hip[1] + 10)}Z`, { fill: SHIRT_SH }) +
+        path(`M${r1(hip[0] - 6)} ${r1(hip[1] - 38)}Q${r1(hip[0] + 4)} ${r1(hip[1] - 42)} ${r1(hip[0] + 12)} ${r1(hip[1] - 38)}`, { stroke: SHIRT_SH, sw: 1.2 })
+    )
+  );
+  s.push(path(d, { stroke: INK, sw: OUT }));
+  // The apron string round his middle and the bow at the back.
+  const str = `M${r1(hip[0] - 18.6)} ${r1(hip[1] - 13)}Q${r1(hip[0] - 2)} ${r1(hip[1] - 9)} ${r1(hip[0] + 16)} ${r1(hip[1] - 12)}`;
+  s.push(path(str, { stroke: INK, sw: 5.4 }) + path(str, { stroke: APRON_G, sw: 3 }));
+  s.push(path(blob([[hip[0] - 18, hip[1] - 13], [hip[0] - 24, hip[1] - 17.4], [hip[0] - 24.4, hip[1] - 8.6]]), { fill: APRON_G, stroke: INK, sw: 1.3 }));
+  s.push(path(`M${r1(hip[0] - 19)} ${r1(hip[1] - 12)}l-3 10`, { stroke: INK, sw: 4 }) + path(`M${r1(hip[0] - 19)} ${r1(hip[1] - 12)}l-3 10`, { stroke: APRON_G, sw: 2 }));
+  // The neck strap.
+  s.push(path(`M${r1(hip[0] + 10)} ${r1(hip[1] - 45)}L${r1(hip[0] + 2)} ${r1(hip[1] - 49.4)}`, { stroke: INK, sw: 5.4 }) + path(`M${r1(hip[0] + 10)} ${r1(hip[1] - 45)}L${r1(hip[0] + 2)} ${r1(hip[1] - 49.4)}`, { stroke: APRON_G, sw: 3 }));
+  // The apron itself: stripes, shade along the seam and under the belly.
+  s.push(path(da, { fill: APRON_G }));
+  s.push(
+    clipped(
+      id('apron'),
+      stripes(hip[0] + 4, hip[0] + 46, hip[1] - 52, hip[1] + 24, 3.4) +
+        ellipse(hip[0] + 14, hip[1] - 14, 6, 40, { fill: APRON_SH, opacity: 0.5 }) +
+        path(`M${r1(hip[0] + 10)} ${r1(hip[1] + 4)}Q${r1(hip[0] + 26)} ${r1(hip[1] + 10)} ${r1(hip[0] + 42)} ${r1(hip[1] - 2)}L${r1(hip[0] + 42)} ${r1(hip[1] + 24)}L${r1(hip[0] + 10)} ${r1(hip[1] + 24)}Z`, { fill: APRON_SH, opacity: 0.35 }) +
+        path(`M${r1(hip[0] + 30)} ${r1(hip[1] - 34)}Q${r1(hip[0] + 39)} ${r1(hip[1] - 22)} ${r1(hip[0] + 38)} ${r1(hip[1] - 8)}`, { stroke: '#ffffff', sw: 1.6, opacity: 0.5 })
+    )
+  );
+  s.push(path(da, { stroke: INK, sw: OUT }));
+  // The pocket on the belly with the pencil in it.
+  s.push(path(`M${r1(hip[0] + 38.4)} ${r1(hip[1] - 9)}l1.8 -9.4`, { stroke: INK, sw: 3.4 }) + path(`M${r1(hip[0] + 38.4)} ${r1(hip[1] - 9)}l1.8 -9.4`, { stroke: '#f2c230', sw: 1.6 }));
+  s.push(path(`M${r1(hip[0] + 30)} ${r1(hip[1] - 10.4)}L${r1(hip[0] + 41.2 * k - 0.4)} ${r1(hip[1] - 10.4)}Q${r1(hip[0] + 41 * k)} ${r1(hip[1] - 4)} ${r1(hip[0] + 39.4 * k)} ${r1(hip[1] + 0.6)}L${r1(hip[0] + 31)} ${r1(hip[1] + 0.6)}Z`, { fill: APRON_SH, stroke: INK, sw: 1.4 }));
+  return s.join('');
 }
 
 // ---- limbs -------------------------------------------------------------------------
@@ -467,8 +508,8 @@ function talkPose(view: View, f: number): BPose {
   const { hip, legs } = standLegs(view);
   const sy = hip[1] - TORSO;
   const fling: Pt[] = view === 'side'
-    ? [[hip[0] + 35, sy + 9], [hip[0] + 33, sy + 15], [hip[0] + 34, sy + 5], [hip[0] + 35, sy + 12]]
-    : [[hip[0] + 40, sy - 21], [hip[0] + 42, sy - 10], [hip[0] + 37, sy - 26], [hip[0] + 41, sy - 15]];
+    ? [[hip[0] + 36, sy + 7], [hip[0] + 34, sy + 13], [hip[0] + 35, sy + 3], [hip[0] + 36, sy + 10]]
+    : [[hip[0] + 34, sy - 16], [hip[0] + 35.4, sy - 7], [hip[0] + 31, sy - 19.6], [hip[0] + 34.6, sy - 11.4]];
   const hands = akimbo(view, hip);
   hands[1] = fling[f];
   return {
@@ -559,7 +600,15 @@ function draw(variant: ActorVariant, pose: string, f: number): string {
   const id = idsFor('bellows', variant, pose, f);
   const view: View = variant;
   const p = pose === 'walk' ? walkPose(view, f) : pose === 'talk' ? talkPose(view, f) : idlePose(view, f);
-  return view === 'side' ? drawSide(p, id) : drawFront(p, view === 'back', id);
+  if (view === 'back') return drawFront(mirrored(p), true, id);
+  return view === 'side' ? drawSide(p, id) : drawFront(p, false, id);
+}
+
+/** From behind, the arm he throws out is on the other side of the screen. */
+function mirrored(p: BPose): BPose {
+  const m = (q: Pt): Pt => [2 * CX - q[0], q[1]];
+  const leg = (l: LegJ): LegJ => ({ ...l, hip: m(l.hip), knee: m(l.knee), ankle: m(l.ankle) });
+  return { ...p, hip: m(p.hip), legs: [leg(p.legs[1]), leg(p.legs[0])], hands: [m(p.hands[1]), m(p.hands[0])], open: [p.open[1], p.open[0]], tilt: -p.tilt, roll: -p.roll };
 }
 
 export const BELLOWS_ACTOR: SvgActorAsset = {
