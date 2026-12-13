@@ -55,10 +55,14 @@ export const CT = {
   menu: { x: 150, y: 74, w: 190, h: 94 },
   rules: { x: 382, y: 92, w: 90, h: 160 },
   banner: { x0: 484, x1: 724, y: 48 },
-  farTable: { x0: 588, x1: 704, top: 298 },
+  farTable: { x0: 604, x1: 704, top: 298 },
+  /** The painted children at the far table (smaller: they are further back),
+   *  well away from Wanda, who sits alone at the left end of the long table. */
+  kids: { x0: 606, x1: 698, xs: [622, 652, 682], scale: 0.8 },
   table: { x0: 400, x1: 700, back: 330, front: 356, feet: 405 },
-  wanda: { x: 560, y: 368 },
-  juice: { x: 601, y: 350 },
+  wanda: { x: 474, y: 368 },
+  /** Her juice box stands on the table in front of her (she faces left). */
+  juice: { x: 424, y: 350 },
   sideTable: { x0: 698, x1: 746, top: 296 },
   board: { x: 752, y: 116, w: 84, h: 98 },
   lost: { x: 758, y: 306, w: 62, h: 46 },
@@ -100,42 +104,51 @@ const SEE_THROUGH = PANES.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}z`).j
 
 // ---- the schoolyard behind the glass ---------------------------------------------------
 
-/** Sky, the school's brick wing, a tree, the railings, the road and the
- *  tarmac with a hopscotch — only the strip behind the glass is ever seen. */
+/** Sky, the school's far wing, a tree, the road with the bus stop (seen
+ *  through the two high windows: Mum's bus waits there in the intro), the
+ *  railings and the tarmac with a hopscotch (seen through the door). Only
+ *  the strip behind the glass is ever seen. */
 export function yardView(): string {
   const s: string[] = [];
-  s.push(defs(linear('ctSky', 0, 30, 0, 200, [[0, '#7cc4f0'], [0.7, '#c4e8fa'], [1, '#eaf7fd']])));
+  s.push(defs(linear('ctSky', 0, 0, 0, 110, [[0, '#7cc4f0'], [0.7, '#c4e8fa'], [1, '#eaf7fd']])));
   s.push(rect(0, 0, 140, 340, { fill: 'url(#ctSky)' }));
-  s.push(path(puff(42, 70, 34, 12, 6, 3), { fill: '#ffffff', opacity: 0.9 }));
-  s.push(path(puff(112, 56, 20, 8, 5, 8), { fill: '#ffffff', opacity: 0.8 }));
-  // The school's other wing: red brick, white windows, a slate roof.
-  s.push(inked(poly([[-10, 112], [150, 104], [150, 196], [-10, 196]]), '#c8543a', 2));
-  s.push(inked(poly([[-10, 112], [150, 104], [150, 94], [-10, 102]]), '#5a5a6a', 2));
+  s.push(path(puff(40, 50, 26, 9, 6, 3), { fill: '#ffffff', opacity: 0.9 }));
+  s.push(path(puff(110, 44, 18, 7, 5, 8), { fill: '#ffffff', opacity: 0.8 }));
+  // The school's far wing: red brick, white windows, a slate roof.
+  s.push(inked(poly([[-10, 66], [150, 62], [150, 106], [-10, 106]]), '#c8543a', 2));
+  s.push(inked(poly([[-10, 66], [150, 62], [150, 54], [-10, 58]]), '#5a5a6a', 2));
   const r = rng(12);
-  for (let by = 116; by < 194; by += 6) {
+  for (let by = 70; by < 104; by += 6) {
     for (let bx = -8 + ((by / 6) % 2) * 6; bx < 150; bx += 12) {
       s.push(path(`M${bx} ${by}h10`, { stroke: '#a83e2a', sw: 0.8, opacity: 0.4 + r() * 0.3 }));
     }
   }
-  for (const wx of [6, 52, 98]) {
-    s.push(rect(wx, 124, 30, 40, { fill: '#cfe6f2', stroke: '#f4f4f0', sw: 3 }));
-    s.push(path(`M${wx + 15} 124v40M${wx} 144h30`, { stroke: '#f4f4f0', sw: 2 }));
-    s.push(path(`M${wx + 4} 158l10 -14`, { stroke: '#ffffff', sw: 2, opacity: 0.6 }));
+  for (const wx of [4, 46, 88]) {
+    s.push(rect(wx, 72, 24, 20, { fill: '#cfe6f2', stroke: '#f4f4f0', sw: 2.4 }));
+    s.push(path(`M${wx + 12} 72v20M${wx} 82h24`, { stroke: '#f4f4f0', sw: 1.6 }));
   }
-  // The road where the buses go, behind the railings.
-  s.push(rect(-10, 196, 160, 16, { fill: '#6f6a78' }));
-  s.push(path('M-10 204h160', { stroke: '#f4f0e0', sw: 1.4, extra: 'stroke-dasharray="10 8"' }));
-  // A tree in the corner of the yard.
-  s.push(inked('M100 250v-60q2 -6 6 0v60z', '#7a4a2a', 1.6));
-  s.push(inked(puff(104, 168, 30, 26, 7, 21), '#5aa83a', 2));
-  s.push(path(puff(96, 160, 18, 14, 6, 22), { fill: '#7cc456', opacity: 0.9 }));
+  // A tree in front of it.
+  s.push(inked('M118 108v-28q2 -5 5 0v28z', '#7a4a2a', 1.6));
+  s.push(inked(puff(121, 70, 22, 18, 7, 21), '#5aa83a', 2));
+  s.push(path(puff(115, 64, 13, 10, 6, 22), { fill: '#7cc456', opacity: 0.9 }));
+  // The road where the buses go, and the kerb.
+  s.push(rect(-10, 104, 160, 20, { fill: '#6f6a78' }));
+  s.push(path('M-10 114h160', { stroke: '#f4f0e0', sw: 1.4, extra: 'stroke-dasharray="10 8"' }));
+  s.push(rect(-10, 124, 160, 6, { fill: '#c8c4cc', stroke: '#8a8592', sw: 1 }));
+  // The bus stop: a pole with its red roundel.
+  s.push(path('M14 126V78', { stroke: INK, sw: 3.4 }) + path('M14 126V78', { stroke: '#c8ccd4', sw: 1.8 }));
+  s.push(circle(14, 76, 7, { fill: '#ffffff', stroke: '#d8322a', sw: 2.6 }) + circle(14, 76, 8.6, { stroke: INK, sw: 1 }));
+  s.push(rect(5, 74, 18, 4.4, { fill: '#2b3a67' }) + text(14, 77.4, 'BUS', { size: 3.6, fill: '#ffffff', weight: 900 }));
   // The railings.
-  s.push(path('M-10 214h160M-10 244h160', { stroke: INK, sw: 3 }));
-  s.push(path('M-10 214h160M-10 244h160', { stroke: '#3a7a52', sw: 1.6 }));
-  for (let x = -6; x < 150; x += 9) s.push(path(`M${x} 250V208l2 -4l2 4`, { stroke: '#3a7a52', sw: 1.8 }));
-  // Tarmac with a painted hopscotch and a forgotten football.
-  s.push(rect(-10, 250, 160, 100, { fill: '#9a95a0' }));
-  s.push(path('M-10 250h160', { stroke: '#6f6a78', sw: 2 }));
+  s.push(path('M-10 134h160M-10 146h160', { stroke: INK, sw: 3 }));
+  s.push(path('M-10 134h160M-10 146h160', { stroke: '#3a7a52', sw: 1.6 }));
+  for (let x = -6; x < 150; x += 9) s.push(path(`M${x} 152V130l2 -4l2 4`, { stroke: '#3a7a52', sw: 1.8 }));
+  // Tarmac with a chalk sun, a painted hopscotch and a forgotten football.
+  s.push(rect(-10, 152, 160, 200, { fill: '#9a95a0' }));
+  s.push(path('M-10 152h160', { stroke: '#6f6a78', sw: 2 }));
+  s.push(circle(46, 214, 8, { stroke: '#fff3a0', sw: 1.6 }));
+  s.push(path('M46 202v-4M46 230v-4M34 214h-4M62 214h-4M37 205l-3 -3M55 205l3 -3M37 223l-3 3M55 223l3 3', { stroke: '#fff3a0', sw: 1.4 }));
+  s.push(ellipse(84, 236, 12, 4, { fill: '#b8d8ec', opacity: 0.7 }));
   const hop: Array<[number, number, string]> = [[24, 262, '1'], [44, 262, '2'], [34, 282, '3'], [24, 304, '4'], [44, 304, '5']];
   for (const [hx, hy, num] of hop) {
     s.push(rect(hx, hy, 20, 20, { stroke: '#fff3a0', sw: 2 }));
@@ -148,30 +161,34 @@ export function yardView(): string {
   return s.join('');
 }
 
-/** Mum's bus 30, small in the distance, driving off to the left (layer
- *  coordinates, 120×58). Mum is the driver: a cap and Kit's orange curls. */
-export const BUS = { x: 18, y: 166, w: 90, h: 44 };
+/** Mum's bus 30 at the stop across the road, seen through the high windows
+ *  (layer coordinates; drawn 120×58, shown at three quarters). Mum is the
+ *  driver: a cap, Kit's orange curls, and a hand waving out of the window. */
+export const BUS = { x: 22, y: 78, w: 90, h: 44 };
 export function bus(): string {
   const s: string[] = [];
   s.push(ellipse(60, 54, 56, 3, { fill: '#000000', opacity: 0.25 }));
   s.push(inked(wobble([[6, 50], [6, 10], [12, 4], [114, 4], [116, 50]], { seed: 9, wobble: 0.8 }), '#d8322a', 2.2));
   s.push(path('M8 26H115', { stroke: '#f4e8c8', sw: 3 }));
-  // Upper and lower deck windows.
+  // Upper and lower deck windows, with a passenger or two.
   for (let k = 0; k < 6; k++) s.push(rect(26 + k * 14.5, 9, 11, 12, { fill: '#bfe0f0', stroke: INK, sw: 1 }, 2));
   for (let k = 0; k < 5; k++) s.push(rect(34 + k * 15.5, 30, 12, 12, { fill: '#bfe0f0', stroke: INK, sw: 1 }, 2));
-  // The driver's window at the front (left): Mum.
-  s.push(rect(9, 29, 20, 15, { fill: '#bfe0f0', stroke: INK, sw: 1.2 }, 2));
-  s.push(path(puff(19, 36, 6, 5, 6, 4), { fill: ORANGE, stroke: INK, sw: 0.8 }));
-  s.push(circle(19, 37, 3, { fill: '#f6cba2' }));
-  s.push(path('M14 33h10l-1 -3h-8z', { fill: NAVY, stroke: INK, sw: 0.6 }));
+  s.push(circle(46, 17, 3.4, { fill: '#8a5a3c' }) + circle(90, 16, 3.4, { fill: '#e8c860' }) + circle(56, 39, 3.4, { fill: '#3a2a20' }));
+  // The driver's window at the front (left): Mum, waving.
+  s.push(rect(8, 28, 22, 16, { fill: '#bfe0f0', stroke: INK, sw: 1.2 }, 2));
+  s.push(path(puff(19, 36, 7, 6, 6, 4), { fill: ORANGE, stroke: INK, sw: 0.9 }));
+  s.push(circle(19, 37.4, 3.6, { fill: '#f6cba2', stroke: INK, sw: 0.6 }));
+  s.push(circle(17.8, 37, 0.6, { fill: INK }) + circle(20.4, 37, 0.6, { fill: INK }) + path('M18 39q1.2 1 2.4 0', { stroke: INK, sw: 0.6 }));
+  s.push(path('M13.4 32.4h11l-1.4 -3.4h-8.4z', { fill: NAVY, stroke: INK, sw: 0.6 }));
+  s.push(path('M9 38l-6 -10', { stroke: INK, sw: 4 }) + path('M9 38l-6 -10', { stroke: NAVY, sw: 2.4 }));
+  s.push(circle(2.4, 26, 2.8, { fill: '#f6cba2', stroke: INK, sw: 0.8 }));
+  s.push(path('M-2 22l-2 -2M1 20l-0.6 -3M6 21l1.4 -2.6', { stroke: INK, sw: 0.8 }));
   // The number, big on the front.
   s.push(rect(9, 7, 16, 14, { fill: '#1e1424', stroke: INK, sw: 1 }, 2));
   s.push(text(17, 18, '30', { size: 10, fill: '#ffd34a' }));
   // Wheels.
   for (const wx of [26, 96]) s.push(circle(wx, 50, 6, { fill: '#2a2430', stroke: INK, sw: 1.4 }) + circle(wx, 50, 2.4, { fill: '#c8ccd4' }));
-  s.push(path('M6 14l-4 2v8', { stroke: INK, sw: 1.4 }));
-  // Drawn 120×58, shown at three quarters: it is across the yard.
-  return group(s.join(''), 'scale(0.75)');
+  return group(s.join(''), 'translate(3 0) scale(0.75)');
 }
 
 // ---- the canteen ------------------------------------------------------------------------
@@ -375,14 +392,16 @@ function counter(): string {
   // The worktop.
   s.push(inked(`M${x0 - 6} ${top}H${x1 + 6}V${front}H${x0 - 6}Z`, '#e3e8ee', 2.4));
   s.push(path(`M${x0 - 4} ${top + 3}H${x1 + 4}`, { stroke: '#ffffff', sw: 1.6, opacity: 0.9 }));
-  // A stack of orange trays and a basket of apples at the right end.
-  for (let k = 0; k < 6; k++) s.push(inked(`M${306 - k * 0.6} ${top - k * 3}h${58 + k * 0.4}l-3 -3h${-52 - k * 0.4}z`, k === 5 ? '#ffa04a' : ORANGE, 1.2));
-  s.push(path(`M310 ${top - 17}h50`, { stroke: '#ffd09a', sw: 1.2, opacity: 0.8 }));
-  s.push(inked(`M330 ${top - 18}h30l-4 -12h-22z`, '#c8964a', 1.4));
-  for (const [ax, ay] of [[336, top - 32], [346, top - 34], [354, top - 31], [341, top - 38]] as Pt[]) {
+  // A stack of orange trays and a basket of apples, between the pots and
+  // the tower of tins.
+  const tx = 238;
+  for (let k = 0; k < 6; k++) s.push(inked(`M${tx - k * 0.6} ${top - k * 3}h${50 + k * 0.4}l-3 -3h${-44 - k * 0.4}z`, k === 5 ? '#ffa04a' : ORANGE, 1.2));
+  s.push(path(`M${tx + 4} ${top - 17}h42`, { stroke: '#ffd09a', sw: 1.2, opacity: 0.8 }));
+  s.push(inked(`M${tx + 10} ${top - 18}h30l-4 -12h-22z`, '#c8964a', 1.4));
+  for (const [ax, ay] of [[tx + 16, top - 32], [tx + 26, top - 34], [tx + 34, top - 31], [tx + 21, top - 38]] as Pt[]) {
     s.push(circle(ax, ay, 5, { fill: '#d8322a', stroke: INK, sw: 1.2 }) + path(`M${ax - 2} ${ay - 2}q1 -1 3 0`, { stroke: '#ff9a8a', sw: 1 }) + path(`M${ax} ${ay - 5}v-2`, { stroke: '#5a3a1e', sw: 1 }));
   }
-  s.push(path(`M330 ${top - 24}q15 -8 30 0`, { stroke: '#8a5e2a', sw: 1.4 }));
+  s.push(path(`M${tx + 10} ${top - 24}q15 -8 30 0`, { stroke: '#8a5e2a', sw: 1.4 }));
   // The sneeze guard: a slanted pane on three posts.
   for (const px of [232, 300, 372]) s.push(path(`M${px} ${top}V${top - 28}`, { stroke: INK, sw: 3.4 }) + path(`M${px} ${top}V${top - 28}`, { stroke: STEEL_LIGHT, sw: 1.6 }));
   s.push(path(`M226 ${top - 50}L378 ${top - 50}L376 ${top - 28}L230 ${top - 28}Z`, { fill: '#dff4ff', opacity: 0.28, stroke: INK, sw: 1.6 }));
@@ -481,7 +500,28 @@ function paintings(): string {
   s.push(frame(492, 112, 40, 32, -4, circle(20, 16, 7, { fill: '#ffd34a', stroke: '#f08a2c', sw: 1.4 }) + path('M20 4v4M20 24v4M8 16h4M28 16h4M12 8l3 3M28 8l-3 3M12 24l3 -3M28 24l-3 -3', { stroke: '#f08a2c', sw: 1.4 })));
   s.push(frame(542, 108, 38, 34, 3, inked('M12 28v-16h14v16z', '#e0552c', 1) + rect(12, 16, 14, 7, { fill: '#ffffff' }) + text(19, 22, 'BEANS', { size: 3.4, fill: '#e0552c' }) + ellipse(19, 12, 7, 2, { fill: '#c8ced6', stroke: INK, sw: 0.8 })));
   s.push(frame(590, 114, 40, 30, -2, path('M6 22q14 -22 28 0', { stroke: '#d8322a', sw: 2.4 }) + path('M9 22q11 -16 22 0', { stroke: '#ffd34a', sw: 2.4 }) + path('M12 22q8 -10 16 0', { stroke: '#3a8ad8', sw: 2.4 })));
-  s.push(frame(640, 106, 42, 36, 5, ellipse(22, 22, 12, 8, { fill: '#9aa3ad', stroke: INK, sw: 1 }) + circle(12, 16, 5, { fill: '#f4a6b8', stroke: INK, sw: 0.8 }) + path('M10 24q-6 2 -4 8', { stroke: '#9aa3ad', sw: 3 }) + circle(15, 19, 1, { fill: INK })));
+  s.push(frame(640, 106, 42, 36, 5, elephantPainting()));
+  return s.join('');
+}
+
+/** A child's painting of an elephant: big ear, trunk up, four stumpy legs
+ *  (frame coordinates 42×36). */
+function elephantPainting(): string {
+  const G = '#8e98a6';
+  const s: string[] = [];
+  s.push(path('M3 31h36', { stroke: '#5aa83a', sw: 2 }));
+  // Four stumpy legs, the body, a little tail.
+  for (const lx of [16, 21, 28, 33]) s.push(inked(`M${lx} 23h4v8h-4z`, G, 0.8));
+  s.push(inked('M13 21q0 -10 12 -10q12 0 12 9q0 6 -8 6h-11q-5 0 -5 -5z', G, 1));
+  s.push(path('M37 18q4 1 3 5', { stroke: INK, sw: 1 }));
+  // The head and the trunk, curling up (it's happy).
+  s.push(inked('M7 17q0 -8 7 -8q6 0 6 7q0 6 -6 6q-3 0 -4 2q-2 4 -5 2q-3 -3 -1 -7q1 -2 3 -2z', G, 1));
+  s.push(path('M5 19q-4 -1 -3 -6q1 -3 3 -2', { stroke: INK, sw: 3.2 }) + path('M5 19q-4 -1 -3 -6q1 -3 3 -2', { stroke: G, sw: 1.8 }));
+  // The big ear (pink inside), the eye, a tusk.
+  s.push(inked('M13 10q9 -4 11 4q1 8 -7 9q-5 0 -4 -6z', G, 1));
+  s.push(path('M15 12q6 -2 7 3q0 5 -5 5q-3 -1 -2 -8z', { fill: '#f4a6b8' }));
+  s.push(circle(10.4, 14.4, 1.1, { fill: INK }));
+  s.push(path('M8.6 20.4q1 2.4 3.4 2', { stroke: '#ffffff', sw: 1.4 }));
   return s.join('');
 }
 
@@ -492,19 +532,23 @@ function farTable(): string {
   s.push(inked(`M${x0} ${top}H${x1}l3 6H${x0 - 3}z`, WOOD, 1.8));
   s.push(rect(x0 - 3, top + 6, x1 - x0 + 6, 5, { fill: WOOD_DARK, stroke: INK, sw: 1.2 }));
   // Bowls and a cup on it, peeking past the children.
-  for (const bx of [598, 628, 676]) s.push(inked(`M${bx - 7} ${top - 1}q7 7 14 0z`, '#ffffff', 1) + ellipse(bx, top - 1, 7, 1.6, { fill: BEAN }));
-  s.push(inked(`M${x1 - 12} ${top}v-8h7v8z`, '#3a8ad8', 1));
-  // The children: navy blazers, and only the backs of their heads.
-  const kids: Array<[number, string, string]> = [[606, '#6a3a1e', 'bob'], [646, '#1e1424', 'puffs'], [688, '#d8762a', 'tail']];
-  for (const [kx, hair, style] of kids) {
-    s.push(inked(`M${kx - 17} 334V306q0 -14 17 -14q17 0 17 14V334Z`, NAVY, 2));
-    s.push(path(`M${kx + 8} 296q8 4 8 14V334`, { stroke: NAVY_DARK, sw: 5, opacity: 0.6 }));
-    s.push(path(`M${kx - 6} 294q6 3 12 0`, { stroke: '#f4f4f0', sw: 2.4 }));
-    if (kx === 646) continue; // (this one's head bobs: a layer)
-    s.push(childHead(kx, 280, hair, style));
-  }
-  // An elbow and a fork in the air: somebody is eating.
-  s.push(path('M674 300l-6 -14', { stroke: NAVY, sw: 6 }) + path('M668 286l-2 -10M666 276l-2 -4M668 275l0 -4M670 276l2 -4', { stroke: STEEL_DARK, sw: 1.2 }));
+  for (const bx of [618, 646, 674]) s.push(inked(`M${bx - 7} ${top - 1}q7 7 14 0z`, '#ffffff', 1) + ellipse(bx, top - 1, 7, 1.6, { fill: BEAN }));
+  s.push(inked(`M${x1 - 10} ${top}v-8h7v8z`, '#3a8ad8', 1));
+  // The children: navy blazers, and only the backs of their heads (drawn at
+  // full size about their seat, then shrunk: they sit further back).
+  const { xs, scale } = CT.kids;
+  const kids: Array<[string, string]> = [['#6a3a1e', 'bob'], ['#1e1424', 'puffs'], ['#d8762a', 'tail']];
+  xs.forEach((kx, i) => {
+    const [hair, style] = kids[i];
+    const k: string[] = [];
+    // The last one eats: an elbow and a fork in the air.
+    if (i === 2) k.push(path(`M${kx - 8} 300l-6 -14`, { stroke: NAVY, sw: 6 }) + path(`M${kx - 14} 286l-2 -10M${kx - 16} 276l-2 -4M${kx - 14} 275l0 -4M${kx - 12} 276l2 -4`, { stroke: STEEL_DARK, sw: 1.4 }));
+    k.push(inked(`M${kx - 17} 334V306q0 -14 17 -14q17 0 17 14V334Z`, NAVY, 2));
+    k.push(path(`M${kx + 8} 296q8 4 8 14V334`, { stroke: NAVY_DARK, sw: 5, opacity: 0.6 }));
+    k.push(path(`M${kx - 6} 294q6 3 12 0`, { stroke: '#f4f4f0', sw: 2.4 }));
+    if (i !== 1) k.push(childHead(kx, 280, hair, style)); // (the middle one's head bobs: a layer)
+    s.push(group(k, `translate(${kx} 334) scale(${scale}) translate(${-kx} -334)`));
+  });
   return s.join('');
 }
 
@@ -523,10 +567,12 @@ function childHead(x: number, y: number, hair: string, style: string): string {
 }
 
 /** The middle child's head, bobbing to some song only she can hear (layer
- *  coordinates: 40×44, the head's centre at 20,26). */
-export const KID_HEAD = { x: 626, y: 250, w: 40, h: 44 };
+ *  coordinates: 40×44, the head's centre at 20,28, shrunk like her body). */
+const KID_HEAD_Y = 334 - (334 - 280) * CT.kids.scale;
+export const KID_HEAD = { x: CT.kids.xs[1] - 20, y: Math.round(KID_HEAD_Y - 28), w: 40, h: 44 };
 export function kidHead(): string {
-  return childHead(20, 28, '#1e1424', 'puffs');
+  const dy = n1(KID_HEAD_Y - 28 - KID_HEAD.y);
+  return group(childHead(20, 28, '#1e1424', 'puffs'), `translate(0 ${dy}) translate(20 28) scale(${CT.kids.scale}) translate(-20 -28)`);
 }
 
 /** The water jug and paper cups on their side table. */
@@ -701,6 +747,37 @@ function classroomDoor(): string {
   return s.join('');
 }
 
+/** The classroom door standing open for a moment: the leaf swung in, a
+ *  glimpse of Mrs Twigg's classroom behind (layer coordinates from 860,156). */
+export const DOOR_OPEN = { x: CT.door.x - 4, y: CT.door.y - 4, w: CT.door.w + 8, h: CT.base - CT.door.y + 6 };
+export function doorOpenArt(): string {
+  const { w } = CT.door;
+  const ox = 4;
+  const oy = 4;
+  const H = CT.base - CT.door.y;
+  const s: string[] = [];
+  // The classroom: a warm wall, the corner of a blackboard, a window's light, the floor.
+  s.push(rect(ox, oy, w, H, { fill: '#efdcaa', stroke: INK, sw: 2 }));
+  s.push(path(`M${ox + 30} ${oy + 22}h${w - 30}v44h${-(w - 30)}z`, { fill: '#2f5a44', stroke: INK, sw: 1.6 }));
+  s.push(path(`M${ox + 36} ${oy + 40}q8 -6 16 0t16 -2M${ox + 40} ${oy + 54}h22`, { stroke: '#e8f0e0', sw: 1.4, opacity: 0.8 }));
+  s.push(rect(ox + 30, oy + 66, w - 30, 3, { fill: WOOD, stroke: INK, sw: 0.8 }));
+  s.push(path(`M${ox + 20} ${oy}l40 ${H - 40}h${w - 60}V${oy}z`, { fill: '#fff6d0', opacity: 0.35 }));
+  s.push(path(`M${ox} ${oy + H - 36}H${ox + w}V${oy + H}H${ox}Z`, { fill: '#c99a62' }));
+  s.push(path(`M${ox} ${oy + H - 36}H${ox + w}`, { stroke: INK, sw: 1.4 }));
+  s.push(path(`M${ox + 30} ${oy + H - 36}l-14 36M${ox + 60} ${oy + H - 36}l4 36`, { stroke: '#a8743e', sw: 1, opacity: 0.6 }));
+  // A desk and a chair in there.
+  s.push(inked(`M${ox + 44} ${oy + H - 62}h34v6h-34z`, WOOD, 1.4));
+  s.push(path(`M${ox + 48} ${oy + H - 56}v22M${ox + 74} ${oy + H - 56}v22`, { stroke: INK, sw: 2.4 }));
+  // Shade in the doorway's edges.
+  s.push(path(`M${ox} ${oy}h${w}v10h${-w}z`, { fill: '#2a2030', opacity: 0.35 }));
+  s.push(path(`M${ox + w - 8} ${oy}h8v${H}h-8z`, { fill: '#2a2030', opacity: 0.25 }));
+  // The door leaf, swung in on its hinges (left).
+  s.push(inked(`M${ox} ${oy}L${ox + 22} ${oy + 12}V${oy + H - 8}L${ox} ${oy + H}Z`, '#b97a42', 2.2));
+  s.push(path(`M${ox + 6} ${oy + 20}L${ox + 16} ${oy + 24}V${oy + 60}L${ox + 6} ${oy + 58}Z`, { fill: '#bcdcea', stroke: INK, sw: 1.2 }));
+  s.push(path(`M${ox + 18} ${oy + 104}v8`, { stroke: '#e8c860', sw: 2.4 }));
+  return s.join('');
+}
+
 /** The bench in front of the classroom door (Mrs Dollop's refuge). */
 function bench(): string {
   const { x0, x1, seat, feet } = CT.bench;
@@ -720,7 +797,7 @@ function bench(): string {
  *  for its feet). */
 function stools(): string {
   const s: string[] = [];
-  for (const sx of [CT.wanda.x, 452, 650]) {
+  for (const sx of [CT.wanda.x, 572, 650]) {
     s.push(path(`M${sx - 9} 374l2 -26M${sx + 9} 374l-2 -26`, { stroke: INK, sw: 3 }) + path(`M${sx - 9} 374l2 -26M${sx + 9} 374l-2 -26`, { stroke: STEEL_DARK, sw: 1.6 }));
     s.push(inked(`M${sx - 12} 348h24v-4h-24z`, ORANGE, 1.4));
   }
@@ -842,7 +919,7 @@ export function nearTable(): string {
     s.push(inked(`M${lx - 2} ${feet - 3}h12v3h-12z`, '#5b6270', 1));
   }
   // Abandoned trays on the left: plates of beans, a cup, cutlery.
-  for (const [k, tx] of [418, 474].entries()) {
+  for (const [k, tx] of [536, 594].entries()) {
     s.push(inked(`M${tx} ${back + 6}h48l3 16h-54z`, ORANGE, 1.6));
     s.push(path(`M${tx + 2} ${back + 8}h44`, { stroke: '#ffc080', sw: 1, opacity: 0.8 }));
     s.push(ellipse(tx + 18, back + 14, 12, 4.6, { fill: '#ffffff', stroke: INK, sw: 1.2 }));
@@ -850,10 +927,11 @@ export function nearTable(): string {
     s.push(inked(`M${tx + 36} ${back + 18}v-10h8v10z`, k ? '#3a8ad8' : '#5aa83a', 1.1));
     s.push(path(`M${tx + 8} ${back + 20}l14 -2`, { stroke: STEEL_DARK, sw: 1.4 }));
   }
-  // Wanda's plate: beans, not touched.
-  s.push(ellipse(CT.wanda.x - 4, back + 15, 13, 4.8, { fill: '#ffffff', stroke: INK, sw: 1.2 }));
-  s.push(ellipse(CT.wanda.x - 4, back + 14.4, 8, 2.6, { fill: BEAN }));
-  s.push(path(`M${CT.wanda.x + 10} ${back + 20}l10 -1`, { stroke: STEEL_DARK, sw: 1.4 }));
+  // Wanda's plate, in front of her: beans, not touched.
+  const wp = CT.wanda.x - 20;
+  s.push(ellipse(wp, back + 15, 13, 4.8, { fill: '#ffffff', stroke: INK, sw: 1.2 }));
+  s.push(ellipse(wp, back + 14.4, 8, 2.6, { fill: BEAN }));
+  s.push(path(`M${wp + 12} ${back + 21}l10 -1`, { stroke: STEEL_DARK, sw: 1.4 }));
   // Salt and pepper, and some crumbs.
   s.push(inked(`M650 ${back + 14}v-8q2 -3 4 0v8z`, '#ffffff', 1) + inked(`M658 ${back + 14}v-8q2 -3 4 0v8z`, '#5a5a62', 1));
   for (const [cx, cy] of [[530, back + 18], [536, back + 21], [628, back + 22], [672, back + 20]] as Pt[]) s.push(circle(cx, cy, 0.9, { fill: '#c4501a' }));
@@ -890,16 +968,17 @@ export function rule5(): string {
   s.push(text(62, 16, '5. DON\'T BRING', { size: 11, ...brush, rotate: -2 }));
   s.push(text(60, 30, 'MICE TO THE', { size: 11, ...brush, rotate: 1 }));
   s.push(text(58, 45, 'CANTEEN!', { size: 13, ...brush, rotate: -3 }));
-  // Drips, running down over the poster's edge onto the tiles.
-  for (const [dx, dy, len] of [[22, 18, 8], [40, 33, 14], [74, 47, 22], [96, 34, 10], [50, 48, 30], [86, 18, 6]] as Array<[number, number, number]>) {
+  // Drips, hanging from the letters' feet (never across a word below) and
+  // running down over the poster's edge onto the tiles.
+  for (const [dx, dy, len] of [[34, 48, 12], [50, 48, 26], [66, 48, 16], [82, 48, 8]] as Array<[number, number, number]>) {
     s.push(path(`M${dx} ${dy}v${len}`, { stroke: red, sw: 2 }));
     s.push(circle(dx, dy + len + 1.4, 2, { fill: red }));
   }
-  // A mouse, painted and crossed out.
-  s.push(ellipse(106, 66, 6, 4, { stroke: red, sw: 1.6 }));
-  s.push(circle(101, 62, 2.4, { stroke: red, sw: 1.4 }) + circle(105, 61, 2.4, { stroke: red, sw: 1.4 }));
-  s.push(path('M112 67q6 2 4 8', { stroke: red, sw: 1.2 }));
-  s.push(path('M98 58l16 16M114 58l-16 16', { stroke: red, sw: 2 }));
+  // A mouse, painted and crossed out, after the last word.
+  s.push(ellipse(110, 52, 6, 4, { stroke: red, sw: 1.6 }));
+  s.push(circle(105, 48, 2.4, { stroke: red, sw: 1.4 }) + circle(109, 47, 2.4, { stroke: red, sw: 1.4 }));
+  s.push(path('M116 53q5 2 3 8', { stroke: red, sw: 1.2 }));
+  s.push(path('M102 44l16 16M118 44l-16 16', { stroke: red, sw: 2 }));
   return s.join('');
 }
 
@@ -931,34 +1010,62 @@ export function warmLight(): string {
 
 const shadow = (cx: number, rx: number) => ellipse(cx, 42, rx, 3.2, { fill: '#000000', opacity: 0.28 });
 
-/** Kit's elephant pencil case: a grey pouch with ears; its zip is the trunk. */
+/** Kit's elephant pencil case: a grey zipped pouch that is an elephant —
+ *  a big floppy ear, a tusk, and a trunk the zip runs down, its pull for
+ *  the tip. Closed, two pencils peek out at the back; with Peanut in it, the
+ *  zip is open and his head pops out (pink ears, big shiny eyes, a tuft). */
 function pencilCaseArt(withPeanut: boolean): string {
   const s: string[] = [];
-  s.push(shadow(32, 24));
-  // The body, a little tail at the back, the head at the front (right).
-  s.push(path('M10 28q-5 1 -6 5', { stroke: INK, sw: 1.6 }));
-  s.push(inked(blob([[8, 25], [16, 14], [40, 12], [52, 18], [54, 30], [46, 38], [14, 38], [8, 33]]), '#9aa3ad', 2.2));
-  s.push(path('M12 34q16 6 36 0', { stroke: '#6f7882', sw: 3, opacity: 0.55 }));
-  s.push(path('M18 17q10 -4 20 -3', { stroke: '#c8d0d8', sw: 2.2, opacity: 0.8 }));
-  // The trunk, and the zip running along the top and down it to the pull.
-  const trunk = 'M14 16q20 -7 36 2q9 4 9 14q0 6 -4 6';
-  s.push(path('M48 18q10 3 11 14q0 6 -4 6', { stroke: INK, sw: 7.4 }));
-  s.push(path('M48 18q10 3 11 14q0 6 -4 6', { stroke: '#9aa3ad', sw: 5 }));
-  s.push(path(trunk, { stroke: INK, sw: 2.4 }));
-  s.push(path(trunk, { stroke: '#e8ecf0', sw: 1, extra: 'stroke-dasharray="1.4 1.4"' }));
-  s.push(inked('M53 37l-1 6l3 1l1 -6z', '#d8322a', 1.1));
-  // The big ear with its pink inside, and the eye.
-  s.push(inked('M38 17q-11 1 -11 10q1 8 11 6q4 -7 0 -16z', '#8a939e', 1.8));
-  s.push(path('M36 20q-6 1 -6 6q1 4 6 3q2 -4 0 -9z', { fill: '#f4a6b8' }));
-  s.push(circle(46, 23, 2.4, { fill: INK }) + circle(46.8, 22.2, 0.8, { fill: '#ffffff' }));
-  if (withPeanut) {
-    // Peanut's own little trunk out of the zip, and an eye peeking.
-    s.push(path('M24 15q0 -10 8 -11q6 0 5 5', { stroke: INK, sw: 4.6 }));
-    s.push(path('M24 15q0 -10 8 -11q6 0 5 5', { stroke: '#b8c0ca', sw: 2.6 }));
-    s.push(circle(37, 9.6, 1.6, { fill: '#f4a6b8', stroke: INK, sw: 0.8 }));
-    s.push(ellipse(19, 15.4, 3, 2.4, { fill: '#1e1424' }) + circle(19.8, 14.6, 0.8, { fill: '#ffffff' }));
+  const G = '#a4acb8';
+  const GD = '#7c8592';
+  const GL = '#cfd5dd';
+  s.push(shadow(32, 26));
+  // Two pencils peeking out of the zip at the back (closed case only).
+  if (!withPeanut) {
+    s.push(group(inked('M-2 0h4v-14h-4z', '#ffd34a', 1) + path('M-2 -14l2 -5l2 5z', { fill: '#f2d0a0', stroke: INK, sw: 0.8 }) + circle(0, -18, 0.8, { fill: INK }), 'translate(15 20) rotate(-24)'));
+    s.push(group(inked('M-2 0h4v-12h-4z', '#5aa83a', 1) + path('M-2 -12l2 -3l2 3z', { fill: '#2a6a3a', stroke: INK, sw: 0.8 }), 'translate(21 19) rotate(-8)'));
   }
-  return s.join('');
+  // The pouch body and the head, one soft shape.
+  s.push(inked('M6 24q0 -9 9 -9h22q6 -7 14 -6q10 1 10 11q0 8 -6 11q-3 5 -9 7q-4 2 -10 2h-21q-9 0 -9 -9z', G, 2.2));
+  s.push(path('M9 35q14 5 30 2q8 -2 12 -6', { stroke: GD, sw: 3, opacity: 0.6 }));
+  s.push(path('M12 19q10 -2 24 -1', { stroke: GL, sw: 2, opacity: 0.9 }));
+  // Stitching along the bottom seam.
+  s.push(path('M10 37q14 4 30 1', { stroke: '#eef2f6', sw: 0.9, extra: 'stroke-dasharray="1.6 1.8"' }));
+  // The big floppy ear, hanging beside the head, pink inside.
+  s.push(inked('M44 12q-11 -3 -14 6q-2 9 4 15q4 3 8 1q-1 -5 1 -9q2 -6 1 -13z', GD, 1.8));
+  s.push(path('M41 15q-7 -1 -8 5q-1 6 3 10q2 1 4 0q-1 -4 0 -7q1 -4 1 -8z', { fill: '#f4a6b8' }));
+  // The eye (friendly, with a lash) and a white tusk.
+  s.push(ellipse(51, 18.6, 2.6, 3, { fill: '#ffffff', stroke: INK, sw: 1 }));
+  s.push(circle(51.6, 19.2, 1.6, { fill: INK }) + circle(52.2, 18.4, 0.6, { fill: '#ffffff' }));
+  s.push(path('M49 15.4l-1.4 -1.6M51 15l-0.4 -1.8', { stroke: INK, sw: 0.8 }));
+  s.push(inked('M53 28q1 5 5 5q-2 -2 -2 -5z', '#fffbf0', 1));
+  // The trunk, curling at the tip; the zip runs along the top and down it.
+  const trunk = 'M57 21q5 3 5 10q0 6 -3 8q-3 1 -3 -2';
+  s.push(path(trunk, { stroke: INK, sw: 8.4 }));
+  s.push(path(trunk, { stroke: G, sw: 6 }));
+  s.push(path('M58.6 24q2 1 2 3M59.4 30h1.6', { stroke: GD, sw: 0.9 }));
+  const zipBack = withPeanut ? 'M9 17q2 -2 6 -2h1M35 15h2q5 -6 12 -6q8 1 9 7q4 3 4 10q0 8 -3 11' : 'M9 17q2 -2 6 -2h22q5 -6 12 -6q8 1 9 7q4 3 4 10q0 8 -3 11';
+  s.push(path(zipBack, { stroke: INK, sw: 2.4 }));
+  s.push(path(zipBack, { stroke: '#e8ecf0', sw: 1, extra: 'stroke-dasharray="1.2 1.2"' }));
+  // The zip pull at the trunk's tip.
+  s.push(circle(57.4, 37.6, 1.6, { fill: '#c8ccd4', stroke: INK, sw: 0.8 }));
+  s.push(inked('M56 39l-1 5h4l-0.6 -5z', '#d8322a', 1));
+  if (withPeanut) {
+    // The zip open: the red lining, and Peanut popping out of it.
+    s.push(inked('M15 16q10 -5 21 0q-10 4 -21 0z', '#8a1e2a', 1.4));
+    // His big pink ears, flapping.
+    s.push(inked('M18 9q-9 -4 -10 3q0 6 8 5z', '#9aa3ad', 1.4) + path('M16.4 10.4q-5 -2 -6 1.6q0 3 5 3z', { fill: '#f4a6b8' }));
+    s.push(inked('M33 9q9 -4 10 3q0 6 -8 5z', '#9aa3ad', 1.4) + path('M34.6 10.4q5 -2 6 1.6q0 3 -5 3z', { fill: '#f4a6b8' }));
+    // His head, the tuft, the big shiny eyes, a short trunk over the edge.
+    s.push(inked('M17 15q-1 -11 8.5 -11q9.5 0 8.5 11q-4 2 -8.5 2q-4.5 0 -8.5 -2z', '#9aa3ad', 1.6));
+    s.push(path('M24 4.4q0 -3 2 -3.4q-1 2 1 3', { stroke: '#3a3142', sw: 1.4 }));
+    s.push(circle(22, 10, 2.4, { fill: '#1a1321' }) + circle(29, 10, 2.4, { fill: '#1a1321' }));
+    s.push(circle(22.8, 9.2, 0.9, { fill: '#ffffff' }) + circle(29.8, 9.2, 0.9, { fill: '#ffffff' }));
+    s.push(circle(19.6, 13, 1.2, { fill: '#f58ea5', opacity: 0.8 }) + circle(31.4, 13, 1.2, { fill: '#f58ea5', opacity: 0.8 }));
+    s.push(path('M25.5 12.4q0 4 -1 6q-0.6 2 1.4 2', { stroke: INK, sw: 3.4 }) + path('M25.5 12.4q0 4 -1 6q-0.6 2 1.4 2', { stroke: '#9aa3ad', sw: 1.8 }));
+  }
+  // (Drawn a little to the right: the curled trunk needs the room.)
+  return group(s, 'translate(-3 0)');
 }
 
 function strawArt(withWater: boolean): string {

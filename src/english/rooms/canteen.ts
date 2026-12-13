@@ -19,6 +19,7 @@ import {
   BUS,
   CANTEEN_ICONS,
   CT,
+  DOOR_OPEN,
   JUICE,
   KID_HEAD,
   PAPER_FLAP,
@@ -30,6 +31,7 @@ import {
   animalPaper,
   bus,
   canteenBg,
+  doorOpenArt,
   juiceBox,
   kidHead,
   nearTable,
@@ -70,33 +72,35 @@ function at(id: string, name: string, r: Rect, walkTo: Vec2 | undefined, facing:
 /** Mrs Dollop: on the bench in front of the classroom door, or at her counter. */
 const BENCH_SPOT = P(882, 371);
 const COUNTER_SPOT = P(252, 362);
-/** Beside the rules poster, where she paints rule number five. */
-const POSTER_SPOT = P(358, 364);
+/** In front of the long table, under the rules poster: she paints rule
+ *  number five from here (a big, strong woman reaches over a table). */
+const POSTER_SPOT = P(438, 416);
 /** Where she lands when she climbs down from the bench. */
 const HOP_DOWN = P(904, 420);
 /** Where Kit stands to talk to her, on the bench or at the counter. */
 const KIT_AT_BENCH = P(790, 414);
 const KIT_AT_COUNTER = P(322, 400);
-/** Across the long table from Wanda. */
-const KIT_AT_WANDA = P(590, 420);
+/** Across the long table from Wanda, a step to her side (not in front of her). */
+const KIT_AT_WANDA = P(CT.wanda.x + 56, 424);
 /** In front of the classroom door. */
 const DOOR_SPOT = P(904, 412);
+/** Where Wanda steps out from her seat, at the left end of the long table. */
+const WANDA_OUT = P(388, 380);
 
 const onBench = (s: GameState): boolean => !!s.getFlag('dollopScared') && !s.getFlag('dollopDown');
 const down = (s: GameState): boolean => !!s.getFlag('dollopDown');
 const wandaHere = (s: GameState): boolean => !s.getFlag('strawTaken');
 
 // ---- walk area -------------------------------------------------------------------------
-// The floor in front of the counter and the wall; the long table is a hole
-// (Wanda's stool behind it too, while she sits there). Right of x 812 the
-// bench stands in front of the door: the floor starts in front of it.
+// The floor in front of the counter and the wall. The long table stands from
+// the wall out to its front feet (y 405): Kit walks round it in front, never
+// behind it (that is Wanda's seat). Right of x 812 the bench stands in front
+// of the door: the floor starts in front of it.
 
 const WALK: Vec2[] = [
-  P(12, 352), P(118, 352), P(124, 357), P(386, 357), P(392, 350), P(812, 350),
-  P(812, 403), P(948, 403), P(948, 445), P(12, 445),
+  P(12, 352), P(118, 352), P(124, 357), P(392, 357), P(392, 409), P(708, 409), P(708, 350),
+  P(812, 350), P(812, 403), P(948, 403), P(948, 445), P(12, 445),
 ];
-const TABLE_HOLE: Vec2[] = [P(400, 375), P(700, 375), P(700, 405), P(400, 405)];
-const TABLE_HOLE_WANDA: Vec2[] = [P(400, 375), P(538, 375), P(538, 356), P(584, 356), P(584, 375), P(700, 375), P(700, 405), P(400, 405)];
 
 // ---- staging helpers --------------------------------------------------------------------
 
@@ -143,27 +147,32 @@ const L = {
   inCase: () => t("It's in my pencil case.", 'Sie ist in meinem Mäppchen.'),
   thisIsPeanut: () => t("This is Peanut. He's my elephant.", 'Das ist Peanut. Er ist mein Elefant.'),
   wandaPeanut: () => t('An elephant! So small! I like elephants. But mice are my favourite animals.', 'Ein Elefant! So klein! Ich mag Elefanten. Aber Mäuse sind meine Lieblingstiere.'),
-  canIHaveStraw: () => t('Can I have your straw, please?', 'Kann ich deinen Strohhalm haben, bitte?'),
-  wandaHungry: () => t("My straw? Well… OK. But I'm hungry. I don't like beans.", 'Meinen Strohhalm? Tja … okay. Aber ich habe Hunger. Ich mag keine Bohnen.'),
+  canIHaveStraw: () => t('Can I have your straw, please?', 'Kann ich bitte deinen Strohhalm haben?'),
+  wandaHungry: () => t("My straw? Well… OK. But I'm hungry. I don't like beans.", 'Meinen Strohhalm? Na ja … okay. Aber ich habe Hunger. Ich mag keine Bohnen.'),
   noWater: () => t('NO! No water, Peanut!', 'NEIN! Kein Wasser, Peanut!'),
   forPeanut: () => t("Not now. It's for Peanut.", 'Jetzt nicht. Der ist für Peanut.'),
-  notHere: () => t('Not now. In class, on my desk!', 'Jetzt nicht. In der Klasse, auf meinem Tisch!'),
+  notHere: () => t('Not yet. Later, on my desk!', 'Noch nicht. Später, auf meinem Tisch!'),
   trunk: () => t("Peanut has got a trunk. He doesn't need a straw!", 'Peanut hat einen Rüssel. Er braucht keinen Strohhalm!'),
   dontRun: () => t("DON'T RUN!", 'NICHT RENNEN!'),
   bigSmall: () => t("She's big. I'm small.", 'Sie ist groß. Ich bin klein.'),
   inFront: () => t('Mrs Dollop is in front of the door.', 'Frau Dollop steht vor der Tür.'),
+  notNice: () => t("No. That isn't nice!", 'Nein. Das ist nicht nett!'),
+  talkToHer: () => t("Let's talk to her.", 'Lass uns mit ihr reden.'),
+  busyBeans: () => t("They're busy with their beans.", 'Sie sind mit ihren Bohnen beschäftigt.'),
+  canIGo: () => t('Can I go to my classroom, please?', 'Darf ich bitte in mein Klassenzimmer gehen?'),
 };
 
 // ---- scenes -----------------------------------------------------------------------------
 
 /** First entry, off bus 30: Mum's bus leaves, Mrs Dollop sees "a mouse". */
 async function intro(ctx: ScriptContext): Promise<void> {
-  // Through the glass, Mum's bus drives off.
+  // Through the window, Mum's bus waits at the stop; Mum waves, and off it goes.
   ctx.face('player', 'left');
   const b = ctx.layerObj('bus');
   b.setPosition(BUS.x, BUS.y).setVisible(true);
-  await ctx.wait(300);
-  await ctx.tween(b, { x: BUS.x - 130, ease: 'Sine.easeIn' }, 2600);
+  await ctx.wait(500);
+  await ctx.playerSay(t('Bye, Mum!', 'Tschüss, Mama!'));
+  await ctx.tween(b, { x: BUS.x - 150, ease: 'Sine.easeIn' }, 2200);
   b.setVisible(false);
   ctx.face('player', 'right');
   await ctx.say('dollop', t('Good morning! BEANS! Beans for breakfast!', 'Guten Morgen! BOHNEN! Bohnen zum Frühstück!'));
@@ -188,20 +197,25 @@ async function intro(ctx: ScriptContext): Promise<void> {
 /** C1, part one: Peanut moves into the elephant pencil case. */
 async function hidePeanut(ctx: ScriptContext): Promise<void> {
   if (!ctx.flag('dollopScared')) {
-    await ctx.playerSay(t('Why? Peanut is happy in my hair.', 'Warum? Peanut ist glücklich in meinen Haaren.'));
+    await ctx.playerSay(t('Why? Peanut is happy in my hair.', 'Warum? Peanut fühlt sich in meinen Haaren wohl.'));
     return;
   }
   await peanutPeek(ctx, 'sniff', 700);
   await ctx.playerSay(t('Peanut, look! An elephant house!', 'Peanut, schau! Ein Elefantenhaus!'));
-  // Out come the pencil case's things, over Kit's head, and into her bag.
+  // Out come the pencil case's things: they tumble onto the floor beside
+  // Kit (below her lines, on the side with more room), then into her bag.
   const p = ctx.player;
   const th = ctx.layerObj('things');
-  const x = Math.max(0, Math.min(960 - THINGS.w, p.x - THINGS.w / 2));
-  th.setPosition(x, p.y - 150).setAlpha(0).setVisible(true);
-  await ctx.tween(th, { alpha: 1, y: p.y - 172, ease: 'Back.easeOut' }, 450);
+  const right = p.x < CT.w / 2;
+  const x = Math.max(0, Math.min(CT.w - THINGS.w, right ? p.x + 26 : p.x - 26 - THINGS.w));
+  const floorY = p.y - THINGS.h + 4;
+  th.setPosition(x, floorY - 46).setAlpha(0).setVisible(true);
+  ctx.sfx('pickup');
+  await ctx.tween(th, { alpha: 1, y: floorY - 58, ease: 'Quad.easeOut' }, 220);
+  await ctx.tween(th, { y: floorY, ease: 'Bounce.easeOut' }, 620);
   await ctx.playerSay(t('My pen, my rubber, my ruler…', 'Mein Stift, mein Radiergummi, mein Lineal …'));
   await ctx.playerSay(t('…my pencil sharpener, my felt tips, my glue and my scissors.', '… mein Spitzer, meine Filzstifte, mein Kleber und meine Schere.'));
-  await ctx.tween(th, { alpha: 0, y: p.y - 90, ease: 'Sine.easeIn' }, 450);
+  await ctx.tween(th, { alpha: 0, y: floorY - 20, ease: 'Sine.easeIn' }, 380);
   th.setVisible(false);
   await ctx.playerSay(t('Into my school bag… Now the pencil case is empty.', 'Ab in die Schultasche … Jetzt ist das Mäppchen leer.'));
   // Peanut climbs in; a happy toot through the zip.
@@ -227,6 +241,8 @@ async function dollopClimbsDown(ctx: ScriptContext): Promise<void> {
   await jump(ctx, 'dollop', HOP_DOWN, 36, 520);
   ctx.sfx('step');
   ctx.shake(160, 0.004);
+  // In front of Kit, along the tables, to the rules poster.
+  await ctx.walkTo('dollop', 720, 438);
   await ctx.walkTo('dollop', POSTER_SPOT.x, POSTER_SPOT.y);
   ctx.face('dollop', 'up');
   ctx.face('player', 'left');
@@ -235,11 +251,18 @@ async function dollopClimbsDown(ctx: ScriptContext): Promise<void> {
     await ctx.wait(240);
   }
   await ctx.tween(r5, { alpha: 1 }, 900);
-  ctx.face('dollop', 'down');
-  await ctx.say('dollop', t('And THAT is rule number five!', 'Und DAS ist Regel Nummer fünf!'));
+  // Back to her pots; from there the new rule is in full view.
   await ctx.walkTo('dollop', COUNTER_SPOT.x, COUNTER_SPOT.y);
+  ctx.face('dollop', 'right');
+  await ctx.say('dollop', t('And THAT is rule number five!', 'Und DAS ist Regel Nummer fünf!'));
   ctx.face('dollop', 'down');
   await ctx.say('dollop', t("Off you go! And DON'T RUN!", 'Ab mit dir! Und NICHT RENNEN!'));
+}
+
+/** The classroom door opens for a moment (transient staging: the `dooropen`
+ *  layer is hidden again on every room load). */
+function doorOpen(ctx: ScriptContext, open: boolean): void {
+  ctx.layerObj('dooropen').setVisible(open);
 }
 
 /** C2, the end: peanuts for the straw; Wanda goes to class. */
@@ -250,17 +273,25 @@ async function wandaTrade(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('strawTaken');
   ctx.addItem('straw');
   await ctx.repaint();
-  // She gets up, walks round the table and out through the classroom door.
+  // She gets up, steps out at the end of the table, walks round in front of
+  // it and out through the classroom door.
+  const w = ctx.actor('wanda').sprite;
+  ctx.face('wanda', 'left');
+  await ctx.tween(w, { x: WANDA_OUT.x, y: WANDA_OUT.y }, 520);
+  ctx.place('wanda', WANDA_OUT.x, WANDA_OUT.y);
   await ctx.walkTo('wanda', DOOR_SPOT.x, DOOR_SPOT.y);
   ctx.face('wanda', 'up');
   // (On her bench, Mrs Dollop lets a girl without a mouse squeeze past.)
   if (onBench(ctx.state)) await ctx.say('dollop', t("No mouse? Good. In you go! DON'T RUN!", 'Keine Maus? Gut. Rein mit dir! NICHT RENNEN!'));
   else await ctx.say('dollop', L.dontRun());
   ctx.sfx('open');
-  const w = ctx.actor('wanda').sprite;
-  await ctx.tween(w, { alpha: 0 }, 400);
+  doorOpen(ctx, true);
+  await ctx.tween(w, { alpha: 0, y: DOOR_SPOT.y - 10 }, 450);
   ctx.place('wanda', -300, CT.wanda.y);
   w.setAlpha(1);
+  await ctx.wait(250);
+  doorOpen(ctx, false);
+  ctx.sfx('step');
 }
 
 /** Peanut's trunk creeps towards the water. */
@@ -271,19 +302,37 @@ async function waterGag(ctx: ScriptContext): Promise<void> {
 }
 
 async function fillStraw(ctx: ScriptContext): Promise<void> {
-  await ctx.playerSay(t('I put the straw in the water. My finger is on top. One drop!', 'Ich stecke den Strohhalm ins Wasser. Mein Finger ist oben drauf. Ein Tropfen!'));
+  await ctx.playerSay(t('I put the straw in the water. My finger is on top. One drop!', 'Ich stecke den Strohhalm ins Wasser. Mein Finger ist obendrauf. Ein Tropfen!'));
   ctx.removeItem('straw');
   ctx.addItem('strawwater');
+}
+
+/** A scene a dialog choice asked for: it runs once the dialog has closed, as
+ *  an ordinary cutscene (Esc can't fast-forward inside a dialog). */
+type Scene = (ctx: ScriptContext) => Promise<void>;
+let afterDialog: Scene | null = null;
+
+function takeAfterDialog(): Scene | null {
+  const scene = afterDialog;
+  afterDialog = null;
+  return scene;
+}
+
+async function talk(ctx: ScriptContext, dialogId: string): Promise<void> {
+  takeAfterDialog();
+  await ctx.dialog(dialogId);
+  const scene = takeAfterDialog();
+  if (scene) await scene(ctx);
 }
 
 async function talkToWandaWithPeanuts(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('wandaFriend')) {
     await ctx.playerSay(L.canIHaveStraw());
     await ctx.say('wanda', L.wandaHungry());
-    await ctx.dialog('wandaStraw');
+    await talk(ctx, 'wandaStraw');
   } else {
     await ctx.say('wanda', t('For me? Er… thank you. But who are you?', 'Für mich? Äh … danke. Aber wer bist du?'));
-    await ctx.dialog('wanda');
+    await talk(ctx, 'wanda');
   }
 }
 
@@ -298,6 +347,8 @@ async function toClassroom(ctx: ScriptContext): Promise<void> {
     return;
   }
   ctx.sfx('open');
+  doorOpen(ctx, true);
+  await ctx.wait(300);
   await ctx.goToRoom('classroom', 'door');
 }
 
@@ -311,22 +362,29 @@ const HOTSPOTS: HotspotDef[] = [
     on: { lookat: t("'Breakfast Club.' Breakfast at school. With beans, of course.", '„Breakfast Club“. Frühstück in der Schule. Natürlich mit Bohnen.') },
   }),
   at('pictures', t('pictures', 'Bilder'), R(488, 104, 198, 46), P(600, 420), 'up', {
-    on: { lookat: t('Pictures from the children. A sun, a rainbow… and beans. And an elephant!', 'Bilder von den Kindern. Eine Sonne, ein Regenbogen … und Bohnen. Und ein Elefant!') },
+    on: { lookat: t('Pictures by the children. A sun, a rainbow… and beans. And an elephant!', 'Bilder von den Kindern. Eine Sonne, ein Regenbogen … und Bohnen. Und ein Elefant!') },
   }),
-  at('children', t('children', 'Kinder'), R(586, 256, 120, 70), P(646, 362), 'up', {
+  at('children', t('children', 'Kinder'), R(CT.kids.x0, 262, CT.kids.x1 - CT.kids.x0, 66), P(652, 422), 'up', {
     on: {
       lookat: t("Children at the Breakfast Club. They're eating beans. Again.", 'Kinder beim Frühstücksklub. Sie essen Bohnen. Schon wieder.'),
       talkto: async (ctx) => {
         await ctx.playerSay(t('Hi!', 'Hallo!'));
         await ctx.wait(700);
-        await ctx.playerSay(t("They're busy with their beans.", 'Sie sind mit ihren Bohnen beschäftigt.'));
+        await ctx.playerSay(L.busyBeans());
       },
+      push: L.notNice(),
+      pull: L.notNice(),
+      use: L.busyBeans(),
+      open: L.busyBeans(),
+      close: L.busyBeans(),
+      pickup: L.busyBeans(),
     },
+    onItem: { give: { peanuts: L.busyBeans(), straw: L.busyBeans() } },
   }),
   at('window', t('window', 'Fenster'), R(4, 32, 122, 116), P(96, 392), 'up', {
     on: {
       lookat: t("The schoolyard. Mum's bus is gone.", 'Der Schulhof. Mamas Bus ist weg.'),
-      open: t("No. It's a big window.", 'Nein. Das ist ein großes Fenster.'),
+      open: t("No. It doesn't open.", 'Nein. Das geht nicht auf.'),
     },
   }),
   at('yarddoor', t('door', 'Tür'), R(14, 158, 98, 184), P(66, 400), 'left', {
@@ -376,7 +434,7 @@ const HOTSPOTS: HotspotDef[] = [
       },
     },
   }),
-  at('jug', t('water', 'Wasser'), R(702, 252, 40, 48), P(722, 362), 'up', {
+  at('jug', t('water', 'Wasser'), R(702, 252, 40, 48), P(726, 366), 'up', {
     on: {
       lookat: t('A jug of water.', 'Ein Krug mit Wasser.'),
       pickup: t("No. It's for the Breakfast Club.", 'Nein. Der ist für den Frühstücksklub.'),
@@ -392,7 +450,7 @@ const HOTSPOTS: HotspotDef[] = [
   at('noticeboard', t('noticeboard', 'Pinnwand'), R(748, 102, 92, 116), P(790, 370), 'up', {
     on: {
       lookat: async (ctx) => {
-        await ctx.playerSay(t('CLUBS. Football Club: Monday. In-line Skating Club: Tuesday, with Grandma Plum!', 'KLUBS. Fußballklub: Montag. Inlineskate-Klub: Dienstag, mit Oma Plum!'));
+        await ctx.playerSay(t('CLUBS. Football Club: Monday. In-line Skating Club: Tuesday, with Grandma Plum!', 'KLUBS. Fußballklub: Montag. Inliner-Klub: Dienstag, mit Oma Plum!'));
         await ctx.playerSay(t('Animal Club: Wednesday.', 'Tierklub: Mittwoch.'));
         await ctx.playerSay(t('Grandma? At MY school?', 'Oma? An MEINER Schule?'));
       },
@@ -408,7 +466,7 @@ const HOTSPOTS: HotspotDef[] = [
   at('clock', t('clock', 'Uhr'), R(766, 42, 56, 56), undefined, undefined, {
     on: { lookat: t('Eight forty! The lesson starts now!', 'Acht Uhr vierzig! Der Unterricht fängt jetzt an!') },
   }),
-  at('classroomdoor', t('classroom door', 'Tür zum Klassenzimmer'), R(856, 130, 96, 212), DOOR_SPOT, 'up', {
+  at('classroomdoor', t('classroom door', 'Klassenzimmertür'), R(856, 130, 96, 212), DOOR_SPOT, 'up', {
     defaultVerb: 'use',
     on: {
       lookat: t('The door to my classroom.', 'Die Tür zu meinem Klassenzimmer.'),
@@ -427,7 +485,7 @@ const HOTSPOTS: HotspotDef[] = [
       use: t('No time to sit down!', 'Keine Zeit zum Hinsetzen!'),
     },
   }),
-  at('juice', t('juice', 'Saft'), R(588, 314, 26, 40), KIT_AT_WANDA, 'up', {
+  at('juice', t('juice', 'Saft'), R(JUICE.x, JUICE.y, JUICE.w, JUICE.h - 4), KIT_AT_WANDA, 'up', {
     on: {
       lookat: (ctx) => ctx.playerSay(ctx.flag('strawTaken') ? t('No straw now.', 'Jetzt ohne Strohhalm.') : t("Wanda's juice. With a straw.", 'Wandas Saft. Mit einem Strohhalm.')),
       pickup: t("That's Wanda's.", 'Der gehört Wanda.'),
@@ -452,14 +510,20 @@ const HOTSPOTS: HotspotDef[] = [
         await ctx.playerSay(t("A girl. I don't know her. She's alone. She looks lonely.", 'Ein Mädchen. Ich kenne sie nicht. Sie ist allein. Sie sieht einsam aus.'));
         if (ctx.easyMode) await ctx.playerSay(t("She's lonely. Let's talk to her!", 'Sie ist einsam. Lass uns mit ihr reden!'));
       },
-      talkto: (ctx) => ctx.dialog('wanda'),
+      talkto: (ctx) => talk(ctx, 'wanda'),
       pickup: t('Ha! No.', 'Ha! Nein.'),
+      push: L.notNice(),
+      pull: L.notNice(),
+      use: L.talkToHer(),
+      open: L.talkToHer(),
+      close: L.talkToHer(),
     },
     onItem: {
       give: {
         peanuts: talkToWandaWithPeanuts,
         peanut: showPeanutToWanda,
         peanutcase: showPeanutToWanda,
+        pencilcase: (ctx) => ctx.say('wanda', t('An elephant pencil case! Cool!', 'Ein Elefanten-Mäppchen! Cool!')),
       },
     },
   },
@@ -483,10 +547,15 @@ const HOTSPOTS: HotspotDef[] = [
           await ctx.playerSay(t("Mrs Dollop. She was in a circus! She's very strong.", 'Frau Dollop. Sie war im Zirkus! Sie ist sehr stark.'));
         }
       },
-      talkto: (ctx) => ctx.dialog('dollop'),
+      talkto: (ctx) => talk(ctx, 'dollop'),
       push: (ctx) => ctx.playerSay(onBench(ctx.state) ? L.bigSmall() : t('No. She was in a circus!', 'Nein. Sie war im Zirkus!')),
       pull: (ctx) => ctx.playerSay(onBench(ctx.state) ? L.bigSmall() : t('No. She was in a circus!', 'Nein. Sie war im Zirkus!')),
       pickup: t('Ha! She is VERY big.', 'Ha! Sie ist SEHR groß.'),
+      // On the bench she covers most of the classroom door: a click meant for
+      // the door lands on her, so she answers for it.
+      use: dollopOrDoor,
+      open: dollopOrDoor,
+      close: dollopOrDoor,
     },
     onItem: {
       give: {
@@ -501,10 +570,20 @@ const HOTSPOTS: HotspotDef[] = [
         },
         pencilcase: (ctx) => ctx.say('dollop', t("A pencil case? Very nice. But where's the MOUSE? Eek!", 'Ein Mäppchen? Sehr schön. Aber wo ist die MAUS? Iiih!')),
         peanuts: (ctx) => ctx.say('dollop', t("Peanuts? No, thank you. I've got BEANS!", 'Erdnüsse? Nein, danke. Ich habe BOHNEN!')),
+        straw: (ctx) => ctx.say('dollop', t('A straw? For BEANS? HA!', 'Ein Strohhalm? Für BOHNEN? HA!')),
       },
     },
   },
 ];
+
+async function dollopOrDoor(ctx: ScriptContext): Promise<void> {
+  if (!onBench(ctx.state)) {
+    await ctx.playerSay(L.talkToHer());
+    return;
+  }
+  await ctx.playerSay(L.inFront());
+  if (ctx.easyMode) await ctx.playerSay(L.talkToHer());
+}
 
 async function tinsTouched(ctx: ScriptContext): Promise<void> {
   const tw = ctx.layerObj('tins');
@@ -542,14 +621,24 @@ const DOLLOP: DialogDef = {
           next: 'where',
         },
         {
-          text: t('Can I go to my classroom, please?', 'Darf ich in mein Klassenzimmer gehen, bitte?'),
-          if: onBench,
+          text: L.canIGo(),
+          if: (s) => onBench(s) && !s.getFlag('peanutHidden'),
           script: async (ctx) => {
-            await ctx.say('dollop', t('Not with a MOUSE! Put it away! In a box! In a bag! Somewhere small!', 'Nicht mit einer MAUS! Pack sie weg! In eine Kiste! In eine Tasche! Irgendwo hin, wo es klein ist!'));
-            if (ctx.easyMode && !ctx.flag('peanutHidden')) {
-              await ctx.playerSay(t("Somewhere small… My elephant pencil case! Let's put Peanut in it!", 'Irgendwo, wo es klein ist … Mein Elefanten-Mäppchen! Stecken wir Peanut hinein!'));
+            await ctx.say('dollop', t('Not with a MOUSE! Put it away! In a box! In a bag! Somewhere small!', 'Nicht mit einer MAUS! Pack sie weg! In eine Kiste! In eine Tasche! In etwas Kleines!'));
+            if (ctx.easyMode) {
+              await ctx.playerSay(t("Somewhere small… My elephant pencil case! Let's put Peanut in it!", 'Etwas Kleines … Mein Elefanten-Mäppchen! Stecken wir Peanut hinein!'));
             }
           },
+        },
+        {
+          // Peanut is put away now: she wants to know where.
+          text: L.canIGo(),
+          if: (s) => onBench(s) && !!s.getFlag('peanutHidden'),
+          script: async (ctx) => {
+            await ctx.say('dollop', t("And the MOUSE? Where's the mouse?", 'Und die MAUS? Wo ist die Maus?'));
+            if (ctx.easyMode) await ctx.playerSay(t("Peanut is in my pencil case. Let's tell her!", 'Peanut ist in meinem Mäppchen. Sagen wir es ihr!'));
+          },
+          next: 'where',
         },
         {
           text: t('Thank you, Mrs Dollop!', 'Danke, Frau Dollop!'),
@@ -559,7 +648,7 @@ const DOLLOP: DialogDef = {
             await ctx.playerSay(t("No, thank you! I'm not hungry.", 'Nein, danke! Ich habe keinen Hunger.'));
           },
         },
-        { text: t("Why don't you like mice?", 'Warum magst du keine Mäuse?'), script: (ctx) => ctx.say('dollop', L.whyMice()) },
+        { text: t("Why don't you like mice?", 'Warum mögen Sie keine Mäuse?'), script: (ctx) => ctx.say('dollop', L.whyMice()) },
         { text: t('Bye!', 'Tschüss!'), end: true, script: (ctx) => ctx.say('dollop', t("Bye! DON'T RUN!", 'Tschüss! NICHT RENNEN!')) },
       ],
     },
@@ -567,7 +656,7 @@ const DOLLOP: DialogDef = {
       choices: [
         { text: t("It's in my hair.", 'Sie ist in meinen Haaren.'), if: (s) => !s.getFlag('peanutHidden'), script: (ctx) => ctx.say('dollop', L.eekNear()) },
         {
-          text: t("It's under your bench.", 'Sie ist unter deiner Bank.'),
+          text: t("It's under your bench.", 'Sie ist unter Ihrer Bank.'),
           script: async (ctx) => {
             const d = ctx.actor('dollop').sprite;
             const wobble = (async () => {
@@ -583,8 +672,16 @@ const DOLLOP: DialogDef = {
           text: t("It isn't a mouse. It's an elephant.", 'Das ist keine Maus. Das ist ein Elefant.'),
           script: (ctx) => ctx.say('dollop', t("An elephant? HA! It's a mouse! A small grey mouse!", 'Ein Elefant? HA! Das ist eine Maus! Eine kleine graue Maus!')),
         },
-        { text: L.inCase(), if: (s) => !!s.getFlag('peanutHidden') && onBench(s), script: dollopClimbsDown, end: true },
-        { text: t("I don't know.", 'Ich weiß nicht.'), script: (ctx) => ctx.say('dollop', t('Then FIND it! Eek!', 'Dann FINDE sie! Iiih!')), next: 'main' },
+        {
+          text: L.inCase(),
+          if: (s) => !!s.getFlag('peanutHidden') && onBench(s),
+          // Her climb-down runs once the dialog has closed (Esc-skippable there).
+          script: async () => {
+            afterDialog = dollopClimbsDown;
+          },
+          end: true,
+        },
+        { text: t("I don't know.", 'Ich weiß nicht.'), script: (ctx) => ctx.say('dollop', t('Then FIND it! Eek!', 'Dann such sie! Iiih!')), next: 'main' },
       ],
     },
   },
@@ -618,7 +715,7 @@ function wandaNodes(back: 'main' | 'end'): Record<string, DialogNode> {
         {
           text: t('Are you OK?', 'Alles in Ordnung?'),
           if: (s) => !s.getFlag('wandaFriend'),
-          script: (ctx) => ctx.say('wanda', t("Well… I'm a bit lonely. I haven't got a friend here.", 'Tja … ich bin ein bisschen einsam. Ich habe hier keine Freunde.')),
+          script: (ctx) => ctx.say('wanda', t("Well… I'm a bit lonely. I haven't got a friend here.", 'Na ja … ich bin ein bisschen einsam. Ich habe hier keine Freunde.')),
           next: 'lonely',
         },
         {
@@ -660,10 +757,18 @@ function wandaNodes(back: 'main' | 'end'): Record<string, DialogNode> {
     },
     straw: {
       choices: [
-        { text: t('What about peanuts?', 'Was ist mit Erdnüssen?'), if: (s) => s.hasItem('peanuts', s.activeChar), script: wandaTrade, end: true },
-        { text: t('What about beans?', 'Was ist mit Bohnen?'), script: (ctx) => ctx.say('wanda', t('Beans? No, thank you!', 'Bohnen? Nein, danke!')) },
         {
-          text: t('What about chocolate?', 'Was ist mit Schokolade?'),
+          text: t('What about peanuts?', "Wie wär's mit Erdnüssen?"),
+          if: (s) => s.hasItem('peanuts', s.activeChar),
+          // The trade and her walk out run once the dialog has closed.
+          script: async () => {
+            afterDialog = wandaTrade;
+          },
+          end: true,
+        },
+        { text: t('What about beans?', "Wie wär's mit Bohnen?"), script: (ctx) => ctx.say('wanda', t('Beans? No, thank you!', 'Bohnen? Nein, danke!')) },
+        {
+          text: t('What about chocolate?', "Wie wär's mit Schokolade?"),
           script: (ctx) => ctx.playerSay(t("Oh. I haven't got chocolate now. The mouse has got it.", 'Oh. Ich habe jetzt keine Schokolade. Die hat die Maus.')),
         },
         back === 'main'
@@ -693,7 +798,7 @@ const ITEMS: Record<string, ItemDef> = {
     name: t('Peanut in the pencil case', 'Peanut im Mäppchen'),
     icon: 'icon-peanutcase',
     lookAt: t('Peanut is in my pencil case. His trunk is out of the zip. Shhh!', 'Peanut ist in meinem Mäppchen. Sein Rüssel schaut aus dem Reißverschluss. Pssst!'),
-    use: t('Peanut is happy in there. Shhh!', 'Peanut ist glücklich da drin. Pssst!'),
+    use: t('Peanut is happy in there. Shhh!', 'Peanut fühlt sich da drin wohl. Pssst!'),
     combine: { straw: L.trunk(), strawwater: L.notHere() },
   },
   straw: {
@@ -707,7 +812,7 @@ const ITEMS: Record<string, ItemDef> = {
     id: 'strawwater',
     name: t('straw with water', 'Strohhalm mit Wasser'),
     icon: 'icon-strawwater',
-    lookAt: t('My straw with a little bit of water. One drop! My finger is on top.', 'Mein Strohhalm mit ein bisschen Wasser. Ein Tropfen! Mein Finger ist oben drauf.'),
+    lookAt: t('My straw with a little bit of water. One drop! My finger is on top.', 'Mein Strohhalm mit ein bisschen Wasser. Ein Tropfen! Mein Finger ist obendrauf.'),
     use: L.forPeanut(),
     combine: { peanut: L.notHere(), peanutcase: L.notHere() },
   },
@@ -725,6 +830,8 @@ const room: RoomDef = {
     { id: 'yard', depth: Layer.BEHIND, x: 0, y: 0, w: 140, h: 340, svg: yardView() },
     { id: 'bus', depth: Layer.BEHIND, x: BUS.x, y: BUS.y, w: BUS.w, h: BUS.h, svg: bus(), visible: () => false },
     { id: 'bg', depth: Layer.BEHIND, x: 0, y: 0, w: CT.w, h: CT.h, svg: canteenBg() },
+    // The classroom door, open for a moment (Wanda goes to class; Kit too).
+    { id: 'dooropen', depth: Layer.BEHIND, x: DOOR_OPEN.x, y: DOOR_OPEN.y, w: DOOR_OPEN.w, h: DOOR_OPEN.h, svg: doorOpenArt(), visible: () => false },
     // Life on the wall: a child's bobbing head, a paper on its pin, the second hand.
     { id: 'kidhead', depth: Layer.BEHIND, x: KID_HEAD.x, y: KID_HEAD.y, w: KID_HEAD.w, h: KID_HEAD.h, svg: kidHead() },
     { id: 'paper', depth: Layer.BEHIND, x: PAPER_FLAP.x, y: PAPER_FLAP.y, w: PAPER_FLAP.w, h: PAPER_FLAP.h, svg: animalPaper() },
@@ -744,7 +851,6 @@ const room: RoomDef = {
   ],
 
   walkArea: WALK,
-  holes: (s) => [wandaHere(s) ? TABLE_HOLE_WANDA : TABLE_HOLE],
   scaling: { yTop: 350, scaleTop: 0.92, yBottom: 445, scaleBottom: 1.12 },
 
   music: 'school',
@@ -818,7 +924,7 @@ const room: RoomDef = {
     },
     {
       // The clock's second hand.
-      every: [860, 860],
+      every: [1000, 1000],
       run: async (ctx) => {
         const h = ctx.layerObj('second');
         if (h.originX !== 0.5) h.setOrigin(0.5, 0.5).setPosition(SECOND_HAND.x + SECOND_HAND.w / 2, SECOND_HAND.y + SECOND_HAND.h / 2);
