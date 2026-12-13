@@ -1,5 +1,5 @@
 import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
-import { INK, circle, ellipse, group, path, poly, type Pt } from '../../../game/art/toon';
+import { INK, circle, ellipse, group, path, poly, rng, type Pt } from '../../../game/art/toon';
 
 /**
  * The bedroom mouse ("Squeak!"), later a stowaway in Kit's school bag: a
@@ -30,12 +30,15 @@ const M = {
   eye: '#1a1321',
   cheek: '#f58ea5',
   tooth: '#fffaf0',
-  choc: '#5b3019',
-  chocLight: '#7d4527',
+  choc: '#4a2412',
+  chocLight: '#8a4f2c',
   gold: '#f2c84b',
   goldShade: '#c99124',
   goldLight: '#fff2ae',
   goldDark: '#8f6212',
+  foilFold: '#a35d14',
+  foilShine: '#fff8d6',
+  foilBack: '#ffe9a0',
 };
 
 const K = 0.5;
@@ -67,6 +70,8 @@ interface MouseFrame {
   peek: boolean;
   /** Wrapped in the gold chocolate paper. */
   wrapped: boolean;
+  /** Chocolate smeared round the mouth and on a cheek. */
+  choc?: boolean;
   breath: number;
   extra?: string;
 }
@@ -217,11 +222,16 @@ function mouth(x: number, y: number, m: Mouth, front: boolean): string {
   );
 }
 
-function chocSmear(x: number, y: number, s = 1): string {
-  return (
-    path(`M${f1(x - 2.4 * s)} ${f1(y)}q1 -1.6 2.6 -1.2q1.6 -0.6 2.4 0.6q0.4 1.4 -1 1.7q-0.4 1.6 -1.6 0.6q-1.4 0.8 -2.4 -1.7Z`, { fill: M.choc }) +
-    circle(x - 0.6 * s, y - 0.6 * s, 0.5 * s, { fill: M.chocLight })
-  );
+/** A chocolate smear: a wobbly brown blob with a glint, `rx` × `ry`. */
+function chocSmear(x: number, y: number, rx: number, ry: number, seed: number): string {
+  const r = rng(seed);
+  const pts: Pt[] = [];
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const k = 0.75 + r() * 0.45;
+    pts.push([x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k]);
+  }
+  return path(smooth(pts), { fill: M.choc, opacity: 0.92 }) + ellipse(x - rx * 0.35, y - ry * 0.35, rx * 0.28, ry * 0.2, { fill: M.chocLight });
 }
 
 function zees(x: number, y: number, f: number): string {
@@ -238,19 +248,42 @@ function zees(x: number, y: number, f: number): string {
 
 // ---- the gold paper ---------------------------------------------------------------------
 
-/** Crinkly gold foil: facets of light and shade, a shiny ink outline. */
-function foil(pts: Pt[], seed: number): string {
-  const d = poly(pts);
-  const s = [path(d, { fill: M.goldShade }), group(path(d, { fill: M.gold }), about(pts[0][0], pts[0][1], 0.86))];
-  // Facets: light triangles and fold lines between a few outline points.
+/** A crinkled outline: every edge broken into little zig-zags. */
+function crinkle(pts: Pt[], amp: number, seed: number): Pt[] {
+  const r = rng(seed);
+  const out: Pt[] = [];
   const n = pts.length;
-  for (let i = 0; i < n; i += 2) {
+  for (let i = 0; i < n; i++) {
     const a = pts[i];
-    const b = pts[(i + 3 + (seed % 2)) % n];
-    const m: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    s.push(path(`M${f1(a[0])} ${f1(a[1])}L${f1(m[0] + 1.5)} ${f1(m[1] - 1)}`, { stroke: M.goldDark, sw: 0.8 * LW, opacity: 0.7 }));
+    const b = pts[(i + 1) % n];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const k = Math.max(1, Math.round(len / 2.8));
+    const nx = -(b[1] - a[1]) / len;
+    const ny = (b[0] - a[0]) / len;
+    for (let j = 0; j < k; j++) {
+      const t = j / k;
+      const o = j === 0 ? 0 : (j % 2 ? 1 : -0.5) * amp * (0.6 + r() * 0.8);
+      out.push([a[0] + (b[0] - a[0]) * t + nx * o, a[1] + (b[1] - a[1]) * t + ny * o]);
+    }
   }
-  return s.join('') + path(d, { stroke: INK, sw: 1.9 * LW });
+  return out;
+}
+
+/** Crumpled gold foil: a crinkled edge, cel-shaded, with creases — each a
+ *  fold shadow beside a pale shine, the contrast that makes it metal. */
+function foil(pts: Pt[], seed: number, light: Pt, creases: Pt[][], fill = M.gold): string {
+  const d = poly(crinkle(pts, 1.2, seed));
+  const s = [path(d, { fill: M.goldShade }), group(path(d, { fill }), about(light[0], light[1], 0.84))];
+  for (const c of creases) {
+    s.push(path(poly(c, false), { stroke: M.foilFold, sw: 1.1 * LW }));
+    s.push(path(poly(c.map(([x, y]) => [x + 0.8, y - 0.7] as Pt), false), { stroke: M.foilShine, sw: 0.9 * LW }));
+  }
+  return s.join('') + path(d, { stroke: INK, sw: 1.8 * LW });
+}
+
+/** A turned-back corner: the paler reverse of the foil. */
+function foilCorner(pts: Pt[]): string {
+  return path(poly(pts), { fill: M.foilBack, stroke: INK, sw: 1.4 * LW }) + path(poly([pts[0], pts[2]], false), { stroke: M.goldShade, sw: 0.9 * LW });
 }
 
 function glints(pts: Pt[]): string {
@@ -275,6 +308,7 @@ function headSide(fr: MouseFrame): string {
   // The near ear.
   s.push(group(ear(-2.6, -10.8, 7.9, 0.9, 0.7, false), rot(fr.ear, -3, -4)));
   s.push(ellipse(6.8, 2.6, 2.3, 1.3, { fill: M.cheek, opacity: 0.7 }));
+  if (fr.choc) s.push(chocSmear(12, 4.6, 3.6, 2.3, 7), chocSmear(5.8, 2.6, 2.4, 1.6, 9));
   s.push(eye(5.6, -2.6, 2.9, 3.5, fr.eyes, fr.look));
   s.push(mouth(12.6, 4.2, fr.mouth, false));
   // The nose with its twitch, then the whiskers.
@@ -332,15 +366,27 @@ function sideFigure(fr: MouseFrame): string {
     return s.join('');
   }
   if (fr.wrapped) {
+    // Tucked up in the crumpled chocolate paper like a blanket: the lump of
+    // the body, the head on top, the hem pulled up under the chin with its
+    // corner turned back, two paws holding it.
     const br = fr.breath;
+    const b = (y: number) => y - br;
     const s: string[] = [];
-    s.push(tail([[-11, -3], [-18, -1.6], [-24, -3], [-25, -8], [-21, -9.5]], 3.4, 1.4));
-    s.push(foil([[-13, -1], [-15, -9], [-11, -17 - br], [-4, -20.5 - br], [4, -21 - br], [10, -16 - br], [12.5, -8], [10, -1], [2, 0.6], [-7, 0.4]], 1));
-    s.push(glints([[-6, -12 - br], [5, -6]]));
+    s.push(tail([[-12, -2], [-19, -0.6], [-25, -2.4], [-26, -7.4], [-22, -9]], 3.4, 1.4));
+    s.push(
+      foil(
+        [[-14, 0.4], [-16.2, -6], [-14, b(-13)], [-7.5, b(-17)], [2, b(-17.4)], [10.5, b(-13)], [14.6, -7], [14, -1.6], [10, 0.6], [0, 1]],
+        1,
+        [-10, -14],
+        [[[-11, -1.6], [-8.6, -6], [-10.6, -9.4]], [[2.6, -0.6], [5.6, -4.6], [9.6, -5.4]], [[-4, -2], [-1.6, -6.4]]],
+      ),
+    );
     s.push(group(headSide({ ...fr, bob: 0 }), `translate(-6 ${f1(4.5 - br)})`));
-    // Paws clutching the paper's edge under the chin.
-    s.push(foot(9.5, -14 - br, 2.4, 1.6, false, false));
-    s.push(path(`M3 ${f1(-15.5 - br)}Q7 ${f1(-12 - br)} 12 ${f1(-14.5 - br)}`, { stroke: M.goldDark, sw: 1.1 * LW }));
+    s.push(foil([[-14, b(-15.6)], [-4, b(-14.2)], [6, b(-10)], [15.2, b(-6.8)], [15.6, b(-3.2)], [6, b(-5.8)], [-4, b(-10)], [-13.6, b(-11.2)]], 4, [-10, -15], [[[-8, b(-11.6)], [-5.6, b(-14.4)]], [[4, b(-7)], [6.6, b(-9.8)]]]));
+    s.push(foilCorner([[14.6, b(-7)], [20.2, b(-1.4)], [13.2, b(-2.6)]]));
+    // Paws clutching the hem.
+    s.push(foot(10, b(-7.6), 2.4, 1.7, false, false), foot(4.2, b(-10), 2.4, 1.7, false, false));
+    s.push(glints([[-7.5, -4], [11.5, -3]]));
     return s.join('');
   }
   return bodySide(fr) + headSide(fr);
@@ -359,6 +405,7 @@ function headFront(fr: MouseFrame): string {
   s.push(path(`M-5.6 4.6Q0 9.8 5.6 4.6Q4 1.6 0 1.6Q-4 1.6 -5.6 4.6Z`, { fill: M.belly }));
   s.push(path(smooth(HEAD_SHAPE_FRONT), { stroke: INK, sw: 2.2 * LW }));
   s.push(ellipse(-7.2, 3, 2.2, 1.3, { fill: M.cheek, opacity: 0.7 }), ellipse(7.2, 3, 2.2, 1.3, { fill: M.cheek, opacity: 0.7 }));
+  if (fr.choc) s.push(chocSmear(-0.6, 5.6, 4.4, 2.5, 7), chocSmear(7.4, 2.8, 2.5, 1.7, 9));
   s.push(eye(-4.6, -1.8, 2.6, 3.3, fr.eyes, fr.look), eye(4.6, -1.8, 2.6, 3.3, fr.eyes, fr.look));
   s.push(mouth(0, 4.6, fr.mouth, true));
   const ny = 2.4 - fr.nose * 0.6;
@@ -391,13 +438,22 @@ function frontFigure(fr: MouseFrame): string {
   }
   if (fr.wrapped) {
     const br = fr.breath;
-    s.push(tail([[6, -2], [12, -1], [17, -3], [18, -8], [14.5, -9.5]], 3.4, 1.4));
-    s.push(foil([[-12.5, -1], [-14, -9], [-11, -17.5 - br], [-5, -21 - br], [0, -19 - br], [5, -21 - br], [11, -17.5 - br], [14, -9], [12.5, -1], [4, 0.6], [-4, 0.6]], 2));
-    s.push(glints([[-7, -12 - br], [7.5, -6]]));
+    const y = (v: number) => v - br;
+    s.push(tail([[8, -2], [14, -1], [19, -3], [20, -8], [16.5, -9.5]], 3.4, 1.4));
+    s.push(
+      foil(
+        [[-13.4, 0.8], [-15.4, -6.6], [-14, y(-14)], [-8, y(-19)], [0, y(-19.6)], [8, y(-19)], [14, y(-14)], [15.4, -6.6], [13.4, 0.8], [0, 1.2]],
+        2,
+        [-9, -16],
+        [[[-10.4, -1.4], [-7.6, -5.6], [-9.6, -9]], [[3, -0.8], [6.6, -5], [10.6, -6.6]], [[-2.6, -1.6], [0, -6]]],
+      ),
+    );
     s.push(group(headFront({ ...fr, bob: 0 }), `translate(0 ${f1(4 - br)})`));
-    // Paws holding the paper up to the chin, the paper's edge.
-    s.push(foot(-4, -15.4 - br, 2.2, 1.6, false, false), foot(4, -15.4 - br, 2.2, 1.6, false, false));
-    s.push(path(`M-10 ${f1(-16.5 - br)}Q0 ${f1(-12.5 - br)} 10 ${f1(-16.5 - br)}`, { stroke: M.goldDark, sw: 1.1 * LW }));
+    s.push(foil([[-14, y(-14.6)], [0, y(-12.8)], [14, y(-14.6)], [14.4, y(-10.6)], [0, y(-8.8)], [-14.2, y(-10.6)]], 5, [-10, -15], [[[-7, y(-10)], [-5, y(-13)]], [[6, y(-10)], [8.4, y(-13.2)]]]));
+    s.push(foilCorner([[-14.2, y(-14.8)], [-19.2, y(-7.6)], [-12.2, y(-9.4)]]));
+    // Paws holding the hem up on both sides of the chin.
+    s.push(foot(-7.4, y(-12.6), 2.3, 1.7, false, false), foot(7.4, y(-12.6), 2.3, 1.7, false, false));
+    s.push(glints([[-6.5, -4], [9.5, -3]]));
     return s.join('');
   }
   s.push(tailFront(fr));
@@ -440,10 +496,19 @@ function backFigure(fr: MouseFrame): string {
   }
   if (fr.wrapped) {
     const br = fr.breath;
-    s.push(foil([[-12.5, -1], [-14, -9], [-11, -17.5 - br], [-5, -21 - br], [5, -21 - br], [11, -17.5 - br], [14, -9], [12.5, -1], [0, 0.6]], 3));
-    s.push(glints([[6, -13 - br]]));
+    const y = (v: number) => v - br;
+    s.push(
+      foil(
+        [[-13.4, 0.8], [-15.4, -6.6], [-14, y(-14)], [-8, y(-19)], [0, y(-19.6)], [8, y(-19)], [14, y(-14)], [15.4, -6.6], [13.4, 0.8], [0, 1.2]],
+        3,
+        [-9, -16],
+        [[[-9.6, -1.4], [-6.6, -6], [-8.6, -10]], [[4, -0.8], [7.6, -5.4], [11, -7]]],
+      ),
+    );
     s.push(headBack({ ...fr, bob: 0 }, 4 - br));
-    s.push(tail([[3, -2], [8, 0.4], [15, -0.6], [18.5, -5], [15.5, -7.5]], 3.4, 1.4));
+    s.push(foil([[-14, y(-14.6)], [0, y(-13.4)], [14, y(-14.6)], [14.4, y(-10.6)], [0, y(-9.4)], [-14.2, y(-10.6)]], 6, [-10, -15], [[[-5, y(-10.4)], [-3, y(-13.4)]]]));
+    s.push(glints([[7, -4]]));
+    s.push(tail([[3, -2], [8, -0.4], [15, -1.2], [18.5, -5.4], [15.5, -8]], 3.4, 1.4));
     return s.join('');
   }
   const [l, r] = [fr.feet[0], fr.feet[1]];
@@ -453,7 +518,7 @@ function backFigure(fr: MouseFrame): string {
   s.push(headBack(fr));
   // The tail comes towards us and curls on the floor.
   const w = Math.sin(fr.tail);
-  s.push(tail([[0, -6 + b], [1, -1], [7, 1], [14, 0.4 + w * 0.6], [18.5, -4 + w], [16, -8 + w]]));
+  s.push(tail([[0, -6 + b], [1, -2.4], [7, -0.6], [14, -1.2 + w * 0.6], [18.5, -5.4 + w], [16, -9.2 + w]]));
   return s.join('');
 }
 
@@ -544,21 +609,16 @@ function wrappedFrame(view: View, f: number): MouseFrame {
   const fr = base();
   fr.wrapped = true;
   fr.breath = [0, 0.6, 1, 0.6][f];
-  fr.eyes = f === 2 ? 'half' : 'shut';
+  // Fast asleep: relaxed closed eyes, a contented smile, chocolate round
+  // the mouth and on a cheek, the "z"s rising.
+  fr.eyes = 'shut';
   fr.mouth = 'smile';
-  fr.head.tilt = view === 'back' ? -6 : -8;
-  fr.ear = -6;
+  fr.choc = true;
+  fr.head.tilt = view === 'back' ? -6 : view === 'side' ? -8 : -5;
+  fr.ear = -6 + (f === 2 ? 3 : 0);
   fr.whisk = 6;
-  // Chocolate round the mouth and on a cheek, the sleepy "z"s.
-  const hx = view === 'side' ? HEAD_SIDE[0] - 6 : 0;
-  const hy = (view === 'side' ? HEAD_SIDE[1] : HEAD_FRONT[1]) + 4 - fr.breath;
-  fr.extra =
-    view === 'back'
-      ? zees(9, -40, f)
-      : group(
-          view === 'side' ? chocSmear(12.5, 5.6, 0.9) + chocSmear(5, 3.8, 0.7) : chocSmear(-3.2, 6.6, 0.9) + chocSmear(6.5, 4.5, 0.7) + circle(3, 8.4, 0.7, { fill: M.choc }),
-          `translate(${f1(hx)} ${f1(hy)}) rotate(${f1(fr.head.tilt)})`,
-        ) + zees(view === 'side' ? 14 : 10, -38, f);
+  fr.nose = f === 2 ? 0.5 : 0;
+  fr.extra = zees(view === 'side' ? 14 : view === 'back' ? 9 : 10, view === 'back' ? -40 : -38, f);
   return fr;
 }
 

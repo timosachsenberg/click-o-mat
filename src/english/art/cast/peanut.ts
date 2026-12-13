@@ -84,6 +84,8 @@ export interface PeanutFrame {
   dusty?: boolean;
   /** Extra art over everything, in body coordinates (puffs, sparkles…). */
   extra?: (view: View) => string;
+  /** Extra art behind him (ripples round his feet seen from behind…). */
+  under?: (view: View) => string;
 }
 
 interface Ink {
@@ -277,12 +279,14 @@ function headSide(fr: PeanutFrame, col: typeof P, X: Ink): string {
   // Wet shine on the crown.
   s.push(path('M-11 -9Q-6 -16 3 -16.5', { stroke: P.shine, sw: 2.2 * X.lw, opacity: fr.dusty ? 0 : 0.75 }));
   s.push(tuft(-1, -18, X, col, 1));
-  // The big ear lies against the side of the head, behind the eye.
-  s.push(group(earShape(EAR_SIDE, true, col, X, -8.5, -1), `${rot(-fr.ear, 0.5, -2)} ${about(0.5, -2, fr.earScale)}`));
-  if (!fr.dusty) s.push(ellipse(9, 8, 3.6, 2.2, { fill: P.cheek, opacity: 0.55 }));
-  s.push(mouthAt(12.5, 9, fr.mouth, X, 3));
+  // The big ear lies against the back of the head, well behind the eye.
+  s.push(group(group(earShape(EAR_SIDE, true, col, X, -8.5, -1), 'translate(-3.4 0)'), `${rot(-fr.ear, -2.9, -2)} ${about(-2.9, -2, fr.earScale)}`));
+  if (!fr.dusty) s.push(ellipse(8.4, 9, 3.6, 2.2, { fill: P.cheek, opacity: 0.55 }));
+  s.push(mouthAt(12.8, 9.6, fr.mouth, X, 3));
   s.push(trunk(fr, col, X));
-  s.push(eye(8, -3.5, 5.4, 6.9, fr.eyes, fr.look, X, col));
+  // The eye is as enormous as from the front: a tall oval from the brow
+  // down to the trunk's root.
+  s.push(eye(8.4, -4.4, 7.4, 9.6, fr.eyes, fr.look, X, col));
   return s.join('');
 }
 
@@ -306,17 +310,35 @@ function headFront(fr: PeanutFrame, col: typeof P, X: Ink): string {
   return s.join('');
 }
 
+/** An ear from behind: the shade-toned back, a light rim along its upper
+ *  edge and a sliver of the pink front curling round the outer edge. */
+function earBack(col: typeof P, X: Ink): string {
+  const d = smooth(EAR_FRONT);
+  return (
+    path(d, { fill: col.ear }) +
+    group(path(d, { fill: col.shade }), about(-11.5, -1, 0.87)) +
+    path('M-13.4 -11.4Q-21 -16.4 -29.4 -11.2', { stroke: col.light, sw: 1.7 * X.lw, opacity: 0.9 }) +
+    path(d, { stroke: INK, sw: 2.2 * X.lw })
+  );
+}
+
+/** Cel shading for the views from behind: the lit copy shrinks further
+ *  towards the upper left, so the lower right falls clearly into shade. */
+function shadedBack(d: string, col: typeof P, ax: number, ay: number, sw: number): string {
+  return path(d, { fill: col.shade }) + group(path(d, { fill: col.grey }), about(ax, ay, 0.78)) + path(d, { stroke: INK, sw });
+}
+
 function headBack(fr: PeanutFrame, col: typeof P, X: Ink): string {
   const s: string[] = [];
   // A raised trunk shows above the head, behind it.
   if (fr.bell) s.push(trunk(fr, col, X));
   const head = ellD(0, 0, 19.5, 18.6);
-  s.push(shaded(head, col.grey, col.shade, -8, -9, 0.86, 2.2 * X.lw));
+  s.push(shadedBack(head, col, -12, -13, 2.2 * X.lw));
+  s.push(path('M-12 -9Q-7 -16 1 -17', { stroke: P.shine, sw: 2.2 * X.lw, opacity: fr.dusty ? 0 : 0.6 }));
   s.push(tuft(0, -18.4, X, col));
-  // Ears from behind: grey backs, a rim of pink at the edge.
   const sc = fr.earScale;
   for (const m of [1, -1]) {
-    const e = group(earShape(EAR_FRONT, false, col, X, -23, -1), m < 0 ? 'scale(-1 1)' : undefined);
+    const e = group(earBack(col, X), m < 0 ? 'scale(-1 1)' : undefined);
     s.push(group(e, `${rot(m * fr.ear, m * -13, -2)} ${about(m * -13, -2, sc)}`));
   }
   return s.join('');
@@ -370,7 +392,7 @@ const SIT_FRONT: Pt = [0, -39];
 /** Peanut in design units (ground at y = 0). */
 export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, detail: true }): string {
   const col = fr.dusty ? { ...P, ...DUST } : P;
-  const s: string[] = [];
+  const s: string[] = fr.under ? [fr.under(view)] : [];
   const b = fr.bob;
   const L = fr.legs;
   if (view === 'side') {
@@ -424,14 +446,14 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
     if (!fr.sit) {
       s.push(legAt(-6, -11 + b, L[2], col, X, true, 'none', false, 10));
       s.push(legAt(6, -11 + b, L[3], col, X, true, 'none', false, 10));
-      s.push(shaded(ellD(0, -17 + b, 17.5, 13.4), col.grey, col.shade, -8, -24 + b, 0.85, 2.2 * X.lw));
+      s.push(shadedBack(ellD(0, -17 + b, 17.5, 13.4), col, -11, -26 + b, 2.2 * X.lw));
       s.push(legAt(-8.6, -10 + b, L[0], col, X, false, 'none', false, 10));
       s.push(legAt(8.6, -10 + b, L[1], col, X, false, 'none', false, 10));
       s.push(tail(0, -14 + b, fr.tail, col, X, fr.tail >= 0 ? 1 : -1, 1));
       const [hx, hy] = HEAD_FRONT;
       s.push(group(headBack(fr, col, X), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
     } else {
-      s.push(shaded(ellD(0, -15, 15, 14), col.grey, col.shade, -7, -23, 0.85, 2.2 * X.lw));
+      s.push(shadedBack(ellD(0, -15, 15, 14), col, -10, -25, 2.2 * X.lw));
       s.push(tail(0, -5, fr.tail, col, X, fr.tail >= 0 ? 1 : -1, 0.5));
       const [hx, hy] = SIT_FRONT;
       s.push(group(headBack(fr, col, X), `translate(${f1(hx + fr.head.dx)} ${f1(hy + fr.head.dy)}) rotate(${fr.head.tilt})`));
@@ -648,15 +670,18 @@ function sneezeFrame(view: View, f: number, X: Ink): PeanutFrame {
       return dustPuff(hx + fr.head.dx + tip[0] + (v === 'side' ? 2 : 0), hy + fr.head.dy + tip[1] - (v === 'side' ? 7 : 11), 13, 0.35, X, 3);
     };
   } else {
-    // Dazed, the cloud drifting away.
+    // Dazed (held for frames 2–5, so a longer animate stays one ACHOO), the
+    // cloud drifting away and thinning.
+    const k = (f - 2) / 3;
     fr.head = { dx: 0, dy: 1, tilt: view === 'side' ? 4 : -4 };
     fr.trunk = trunkFor(view, 'droop');
-    fr.eyes = 'half';
+    fr.eyes = f === 4 ? 'blink' : 'half';
     fr.mouth = 'smile';
-    fr.ear = 10;
+    fr.ear = 10 - k * 4;
+    const t = 0.85 + k * 0.25;
     fr.extra = (v) => {
-      if (v === 'back') return dustPuff(hx, hy - 34, 12, 1, X, 5);
-      return dustPuff(hx + (v === 'side' ? 30 : 4), hy - (v === 'side' ? 20 : 30), 12, 1, X, 5);
+      if (v === 'back') return dustPuff(hx + k * 2, hy - 34 - k * 5, 12, t, X, 5);
+      return dustPuff(hx + (v === 'side' ? 29 + k : 4 + k * 2), hy - (v === 'side' ? 20 + k * 6 : 30 + k * 5), 12, t, X, 5);
     };
   }
   return fr;
@@ -712,8 +737,14 @@ function drinkFrame(view: View, f: number): PeanutFrame {
   fr.tail = f ? 1 : -1;
   fr.bob = f ? 0.4 : 0;
   const [hx, hy] = view === 'side' ? HEAD_SIDE : HEAD_FRONT;
+  // From behind: the ripples spread out on both sides of him.
+  fr.under = (v) =>
+    v === 'back'
+      ? ellipse(0, -5, 25 + f * 2, 3.6 + f * 0.4, { stroke: '#7fd0f0', sw: 1.8, opacity: 0.9 }) +
+        ellipse(0, -5, 31 + f * 2, 4.6 + f * 0.4, { stroke: '#7fd0f0', sw: 1.3, opacity: 0.55 })
+      : '';
   fr.extra = (v) => {
-    if (v === 'back') return '';
+    if (v === 'back') return f ? circle(-27, -12, 1.4, { fill: '#9fe0fa', stroke: INK, sw: 0.6 }) + circle(26, -15, 1.1, { fill: '#9fe0fa', stroke: INK, sw: 0.6 }) : '';
     // Ripples where the tip dips in, and a gulp travelling up the trunk.
     const tip = fr.trunk[fr.trunk.length - 1];
     const x = hx + fr.head.dx + tip[0] + (view === 'side' ? 1 : 0);
@@ -779,7 +810,7 @@ export const PEANUT_TINY: SvgActorAsset = {
     walk: { frames: 6, frameRate: 12 },
     talk: { frames: 4, frameRate: 8 },
     sniff: { frames: 4, frameRate: 8 },
-    sneeze: { frames: 3, frameRate: 6 },
+    sneeze: { frames: 6, frameRate: 6 }, // wind-up, CHOO, dazed ×4: one ACHOO a second
     dusty: { frames: 4, frameRate: 4 },
     coin: { frames: 2, frameRate: 3 },
     toot: { frames: 2, frameRate: 14 },

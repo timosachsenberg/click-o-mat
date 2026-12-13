@@ -545,14 +545,54 @@ function band2(a: Pt, b: Pt, w: number, fill: string): string {
   return path(poly([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]]), { fill });
 }
 
-/** A leg: skin to below the knee, then the knee sock with a contrast
- *  stripe at the top. */
-function leg(l: KitRig['legs'][number], sock: string, stripe: string, dark = false): string {
+/** A leg: bare knee under the skirt, then the knee sock — straight-topped,
+ *  just under the knee, with a contrasting cuff. */
+function leg(l: KitRig['legs'][number], sock: string, cuff: string, dark = false): string {
   const dk = (c: string) => (dark ? mix(c, INK, 0.22) : c);
-  const t = 0.24;
-  const sockTop: Pt = [l.knee[0] + (l.ankle[0] - l.knee[0]) * t, l.knee[1] + (l.ankle[1] - l.knee[1]) * t];
-  const band: Pt = [l.knee[0] + (l.ankle[0] - l.knee[0]) * (t + 0.08), l.knee[1] + (l.ankle[1] - l.knee[1]) * (t + 0.08)];
-  return limb([l.hip, l.knee, sockTop, l.ankle], 5.6, [dk(C.skin), dk(C.skin), dk(sock)]) + band2(sockTop, band, 5.6, dk(stripe));
+  const at = (t: number): Pt => [l.knee[0] + (l.ankle[0] - l.knee[0]) * t, l.knee[1] + (l.ankle[1] - l.knee[1]) * t];
+  const top = at(0.08);
+  const cuffEnd = at(0.08 + 2.6 / SHIN);
+  const ux = (l.ankle[0] - l.knee[0]) / SHIN;
+  const uy = (l.ankle[1] - l.knee[1]) / SHIN;
+  // A line across the shin, `h` either side of the bone (3.9 reaches the
+  // leg's ink outline).
+  const across = (p: Pt, h: number) => `M${(p[0] + uy * h).toFixed(1)} ${(p[1] - ux * h).toFixed(1)}L${(p[0] - uy * h).toFixed(1)} ${(p[1] + ux * h).toFixed(1)}`;
+  return (
+    limb([l.hip, l.knee, l.ankle], 5.6, [dk(C.skin), dk(C.skin)]) +
+    band2(top, l.ankle, 5.6, dk(sock)) +
+    band2(top, cuffEnd, 5.6, dk(cuff)) +
+    path(across(cuffEnd, 2.7), { stroke: mix(dk(sock), INK, 0.4), sw: 0.7 }) +
+    path(across(top, 3.9), { stroke: INK, sw: 1.3 })
+  );
+}
+
+/** Rotate local hand coordinates (x along the forearm, towards the
+ *  fingertips) into the frame at `c`. */
+function handGroup(c: Pt, ux: number, uy: number, inner: string): string {
+  const a = (Math.atan2(uy, ux) * 180) / Math.PI;
+  return group(inner, `translate(${c[0].toFixed(1)} ${c[1].toFixed(1)}) rotate(${a.toFixed(1)})`);
+}
+
+/** A skin shape with its cel shade: the lit copy shrinks towards the
+ *  frame's upper left, whatever way the hand is turned. */
+function handSkin(pts: Pt[], ux: number, uy: number, dk: (c: string) => string, sw: number): string {
+  const d = smoothClosed(pts);
+  // The frame's upper left (-1, -1.2) in hand-local coordinates.
+  const lx = -1 * ux + -1.2 * uy;
+  const ly = uy - 1.2 * ux;
+  return path(d, { fill: dk(C.skinShade) }) + group(path(d, { fill: dk(C.skin) }), about(lx, ly, 0.78)) + path(d, { stroke: INK, sw });
+}
+
+/** A little mitten of a hand peeking out of the big sleeve. */
+function mitten(c: Pt, ux: number, uy: number, dk: (c: string) => string): string {
+  const pts: Pt[] = [[-3.2, -2.7], [0.6, -3], [2.9, -2.1], [3.7, 0.2], [2.9, 2.4], [0.4, 3.1], [-3.2, 2.7]];
+  return handGroup(c, ux, uy, handSkin(pts, ux, uy, dk, 1.7) + path('M2.4 -0.9L3.6 -0.8M2.4 1L3.5 1.1', { stroke: dk(C.skinShade), sw: 0.75 }));
+}
+
+/** The open palm of the talking hand: one simple mitten with a thumb. */
+function palm(c: Pt, ux: number, uy: number, dk: (c: string) => string): string {
+  const pts: Pt[] = [[0, -2.7], [1.6, -3.1], [2.6, -5.5], [4.3, -5.6], [4.7, -3.4], [6.8, -2.8], [7.8, -0.5], [7.4, 2], [5.8, 3.2], [2.6, 3.2], [0, 2.7]];
+  return handGroup(c, ux, uy, handSkin(pts, ux, uy, dk, OUT) + path('M7.5 -1.2L5.7 -1.1M7.5 0.9L5.7 0.9', { stroke: dk(C.skinShade), sw: 0.85 }));
 }
 
 /** A sleeve one size too big: it swallows half the hand. */
@@ -561,24 +601,11 @@ function arm(a: KitRig['arms'][number], dark = false, wave = false): string {
   const dx = a.hand[0] - a.elbow[0];
   const dy = a.hand[1] - a.elbow[1];
   const len = Math.hypot(dx, dy) || 1;
-  const out = wave ? 4.2 : 2.4;
-  const hand: Pt = [a.hand[0] + (dx / len) * out, a.hand[1] + (dy / len) * out];
+  const ux = dx / len;
+  const uy = dy / len;
   let s = '';
-  if (wave) {
-    // An open hand, fingers spread, past the cuff.
-    const base = Math.atan2(dy, dx);
-    for (const k of [-0.95, -0.32, 0.32, 0.95]) {
-      const ang = base + k;
-      const tip: Pt = [hand[0] + Math.cos(ang) * 3.6, hand[1] + Math.sin(ang) * 3.6];
-      s += path(`M${hand[0].toFixed(1)} ${hand[1].toFixed(1)}L${tip[0].toFixed(1)} ${tip[1].toFixed(1)}`, { stroke: INK, sw: 3.6 });
-    }
-    for (const k of [-0.95, -0.32, 0.32, 0.95]) {
-      const ang = base + k;
-      const tip: Pt = [hand[0] + Math.cos(ang) * 3.6, hand[1] + Math.sin(ang) * 3.6];
-      s += path(`M${hand[0].toFixed(1)} ${hand[1].toFixed(1)}L${tip[0].toFixed(1)} ${tip[1].toFixed(1)}`, { stroke: dk(C.skin), sw: 1.6 });
-    }
-  }
-  s += circle(hand[0], hand[1], 3, { fill: dk(C.skin), stroke: INK, sw: OUT });
+  // The hand first: the cuff covers its root.
+  s += wave ? palm([a.hand[0] + ux * 3.2, a.hand[1] + uy * 3.2], ux, uy, dk) : mitten([a.hand[0] + ux * 4.9, a.hand[1] + uy * 4.9], ux, uy, dk);
   s += limb([a.shoulder, a.elbow, a.hand], 7, [dk(C.blazer), dk(C.blazer)]);
   // The cuff: a slightly wider, lighter band at the sleeve's end.
   const cuff: Pt = [a.hand[0] - (dx / len) * 1.6, a.hand[1] - (dy / len) * 1.6];
@@ -621,7 +648,7 @@ function skirtSide(r: KitRig): string {
 /** The blazer from the front (or back): boxy and long, collar and badge. */
 function blazerFront(o: KitOpts, r: KitRig, back: boolean): string {
   const T = r.hipY - 24 - r.breath * 0.7;
-  const body: Pt[] = [[CX - 12.5, T + 0.8], [CX - 5, T - 1.6], [CX + 5, T - 1.6], [CX + 12.5, T + 0.8], [CX + 14.2, T + 6], [CX + 13.8, T + 25.5], [CX - 13.8, T + 25.5], [CX - 14.2, T + 6]];
+  const body: Pt[] = [[CX - 12.5, T + 0.8], [CX - 6, T - 1.6], [CX + 6, T - 1.6], [CX + 12.5, T + 0.8], [CX + 14.2, T + 6], [CX + 13.8, T + 25.5], [CX - 13.8, T + 25.5], [CX - 14.2, T + 6]];
   const id = back ? 'kitBlzB' : 'kitBlzF';
   const s: string[] = [`<defs><clipPath id="${id}"><path d="${poly(body)}"/></clipPath></defs>`];
   s.push(path(poly(body), { fill: C.blazer }));
@@ -635,27 +662,34 @@ function blazerFront(o: KitOpts, r: KitRig, back: boolean): string {
     return s.join('');
   }
   // Shirt in the V, then the tie (clipped to the V).
-  const vee: Pt[] = [[CX - 5, T - 1.6], [CX + 5, T - 1.6], [CX, T + 15]];
+  const vee: Pt[] = [[CX - 6, T - 1.6], [CX + 6, T - 1.6], [CX + 3.4, T + 10.5], [CX, T + 16], [CX - 3.4, T + 10.5]];
   s.push(path(poly(vee), { fill: C.shirt }));
+  s.push(path(poly([[CX + 1, T - 1.6], [CX + 6, T - 1.6], [CX + 3.4, T + 10.5], [CX, T + 16]]), { fill: C.shirtShade, opacity: 0.6 }));
   if (o.tie) {
+    // A proper school tie: a fat knot and a wide striped blade.
     s.push(`<defs><clipPath id="kitVee"><path d="${poly(vee)}"/></clipPath></defs>`);
     s.push(
       group(
-        path(poly([[CX - 1.4, T + 3], [CX + 1.4, T + 3], [CX + 3, T + 14], [CX, T + 17], [CX - 3, T + 14]]), { fill: `url(${STRIPES})`, stroke: INK, sw: 1.1 }),
+        path(poly([[CX - 1.9, T + 3.6], [CX + 1.9, T + 3.6], [CX + 3.2, T + 13.6], [CX, T + 17], [CX - 3.2, T + 13.6]]), { fill: `url(${STRIPES})`, stroke: INK, sw: 1.3 }),
         undefined,
         'clip-path="url(#kitVee)"'
       )
     );
-    s.push(path(poly([[CX - 2.2, T - 0.4], [CX + 2.2, T - 0.4], [CX + 1.4, T + 3.2], [CX - 1.4, T + 3.2]]), { fill: C.red, stroke: INK, sw: 1.1 }));
+    s.push(path(poly([[CX - 2.9, T - 0.2], [CX + 2.9, T - 0.2], [CX + 2, T + 4.4], [CX - 2, T + 4.4]]), { fill: C.red, stroke: INK, sw: 1.3 }));
+    s.push(path(`M${CX - 1.4} ${T + 0.8}L${CX + 1} ${T + 3.6}`, { stroke: C.yellow, sw: 1.1 }));
   } else {
-    s.push(circle(CX, T + 3.5, 0.6, { fill: C.shirtShade }));
+    // An open collar: a sliver of neck in the shadow of the chin, a button.
+    s.push(path(poly([[CX - 2.6, T - 1.6], [CX + 2.6, T - 1.6], [CX, T + 2.4]]), { fill: C.skinShade }));
+    s.push(path(`M${CX - 2.6} ${T - 1.6}L${CX} ${T + 2.4}L${CX + 2.6} ${T - 1.6}`, { stroke: INK, sw: 0.8 }));
+    s.push(circle(CX, T + 4.4, 0.65, { fill: '#b9b2a4' }));
   }
   // Lapels, notched.
-  s.push(path(poly([[CX - 5, T - 1.6], [CX - 9.5, T + 1.4], [CX - 7, T + 4.6], [CX - 8.6, T + 6.6], [CX - 0.6, T + 15.4]]), { fill: C.blazerLight, stroke: INK, sw: 1.3 }));
-  s.push(path(poly([[CX + 5, T - 1.6], [CX + 9.5, T + 1.4], [CX + 7, T + 4.6], [CX + 8.6, T + 6.6], [CX + 0.6, T + 15.4]]), { fill: mix(C.blazerLight, C.blazerShade, 0.5), stroke: INK, sw: 1.3 }));
-  // White collar points over the lapels.
-  s.push(path(poly([[CX - 0.3, T + 0.6], [CX - 5, T - 2.2], [CX - 3.6, T + 3.6]]), { fill: C.shirt, stroke: INK, sw: 1.1 }));
-  s.push(path(poly([[CX + 0.3, T + 0.6], [CX + 5, T - 2.2], [CX + 3.6, T + 3.6]]), { fill: C.shirtShade, stroke: INK, sw: 1.1 }));
+  s.push(path(poly([[CX - 6, T - 1.6], [CX - 10, T + 1.2], [CX - 7.6, T + 4.6], [CX - 9.2, T + 6.8], [CX - 0.6, T + 15.8], [CX - 3.4, T + 10.5]]), { fill: C.blazerLight, stroke: INK, sw: 1.3 }));
+  s.push(path(poly([[CX + 6, T - 1.6], [CX + 10, T + 1.2], [CX + 7.6, T + 4.6], [CX + 9.2, T + 6.8], [CX + 0.6, T + 15.8], [CX + 3.4, T + 10.5]]), { fill: mix(C.blazerLight, C.blazerShade, 0.5), stroke: INK, sw: 1.3 }));
+  // White collar points over the lapels, open at the throat (or round the knot).
+  const gap = o.tie ? 2.6 : 2.2;
+  s.push(path(poly([[CX - gap, T - 1.2], [CX - 6.4, T - 2.6], [CX - 4.2, T + 4]]), { fill: C.shirt, stroke: INK, sw: 1 }));
+  s.push(path(poly([[CX + gap, T - 1.2], [CX + 6.4, T - 2.6], [CX + 4.2, T + 4]]), { fill: C.shirtShade, stroke: INK, sw: 1 }));
   // Buttons, pockets and the school badge: a yellow sun on a red shield.
   for (const y of [18, 22.5]) s.push(circle(CX + 0.6, T + y, 1.1, { fill: C.gold, stroke: INK, sw: 0.7 }));
   s.push(path(`M${CX - 12} ${T + 19.5}h6.5M${CX + 6} ${T + 19.5}h6`, { stroke: INK, sw: 1.1 }));
@@ -682,7 +716,10 @@ function blazerSide(o: KitOpts, r: KitRig): string {
   s.push(group(path(poly([[CX - 12, T - 3], [CX - 3, T - 3], [CX - 4, T + 27], [CX - 12, T + 27]]), { fill: C.blazerShade }), undefined, 'clip-path="url(#kitBlzS)"'));
   // Shirt front and tie peeking out at the chest.
   s.push(path(poly([[CX + 4, T - 1], [CX + 7.6, T + 1.6], [CX + 8.6, T + 10], [CX + 6.4, T + 9]]), { fill: C.shirt, stroke: INK, sw: 1 }));
-  if (o.tie) s.push(path(poly([[CX + 6.2, T + 1.5], [CX + 8, T + 2], [CX + 8.8, T + 10.5], [CX + 7.2, T + 11]]), { fill: `url(${STRIPES})`, stroke: INK, sw: 1 }));
+  if (o.tie) {
+    s.push(path(poly([[CX + 6, T + 1.4], [CX + 8.6, T + 1.8], [CX + 10.8, T + 11.6], [CX + 9.2, T + 13.8], [CX + 7.2, T + 11.8]]), { fill: `url(${STRIPES})`, stroke: INK, sw: 1.2 }));
+    s.push(path(poly([[CX + 5.2, T - 0.8], [CX + 8.2, T - 0.4], [CX + 8.4, T + 2.4], [CX + 5.8, T + 2.6]]), { fill: C.red, stroke: INK, sw: 1.2 }));
+  }
   s.push(path(poly([[CX + 3, T - 1.2], [CX + 7, T + 1.4], [CX + 5, T + 4]]), { fill: C.shirt, stroke: INK, sw: 1 }));
   s.push(path(`M${CX + 4.4} ${T + 4}L${CX + 6.6} ${T + 13}`, { stroke: INK, sw: 1.1 }));
   s.push(path(`M${CX + 1} ${T + 19.5}h7`, { stroke: INK, sw: 1.1 }));
@@ -690,45 +727,101 @@ function blazerSide(o: KitOpts, r: KitRig): string {
   return s.join('');
 }
 
-/** Grandma's scarf: wrapped once round the neck, two long fringed ends. */
+/** Grandma's very, very long scarf: wrapped round the neck like a rolled
+ *  collar and knotted on Kit's right; one fringed end hangs down her front,
+ *  the other is flung over her left shoulder and hangs down her back. So the
+ *  tie still shows in the V (`kit-tie-scarf`), the school badge stays clear,
+ *  and the scarf reads from behind and in profile too. */
+const SCARF = `url(${STRIPES})`;
+
+function fringe(x0: number, x1: number, y: number, n = 4): string {
+  return [...Array(n).keys()]
+    .map((i) => {
+      const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
+      return path(`M${x.toFixed(1)} ${y.toFixed(1)}v2.6`, { stroke: i % 2 ? C.yellow : C.red, sw: 1.2 });
+    })
+    .join('');
+}
+
+/** A straight scarf end from `top` (centre of its upper edge) at angle `a`
+ *  (0 = straight down, as `step`), `w` wide and `len` long, fringed. */
+function scarfEnd(top: Pt, a: number, w: number, len: number): string {
+  const tip = step(top, len, a);
+  const n = [(Math.cos(a) * w) / 2, (-Math.sin(a) * w) / 2];
+  const end: Pt[] = [[top[0] - n[0], top[1] - n[1]], [top[0] + n[0], top[1] + n[1]], [tip[0] + n[0], tip[1] + n[1]], [tip[0] - n[0], tip[1] - n[1]]];
+  const fr = [0, 1, 2].map((i) => {
+    const k = (i + 0.5) / 3 - 0.5;
+    const x = tip[0] + n[0] * 2 * k;
+    const y = tip[1] + n[1] * 2 * k;
+    const e = step([x, y], 2.6, a);
+    return path(`M${x.toFixed(1)} ${y.toFixed(1)}L${e[0].toFixed(1)} ${e[1].toFixed(1)}`, { stroke: i % 2 ? C.yellow : C.red, sw: 1.2 });
+  });
+  return fr.join('') + path(poly(end), { fill: SCARF, stroke: INK, sw: 1.4 });
+}
+
+/** The scarf under the arms (front and back views). */
 function scarfFront(r: KitRig, back: boolean): string {
   const T = r.hipY - 24 - r.breath * 0.7;
-  const sw = r.sway * 1.4;
-  const fill = `url(${STRIPES})`;
   if (back) {
-    return path(smoothClosed([[CX - 11, T - 1.5], [CX, T - 0.5], [CX + 11, T - 1.5], [CX + 12.5, T + 2.5], [CX, T + 4.8], [CX - 12.5, T + 2.5]]), { fill, stroke: INK, sw: 1.6 });
+    // A thick roll below the hair, gathered towards the knot on her right.
+    return (
+      path(smoothClosed([[CX - 11.5, T - 3.2], [CX, T - 2.2], [CX + 11.5, T - 3.2], [CX + 13.4, T + 1.6], [CX + 9, T + 4.6], [CX, T + 5.6], [CX - 12.4, T + 2.4]]), { fill: SCARF, stroke: INK, sw: 1.6 }) +
+      path(`M${CX + 4} ${T + 4.8}Q${CX + 8} ${T + 2.8} ${CX + 11.4} ${T - 1.6}`, { stroke: INK, sw: 1 })
+    );
   }
-  const fringe = (x0: number, x1: number, y: number) =>
-    [0, 1, 2, 3].map((i) => {
-      const x = x0 + ((x1 - x0) * (i + 0.5)) / 4;
-      return path(`M${x.toFixed(1)} ${y.toFixed(1)}v2.4`, { stroke: i % 2 ? C.yellow : C.red, sw: 1.1 });
-    }).join('');
-  const endA: Pt[] = [[CX - 7.6, T + 1], [CX - 1.8, T + 1.5], [CX - 2.8 + sw, T + 22], [CX - 8.8 + sw, T + 21.4]];
-  const endB: Pt[] = [[CX - 2.4, T + 2], [CX + 3.4, T + 1.6], [CX + 3.6 + sw * 0.7, T + 18.4], [CX - 2 + sw * 0.7, T + 18.8]];
+  const sw = r.sway * 1.4;
   return (
-    fringe(CX - 8.8 + sw, CX - 2.8 + sw, T + 21.6) +
-    path(poly(endA), { fill, stroke: INK, sw: 1.4 }) +
-    fringe(CX - 2 + sw * 0.7, CX + 3.6 + sw * 0.7, T + 18.6) +
-    path(poly(endB), { fill, stroke: INK, sw: 1.4 }) +
-    path(smoothClosed([[CX - 9.5, T - 2.6], [CX, T - 1.4], [CX + 9.5, T - 2.6], [CX + 10.4, T + 1.4], [CX, T + 4], [CX - 10.4, T + 1.4]]), { fill, stroke: INK, sw: 1.6 }) +
+    // The front end hangs from the knot, between her arm and the tie.
+    fringe(CX - 9.6 + sw, CX - 4.4 + sw, T + 22.6) +
+    path(poly([[CX - 8.4, T + 2], [CX - 3.4, T + 2], [CX - 4.3 + sw, T + 22.8], [CX - 9.7 + sw, T + 22.4]]), { fill: SCARF, stroke: INK, sw: 1.4 }) +
+    // The roll round the neck, tucked under her chin.
+    path(smoothClosed([[CX - 10.5, T - 4.2], [CX - 4, T - 3.6], [CX + 4, T - 3.6], [CX + 10.5, T - 4.2], [CX + 11.2, T - 0.2], [CX + 5, T + 1.2], [CX - 5, T + 1.2], [CX - 11.2, T - 0.2]]), { fill: SCARF, stroke: INK, sw: 1.6 }) +
+    path(`M${CX + 5.5} ${T - 3.4}Q${CX + 7.4} ${T - 1.6} ${CX + 6.6} ${T + 0.8}`, { stroke: INK, sw: 0.9 }) +
     // The knot.
-    path(smoothClosed([[CX - 5, T + 0.2], [CX + 0.4, T - 0.2], [CX + 1, T + 4.2], [CX - 4.6, T + 4.6]]), { fill, stroke: INK, sw: 1.3 })
+    path(smoothClosed([[CX - 9.6, T - 1.6], [CX - 4, T - 2], [CX - 3, T + 2.6], [CX - 8.8, T + 3.8]]), { fill: SCARF, stroke: INK, sw: 1.4 })
   );
+}
+
+/** The other end, flung over her left shoulder: drawn over the arms. */
+function scarfOver(r: KitRig, back: boolean): string {
+  const T = r.hipY - 24 - r.breath * 0.7;
+  if (!back) {
+    // From the front only the bit lying on the shoulder shows.
+    return (
+      path(smoothClosed([[CX + 8, T - 4.6], [CX + 12.6, T - 5.2], [CX + 16.8, T - 3], [CX + 18, T + 0.8], [CX + 15.2, T + 0.2], [CX + 12.2, T - 1.2], [CX + 8.4, T - 0.8]]), { fill: SCARF, stroke: INK, sw: 1.4 }) +
+      path(`M${CX + 15.4} ${T - 3.4}Q${CX + 15.6} ${T - 1.2} ${CX + 15.2} ${T + 0.2}`, { stroke: INK, sw: 0.9 })
+    );
+  }
+  // From behind: over the shoulder and all the way down her back,
+  // swinging as she walks.
+  const sw = r.sway * 1.8;
+  return (
+    fringe(CX - 9.4 + sw, CX - 3.8 + sw, T + 23.4) +
+    path(
+      `M${CX - 16.6} ${T + 0.4}Q${CX - 15.6} ${T - 4.2} ${CX - 10.4} ${T - 3.4}L${(CX - 3.6 + sw).toFixed(1)} ${T + 23.6}L${(CX - 9.6 + sw).toFixed(1)} ${T + 23.8}Z`,
+      { fill: SCARF, stroke: INK, sw: 1.4 }
+    ) +
+    path(`M${CX - 15.8} ${T + 1.2}Q${CX - 13.6} ${T - 1} ${CX - 10.8} ${T - 0.8}`, { stroke: INK, sw: 0.9 })
+  );
+}
+
+/** Profile (facing right, her right side towards us): the end down her back
+ *  sticks out behind the blazer — drawn before it. */
+function scarfSideBack(r: KitRig): string {
+  const T = r.hipY - 24 - r.breath * 0.7;
+  const a = -0.14 - (r.sway !== 0 ? 0.1 + 0.08 * r.sway : 0);
+  return scarfEnd([CX - 7.4, T - 0.4], a, 4.8, 21.5);
 }
 
 function scarfSide(r: KitRig): string {
   const T = r.hipY - 24 - r.breath * 0.7;
-  const fill = `url(${STRIPES})`;
-  // The end trails a little behind when she runs.
-  const a = -r.sway * 0.12 - (r.sway !== 0 ? 0.12 : 0);
-  const top: Pt = [CX + 6, T + 1];
-  const tip = step(top, 18, a);
-  const n = [Math.cos(a) * 2.6, -Math.sin(a) * 2.6];
-  const end: Pt[] = [[top[0] - n[0], top[1] - n[1]], [top[0] + n[0], top[1] + n[1]], [tip[0] + n[0], tip[1] + n[1]], [tip[0] - n[0], tip[1] - n[1]]];
+  // The front end hangs on her near side, behind the tie's edge; it trails
+  // a little when she runs.
+  const a = -r.sway * 0.1 - (r.sway !== 0 ? 0.1 : 0);
   return (
-    path(poly(end), { fill, stroke: INK, sw: 1.4 }) +
-    path(`M${(tip[0] - 1.5).toFixed(1)} ${tip[1].toFixed(1)}v2.4M${(tip[0] + 1).toFixed(1)} ${tip[1].toFixed(1)}v2.4`, { stroke: C.red, sw: 1.1 }) +
-    path(smoothClosed([[CX - 6.5, T - 2.4], [CX + 2, T - 3.4], [CX + 8.6, T - 1], [CX + 8.2, T + 2.6], [CX - 1, T + 3.4], [CX - 7, T + 2.2]]), { fill, stroke: INK, sw: 1.6 })
+    scarfEnd([CX + 5.2, T + 2], a, 4.4, 18.5) +
+    path(smoothClosed([[CX - 6.8, T - 3], [CX + 2, T - 4], [CX + 8.8, T - 1.6], [CX + 8.4, T + 2.4], [CX - 1, T + 3.2], [CX - 7.2, T + 2]]), { fill: SCARF, stroke: INK, sw: 1.6 }) +
+    path(smoothClosed([[CX + 2.2, T - 0.8], [CX + 6.6, T - 1], [CX + 7, T + 3.2], [CX + 2.8, T + 3.8]]), { fill: SCARF, stroke: INK, sw: 1.4 })
   );
 }
 
@@ -753,6 +846,7 @@ function kitFront(o: KitOpts, r: KitRig, back: boolean): string {
   s.push(blazerFront(o, r, back));
   if (o.scarf) s.push(scarfFront(r, back));
   s.push(arm(r.arms[0]), arm(r.arms[1], false, !back && r.arms[1].hand[1] < r.arms[1].elbow[1]));
+  if (o.scarf) s.push(scarfOver(r, back));
   if (back) {
     s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_BACK, true), `rotate(${(-r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
   } else {
@@ -775,6 +869,7 @@ function kitSide(o: KitOpts, r: KitRig): string {
   s.push(leg(nearLeg, C.yellow, C.red), shoeSide(nearLeg.ankle, nearLeg.footRot, false));
   s.push(skirtSide(r));
   s.push(limb([[CX + 1, T - 4], [CX + 1, T + 1]], 7, [C.skinShade]));
+  if (o.scarf) s.push(scarfSideBack(r));
   s.push(blazerSide(o, r));
   if (o.scarf) s.push(scarfSide(r));
   s.push(arm(nearArm, false, r.arms[1].hand[1] < r.arms[1].elbow[1]));

@@ -29,7 +29,16 @@ export const ACTORS: Record<string, ActorDef> = {
       return `kit${s.getFlag('tieOn') ? '-tie' : ''}${s.getFlag('scarfOn') ? '-scarf' : ''}`;
     },
     baseScale: 0.86,
-    headroom: 38,
+    /** Kit's frame has ~40 px of air above her hair (room for Peanut), so
+     *  her lines start at the hair — or above Peanut while `peanutonkit`
+     *  rides on it (placed at her feet), like his own lines. The engine
+     *  reads it on every frame of a line. */
+    get headroom() {
+      const actors = engine.roomScene?.actors;
+      const kit = actors?.get('player');
+      const peanut = actors?.get('peanutonkit');
+      return kit && peanut && Math.abs(peanut.x - kit.x) < 4 && Math.abs(peanut.y - kit.y) < 4 ? 13 : 38;
+    },
     speed: 190,
   },
   /** Peanut, hamster-sized (on floors and desks). */
