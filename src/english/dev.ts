@@ -13,7 +13,6 @@ export const BASE: Record<string, unknown> = {
   // Room intros: seen (a scene that shows an intro switches its key back off).
   'once:intro': true,
   'once:kitchenIntro': true,
-  'once:peanutEscape': true,
   'once:canteenIntro': true,
   'once:classroomIntro': true,
   // bedroom

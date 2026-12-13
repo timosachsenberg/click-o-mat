@@ -191,6 +191,22 @@ async function peanutOnKitSays(ctx: ScriptContext, line: string, pose?: string):
   ctx.place('peanutonkit', OFF, p.y);
 }
 
+/** Kit says something about Peanut in her hair — and he shows there while she does. */
+async function kitWithPeanut(ctx: ScriptContext, line: string): Promise<void> {
+  if (!ctx.hasItem('peanut') || !inRoom(ctx, 'peanutonkit')) return ctx.playerSay(line);
+  ctx.face('player', 'down');
+  const p = ctx.player;
+  ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+  await ctx.playerSay(line);
+  ctx.place('peanutonkit', OFF, p.y);
+}
+
+/** An ambient voice (the mouse's sniff) is still talking: let it finish first,
+ *  so Kit's line never shares the screen with it (at most ~1.5 s). */
+async function ambientDone(): Promise<void> {
+  for (let k = 0; k < 30 && ambientTalking; k++) await sleep(100);
+}
+
 /** The mouse pokes its head out: "Squeak!" — then back to where it was. */
 async function mouseSqueak(ctx: ScriptContext, line = SQUEAK): Promise<void> {
   ctx.place('mouse', MOUSE_AT.x, MOUSE_AT.y, 'right');
@@ -309,7 +325,7 @@ async function hopIntoHair(ctx: ScriptContext): Promise<void> {
   hop.setVisible(false);
   ctx.place('peanutonkit', p.x, p.y + 1, 'down');
   ctx.addItem('peanut');
-  await kit(ctx, "Let's go, Peanut!", 'Los geht’s, Peanut!');
+  await kit(ctx, "Let's go, Peanut!", "Los geht's, Peanut!");
   ctx.place('peanutonkit', OFF, p.y);
 }
 
@@ -437,6 +453,7 @@ async function tugTie(ctx: ScriptContext): Promise<void> {
 }
 
 async function talkHole(ctx: ScriptContext): Promise<void> {
+  await ambientDone();
   if (!ctx.flag('tieFound')) {
     await ctx.once('bedroomTieSeen');
     await kit(ctx, 'Hello, mouse! Can I have my tie, please?', 'Hallo, Maus! Kann ich bitte meine Krawatte haben?');
@@ -451,6 +468,7 @@ async function talkHole(ctx: ScriptContext): Promise<void> {
 
 /** Use/Give the chocolate to the mouse: the tie for the chocolate — and the toot. */
 async function chocolateToMouse(ctx: ScriptContext): Promise<void> {
+  await ambientDone();
   await kit(ctx, 'Here, mouse. Chocolate!', 'Hier, Maus. Schokolade!');
   ctx.removeItem('chocolate');
   ctx.place('mouse', MOUSE_AT.x, MOUSE_AT.y, 'right');
@@ -595,7 +613,8 @@ async function takeBag(ctx: ScriptContext): Promise<void> {
   // While Kit is busy with the bag, the mouse slips out of its hole (it rides
   // along to school in the bag; spec: after tieFound && bagTaken the hole is empty).
   await restMouse(ctx);
-  await kit(ctx, 'My school bag. I put it on my back. My pencil case is in it.', 'Meine Schultasche. Ich nehme sie auf den Rücken. Mein Mäppchen ist drin.');
+  await kit(ctx, 'My school bag. I put it on my back.', 'Meine Schultasche. Ich nehme sie auf den Rücken.');
+  await kit(ctx, 'My pencil case is in it.', 'Mein Mäppchen ist drin.');
   // Last, so the room is complete even if the item could not be shown:
   // `pencilcase` is the canteen module's item.
   ctx.addItem('pencilcase');
@@ -617,7 +636,7 @@ async function toggleLamp(ctx: ScriptContext): Promise<void> {
 
 async function lookShelf(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('peanutFound')) {
-    await kit(ctx, 'Five elephants. And one is in my hair.', 'Fünf Elefanten. Und einer ist in meinen Haaren.');
+    await kitWithPeanut(ctx, t('Five elephants. And one is in my hair.', 'Fünf Elefanten. Und einer ist in meinen Haaren.'));
     return;
   }
   await countHint(ctx);
@@ -649,7 +668,8 @@ async function peanutAndToys(ctx: ScriptContext): Promise<void> {
 }
 
 const pickToy: ScriptOrLine = async (ctx) => {
-  await ctx.playerSay(ctx.flag('peanutFound') ? NOT_TOYS_AFTER : NOT_TOYS);
+  if (ctx.flag('peanutFound')) await kitWithPeanut(ctx, NOT_TOYS_AFTER);
+  else await ctx.playerSay(NOT_TOYS);
 };
 
 function toy(id: string, name: string, r: Rect, look: string, extra: Partial<HotspotDef['on']> = {}): HotspotDef {
