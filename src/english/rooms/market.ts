@@ -3,6 +3,7 @@ import { Layer, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, 
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { KITCHEN_DONE, devScene } from '../dev';
+import { KIT_HAIR_TOP } from '../art/cast/kit';
 import {
   BAG50,
   BAG50_FRAMES,
@@ -88,8 +89,9 @@ const scaleAt = (y: number): number =>
   SCALING.scaleTop + (SCALING.scaleBottom - SCALING.scaleTop) * Math.min(1, Math.max(0, (y - SCALING.yTop) / (SCALING.yBottom - SCALING.yTop)));
 
 /** Where tiny Peanut's feet rest on Kit's hair: frame px from the top of her
- *  frame (the cast's KIT_HAIR_TOP, ~44, plus how deep he sinks into the curls). */
-const KIT_SEAT = 50;
+ *  frame (the top of her hair cloud facing front, where `peanutonkit` sits,
+ *  plus how deep he sinks into the curls). */
+const KIT_SEAT = KIT_HAIR_TOP.front[1] + 6;
 /** The "50" bag's open top (Peanut's feet when he sits in it) and how deep he
  *  goes to vanish inside it. */
 const BAG_RIM = 233;
@@ -484,9 +486,13 @@ async function useBus(ctx: ScriptContext): Promise<void> {
   // Bus 30: Mum.
   bus.boarding = true;
   await ctx.say('mumvoice', t("Kit?! You're late! Come in!", 'Kit?! Du bist spät dran! Steig ein!'));
+  // Peanut peeks out of her hair (Kit still faces the bus).
+  ctx.face('player', 'right');
+  ctx.place('peanutonkit', ctx.player.x, ctx.player.y + 1, 'right');
   await ctx.say('mumvoice', t('… Is that a mouse in your hair?', '… Ist das eine Maus in deinen Haaren?'));
   await ctx.playerSay(t("No, Mum. It's an elephant.", 'Nein, Mama. Das ist ein Elefant.'));
   await ctx.say('mumvoice', t('Ha ha! Very funny. Sit down, please!', 'Haha! Sehr lustig. Setz dich bitte hin!'));
+  peanutAway(ctx);
   // In through the door, behind the bus's front.
   await ctx.walkTo('player', MK.bus.x + 70, 390);
   ctx.player.sprite.setAlpha(0);
@@ -801,7 +807,7 @@ const hotspots: HotspotDef[] = [
     name: t('sign', 'Schild'),
     rect: { x: MK.sign.x, y: MK.sign.y, w: MK.sign.w, h: MK.sign.h },
     on: {
-      lookat: t("'PEANUTS: twenty p, fifty p, one pound.'", '„ERDNÜSSE: zwanzig Pence, fünfzig Pence, ein Pfund.“'),
+      lookat: t('"PEANUTS: twenty p, fifty p, one pound."', '„ERDNÜSSE: zwanzig Pence, fünfzig Pence, ein Pfund.“'),
     },
   },
   {
@@ -811,7 +817,7 @@ const hotspots: HotspotDef[] = [
     walkTo: BAGS_SPOT,
     facing: 'up',
     on: {
-      lookat: t("A small bag. 'Twenty peanuts. Twenty p.'", 'Eine kleine Tüte. „Zwanzig Erdnüsse. Zwanzig Pence.“'),
+      lookat: t('A small bag. "Twenty peanuts. Twenty p."', 'Eine kleine Tüte. „Zwanzig Erdnüsse. Zwanzig Pence.“'),
       pickup: moneyFirst,
       open: moneyFirst,
     },
@@ -827,12 +833,12 @@ const hotspots: HotspotDef[] = [
     on: {
       lookat: async (ctx) => {
         if (!ctx.flag('peanutEscaped')) {
-          await ctx.playerSay(t("'Fifty peanuts. Fifty p.'", '„Fünfzig Erdnüsse. Fünfzig Pence.“'));
+          await ctx.playerSay(t('"Fifty peanuts. Fifty p."', '„Fünfzig Erdnüsse. Fünfzig Pence.“'));
           return;
         }
-        await ctx.playerSay(t("'Fifty peanuts.' It's moving! And it says 'toot'!", '„Fünfzig Erdnüsse.“ Sie bewegt sich! Und sie macht „töröö“!'));
+        await ctx.playerSay(t(`"Fifty peanuts." It's moving! And it says "toot"!`, '„Fünfzig Erdnüsse.“ Sie bewegt sich! Und sie macht „töröö“!'));
         if (ctx.easyMode) {
-          await ctx.playerSay(t("Peanut is in there! It's bag fifty. Let's say 'fifty' to Mr Bellows!", 'Peanut ist da drin! Das ist die Tüte fünfzig. Lass uns zu Herrn Bellows „fifty“ sagen!'));
+          await ctx.playerSay(t(`Peanut is in there! It's bag fifty. Let's say "fifty" to Mr Bellows!`, 'Peanut ist da drin! Das ist die Tüte fünfzig. Lass uns zu Herrn Bellows „fifty“ sagen!'));
         }
       },
       pickup: moneyFirst,
@@ -855,7 +861,7 @@ const hotspots: HotspotDef[] = [
     walkTo: BAGS_SPOT,
     facing: 'up',
     on: {
-      lookat: t("A big bag. 'One hundred peanuts. One pound.'", 'Eine große Tüte. „Hundert Erdnüsse. Ein Pfund.“'),
+      lookat: t('A big bag. "One hundred peanuts. One pound."', 'Eine große Tüte. „Hundert Erdnüsse. Ein Pfund.“'),
       pickup: moneyFirst,
       open: moneyFirst,
     },
@@ -950,7 +956,7 @@ const hotspots: HotspotDef[] = [
     facing: 'up',
     visible: (s) => !!s.getFlag('crowdParted'),
     on: {
-      lookat: t("He's on the floor now. 'BACK IN FIVE MINUTES.'", 'Jetzt sitzt er auf dem Boden. „BIN IN FÜNF MINUTEN ZURÜCK.“'),
+      lookat: t(`He's on the floor now. "BACK IN FIVE MINUTES."`, 'Jetzt sitzt er auf dem Boden. „BIN IN FÜNF MINUTEN ZURÜCK.“'),
       talkto: statueWhispers("I'm on a break. Back in five minutes!", 'Ich mache Pause. Bin in fünf Minuten zurück!'),
       pickup: t("No. He's a man, not a toy!", 'Nein. Er ist ein Mann, kein Spielzeug!'),
     },
@@ -970,7 +976,7 @@ const hotspots: HotspotDef[] = [
     walkTo: { x: 1270, y: 368 },
     facing: 'up',
     on: {
-      lookat: t("The Underground station. 'Closed today. Sorry!' Well… next time.", 'Die U-Bahn-Station. „Heute geschlossen. Tut uns leid!“ Na ja … nächstes Mal.'),
+      lookat: t('The Underground station. "Closed today. Sorry!" Well… next time.', 'Die U-Bahn-Station. „Heute geschlossen. Tut uns leid!“ Na ja … nächstes Mal.'),
       open: STATION_CLOSED,
       use: STATION_CLOSED,
     },
@@ -1104,7 +1110,7 @@ const hotspots: HotspotDef[] = [
 ];
 
 async function lookBusStop(ctx: ScriptContext): Promise<void> {
-  await ctx.playerSay(t("The bus stop. 'Bus thirteen: zoo. Bus thirty: Hilltop School.'", 'Die Bushaltestelle. „Bus dreizehn: Zoo. Bus dreißig: Hilltop School.“'));
+  await ctx.playerSay(t('The bus stop. "Bus thirteen: zoo. Bus thirty: Hilltop School."', 'Die Bushaltestelle. „Bus dreizehn: Zoo. Bus dreißig: Hilltop School.“'));
   if (ctx.easyMode) {
     await ctx.playerSay(t("Thirty: Hilltop School. Thirty is Mum's bus. Not thirteen!", 'Dreißig: Hilltop School. Die Dreißig ist Mamas Bus. Nicht die Dreizehn!'));
   }
@@ -1358,12 +1364,14 @@ const room: RoomDef = {
   ],
   regions: [
     {
-      // Peanut smells the peanuts (once).
+      // Peanut smells the peanuts (once: the flag is the story state, so a
+      // game or dev scene that arrives with Peanut before the escape always
+      // gets it, whatever once-keys it carries).
       id: 'escape',
       rect: { x: 380, y: 330, w: 1220, h: 130 },
-      active: (s) => !s.getFlag('once:peanutEscape') && s.hasItem('peanut'),
+      active: (s) => !s.getFlag('peanutEscaped') && s.hasItem('peanut'),
       onEnter: async (ctx) => {
-        await ctx.once('peanutEscape', escapeScene);
+        if (!ctx.flag('peanutEscaped')) await escapeScene(ctx);
       },
     },
   ],
@@ -1393,7 +1401,7 @@ export const MARKET: RoomModule = {
   dialogs: DIALOGS,
   icons: MARKET_ICONS,
   devScenes: [
-    devScene('market', 'Market · first visit', 'market', 'home', { ...KITCHEN_DONE, 'once:peanutEscape': false }, ['phone', 'peanut', 'pencilcase', 'fiftypence']),
+    devScene('market', 'Market · first visit', 'market', 'home', KITCHEN_DONE, ['phone', 'peanut', 'pencilcase', 'fiftypence']),
     devScene('market-bag', 'Market · Peanut in the bag', 'market', 'home', { ...KITCHEN_DONE, peanutEscaped: true }, ['phone', 'pencilcase', 'fiftypence']),
     devScene('market-paid', 'Market · peanuts bought', 'market', 'home', { ...KITCHEN_DONE, peanutEscaped: true, peanutBought: true }, ['phone', 'peanut', 'pencilcase', 'peanuts']),
     devScene('market-crowd', 'Market · crowd parted', 'market', 'home', { ...KITCHEN_DONE, peanutEscaped: true, peanutBought: true, crowdParted: true }, ['phone', 'peanut', 'pencilcase', 'peanuts']),
