@@ -163,6 +163,22 @@ async function grandmaJoin(ctx: ScriptContext): Promise<void> {
   ctx.face('player', g.x < p.x ? 'left' : 'right');
 }
 
+/** Where Kit goes to talk to Grandma: beside her (as the engine would pick
+ *  for an actor), but never behind or inside the table — from there Grandma
+ *  skates over to her (`grandmaJoin`). Read when Kit is sent off. */
+function grandmaApproach(): Vec2 | undefined {
+  const actors = engine.roomScene?.actors;
+  const g = actors?.get('grandma');
+  const p = actors?.get('player');
+  if (!g || !p) return undefined;
+  const side = p.x <= g.x ? -1 : 1;
+  const x = Math.min(1240, Math.max(40, g.x + side * (55 * g.sprite.scale + 25)));
+  let y = g.y;
+  if ((x > 640 && x < 930 && y < 400) || inTable(x, y)) y = 432;
+  if (x > 290 && x < 456 && y < 366) y = 368;
+  return P(x, y);
+}
+
 const grandma = (ctx: ScriptContext, line: string) => ctx.say('grandma', line);
 
 /** Grandma at full speed (on her skates, the double-click sprint). */
@@ -279,6 +295,8 @@ async function showPeanutToGrandma(ctx: ScriptContext): Promise<void> {
     await grandma(ctx, t('Grandpa sends crazy things. Last year: a singing plant!', 'Opa schickt verrückte Sachen. Letztes Jahr: eine singende Pflanze!'));
   }
   peanutAway(ctx);
+  // Back to Grandma (the dialog goes on).
+  ctx.face('player', ctx.actor('grandma').x < ctx.player.x ? 'left' : 'right');
 }
 
 // ---- K3: breakfast — the toast rocket ----------------------------------------------------------
@@ -861,7 +879,7 @@ const HOTSPOTS: HotspotDef[] = [
       talkto: async (ctx) => {
         await ctx.playerSay(t('Hi, Bubbles.', 'Hallo, Bubbles.'));
         await ctx.wait(500);
-        await ctx.playerSay(t("He says: 'Blub.'", 'Er sagt: „Blub.“'));
+        await ctx.playerSay(t('He says: "Blub."', 'Er sagt: „Blub.“'));
       },
       pickup: t('No! Bubbles needs his water.', 'Nein! Bubbles braucht sein Wasser.'),
     },
@@ -914,7 +932,7 @@ const HOTSPOTS: HotspotDef[] = [
       close: DAD_UPSTAIRS,
     },
     onItem: {
-      use: { peanut: t("Peanut can't sing. He only says 'toot'.", 'Peanut kann nicht singen. Er sagt nur „töröö“.') },
+      use: { peanut: t('Peanut can\'t sing. He only says "toot".', 'Peanut kann nicht singen. Er sagt nur „töröö“.') },
       give: Object.fromEntries(['phone', 'pencilcase', 'tie', 'chocolate', 'fiftypence', 'scarf', 'plate'].map((id) => [id, DAD_UPSTAIRS])),
     },
   },
@@ -1057,7 +1075,7 @@ const HOTSPOTS: HotspotDef[] = [
     walkTo: CORNER_SPOT,
     facing: 'up',
     on: {
-      lookat: t("'Home sweet home.' Grandma made it.", '„Trautes Heim, Glück allein.“ Oma hat es gestickt.'),
+      lookat: t('"Home sweet home." Grandma made it.', '„Trautes Heim, Glück allein.“ Oma hat es gestickt.'),
       pickup: t('No. It stays on the wall.', 'Nein. Das bleibt an der Wand.'),
     },
   },
@@ -1123,6 +1141,9 @@ const HOTSPOTS: HotspotDef[] = [
     id: 'grandma',
     name: t('Grandma', 'Oma'),
     actor: 'grandma',
+    get walkTo() {
+      return grandmaApproach();
+    },
     visible: () => {
       const g = engine.roomScene?.actors.get('grandma');
       return !g || !behindTable(g.x, g.y);
@@ -1265,6 +1286,9 @@ const room: RoomDef = {
     ctx.layerObj('clockhand').setOrigin(0.5).setPosition(KI.clock.x, KI.clock.y);
     ctx.layerObj('dust').setOrigin(0.5).setPosition(DUST.x, DUST.y);
     await downStairs(ctx);
+    // The intro loses the coin: without it there is no K1 (and the dev
+    // scenes of the bedroom mark every intro as seen).
+    if (!ctx.flag('coinLost')) ctx.setFlag('once:kitchenIntro', false);
     await ctx.once('kitchenIntro', intro);
   },
 

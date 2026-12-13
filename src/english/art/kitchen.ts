@@ -345,6 +345,8 @@ function photos(): string {
       circle(7, 28, 1, { fill: INK }) + circle(11, 28, 1, { fill: INK }) + circle(17, 28, 1, { fill: INK }) + circle(21, 28, 1, { fill: INK }),
       circle(14, 7, 3.8, { fill: SKIN, stroke: INK, sw: 0.8 }),
       circle(14, 2.4, 3, { fill: '#f2f2f2', stroke: INK, sw: 0.8 }),
+      // her red glasses, pushed up on the bun
+      circle(12.5, 3.2, 1.3, { stroke: '#e2302a', sw: 0.8 }) + circle(15.5, 3.2, 1.3, { stroke: '#e2302a', sw: 0.8 }),
       path('M1 14h4M0 18h4', { stroke: '#ffffff', sw: 0.8 }),
     ])
   );
@@ -369,7 +371,7 @@ function photos(): string {
       circle(6.6, 14.6, 1.4, { fill: '#f28bb8', opacity: 0.6 }) + circle(15.4, 14.6, 1.4, { fill: '#f28bb8', opacity: 0.6 }),
     ])
   );
-  s.push(magnet(214, 247, 'apple'), magnet(260, 245, 'lemon'), magnet(210, 286, 'cherry'), magnet(246, 290, 'pear'), magnet(272, 284, 'straw'));
+  s.push(magnet(214, 247, 'apple'), magnet(260, 245, 'lemon'), magnet(202, 286, 'cherry'), magnet(246, 290, 'pear'), magnet(272, 284, 'straw'));
   return s.join('');
 }
 
@@ -1039,19 +1041,23 @@ export function rollingCoin(): string {
 
 /** A dust cloud out of the slit (frame 90×70). */
 export function dustPuff(): string {
-  // A cartoon cloud of old dust: inked puffs, a darker belly, flying specks.
-  const cloud = (cx: number, cy: number, rx: number, ry: number, n: number, seed: number, fill: string) =>
-    path(puff(cx, cy, rx, ry, n, seed), { fill, stroke: INK, sw: 2.2 });
+  // A cartoon cloud of old dust: round lobes inked as one outline (all the
+  // rims first, then all the fills over them), a darker belly, a lighter
+  // top, flying specks.
+  const lobes: [number, number, number][] = [
+    [22, 42, 13], [36, 31, 16], [55, 28, 15], [70, 40, 13], [47, 47, 16], [29, 52, 10], [63, 52, 11],
+  ];
   return [
-    cloud(46, 42, 36, 22, 8, 7, '#857a70'),
-    cloud(30, 32, 22, 16, 6, 3, '#a39a90'),
-    cloud(60, 28, 22, 15, 6, 5, '#b5ada4'),
-    path(puff(48, 48, 24, 9, 6, 9), { fill: '#5e554e', opacity: 0.55 }),
-    path('M20 26q6 -6 14 -4M52 20q6 -4 12 -1', { stroke: '#e8e2da', sw: 2, opacity: 0.8 }),
+    ...lobes.map(([x, y, r]) => circle(x, y, r + 1.8, { fill: INK })),
+    ...lobes.map(([x, y, r]) => circle(x, y, r, { fill: '#958a80' })),
+    ellipse(47, 52, 24, 7, { fill: '#6e655d', opacity: 0.55 }),
+    circle(36, 27, 9, { fill: '#b3aaa0' }),
+    circle(55, 24, 8, { fill: '#b3aaa0' }),
+    path('M26 30q5 -7 13 -7M49 21q5 -5 12 -2', { stroke: '#e8e2da', sw: 2, opacity: 0.85 }),
     circle(8, 16, 2.4, { fill: '#6a6058', stroke: INK, sw: 1 }),
     circle(82, 12, 3, { fill: '#8a8078', stroke: INK, sw: 1 }),
-    circle(84, 56, 2, { fill: '#6a6058', stroke: INK, sw: 1 }),
-    circle(6, 54, 1.8, { fill: '#8a8078', stroke: INK, sw: 1 }),
+    circle(84, 58, 2, { fill: '#6a6058', stroke: INK, sw: 1 }),
+    circle(5, 56, 1.8, { fill: '#8a8078', stroke: INK, sw: 1 }),
   ].join('');
 }
 
