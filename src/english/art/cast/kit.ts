@@ -14,7 +14,8 @@ import { OUT, limb, mix, step } from '../../../game/art/characters';
  *
  * The frame is 84×150: the feet stand at the bottom centre, and the top
  * ~40 px above the hair are empty — room for Peanut riding on her curls
- * (`peanutonkit` uses the same frame; `KIT_HAIR_TOP` says where he sits) —
+ * (`peanutonkit` uses the same frame; `KIT_HAIR_TOP` says where he sits,
+ * `KIT_HAIR` gives the colours of the curls he sits in) —
  * so the player's ActorDef has `headroom` for the speech.
  *
  * Every frame is its own SVG document here (Kit is never drawn into room
@@ -23,6 +24,9 @@ import { OUT, limb, mix, step } from '../../../game/art/characters';
 
 export const KIT_W = 84;
 export const KIT_H = 150;
+/** Kit's ActorDef.baseScale — and `peanutonkit`'s, which must match it (its
+ *  tiny Peanut is drawn 1/KIT_BASE_SCALE as big): actors.ts reads it here. */
+export const KIT_BASE_SCALE = 0.86;
 const CX = KIT_W / 2;
 const GY = KIT_H - 3; // the soles
 const ANK = GY - 5;
@@ -130,11 +134,15 @@ function sideRig(pose: ActorPose, f: number): KitRig {
   };
   let arms;
   if (walking) {
+    // Pumping from the elbows, as kids do: the upper arm stays at her side,
+    // which leaves the tie in view.
     const s = Math.sin(ph);
-    arms = [arm([CX - 1, sy + 1.5], 0.62 * s, 0.25 + 0.4 * Math.max(0, s)), arm([CX + 1, sy + 1.5], -0.62 * s, 0.25 + 0.4 * Math.max(0, -s))];
+    arms = [arm([CX - 1, sy + 1.5], 0.42 * s, 0.28 + 0.62 * Math.max(0, s)), arm([CX + 1, sy + 1.5], -0.42 * s, 0.28 + 0.62 * Math.max(0, -s))];
   } else if (pose === 'talk') {
-    // The near hand comes up, palm out, bobbing with the words.
-    arms = [arm([CX - 1, sy + 1.5], 0.1, 0.2), arm([CX + 1, sy + 1.5], 0.45 + (f % 2) * 0.1, 1.7 + (f % 2) * 0.3)];
+    // She talks with the far (upstage) hand: it comes up in front of her,
+    // palm out, bobbing with the words, and covers neither her face nor the
+    // tie; the near arm hangs relaxed.
+    arms = [arm([CX - 1, sy + 1.5], 0.62 + (f % 2) * 0.1, 1.75 - (f % 2) * 0.12), arm([CX + 1, sy + 1.5], 0.08, 0.3)];
   } else {
     arms = [arm([CX - 1, sy + 1.5], 0.06, 0.2), arm([CX + 1, sy + 1.5], 0.03, 0.22 + breath * 0.05)];
   }
@@ -287,14 +295,8 @@ export const KIT_HAIR_TOP: Record<ActorVariant, Pt> = (() => {
   return { front: top(CX, hyF, CLOUD_FRONT), side: top(CX + 1, hyS, CLOUD_SIDE), back: top(CX, hyF, CLOUD_BACK) };
 })();
 
-/** Kit's hair cloud alone, exactly as idle frame 0 draws it: `peanutonkit`
- *  redraws a clipped piece of it in front of Peanut's bottom, so he sits IN
- *  the curls (a ±1 px breath of Kit's just thickens the outline there). */
-export function kitHairCloud(variant: ActorVariant): string {
-  if (variant === 'side') return hairCloud(CX + 1, sideRig('idle', 0).hipY - 42.5, CLOUD_SIDE);
-  const hy = frontRig('idle', 0).hipY - 42.5;
-  return variant === 'back' ? hairCloud(CX, hy, CLOUD_BACK, true) : hairCloud(CX, hy, CLOUD_FRONT);
-}
+/** Kit's hair colours (`peanutonkit` draws the curls he sits in). */
+export const KIT_HAIR = { hair: C.hair, shade: C.hairShade, light: C.hairLight, dark: C.hairDark };
 
 // ---- the face ---------------------------------------------------------------------------
 
@@ -714,17 +716,41 @@ function blazerSide(o: KitOpts, r: KitRig): string {
   const s: string[] = [`<defs><clipPath id="kitBlzS"><path d="${poly(body)}"/></clipPath></defs>`];
   s.push(path(poly(body), { fill: C.blazer }));
   s.push(group(path(poly([[CX - 12, T - 3], [CX - 3, T - 3], [CX - 4, T + 27], [CX - 12, T + 27]]), { fill: C.blazerShade }), undefined, 'clip-path="url(#kitBlzS)"'));
-  // Shirt front and tie peeking out at the chest.
+  // Shirt front at the chest (the tie hangs in front of it: tieSide).
   s.push(path(poly([[CX + 4, T - 1], [CX + 7.6, T + 1.6], [CX + 8.6, T + 10], [CX + 6.4, T + 9]]), { fill: C.shirt, stroke: INK, sw: 1 }));
-  if (o.tie) {
-    s.push(path(poly([[CX + 6, T + 1.4], [CX + 8.6, T + 1.8], [CX + 10.8, T + 11.6], [CX + 9.2, T + 13.8], [CX + 7.2, T + 11.8]]), { fill: `url(${STRIPES})`, stroke: INK, sw: 1.2 }));
-    s.push(path(poly([[CX + 5.2, T - 0.8], [CX + 8.2, T - 0.4], [CX + 8.4, T + 2.4], [CX + 5.8, T + 2.6]]), { fill: C.red, stroke: INK, sw: 1.2 }));
+  if (!o.tie) {
+    // Open collar: a notch of neck in the chin's shadow.
+    s.push(path(poly([[CX + 5.4, T - 1.4], [CX + 8.2, T - 0.6], [CX + 6.8, T + 3]]), { fill: C.skinShade, stroke: INK, sw: 0.8 }));
   }
   s.push(path(poly([[CX + 3, T - 1.2], [CX + 7, T + 1.4], [CX + 5, T + 4]]), { fill: C.shirt, stroke: INK, sw: 1 }));
   s.push(path(`M${CX + 4.4} ${T + 4}L${CX + 6.6} ${T + 13}`, { stroke: INK, sw: 1.1 }));
   s.push(path(`M${CX + 1} ${T + 19.5}h7`, { stroke: INK, sw: 1.1 }));
   s.push(path(poly(body), { stroke: INK, sw: OUT }));
   return s.join('');
+}
+
+/** The tie in profile: a cartoon tie stands off the chest — a fat red knot
+ *  under the chin and a wide striped blade hanging in front of the blazer's
+ *  front edge, kicking forward on every bounce of the walk. Drawn after the
+ *  blazer and the scarf, before the near arm. */
+function tieSide(r: KitRig): string {
+  const T = r.hipY - 24 - r.breath * 0.7;
+  // A forward kick on the walk's bounce, flapping out further while the near
+  // arm swings forward across her chest.
+  const k = Math.abs(r.sway) * 1.1 + Math.max(0, -r.sway) * 1.8;
+  const blade: Pt[] = [
+    [CX + 7.6, T + 2.4],
+    [CX + 11.6, T + 2],
+    [CX + 16.3 + k, T + 12.4],
+    [CX + 14.7 + k, T + 15.9],
+    [CX + 11.4 + k * 0.8, T + 13.5],
+  ];
+  return (
+    path(poly(blade), { fill: `url(${STRIPES})`, stroke: INK, sw: 1.3 }) +
+    // The knot: red, a yellow stripe across it.
+    path(smoothClosed([[CX + 6.6, T - 0.9], [CX + 10.8, T - 1.2], [CX + 11.4, T + 1.4], [CX + 10.2, T + 3.8], [CX + 7.6, T + 3.6]]), { fill: C.red, stroke: INK, sw: 1.3 }) +
+    path(`M${CX + 7.6} ${T + 0.2}L${CX + 10.4} ${T + 2.8}`, { stroke: C.yellow, sw: 1.2 })
+  );
 }
 
 /** Grandma's very, very long scarf: wrapped round the neck like a rolled
@@ -864,7 +890,7 @@ function kitSide(o: KitOpts, r: KitRig): string {
   const hx = CX + 1;
   const hy = T - 18.5 + r.headDy;
   s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_SIDE), `rotate(${(r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
-  s.push(arm(farArm, true));
+  s.push(arm(farArm, true, farArm.hand[1] < farArm.elbow[1]));
   s.push(leg(farLeg, C.red, C.yellow, true), shoeSide(farLeg.ankle, farLeg.footRot, true));
   s.push(leg(nearLeg, C.yellow, C.red), shoeSide(nearLeg.ankle, nearLeg.footRot, false));
   s.push(skirtSide(r));
@@ -872,7 +898,8 @@ function kitSide(o: KitOpts, r: KitRig): string {
   if (o.scarf) s.push(scarfSideBack(r));
   s.push(blazerSide(o, r));
   if (o.scarf) s.push(scarfSide(r));
-  s.push(arm(nearArm, false, r.arms[1].hand[1] < r.arms[1].elbow[1]));
+  if (o.tie) s.push(tieSide(r));
+  s.push(arm(nearArm, false, nearArm.hand[1] < nearArm.elbow[1]));
   s.push(group(faceSide(r), `translate(${hx} ${hy.toFixed(1)}) rotate(${r.tilt.toFixed(1)})`));
   return s.join('');
 }

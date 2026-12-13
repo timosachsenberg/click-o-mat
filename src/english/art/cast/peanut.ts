@@ -1,6 +1,6 @@
 import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
-import { INK, circle, ellipse, group, path, poly, puff, type Pt } from '../../../game/art/toon';
-import { KIT_H, KIT_HAIR_TOP, KIT_W, kitHairCloud } from './kit';
+import { INK, circle, ellipse, group, path, poly, type Pt } from '../../../game/art/toon';
+import { KIT_BASE_SCALE, KIT_H, KIT_HAIR, KIT_HAIR_TOP, KIT_W } from './kit';
 
 /**
  * Peanut, the baby elephant from Grandpa's GROW-A-PET capsule: chubby, grey,
@@ -39,8 +39,8 @@ const P = {
   cheek: '#f58ea5',
   puff: '#e3dccf',
   puffShade: '#bdb3a4',
-  coin: '#dfe5ea',
-  coinShade: '#9ea8b3',
+  coin: '#f4f7fa',
+  coinShade: '#8593a6',
   spark: '#fff7c4',
 };
 const DUST = {
@@ -72,6 +72,10 @@ export interface PeanutFrame {
   trunkW?: [number, number];
   /** A trumpet's bell at the tip (toot). */
   bell?: boolean;
+  /** From behind: the trunk is raised, so it shows past the head. */
+  trunkUp?: boolean;
+  /** The tuft's lean (a twitch). */
+  tuft?: number;
   mouth: Mouth;
   eyes: Eyes;
   /** Pupil/eye direction, -1..1. */
@@ -278,7 +282,7 @@ function headSide(fr: PeanutFrame, col: typeof P, X: Ink): string {
   s.push(shaded(head, col.grey, col.shade, -8, -9, 0.86, 2.2 * X.lw));
   // Wet shine on the crown.
   s.push(path('M-11 -9Q-6 -16 3 -16.5', { stroke: P.shine, sw: 2.2 * X.lw, opacity: fr.dusty ? 0 : 0.75 }));
-  s.push(tuft(-1, -18, X, col, 1));
+  s.push(tuft(-1, -18, X, col, fr.tuft ?? 1));
   // The big ear lies against the back of the head, well behind the eye.
   s.push(group(group(earShape(EAR_SIDE, true, col, X, -8.5, -1), 'translate(-3.4 0)'), `${rot(-fr.ear, -2.9, -2)} ${about(-2.9, -2, fr.earScale)}`));
   if (!fr.dusty) s.push(ellipse(8.4, 9, 3.6, 2.2, { fill: P.cheek, opacity: 0.55 }));
@@ -298,7 +302,7 @@ function headFront(fr: PeanutFrame, col: typeof P, X: Ink): string {
   const head = ellD(0, 0, 19.5, 18.6);
   s.push(shaded(head, col.grey, col.shade, -8, -9, 0.86, 2.2 * X.lw));
   s.push(path('M-12 -9Q-7 -16 1 -17', { stroke: P.shine, sw: 2.2 * X.lw, opacity: fr.dusty ? 0 : 0.75 }));
-  s.push(tuft(0, -18.4, X, col));
+  s.push(tuft(0, -18.4, X, col, fr.tuft ?? 0));
   if (!fr.dusty) {
     s.push(ellipse(-12.5, 6.5, 3.6, 2.2, { fill: P.cheek, opacity: 0.55 }));
     s.push(ellipse(12.5, 6.5, 3.6, 2.2, { fill: P.cheek, opacity: 0.55 }));
@@ -331,11 +335,11 @@ function shadedBack(d: string, col: typeof P, ax: number, ay: number, sw: number
 function headBack(fr: PeanutFrame, col: typeof P, X: Ink): string {
   const s: string[] = [];
   // A raised trunk shows above the head, behind it.
-  if (fr.bell) s.push(trunk(fr, col, X));
+  if (fr.bell || fr.trunkUp) s.push(trunk(fr, col, X));
   const head = ellD(0, 0, 19.5, 18.6);
   s.push(shadedBack(head, col, -12, -13, 2.2 * X.lw));
   s.push(path('M-12 -9Q-7 -16 1 -17', { stroke: P.shine, sw: 2.2 * X.lw, opacity: fr.dusty ? 0 : 0.6 }));
-  s.push(tuft(0, -18.4, X, col));
+  s.push(tuft(0, -18.4, X, col, fr.tuft ?? 0));
   const sc = fr.earScale;
   for (const m of [1, -1]) {
     const e = group(earBack(col, X), m < 0 ? 'scale(-1 1)' : undefined);
@@ -475,7 +479,7 @@ const TRUNK = {
     windup: [[15.5, 0], [21, -2], [23, -8], [20.4, -12.6], [16.8, -11.4]] as Pt[],
     achoo: [[15, 0], [21.5, -3.5], [28.5, -8], [35, -13]] as Pt[],
     droop: [[15.5, 0.5], [20, 6], [21.4, 13], [20.6, 19]] as Pt[],
-    coin: [[15.5, 1], [21.6, 3.4], [25, -1.4], [24, -7.4], [20, -9], [18.4, -6]] as Pt[],
+    coin: [[15.5, 1], [21.4, 1.8], [26.2, -1.6], [28.6, -7.4], [27.8, -12.8]] as Pt[],
     forward: [[15.5, 0.5], [22, 1.5], [28, 1], [33, -0.5]] as Pt[],
     drink: [[15.5, 1], [20.6, 7.2], [22.2, 15], [22.6, 22.5], [22.6, 29]] as Pt[],
   },
@@ -488,7 +492,7 @@ const TRUNK = {
     windup: [[0, -2], [0.6, 3.6], [4, 5], [7.6, 2.4], [8.2, -1.8]] as Pt[],
     achoo: [[0, 0], [0.4, -5], [1.4, -11], [2.6, -17]] as Pt[],
     droop: [[0, -2], [0.4, 7], [0.4, 13], [0, 19]] as Pt[],
-    coin: [[0, -2], [0.4, 5], [3, 10], [8, 10], [10.4, 5.6], [8.4, 2.4]] as Pt[],
+    coin: [[0, 0], [1.2, -6.4], [4.6, -12.6], [9.4, -17.2], [13.8, -19.8]] as Pt[],
     forward: [[0, -2], [0.5, 4], [0.8, 8.4], [0.8, 12]] as Pt[],
     drink: [[0, -2], [0.3, 8], [0.2, 17], [0, 24.5], [0, 31.5]] as Pt[],
   },
@@ -499,18 +503,30 @@ const trunkFor = (view: View, key: TrunkKey, dx = 0, dy = 0): Pt[] => (view === 
 
 // ---- effects ----------------------------------------------------------------------------
 
-/** A dust cloud (sneeze), centred at (x, y), `r` big, `t` 0..1 spreading. */
-function dustPuff(x: number, y: number, r: number, t: number, X: Ink, seed: number): string {
-  const s: string[] = [];
-  const k = 0.7 + t * 0.6;
-  s.push(path(puff(x, y, r * k, r * 0.78 * k, 7, seed, 0.3), { fill: P.puff, stroke: INK, sw: 1.6 * X.lw, opacity: 1 - t * 0.35 }));
-  s.push(path(puff(x + r * 0.2, y + r * 0.2, r * 0.55 * k, r * 0.4 * k, 5, seed + 1, 0.3), { fill: P.puffShade, opacity: 0.7 - t * 0.3 }));
+/** A dust cloud (sneeze), centred at (x, y), `r` big, `t` 0..1 spreading:
+ *  soft scalloped greys and khaki without ink, so it reads as dust, not as a
+ *  bang; it grows and fades as it spreads. */
+function dustPuff(x: number, y: number, r: number, t: number, X: Ink, seed: number, alpha: number): string {
+  const k = 0.75 + t * 0.7;
+  // A cluster of round billows (one group opacity, so overlaps don't darken).
+  const lobes: Array<[number, number, number]> = [[0, 0, 0.56]];
   for (let i = 0; i < 6; i++) {
-    const a = i * 1.05 + seed;
-    const d = r * (1.1 + t * 0.9) * (0.9 + (i % 3) * 0.15);
-    s.push(circle(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, (0.9 + (i % 2) * 0.5) * X.lw, { fill: P.puffShade, opacity: 1 - t * 0.5 }));
+    const a = seed + (i / 6) * Math.PI * 2;
+    lobes.push([Math.cos(a) * 0.52, Math.sin(a) * 0.4, 0.4 + ((i * 7 + seed) % 3) * 0.06]);
   }
-  return s.join('');
+  const blob = (dx: number, dy: number, sc: number, fill: string) =>
+    lobes.map(([lx, ly, lr]) => circle(x + (lx * r + dx) * k, y + (ly * r + dy) * k, lr * r * k * sc, { fill })).join('');
+  const specks: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + seed;
+    const d = r * (1.05 + t * 1.1) * (0.9 + (i % 3) * 0.15);
+    specks.push(circle(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, (0.8 + (i % 2) * 0.5) * X.lw, { fill: i % 2 ? '#8f8574' : P.puffShade }));
+  }
+  return group(
+    blob(0, 0, 1, P.puffShade) + blob(-r * 0.12, -r * 0.12, 0.84, P.puff) + circle(x - r * 0.3 * k, y - r * 0.24 * k, r * 0.2 * k, { fill: '#f6f2ea' }) + specks.join(''),
+    undefined,
+    `opacity="${Math.round(alpha * 100) / 100}"`,
+  );
 }
 
 /** Sound waves round a trumpeting trunk tip. */
@@ -523,21 +539,26 @@ function tootLines(x: number, y: number, f: number, X: Ink): string {
   return s.join('');
 }
 
+/** A four-point star (a glint popping). */
 function sparkle(x: number, y: number, r: number, X: Ink): string {
-  return path(`M${x} ${y - r}Q${x + r * 0.18} ${y - r * 0.18} ${x + r} ${y}Q${x + r * 0.18} ${y + r * 0.18} ${x} ${y + r}Q${x - r * 0.18} ${y + r * 0.18} ${x - r} ${y}Q${x - r * 0.18} ${y - r * 0.18} ${x} ${y - r}Z`, { fill: P.spark, stroke: INK, sw: 0.8 * X.lw });
+  const k = r * 0.2;
+  return path(`M${f1(x)} ${f1(y - r)}Q${f1(x + k)} ${f1(y - k)} ${f1(x + r)} ${f1(y)}Q${f1(x + k)} ${f1(y + k)} ${f1(x)} ${f1(y + r)}Q${f1(x - k)} ${f1(y + k)} ${f1(x - r)} ${f1(y)}Q${f1(x - k)} ${f1(y - k)} ${f1(x)} ${f1(y - r)}Z`, { fill: P.spark, stroke: INK, sw: 0.8 * X.lw });
 }
 
-/** Fifty pence: a silver heptagon. */
-function coin50(x: number, y: number, r: number, X: Ink, shine: boolean): string {
-  const pts: Pt[] = [];
-  for (let i = 0; i < 7; i++) {
-    const a = -Math.PI / 2 + (i / 7) * Math.PI * 2;
-    pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
-  }
+/** Fifty pence: a silver heptagon, face on — a near-white face inside a
+ *  steel-blue rim, a full ink line and a hard white glint, so it reads as a
+ *  coin against grey elephant and any background. */
+function coin50(x: number, y: number, r: number, X: Ink): string {
+  const hept = (rr: number): Pt[] =>
+    [...Array(7).keys()].map((i) => {
+      const a = -Math.PI / 2 + (i / 7) * Math.PI * 2;
+      return [x + Math.cos(a) * rr, y + Math.sin(a) * rr] as Pt;
+    });
   return (
-    path(poly(pts), { fill: P.coinShade, stroke: INK, sw: 1.4 * X.lw }) +
-    group(path(poly(pts), { fill: P.coin }), about(x - r * 0.4, y - r * 0.4, 0.78)) +
-    (shine ? sparkle(x - r * 0.5, y - r * 0.7, r * 0.9, X) : circle(x - r * 0.35, y - r * 0.35, r * 0.18, { fill: '#ffffff' }))
+    path(poly(hept(r)), { fill: P.coinShade }) +
+    path(poly(hept(r * 0.74)), { fill: P.coin }) +
+    path(poly(hept(r)), { stroke: INK, sw: 1.4 * X.lw }) +
+    path(`M${f1(x - r * 0.42)} ${f1(y + r * 0.05)}L${f1(x - r * 0.05)} ${f1(y - r * 0.42)}`, { stroke: '#ffffff', sw: 1.1 * X.lw })
   );
 }
 
@@ -665,23 +686,25 @@ function sneezeFrame(view: View, f: number, X: Ink): PeanutFrame {
     fr.bob = 1;
     fr.tail = 1;
     fr.extra = (v) => {
-      if (v === 'back') return dustPuff(hx, hy - 30, 13, 0.35, X, 3);
+      // Out of the trunk's tip (from behind: above his head, to the side).
+      if (v === 'back') return dustPuff(hx - 6, hy - 32, 12, 0.2, X, 3, 0.95);
       const tip = fr.trunk[fr.trunk.length - 1];
-      return dustPuff(hx + fr.head.dx + tip[0] + (v === 'side' ? 2 : 0), hy + fr.head.dy + tip[1] - (v === 'side' ? 7 : 11), 13, 0.35, X, 3);
+      return dustPuff(hx + fr.head.dx + tip[0] + (v === 'side' ? 3 : 7), hy + fr.head.dy + tip[1] - (v === 'side' ? 7 : 12), 12, 0.2, X, 3, 0.95);
     };
   } else {
     // Dazed (held for frames 2–5, so a longer animate stays one ACHOO), the
-    // cloud drifting away and thinning.
+    // cloud drifting off sideways and up, growing and fading.
     const k = (f - 2) / 3;
     fr.head = { dx: 0, dy: 1, tilt: view === 'side' ? 4 : -4 };
     fr.trunk = trunkFor(view, 'droop');
     fr.eyes = f === 4 ? 'blink' : 'half';
     fr.mouth = 'smile';
     fr.ear = 10 - k * 4;
-    const t = 0.85 + k * 0.25;
+    const t = 0.45 + k * 0.55;
+    const alpha = [0.8, 0.6, 0.4, 0.2][f - 2];
     fr.extra = (v) => {
-      if (v === 'back') return dustPuff(hx + k * 2, hy - 34 - k * 5, 12, t, X, 5);
-      return dustPuff(hx + (v === 'side' ? 29 + k : 4 + k * 2), hy - (v === 'side' ? 20 + k * 6 : 30 + k * 5), 12, t, X, 5);
+      if (v === 'back') return dustPuff(hx - 14 - k * 9, hy - 32 - k * 6, 12, t, X, 5, alpha);
+      return dustPuff(hx + (v === 'side' ? 30 + k * 4 : 15 + k * 9), hy - (v === 'side' ? 22 + k * 6 : 30 + k * 6), 12, t, X, 5, alpha);
     };
   }
   return fr;
@@ -714,19 +737,68 @@ function coinFrame(view: View, f: number, X: Ink): PeanutFrame {
   fr.tail = f ? 0.6 : -0.6;
   const [hx, hy] = view === 'side' ? SIT_SIDE : SIT_FRONT;
   const t = (fr.head.tilt * Math.PI) / 180;
-  const at: Pt = view === 'side' ? [22, -5] : [6.8, 6.6];
+  // Held up at the trunk's tip like a trophy, clear of his head: up and to
+  // the side from the front (and from behind), out in front of his face in
+  // profile.
+  let at: Pt = view === 'side' ? [28.6, -19.6] : [18.6, -24.4];
+  if (view === 'back') {
+    // His raised trunk, seen from behind, is on the other side.
+    fr.trunk = fr.trunk.map(([x, y]) => [-x, y] as Pt);
+    fr.trunkUp = true;
+    at = [-at[0], at[1]];
+  }
   const cx = hx + at[0] * Math.cos(t) - at[1] * Math.sin(t);
   const cy = hy + fr.head.dy + at[0] * Math.sin(t) + at[1] * Math.cos(t);
-  fr.extra = (v) => {
-    if (v === 'back') return '';
-    // The coin sits in the curl; the trunk's tip wraps over its front.
-    return coin50(cx, cy, 6.4, X, f === 0) + (f === 1 ? sparkle(cx + 7.5, cy - 7, 3.4, X) : '');
-  };
+  // A sparkle pops on one frame and is gone on the other.
+  fr.extra = () => coin50(cx, cy, 7.4, X) + (f === 0 ? sparkle(cx + (view === 'back' ? -7.6 : 7.6), cy - 7.6, 6.4, X) : '');
   return fr;
 }
 
+/** Head-local trunk of the drink seen from behind: up past his head and
+ *  over into the water in front of him (the classroom's fish tank). */
+const DRINK_BACK: Pt[] = [[1, 2], [2.2, -12], [1.4, -26.6], [2.6, -40.2], [6.4, -50], [11.8, -53.6], [16.2, -51.4], [17.6, -46.8]];
+
 function drinkFrame(view: View, f: number): PeanutFrame {
   const fr = base(view);
+  if (view === 'back') {
+    // From behind (facing a tank on a cupboard, as in the classroom): the
+    // trunk goes up over his head and dips in; a gulp travels down it.
+    fr.head = { dx: 0, dy: -1, tilt: 0 };
+    fr.trunk = DRINK_BACK.map(([x, y], i) => [x + (f ? 0.6 : 0) * (i / 7), y + (f ? 0.8 : 0) * (i / 7)] as Pt);
+    fr.trunkUp = true;
+    fr.trunkW = [9.6, 5];
+    fr.ear = f ? 12 : 4;
+    fr.earScale = f ? 1.05 : 1;
+    fr.tail = f ? 1 : -1;
+    fr.bob = f ? -0.5 : 0;
+    const [hx, hy] = HEAD_FRONT;
+    const ox = hx + fr.head.dx;
+    const oy = hy + fr.bob + fr.head.dy;
+    fr.extra = () => {
+      const c = sample(fr.trunk);
+      const n = c.length;
+      const tip = c[n - 1];
+      // The gulp: a bulge on the trunk, high up on one frame, lower on the other.
+      const i = Math.round((f ? 0.42 : 0.66) * (n - 1));
+      const a = c[i - 1];
+      const b = c[i + 1];
+      const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      const gulp = group(
+        ellipse(0, 0, 4.6, 5.4, { fill: P.grey, stroke: INK, sw: 1.8 }) + path('M1.6 -3.6Q3.6 0 1.6 3.6', { stroke: P.shade, sw: 1.6 }) + path('M-2.4 -2.8Q-3.4 -1 -2.8 0.8', { stroke: P.shine, sw: 1.2, opacity: 0.8 }),
+        `translate(${f1(ox + c[i][0])} ${f1(oy + c[i][1])}) rotate(${f1(ang)})`,
+      );
+      // Ripples where the tip dips in; drops flying off on the slurp.
+      const x = ox + tip[0] + 0.6;
+      const y = oy + tip[1] + 1.6;
+      return (
+        gulp +
+        ellipse(x, y, 6 + f * 1.4, 1.7 + f * 0.3, { stroke: '#7fd0f0', sw: 1.6, opacity: 0.95 }) +
+        ellipse(x, y, 9.4 + f * 1.4, 2.6 + f * 0.3, { stroke: '#7fd0f0', sw: 1.1, opacity: 0.55 }) +
+        (f ? circle(x - 9, y - 6, 1.3, { fill: '#9fe0fa', stroke: INK, sw: 0.6 }) + circle(x + 8, y - 8, 1, { fill: '#9fe0fa', stroke: INK, sw: 0.6 }) : circle(x + 3, y - 5, 1, { fill: '#9fe0fa', stroke: INK, sw: 0.6 }))
+      );
+    };
+    return fr;
+  }
   fr.head = { dx: view === 'side' ? 1 : 0, dy: 3, tilt: view === 'side' ? 8 : 0 };
   fr.trunk = trunkFor(view, 'drink');
   // Slurp: the trunk pumps, cheeks puff, eyes close with pleasure.
@@ -737,15 +809,9 @@ function drinkFrame(view: View, f: number): PeanutFrame {
   fr.tail = f ? 1 : -1;
   fr.bob = f ? 0.4 : 0;
   const [hx, hy] = view === 'side' ? HEAD_SIDE : HEAD_FRONT;
-  // From behind: the ripples spread out on both sides of him.
-  fr.under = (v) =>
-    v === 'back'
-      ? ellipse(0, -5, 25 + f * 2, 3.6 + f * 0.4, { stroke: '#7fd0f0', sw: 1.8, opacity: 0.9 }) +
-        ellipse(0, -5, 31 + f * 2, 4.6 + f * 0.4, { stroke: '#7fd0f0', sw: 1.3, opacity: 0.55 })
-      : '';
-  fr.extra = (v) => {
-    if (v === 'back') return f ? circle(-27, -12, 1.4, { fill: '#9fe0fa', stroke: INK, sw: 0.6 }) + circle(26, -15, 1.1, { fill: '#9fe0fa', stroke: INK, sw: 0.6 }) : '';
-    // Ripples where the tip dips in, and a gulp travelling up the trunk.
+  fr.extra = () => {
+    // From the front and side: from a bowl or puddle on the floor.
+    // Ripples where the tip dips in, and drops on the slurp.
     const tip = fr.trunk[fr.trunk.length - 1];
     const x = hx + fr.head.dx + tip[0] + (view === 'side' ? 1 : 0);
     const y = hy + fr.head.dy + tip[1];
@@ -767,7 +833,15 @@ function sniffSitFrame(view: View, f: number): PeanutFrame {
   fr.trunk = trunkFor(view, 'forward').map(([x, y], i, arr) => [x + (view === 'side' ? 0 : w), y + (view === 'side' ? w : 0) * (i / (arr.length - 1))] as Pt);
   fr.eyes = f % 2 ? 'half' : 'open';
   fr.look = view === 'side' ? 1 : 0;
-  fr.ear = 6;
+  fr.ear = [6, 12, 6, 0][f];
+  fr.tuft = [0, 2, 0, -2][f] + (view === 'side' ? 1 : 0);
+  if (view === 'back') {
+    // From behind the trunk is hidden: the sniffing shows in his head
+    // dipping forward and wagging, the ears and the tuft.
+    fr.head = { dx: [0, 1, 0, -1][f], dy: [2.5, 3.5, 2.5, 3.5][f], tilt: [0, 5, 0, -5][f] };
+    fr.earScale = [1, 1.05, 1, 1.05][f];
+    fr.tail = [0.6, -0.6, 0.6, -0.6][f];
+  }
   fr.extra = (v) => {
     if (v === 'back' || f % 2 === 0) return '';
     // "Sniff": two little air marks at the tip.
@@ -839,19 +913,57 @@ export const PEANUT_TINY: SvgActorAsset = {
 };
 
 // Riding on Kit: the tiny Peanut at the same on-screen size, so drawn
-// 1/KIT_SCALE as big in Kit's frame (`peanutonkit` has Kit's baseScale, the
-// tiny `peanut` none).
-const KIT_SCALE = 0.86; // ACTORS.player.baseScale and ACTORS.peanutonkit.baseScale
-const ONKIT_K = TINY.k / KIT_SCALE;
+// 1/KIT_BASE_SCALE as big in Kit's frame (`peanutonkit` has Kit's baseScale,
+// the tiny `peanut` none).
+const ONKIT_K = TINY.k / KIT_BASE_SCALE;
 // (Same on-screen line weight: the scale already matches.)
 const ONKIT_X: Ink = { lw: TINY.X.lw, detail: false };
 /** How deep his bottom sinks into the curls (frame px, per view). */
-const SINK: Record<View, number> = { front: 6.5, side: 5.5, back: 6.5 };
+const SINK: Record<View, number> = { front: 3.6, side: 3.2, back: 3.6 };
 
-/** Peanut on top of the cloud, then the cloud's top again in front of him,
- *  clipped to a box round his bottom: the redrawn hair lies exactly on
- *  Kit's, so only his sunken half disappears. (A nested <svg> clips without
- *  an id.) */
+/** A nest of curls round his bottom, self-contained (inked bumps, no clip):
+ *  it sits on the top of Kit's cloud, so when her hair bobs a pixel under
+ *  it, it reads as curls moving rather than as a seam. `x`/`y`: the cloud's
+ *  top under him; `l`/`r`: how far it reaches left and right. */
+function curlNest(x: number, y: number, l: number, r: number, seed: number): string {
+  const H = KIT_HAIR;
+  const n = 4;
+  const w = l + r;
+  const bumps = [...Array(n).keys()].map((i) => {
+    const cx = x - l + (w * (i + 0.5)) / n;
+    const edge = Math.abs(cx - x) / Math.max(l, r); // 0 in the middle, 1 at the ends
+    const rr = w / n / 2 + 0.7;
+    return { cx, cy: y + 1.2 + edge * edge * 1.8 + ((i + seed) % 2) * 0.5, rr };
+  });
+  const f = (v: number) => f1(v);
+  const first = bumps[0];
+  const last = bumps[n - 1];
+  // The top: one arc per bump, meeting in little notches.
+  let top = `M${f(first.cx - first.rr + 0.2)} ${f(first.cy + 0.6)}`;
+  top += `Q${f(first.cx - first.rr)} ${f(first.cy - first.rr)} ${f(first.cx)} ${f(first.cy - first.rr)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const a = bumps[i];
+    const b = bumps[i + 1];
+    const nx = (a.cx + b.cx) / 2;
+    const ny = (a.cy + b.cy) / 2 - 0.2;
+    top += `Q${f(nx - 0.3)} ${f(a.cy - a.rr)} ${f(nx)} ${f(ny)}Q${f(nx + 0.3)} ${f(b.cy - b.rr)} ${f(b.cx)} ${f(b.cy - b.rr)}`;
+  }
+  top += `Q${f(last.cx + last.rr)} ${f(last.cy - last.rr)} ${f(last.cx + last.rr - 0.2)} ${f(last.cy + 0.6)}`;
+  // The fill reaches on down into her hair; only the top is inked, and its
+  // ends stop where they meet the cloud's outline.
+  const body = `${top}L${f(last.cx + last.rr - 0.8)} ${f(last.cy + 2.6)}Q${f(x + r * 0.5)} ${f(y + 6.4)} ${f(x)} ${f(y + 6.2)}Q${f(x - l * 0.5)} ${f(y + 6.4)} ${f(first.cx - first.rr + 0.8)} ${f(first.cy + 2.6)}Z`;
+  const s: string[] = [path(body, { fill: H.hair })];
+  bumps.forEach((b, i) => {
+    // A curl echo in each bump, shade on the right half, a shine on the left.
+    s.push(path(`M${f(b.cx - b.rr * 0.5)} ${f(b.cy + 0.6)}Q${f(b.cx)} ${f(b.cy - b.rr * 0.75)} ${f(b.cx + b.rr * 0.55)} ${f(b.cy + 0.2)}`, { stroke: i < n / 2 ? H.shade : H.dark, sw: 0.9 }));
+    if (i === 0) s.push(path(`M${f(b.cx - b.rr * 0.7)} ${f(b.cy - 0.2)}Q${f(b.cx - b.rr * 0.5)} ${f(b.cy - b.rr * 0.8)} ${f(b.cx)} ${f(b.cy - b.rr * 0.95)}`, { stroke: H.light, sw: 1.1, opacity: 0.85 }));
+  });
+  s.push(path(top, { stroke: INK, sw: 1.5 }));
+  return s.join('');
+}
+
+/** Peanut on top of the cloud, sitting in a nest of curls. Nothing in it
+ *  depends on Kit's own frame, so it may be out of step with her breathing. */
 function onKit(variant: ActorVariant, fr: PeanutFrame, shake = 0): string {
   const v = viewOf(variant);
   const [tx, ty] = KIT_HAIR_TOP[variant];
@@ -859,13 +971,8 @@ function onKit(variant: ActorVariant, fr: PeanutFrame, shake = 0): string {
   const x = tx + (v === 'side' ? -3 : 0);
   const y = ty + SINK[v];
   const k = Math.round(ONKIT_K * 1000) / 1000;
-  // Whole pixels, or the box's edge shows as a faint seam.
-  const box = { x: Math.round(x - 14), y: Math.floor(ty - 4), w: 28, h: 22 };
-  const vb = `${box.x} ${box.y} ${box.w} ${box.h}`;
-  return (
-    group(peanutFigure(v, fr, ONKIT_X), `translate(${f1(x + shake)} ${f1(y)}) scale(${k})`) +
-    `<svg x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" viewBox="${vb}" overflow="hidden">${kitHairCloud(variant)}</svg>`
-  );
+  const nest = v === 'side' ? curlNest(x - 1, ty + 0.4, 10, 8, 1) : curlNest(x, ty, 10.5, 10.5, v === 'back' ? 1 : 0);
+  return group(peanutFigure(v, fr, ONKIT_X), `translate(${f1(x + shake)} ${f1(y)}) scale(${k})`) + nest;
 }
 
 /** Peanut riding on Kit's hair (actor `peanutonkit`): Kit's frame, empty

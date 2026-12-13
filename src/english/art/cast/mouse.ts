@@ -70,6 +70,8 @@ interface MouseFrame {
   peek: boolean;
   /** Wrapped in the gold chocolate paper. */
   wrapped: boolean;
+  /** Scurrying on all fours (front and back views; the side view always is). */
+  scurry?: boolean;
   /** Chocolate smeared round the mouth and on a cheek. */
   choc?: boolean;
   breath: number;
@@ -456,6 +458,22 @@ function frontFigure(fr: MouseFrame): string {
     s.push(glints([[-6.5, -4], [9.5, -3]]));
     return s.join('');
   }
+  if (fr.scurry) {
+    // On all fours, coming towards us: the head low and forward over the
+    // front paws, the haunches either side behind it, the tail waving up
+    // behind — the same low scurry as in profile.
+    const [nh, nf, fh, ff] = fr.feet;
+    const w = Math.sin(fr.tail);
+    s.push(tail([[6, -8 + b], [14, -9 + b], [20, -12 + w], [22.4, -18 + w * 1.4], [20, -22.4 + w], [17.2, -20.6]]));
+    for (const [m, ft] of [[-1, nh], [1, fh]] as const) {
+      s.push(shaded(ellD(m * 8.6, -6.4 + b - ft.lift * 0.5, 5.2, 5), M.fur, M.shade, m * 8.6 - 2, -9 + b, 0.8));
+      s.push(foot(m * 10.2, -1.1 - ft.lift, 3.4, 1.7, true, false));
+    }
+    s.push(shaded(ellD(0, -10.5 + b, 9.6, 8.2), M.fur, M.shade, -4, -15 + b, 0.84));
+    s.push(headFront({ ...fr, head: { dx: fr.head.dx, dy: fr.head.dy + 13.5, tilt: fr.head.tilt } }));
+    s.push(foot(-5.4 + nf.x * 0.2, -1.2 - nf.lift, 3.3, 1.8, false), foot(5.4 + ff.x * 0.2, -1.2 - ff.lift, 3.3, 1.8, false));
+    return s.join('');
+  }
   s.push(tailFront(fr));
   const [l, r] = [fr.feet[0], fr.feet[1]];
   const body = smooth([[0, -22 + b], [8.5, -18.5 + b], [11.5, -9.5 + b], [9, -2 + b], [0, -0.8 + b], [-9, -2 + b], [-11.5, -9.5 + b], [-8.5, -18.5 + b]]);
@@ -475,9 +493,9 @@ function frontFigure(fr: MouseFrame): string {
 
 // ---- back view --------------------------------------------------------------------------
 
-function headBack(fr: MouseFrame, dy = 0): string {
+function headBack(fr: MouseFrame, dy = 0, whisk = true): string {
   const s: string[] = [];
-  s.push(whiskers(-8, 2.4, -1, fr.whisk + 6), whiskers(8, 2.4, 1, fr.whisk + 6));
+  if (whisk) s.push(whiskers(-8, 2.4, -1, fr.whisk + 6), whiskers(8, 2.4, 1, fr.whisk + 6));
   const head = ellD(0, 0, 10.5, 9.4);
   s.push(shaded(head, M.fur, M.shade, -4, -5, 0.84));
   s.push(group(ear(-10, -9, 8, 0, 0, true), rot(-fr.ear, -7, -5)));
@@ -509,6 +527,22 @@ function backFigure(fr: MouseFrame): string {
     s.push(foil([[-14, y(-14.6)], [0, y(-13.4)], [14, y(-14.6)], [14.4, y(-10.6)], [0, y(-9.4)], [-14.2, y(-10.6)]], 6, [-10, -15], [[[-5, y(-10.4)], [-3, y(-13.4)]]]));
     s.push(glints([[7, -4]]));
     s.push(tail([[3, -2], [8, -0.4], [15, -1.2], [18.5, -5.4], [15.5, -8]], 3.4, 1.4));
+    return s.join('');
+  }
+  if (fr.scurry) {
+    // On all fours, running away: the head low beyond the round back (its
+    // ears showing over it), the hind feet kicking, the tail trailing.
+    const [nh, , fh] = fr.feet;
+    s.push(headBack({ ...fr, bob: 0 }, 14 + b, false));
+    s.push(foot(-7, -0.9 - nh.lift, 3.6, 1.8, true, false), foot(7, -0.9 - fh.lift, 3.6, 1.8, true, false));
+    // The long back, foreshortened: the round rump nearest, the shoulders
+    // narrowing away towards the head.
+    const back = smooth([[0, -19.5 + b], [6.8, -17.6 + b], [11.4, -10 + b], [10.6, -3 + b], [0, -0.6 + b], [-10.6, -3 + b], [-11.4, -10 + b], [-6.8, -17.6 + b]]);
+    s.push(shaded(back, M.fur, M.shade, -5, -15 + b, 0.84));
+    s.push(path(`M0 ${f1(-17 + b)}Q-0.8 ${f1(-12 + b)} 0 ${f1(-7 + b)}`, { stroke: M.shade, sw: 1.2 * LW }));
+    s.push(path(`M-6 ${f1(-3.4 + b)}Q0 ${f1(-1 + b)} 6 ${f1(-3.4 + b)}`, { stroke: M.shade, sw: 1.3 * LW }));
+    const w = Math.sin(fr.tail);
+    s.push(tail([[0, -4 + b], [1.4, -0.8], [7, 0.4], [14, -0.6 + w * 0.8], [18.5, -4.6 + w], [16, -8.6 + w]]));
     return s.join('');
   }
   const [l, r] = [fr.feet[0], fr.feet[1]];
@@ -576,6 +610,7 @@ function walkFrame(f: number): MouseFrame {
   fr.whisk = -6;
   fr.tail = ph * 1.5;
   fr.nose = 0.5;
+  fr.scurry = true;
   return fr;
 }
 
