@@ -63,13 +63,19 @@ const OVEN_SPOT = P(370, 368);
 const SLIT_SPOT = P(486, 356);
 /** Where Peanut stands, his trunk in the slit. */
 const SLIT_MOUTH = P(457, 348);
-/** The dust cloud's centre, at the slit. */
-const DUST = P(455, 300);
+/** Where Kit steps back to while Peanut is at the slit (making room for him and the dust). */
+const SLIT_ASIDE = P(SLIT_SPOT.x + 34, SLIT_SPOT.y);
+/** The dust cloud's centre: it bursts out of the slit (from behind the oven's
+ *  corner), low between Peanut and Kit. */
+const DUST = P(476, 324);
+/** The dust cloud in front of Peanut (at the slit) but behind Kit (beside it), so her face stays clear. */
+const DUST_DEPTH = (SLIT_MOUTH.y + SLIT_SPOT.y) / 2;
 const BOWL_SPOT = P(506, 352);
 const CUPBOARD_SPOT = P(552, 352);
 const TEAPOT_SPOT = P(592, 352);
 const PIPE_SPOT = P(662, 358);
-const WINDOW_SPOT = P(800, 358);
+/** Under the window's right end, beside the back chair (not behind the toaster). */
+const WINDOW_SPOT = P(896, 358);
 /** Right of the plate, so Kit doesn't hide it. */
 const TABLE_SPOT = P(850, 430);
 const TOASTER_SPOT = P(768, 428);
@@ -80,8 +86,10 @@ const HALL_SPOT = P(1110, 354);
 const DOOR_SPOT = P(1160, 394);
 /** Right in front of the door (where Kit goes out). */
 const DOORSTEP = P(1205, 350);
-/** Grandma blocking the door for her check. */
-const CHECK_SPOT = P(1212, 374);
+/** Grandma blocking the door for her check (a step from Kit, so her needles stay out of Kit's face). */
+const CHECK_SPOT = P(1228, 376);
+/** Where Grandma makes way for Kit after the check: down on her right, off Kit's way to the door. */
+const MAKE_WAY = P(1240, 436);
 /** Where the toast lands when there's no plate (off the table's left end). */
 const TOAST_FLOOR = P(672, 430);
 
@@ -94,6 +102,16 @@ const behindTable = (x: number, y: number) => y < 378 && x > 650 && x < 920;
 /** The table's footprint (a hole in the walk area). */
 const TABLE_HOLE: Vec2[] = [P(700, 380), P(870, 380), P(884, 395), P(870, 410), P(700, 410), P(686, 395)];
 const inTable = (x: number, y: number) => x > 674 && x < 896 && y > 372 && y < 418;
+/** Inside the table's footprint itself (no margin). */
+function inHole(x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = TABLE_HOLE.length - 1; i < TABLE_HOLE.length; j = i++) {
+    const a = TABLE_HOLE[i];
+    const b = TABLE_HOLE[j];
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
 
 const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
 
@@ -142,25 +160,90 @@ function peanutAway(ctx: ScriptContext): void {
   ctx.place('peanutonkit', -300, 400);
 }
 
-/** Grandma stops and skates over to Kit (if she isn't next to her already). */
+/** Where Grandma stands to talk to Kit (at `k`): beside her on the side
+ *  `side`, at her depth. */
+function besideKit(k: Vec2, side: number): Vec2 {
+  const x = Math.min(1240, Math.max(40, k.x + side * 72));
+  let y = Math.min(440, Math.max(352, k.y));
+  if (x > 290 && x < 456 && y < 366) y = 368;
+  return P(x, y);
+}
+
+/** Grandma stops and skates over to Kit, unless she already stands well
+ *  beside her: not too close, not too far, at her depth, not behind the table. */
 async function grandmaJoin(ctx: ScriptContext): Promise<void> {
   const g = ctx.actor('grandma');
   const p = ctx.player;
+  const k = P(p.x, p.y);
   g.stop();
-  if (Math.hypot(g.x - p.x, (g.y - p.y) * 1.5) > 110) {
-    const spot = (side: number): Vec2 => {
-      const x = Math.min(1240, Math.max(40, p.x + side * 72));
-      let y = Math.min(440, Math.max(352, p.y));
-      if (x > 290 && x < 456 && y < 366) y = 368;
-      return P(x, y);
-    };
-    let side = g.x >= p.x ? 1 : -1;
-    if (inTable(spot(side).x, spot(side).y) || spot(side).x === p.x) side = -side;
-    const s = spot(side);
-    await ctx.walkTo('grandma', s.x, s.y);
+  const dx = Math.abs(g.x - k.x);
+  if (dx < 60 || dx > 110 || Math.abs(g.y - k.y) > 24 || behindTable(g.x, g.y)) {
+    const bad = (s: Vec2) => inTable(s.x, s.y) || behindTable(s.x, s.y) || Math.abs(s.x - k.x) < 60;
+    let side = g.x >= k.x ? 1 : -1;
+    if (bad(besideKit(k, side))) side = -side;
+    await skate(ctx, clearRoute(P(g.x, g.y), [[besideKit(k, side)]], k));
   }
   ctx.face('grandma', g.x < p.x ? 'right' : 'left');
   ctx.face('player', g.x < p.x ? 'left' : 'right');
+}
+
+/** How close Grandma comes to Kit (at `k`) skating along `pts`. A step in
+ *  depth counts 1.5× (passing in front of or behind her reads as passing);
+ *  a leg through the table counts as 0 (she would go round it, somewhere else). */
+function clearance(pts: Vec2[], k: Vec2): number {
+  let min = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6));
+    for (let j = 0; j <= n; j++) {
+      const x = a.x + ((b.x - a.x) * j) / n;
+      const y = a.y + ((b.y - a.y) * j) / n;
+      if (inHole(x, y)) return 0;
+      min = Math.min(min, Math.hypot(x - k.x, (y - k.y) * 1.5));
+    }
+  }
+  return min;
+}
+
+/** Ways round the table along its back, from either end to the other (for
+ *  when Kit stands right in front of it, with no room to pass her). */
+const ROUND_TABLE: Vec2[][] = [
+  [P(904, 432), P(930, 362), P(640, 362)],
+  [P(668, 432), P(640, 362), P(930, 362)],
+  [P(640, 362), P(930, 362), P(904, 432)],
+  [P(930, 362), P(640, 362), P(668, 432)],
+];
+
+/** Of the `routes` from `from` (in order of preference, each also tried
+ *  swinging round Kit first, in front of her or behind her, or going round
+ *  the table), the first that keeps clear of Kit and ends at least `endGap`
+ *  from her; else the clearest. */
+function clearRoute(from: Vec2, routes: Vec2[][], k: Vec2, endGap = 0): Vec2[] {
+  const swing = (r: Vec2[], y: number): Vec2[] => {
+    const dir = r[0].x >= from.x ? 1 : -1;
+    const x = (d: number) => Math.min(1240, Math.max(40, k.x + d * 50));
+    return [P(x(-dir), y), P(x(dir), y), ...r];
+  };
+  const all = [
+    ...routes,
+    ...routes.map((r) => swing(r, Math.min(440, k.y + 70))),
+    ...routes.map((r) => swing(r, Math.max(350, k.y - 70))),
+    ...ROUND_TABLE.flatMap((d) => routes.map((r) => [...d, ...r])),
+  ];
+  const score = (r: Vec2[]) => clearance([from, ...r], k);
+  const end = (r: Vec2[]) => r[r.length - 1];
+  const ok = all.find((r) => score(r) >= 56 && Math.hypot(end(r).x - k.x, end(r).y - k.y) >= endGap);
+  return ok ?? all.reduce((a, b) => (score(b) > score(a) ? b : a));
+}
+
+/** Grandma skates along `route` (at full speed with `sprint`). */
+async function skate(ctx: ScriptContext, route: Vec2[], sprint = false): Promise<void> {
+  for (const p of route) {
+    const walk = ctx.walkTo('grandma', p.x, p.y);
+    if (sprint) ctx.actor('grandma').sprint = true;
+    await walk;
+  }
 }
 
 /** Where Kit goes to talk to Grandma: beside her (as the engine would pick
@@ -227,7 +310,9 @@ async function fetchCoin(ctx: ScriptContext): Promise<void> {
   // Kit puts him down; he trots to the slit and puts his trunk in.
   peanutAway(ctx);
   ctx.place('peanut', p.x - 16, p.y + 3, 'left');
+  const aside = ctx.walkTo('player', SLIT_ASIDE.x, SLIT_ASIDE.y);
   await ctx.walkTo('peanut', SLIT_MOUTH.x, SLIT_MOUTH.y);
+  await aside;
   ctx.face('peanut', 'up');
   ctx.face('player', 'left');
   ctx.sfx('step');
@@ -241,7 +326,7 @@ async function fetchCoin(ctx: ScriptContext): Promise<void> {
   ctx.shake(250, 0.006);
   ctx.sfx('thunder');
   await ctx.tween(dust, { scale: 1.15, ease: 'Back.easeOut' }, 280);
-  void ctx.tween(dust, { alpha: 0, y: DUST.y - 24, scale: 1.4, delay: 700, ease: 'Quad.easeIn' }, 1100);
+  void ctx.tween(dust, { alpha: 0, y: DUST.y - 24, scale: 1.35, delay: 700, ease: 'Quad.easeIn' }, 1100);
   await ctx.say('peanut', t('ACHOO!', 'HATSCHI!'));
   await ctx.playerSay(t('Bless you!', 'Gesundheit!'));
   // Out he comes, black with dust — and shakes himself grey again.
@@ -413,9 +498,10 @@ async function goOut(ctx: ScriptContext): Promise<void> {
 
 async function frontDoor(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('leftHome')) return goOut(ctx);
-  // Grandma skates in front of the door.
-  ctx.actor('grandma').stop();
-  await grandmaDash(ctx, CHECK_SPOT.x, CHECK_SPOT.y);
+  // Grandma skates in front of the door (round Kit, not through her).
+  const g = ctx.actor('grandma');
+  g.stop();
+  await skate(ctx, clearRoute(P(g.x, g.y), [[CHECK_SPOT]], P(ctx.player.x, ctx.player.y)), true);
   ctx.face('grandma', 'left');
   ctx.face('player', 'right');
   if (!checkedOnce) await grandma(ctx, t('Stop! Wait, Kit!', 'Halt! Warte, Kit!'));
@@ -462,7 +548,8 @@ async function frontDoor(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('leftHome');
   ctx.face('player', 'right');
   await ctx.playerSay(t('Bye, Grandma! Let\'s go, Peanut!', 'Tschüss, Oma! Los geht\'s, Peanut!'));
-  await ctx.walkTo('grandma', 1120, 432);
+  await ctx.walkTo('grandma', MAKE_WAY.x, MAKE_WAY.y);
+  ctx.face('grandma', 'left');
   await goOut(ctx);
 }
 
@@ -565,24 +652,28 @@ const DIALOGS: Record<string, DialogDef> = {
           {
             text: t("Your glasses? They're under the table.", 'Deine Brille? Sie ist unter dem Tisch.'),
             script: async (ctx) => {
-              // Round the table she goes, bent down.
+              // Round the table she goes, bent down — the way round that
+              // keeps clear of Kit — and looks under it from an end away from her.
+              const k = P(ctx.player.x, ctx.player.y);
               const back = P(ctx.actor('grandma').x, ctx.actor('grandma').y);
-              await ctx.walkTo('grandma', 700, 428);
-              await ctx.walkTo('grandma', 872, 428);
+              const [fl, fr, bl, br] = [P(700, 428), P(872, 428), P(640, 362), P(930, 362)];
+              const round = clearRoute(back, [[fl, fr], [fr, fl], [br, bl, fl], [bl, br, fr], [fl], [fr]], k, 80);
+              await skate(ctx, round);
               ctx.face('grandma', 'up');
               await ctx.wait(400);
               await grandma(ctx, t('Under the table? No!', 'Unter dem Tisch? Nein!'));
-              await ctx.walkTo('grandma', back.x, back.y);
+              await skate(ctx, clearRoute(round[round.length - 1], [[back], [...round.slice(0, -1).reverse(), back]], k));
               ctx.face('grandma', back.x < ctx.player.x ? 'right' : 'left');
             },
           },
           {
             text: t("Your glasses? They're in the fridge.", 'Deine Brille? Sie ist im Kühlschrank.'),
             script: async (ctx) => {
+              const k = P(ctx.player.x, ctx.player.y);
               const back = P(ctx.actor('grandma').x, ctx.actor('grandma').y);
-              // Off she skates; the camera goes along to the fridge.
-              const walk = ctx.walkTo('grandma', FRIDGE_SPOT.x + 4, FRIDGE_SPOT.y + 4);
-              ctx.actor('grandma').sprint = true;
+              const fridge = P(FRIDGE_SPOT.x + 4, FRIDGE_SPOT.y + 4);
+              // Off she skates (round Kit, not through her); the camera goes along to the fridge.
+              const walk = skate(ctx, clearRoute(back, [[fridge]], k), true);
               await ctx.panCamera(360, undefined, 900);
               await walk;
               ctx.face('grandma', 'up');
@@ -592,7 +683,7 @@ const DIALOGS: Record<string, DialogDef> = {
               await grandma(ctx, t('In the fridge? … Only cheese!', 'Im Kühlschrank? … Nur Käse!'));
               ctx.layerObj('fridgeopen').setVisible(false);
               ctx.sfx('step');
-              await ctx.walkTo('grandma', back.x, back.y);
+              await skate(ctx, clearRoute(fridge, [[back]], k));
               ctx.face('grandma', back.x < ctx.player.x ? 'right' : 'left');
               await ctx.followPlayer();
             },
@@ -1245,7 +1336,7 @@ const room: RoomDef = {
     // slit), the banister (Kit climbs behind it), the table and its chairs.
     roomLayer('ovenside', KI.oven.front + 1, R(422, 262, 28, 98), ovenSlice()),
     roomLayer('banister', KI.base + 10, R(-24, 40, 204, 312), banister()),
-    { id: 'dust', depth: 400, x: DUST.x - 45, y: DUST.y - 35, w: 90, h: 70, svg: dustPuff(), visible: () => false },
+    { id: 'dust', depth: DUST_DEPTH, x: DUST.x - 45, y: DUST.y - 35, w: 90, h: 70, svg: dustPuff(), visible: () => false },
     // The table (with the toaster, and Kit's plate in front of it).
     roomLayer('table', KI.table.feet + 2, R(680, 270, 220, 145), (s) => table(toastIn(s), !!s.getFlag('plateOnTable'), !!s.getFlag('breakfastDone'))),
     { id: 'flytoast', depth: KI.table.feet + 3, x: 0, y: 0, w: FLY_BOX.w, h: FLY_BOX.h, svg: flyingToast(), visible: () => false },
