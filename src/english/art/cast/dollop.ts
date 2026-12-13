@@ -433,7 +433,7 @@ function torsoFront(p: DPose, back: boolean, id: (n: string) => string): string 
   const hip = p.hip;
   const k = 1 + p.breath * 0.015;
   const at = (list: Pt[]) => list.map(([x, y]) => [hip[0] + x * k, hip[1] + y - (y < -30 ? p.breath * 0.7 : 0)] as Pt);
-  const hemX = (p.hemSide ?? -1) * 10;
+  const hemX = (p.hemSide ?? -1) * 15;
   const body = at(liftHem(BODY, p.hemLift, hemX));
   const d = blob(body);
   const s: string[] = [];
@@ -457,13 +457,24 @@ function torsoFront(p: DPose, back: boolean, id: (n: string) => string): string 
   s.push(path(`M${r1(hip[0] - 9)} ${r1(ny + 0.4)}Q${r1(hip[0] - 7)} ${r1(ny + 6)} ${r1(hip[0] - 0.6)} ${r1(ny + 5.4)}L${r1(hip[0] - 0.6)} ${r1(ny + 1.6)}Z`, { fill: APRON, stroke: INK, sw: 1.3 }));
   s.push(path(`M${r1(hip[0] + 9)} ${r1(ny + 0.4)}Q${r1(hip[0] + 7)} ${r1(ny + 6)} ${r1(hip[0] + 0.6)} ${r1(ny + 5.4)}L${r1(hip[0] + 0.6)} ${r1(ny + 1.6)}Z`, { fill: APRON, stroke: INK, sw: 1.3 }));
   // The apron: neck strap, bib, waist string, pocket with a spoon.
-  const ap = at(liftHem(APRON_FRONT, p.hemLift, hemX));
+  // (The apron, gathered in the same fist, is pulled up a little higher.)
+  const ap = at(liftHem(APRON_FRONT, p.hemLift * 1.3, hemX));
   const da = blob(ap);
   s.push(path(`M${r1(hip[0] - 10)} ${r1(hip[1] - 39)}L${r1(hip[0] - 7)} ${r1(ny + 3)}M${r1(hip[0] + 10)} ${r1(hip[1] - 39)}L${r1(hip[0] + 7)} ${r1(ny + 3)}`, { stroke: INK, sw: 5 }));
   s.push(path(`M${r1(hip[0] - 10)} ${r1(hip[1] - 39)}L${r1(hip[0] - 7)} ${r1(ny + 3)}M${r1(hip[0] + 10)} ${r1(hip[1] - 39)}L${r1(hip[0] + 7)} ${r1(ny + 3)}`, { stroke: APRON, sw: 2.8 }));
   s.push(`<defs><clipPath id="${id('apron')}"><path d="${da}"/></clipPath></defs>`);
   s.push(path(da, { fill: APRON }));
-  s.push(clipped(id('apron'), ellipse(hip[0] + 21, hip[1] - 8, 7, 30, { fill: APRON_SH }) + path(`M${r1(hip[0] - 6)} ${r1(hip[1] + 2)}L${r1(hip[0] - 8)} ${r1(hip[1] + 18)}M${r1(hip[0] + 7)} ${r1(hip[1] + 2)}L${r1(hip[0] + 9)} ${r1(hip[1] + 18)}`, { stroke: APRON_SH, sw: 1.1 })));
+  // Pinched up: the cloth pulls into her fist in a fan of folds.
+  let pull = '';
+  if (p.hemLift) {
+    const h = p.hands[0];
+    for (const dx of [-6, 1, 8]) {
+      const hx = hip[0] + hemX + dx;
+      const hy = hip[1] + 14 - p.hemLift * 1.1 * Math.max(0, 1 - Math.abs(dx) / 18);
+      pull += `M${r1(h[0] + 1)} ${r1(h[1] + 2)}Q${r1((h[0] + hx) / 2 + 2)} ${r1((h[1] + hy) / 2 + 1)} ${r1(hx)} ${r1(hy)}`;
+    }
+  }
+  s.push(clipped(id('apron'), ellipse(hip[0] + 21, hip[1] - 8, 7, 30, { fill: APRON_SH }) + path(`M${r1(hip[0] - 6)} ${r1(hip[1] + 2)}L${r1(hip[0] - 8)} ${r1(hip[1] + 18)}M${r1(hip[0] + 7)} ${r1(hip[1] + 2)}L${r1(hip[0] + 9)} ${r1(hip[1] + 18)}`, { stroke: APRON_SH, sw: 1.1 }) + (pull && path(pull, { stroke: APRON_SH, sw: 1.3 }))));
   s.push(path(da, { stroke: INK, sw: OUT }));
   s.push(path(`M${r1(hip[0] - 21)} ${r1(hip[1] - 18.6)}Q${r1(hip[0])} ${r1(hip[1] - 16.6)} ${r1(hip[0] + 21)} ${r1(hip[1] - 18.6)}`, { stroke: INK, sw: 4.6 }));
   s.push(path(`M${r1(hip[0] - 21)} ${r1(hip[1] - 18.6)}Q${r1(hip[0])} ${r1(hip[1] - 16.6)} ${r1(hip[0] + 21)} ${r1(hip[1] - 18.6)}`, { stroke: APRON, sw: 2.4 }));
@@ -472,61 +483,72 @@ function torsoFront(p: DPose, back: boolean, id: (n: string) => string): string 
   return s.join('');
 }
 
-/** Cosine interpolation through a table of [y, x] rows (sorted by y). */
+/** A smooth (Catmull-Rom) curve through a table of [y, x] rows (sorted by
+ *  y): the x of the contour at height y. */
 function edgeAt(t: Pt[], y: number): number {
   if (y <= t[0][0]) return t[0][1];
   for (let i = 1; i < t.length; i++) {
     if (y <= t[i][0]) {
-      const [y0, x0] = t[i - 1];
-      const [y1, x1] = t[i];
-      const u = (y - y0) / (y1 - y0);
-      return x0 + (x1 - x0) * (1 - Math.cos(u * Math.PI)) / 2;
+      const x0 = t[Math.max(0, i - 2)][1];
+      const [ya, x1] = t[i - 1];
+      const [yb, x2] = t[i];
+      const x3 = t[Math.min(t.length - 1, i + 1)][1];
+      const u = (y - ya) / (yb - ya);
+      return 0.5 * (2 * x1 + (x2 - x0) * u + (2 * x0 - 5 * x1 + 4 * x2 - x3) * u * u + (3 * x1 - x0 - 3 * x2 + x3) * u * u * u);
     }
   }
   return t[t.length - 1][1];
 }
 
-/** In profile she is as massive as from the front: a deep bust, broad hips
- *  and a wide skirt — the bulk in front, the back straighter. */
-const BODY_SIDE: Pt[] = [
-  [-18, -44.6],
-  [-3, -49.6],
-  [14, -47.6],
-  [27, -40.4],
-  [33, -29.4],
-  [28.4, -19.6],
-  [29.6, -7],
-  [30.4, 8],
-  [31.4, 19.8],
+/** In profile she is as massive as from the front, the bulk in front: the
+ *  front contour, [y, x] relative to the hip — a bust well ahead of her
+ *  shoulders, a waist, a round belly and the skirt. */
+const FRONT_SIDE: Pt[] = [
+  [-48.4, 11],
+  [-43.4, 20],
+  [-37, 29.6],
+  [-30.6, 34.4],
+  [-24.6, 31.4],
+  [-19, 26.4],
+  [-11, 28.8],
+  [-3, 31.6],
+  [8, 31.4],
+  [19.8, 32.4],
+];
+/** Her back, from the hem up to the neck ([x, y]; flatter than the front). */
+const BACK_SIDE: Pt[] = [
   [3, 22.2],
-  [-23, 19.8],
-  [-22, 8],
-  [-22.6, -4],
-  [-18.6, -18],
-  [-20.6, -33],
+  [-20.4, 19.8],
+  [-19.6, 8],
+  [-19.8, -4],
+  [-16.2, -18],
+  [-18, -33],
+  [-15.6, -44.6],
+  [-3, -49.6],
 ];
+const BODY_SIDE: Pt[] = (() => {
+  const pts: Pt[] = [];
+  for (let y = -48.4; y < 19.8; y += 2.6) pts.push([edgeAt(FRONT_SIDE, y), y]);
+  pts.push([32.4, 19.8], [29, 21.4]);
+  return [...pts, ...BACK_SIDE];
+})();
 
-/** The apron in profile, [y, x] relative to the hip: its front follows the
- *  bust, the waist and the skirt; its back edge is the side seam, bowed with
- *  her form (it wraps her, it is no towel). */
-const APRON_SIDE_FRONT: Pt[] = [
-  [-43.6, 17],
-  [-38.4, 28.2],
-  [-29, 33.8],
-  [-19.4, 29.2],
-  [-7, 30.4],
-  [6, 31.2],
-  [15.6, 32.2],
-];
+/** The apron in profile, [y, x] relative to the hip. Its front is her front
+ *  contour; its back edge shows how far it wraps round her side: the bib is
+ *  a narrow band over the bust (green dress above and behind it), the skirt
+ *  part wraps round the hips to the side seam. */
 const APRON_SIDE_BACK: Pt[] = [
-  [-44.8, 9],
-  [-36, 12.8],
-  [-27, 16.6],
-  [-18, 17.8],
-  [-6, 17.6],
-  [6, 17],
-  [16.6, 16.4],
+  [-38, 21.4],
+  [-31, 22.6],
+  [-25, 21],
+  [-20.4, 19],
+  [-17, 16.6],
+  [-8, 15.4],
+  [4, 15.6],
+  [16.6, 16.2],
 ];
+const BIB_TOP = -38;
+const APRON_HEM = 15.6;
 
 function torsoSide(p: DPose, id: (n: string) => string): string {
   const hip = p.hip;
@@ -538,51 +560,72 @@ function torsoSide(p: DPose, id: (n: string) => string): string {
   const d = blob(body);
   // The apron outline: bib top, down the front, the hem, up the back edge.
   const rel: Pt[] = [];
-  for (let y = -43.6; y < 15.6; y += 3) rel.push([edgeAt(APRON_SIDE_FRONT, y) + 0.4, y]);
-  rel.push([32.6, 15.6], [24.4, 16.8]);
-  for (let y = 16.4; y > -44.8; y -= 3) rel.push([edgeAt(APRON_SIDE_BACK, y), y]);
-  rel.push([9, -44.8]);
+  const nFront = Math.ceil((APRON_HEM - BIB_TOP) / 2.6);
+  for (let i = 0; i < nFront; i++) {
+    const y = BIB_TOP + i * 2.6;
+    rel.push([edgeAt(FRONT_SIDE, y) + 0.4, y]);
+  }
+  rel.push([edgeAt(FRONT_SIDE, APRON_HEM) + 0.6, APRON_HEM], [29.4, APRON_HEM + 0.8], [24.4, APRON_HEM + 1.2]);
+  for (let y = 16.4; y > BIB_TOP; y -= 2.6) rel.push([edgeAt(APRON_SIDE_BACK, y), y]);
+  rel.push([edgeAt(APRON_SIDE_BACK, BIB_TOP), BIB_TOP]);
   const ap = at(liftHem(rel, p.hemLift, 24, 22));
   const da = `M${ap.map(P).join('L')}Z`;
-  const front = (y: number): number => hip[0] + bx(edgeAt(APRON_SIDE_FRONT, y));
+  const front = (y: number): number => hip[0] + bx(edgeAt(FRONT_SIDE, y));
   const back = (y: number): number => hip[0] + edgeAt(APRON_SIDE_BACK, y);
-  // Two folds running down the apron, curved with her form.
+  const bodyBack = (y: number): number => hip[0] + (y < -18 ? -16.2 - (y + 18) * -0.12 : -16.2);
+  // Folds running down the apron, curved with her form.
   const fold = (u: number, y0: number, y1: number): string => {
     const pts: Pt[] = [];
     for (let y = y0; y <= y1; y += 3) pts.push([back(y) + u * (front(y) - back(y)), hip[1] + by(y)]);
     return `M${pts.map(P).join('L')}`;
   };
+  // The front edge as a line (for the shade where the apron turns away).
+  const edge = (y0: number, y1: number, dx: number): string => {
+    const pts: Pt[] = [];
+    for (let y = y0; y <= y1; y += 2.6) pts.push([front(y) + dx, hip[1] + by(y)]);
+    return `M${pts.map(P).join('L')}`;
+  };
+  const string = `M${r1(hip[0] - 16.4)} ${r1(hip[1] - 19)}Q${r1(hip[0] + 1)} ${r1(hip[1] - 17)} ${r1(back(-18) + 3)} ${r1(hip[1] - 18.6)}`;
+  // (The neck strap runs from the bib's top up and back round her neck.)
+  const strap = `M${r1(back(BIB_TOP) + 1.6)} ${r1(hip[1] + by(BIB_TOP) + 1)}Q${r1(hip[0] + 12)} ${r1(hip[1] + by(-45))} ${r1(hip[0] - 1)} ${r1(hip[1] + by(-48.6))}`;
   return (
     `<defs><clipPath id="${id('body')}"><path d="${d}"/></clipPath><clipPath id="${id('apron')}"><path d="${da}"/></clipPath></defs>` +
     path(d, { fill: DRESS }) +
     clipped(
       id('body'),
-      ellipse(hip[0] - 18, hip[1] - 12, 8, 40, { fill: DRESS_SH }) +
-        path(`M${r1(hip[0] - 6)} ${r1(hip[1] + 2)}L${r1(hip[0] - 9)} ${r1(hip[1] + 22)}M${r1(hip[0] - 15)} ${r1(hip[1] + 4)}L${r1(hip[0] - 18)} ${r1(hip[1] + 21)}`, { stroke: DRESS_SH, sw: 1.2 }) +
-        // The broad back's highlight.
-        path(`M${r1(hip[0] - 13)} ${r1(hip[1] - 42)}Q${r1(hip[0] - 4)} ${r1(hip[1] - 47)} ${r1(hip[0] + 8)} ${r1(hip[1] - 45)}`, { stroke: '#6fb878', sw: 1.6 })
+      ellipse(bodyBack(-12) - 1, hip[1] - 12, 7, 40, { fill: DRESS_SH }) +
+        // The bust and the belly in the round: a shade under each.
+        path(`M${r1(hip[0] + 10)} ${r1(hip[1] - 25)}Q${r1(hip[0] + 24)} ${r1(hip[1] - 19)} ${r1(hip[0] + 36)} ${r1(hip[1] - 25)}L${r1(hip[0] + 36)} ${r1(hip[1] - 18)}Q${r1(hip[0] + 22)} ${r1(hip[1] - 14)} ${r1(hip[0] + 10)} ${r1(hip[1] - 20)}Z`, { fill: DRESS_SH, opacity: 0.8 }) +
+        path(`M${r1(hip[0] - 6)} ${r1(hip[1] + 2)}L${r1(hip[0] - 8)} ${r1(hip[1] + 22)}M${r1(hip[0] - 13)} ${r1(hip[1] + 4)}L${r1(hip[0] - 16)} ${r1(hip[1] + 21)}`, { stroke: DRESS_SH, sw: 1.2 }) +
+        // The broad back's highlight, and one on the bust.
+        path(`M${r1(hip[0] - 12)} ${r1(hip[1] - 42)}Q${r1(hip[0] - 4)} ${r1(hip[1] - 47)} ${r1(hip[0] + 8)} ${r1(hip[1] - 45.4)}`, { stroke: '#6fb878', sw: 1.6 }) +
+        path(`M${r1(hip[0] + 15)} ${r1(hip[1] - 40)}Q${r1(hip[0] + 20)} ${r1(hip[1] - 37)} ${r1(hip[0] + 22)} ${r1(hip[1] - 33)}`, { stroke: '#6fb878', sw: 1.6 })
     ) +
     path(d, { stroke: INK, sw: OUT }) +
-    path(`M${r1(hip[0] - 18.6)} ${r1(hip[1] - 19)}Q${r1(hip[0] - 1)} ${r1(hip[1] - 17)} ${r1(back(-18) + 3)} ${r1(hip[1] - 18.6)}`, { stroke: INK, sw: 4.6 }) +
-    path(`M${r1(hip[0] - 18.6)} ${r1(hip[1] - 19)}Q${r1(hip[0] - 1)} ${r1(hip[1] - 17)} ${r1(back(-18) + 3)} ${r1(hip[1] - 18.6)}`, { stroke: APRON, sw: 2.4 }) +
-    path(blob([[hip[0] - 18.6, hip[1] - 19], [hip[0] - 25.6, hip[1] - 24], [hip[0] - 25.6, hip[1] - 14]]), { fill: APRON, stroke: INK, sw: 1.3 }) +
-    path(`M${r1(hip[0] - 19.6)} ${r1(hip[1] - 18)}l-3 12`, { stroke: INK, sw: 4 }) +
-    path(`M${r1(hip[0] - 19.6)} ${r1(hip[1] - 18)}l-3 12`, { stroke: APRON, sw: 2 }) +
-    path(`M${r1(hip[0] + 8)} ${r1(hip[1] - 44)}L${r1(hip[0] + 1)} ${r1(hip[1] - 49)}`, { stroke: INK, sw: 5 }) +
-    path(`M${r1(hip[0] + 8)} ${r1(hip[1] - 44)}L${r1(hip[0] + 1)} ${r1(hip[1] - 49)}`, { stroke: APRON, sw: 2.8 }) +
+    // The waist string round her back to the bow, and the neck strap.
+    path(string, { stroke: INK, sw: 4.6 }) +
+    path(string, { stroke: APRON, sw: 2.4 }) +
+    path(blob([[hip[0] - 16.4, hip[1] - 19], [hip[0] - 23, hip[1] - 24], [hip[0] - 23, hip[1] - 14]]), { fill: APRON, stroke: INK, sw: 1.3 }) +
+    path(`M${r1(hip[0] - 17.4)} ${r1(hip[1] - 18)}l-2.6 12`, { stroke: INK, sw: 4 }) +
+    path(`M${r1(hip[0] - 17.4)} ${r1(hip[1] - 18)}l-2.6 12`, { stroke: APRON, sw: 2 }) +
+    path(strap, { stroke: INK, sw: 4.6 }) +
+    path(strap, { stroke: APRON, sw: 2.4 }) +
     path(da, { fill: APRON }) +
     clipped(
       id('apron'),
-      // Shade round the front of the bust and the skirt, a crescent under
-      // the bust, and the folds.
-      path(`M${ap.slice(0, 20).map(P).join('L')}`, { stroke: APRON_SH, sw: 4.6 }) +
-        path(`M${r1(hip[0] + 10)} ${r1(hip[1] - 24)}Q${r1(hip[0] + 24)} ${r1(hip[1] - 17)} ${r1(hip[0] + 36)} ${r1(hip[1] - 22)}L${r1(hip[0] + 36)} ${r1(hip[1] - 15)}Q${r1(hip[0] + 24)} ${r1(hip[1] - 12)} ${r1(hip[0] + 10)} ${r1(hip[1] - 18)}Z`, { fill: APRON_SH, opacity: 0.7 }) +
-        path(fold(0.42, -14, 15), { stroke: APRON_SH, sw: 1.1 }) +
-        path(fold(0.72, -12, 15), { stroke: APRON_SH, sw: 1.1 }) +
-        path(fold(0.55, -40, -26), { stroke: APRON_SH, sw: 1 })
+      // Shade along the front where the apron turns away, under the bust
+      // and under the belly, and the folds.
+      path(edge(BIB_TOP, APRON_HEM, -1.6), { stroke: APRON_SH, sw: 3.6 }) +
+        path(`M${r1(hip[0] + 14)} ${r1(hip[1] - 25.4)}Q${r1(hip[0] + 26)} ${r1(hip[1] - 19.4)} ${r1(hip[0] + 36)} ${r1(hip[1] - 25)}L${r1(hip[0] + 36)} ${r1(hip[1] - 17)}Q${r1(hip[0] + 24)} ${r1(hip[1] - 13.6)} ${r1(hip[0] + 14)} ${r1(hip[1] - 19)}Z`, { fill: APRON_SH, opacity: 0.8 }) +
+        path(`M${r1(hip[0] + 16)} ${r1(hip[1] + 5)}Q${r1(hip[0] + 26)} ${r1(hip[1] + 9)} ${r1(hip[0] + 36)} ${r1(hip[1] + 4)}L${r1(hip[0] + 36)} ${r1(hip[1] + 10)}Q${r1(hip[0] + 25)} ${r1(hip[1] + 13)} ${r1(hip[0] + 16)} ${r1(hip[1] + 9)}Z`, { fill: APRON_SH, opacity: 0.55 }) +
+        path(`M${r1(hip[0] + 22)} ${r1(hip[1] - 34)}Q${r1(hip[0] + 27)} ${r1(hip[1] - 32)} ${r1(hip[0] + 29)} ${r1(hip[1] - 28)}`, { stroke: '#ffffff', sw: 1.4 }) +
+        path(fold(0.42, -12, 15), { stroke: APRON_SH, sw: 1.1 }) +
+        path(fold(0.72, -10, 15), { stroke: APRON_SH, sw: 1.1 })
     ) +
     path(da, { stroke: INK, sw: OUT }) +
-    path(`M${r1(hip[0] + 4)} ${r1(hip[1] - 49)}Q${r1(hip[0] + 9)} ${r1(hip[1] - 43)} ${r1(hip[0] + 14)} ${r1(hip[1] - 47)}`, { fill: APRON, stroke: INK, sw: 1.3 })
+    // The pocket on the skirt part.
+    path(`M${r1(back(-6) + 3)} ${r1(hip[1] - 6)}L${r1(front(-6) - 3)} ${r1(hip[1] - 6)}L${r1(front(3) - 3.4)} ${r1(hip[1] + 3)}Q${r1(back(3) + 8)} ${r1(hip[1] + 4.6)} ${r1(back(3) + 3)} ${r1(hip[1] + 3)}Z`, { fill: APRON, stroke: INK, sw: 1.3 }) +
+    path(`M${r1(hip[0] + 4)} ${r1(hip[1] - 49)}Q${r1(hip[0] + 9)} ${r1(hip[1] - 43.4)} ${r1(hip[0] + 14)} ${r1(hip[1] - 47.4)}`, { fill: APRON, stroke: INK, sw: 1.3 })
   );
 }
 
@@ -707,8 +750,9 @@ function talkPose(view: View, f: number): DPose {
   p.headDy = [-1.4, 0, -1.8, -0.4][f];
   p.free = 'open';
   if (view === 'side') {
-    p.hands = [[p.hip[0] + 4, p.hip[1] - 16], [p.hip[0] + 22, sy + 13 - (f % 2) * 3]];
-    p.ladleAng = -Math.PI / 2 + 0.28 + (f % 2) * 0.12;
+    // The ladle raised like a toast, held well ahead of her face.
+    p.hands = [[p.hip[0] + 4, p.hip[1] - 16], [p.hip[0] + 29, sy + 10 - (f % 2) * 3]];
+    p.ladleAng = -Math.PI / 2 + 0.12 + (f % 2) * 0.1;
     p.free = 'fist';
   } else {
     // Holding her belly with laughter, the ladle raised like a toast.
@@ -775,10 +819,11 @@ function eekPose(view: View, f: number, talk: boolean): DPose {
       return { hip: h, knee: [CX + side * 4.4, (h[1] + ankle[1]) / 2 + 1] as Pt, ankle, rot: 0, lift: 0 };
     }) as [LegJ, LegJ];
     const sy = hipY - TORSO;
-    // One fist pinches the skirt and pulls the hem up over a knee.
-    p.hands = [[p.hip[0] - 10, p.hip[1] - 8], [p.hip[0] + 26, sy - 27]];
+    // One fist gathers the skirt and apron at her side and pulls the hem
+    // up over a knee (her arm is too short to reach the hem itself).
+    p.hands = [[p.hip[0] - 20, p.hip[1] - 6], [p.hip[0] + 26, sy - 27]];
     p.ladleAng = -Math.PI / 2 + 0.2 + (f % 2) * 0.08;
-    p.hemLift = 9;
+    p.hemLift = 14;
   }
   return p;
 }

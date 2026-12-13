@@ -32,6 +32,11 @@ const FORE = 10.6;
 const HEAD_K = 1.2;
 /** The blazer shapes are drawn for a 34 px torso and squashed to TORSO. */
 const TORSO_K = TORSO / 34;
+/** Seated she slumps a little (shy, and so she rises when she stands up):
+ *  the torso is squashed a bit more. */
+const SIT_SLUMP = 0.86;
+const torsoK = (p: WPose): number => TORSO_K * (p.sit ? SIT_SLUMP : 1);
+const torsoLen = (p: WPose): number => TORSO * (p.sit ? SIT_SLUMP : 1);
 
 /** The seated frame is shorter; its bottom is the floor. */
 const H_SIT = 114;
@@ -355,15 +360,16 @@ const BLAZER_FRONT: Pt[] = [
   [-12.4, -29],
 ];
 
-/** Squash torso art drawn for a 34 px torso to TORSO (about the hip). */
-function squash(markup: string, hip: Pt): string {
-  return group(markup, `translate(0 ${r1(hip[1])}) scale(1 ${TORSO_K.toFixed(4)}) translate(0 ${r1(-hip[1])})`);
+/** Squash torso art drawn for a 34 px torso to the pose's torso (about the hip). */
+function squash(markup: string, hip: Pt, k: number): string {
+  return group(markup, `translate(0 ${r1(hip[1])}) scale(1 ${k.toFixed(4)}) translate(0 ${r1(-hip[1])})`);
 }
-const squashPt = (q: Pt, hip: Pt): Pt => [q[0], hip[1] + (q[1] - hip[1]) * TORSO_K];
+const squashPt = (q: Pt, hip: Pt, k: number): Pt => [q[0], hip[1] + (q[1] - hip[1]) * k];
 
 function torsoFront(p: WPose, back: boolean, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
   const t = torsoFront34(p, back, id);
-  return { body: squash(t.body, p.hip), neck: squashPt(t.neck, p.hip), badge: t.badge && squash(t.badge, p.hip) };
+  const k = torsoK(p);
+  return { body: squash(t.body, p.hip, k), neck: squashPt(t.neck, p.hip, k), badge: t.badge && squash(t.badge, p.hip, k) };
 }
 
 function torsoFront34(p: WPose, back: boolean, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
@@ -419,7 +425,8 @@ const BLAZER_SIDE: Pt[] = [
 
 function torsoSide(p: WPose, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
   const t = torsoSide34(p, id);
-  return { body: squash(t.body, p.hip), neck: squashPt(t.neck, p.hip), badge: squash(t.badge, p.hip) };
+  const k = torsoK(p);
+  return { body: squash(t.body, p.hip, k), neck: squashPt(t.neck, p.hip, k), badge: squash(t.badge, p.hip, k) };
 }
 
 function torsoSide34(p: WPose, id: (n: string) => string): { body: string; neck: Pt; badge: string } {
@@ -585,7 +592,7 @@ function sitPose(view: View, f: number, pose: string): WPose {
   const p = base(view);
   p.sit = true;
   p.toesIn = false;
-  const hipY = SOLE_SIT - SEAT - 4.6;
+  const hipY = SOLE_SIT - SEAT - 3.4;
   const talk = pose === 'talk';
   const sip = pose === 'sip';
   // The legs swing in turn from the knees (idle, 8 frames), passing through
@@ -605,7 +612,7 @@ function sitPose(view: View, f: number, pose: string): WPose {
       const ankle: Pt = [knee[0] + Math.sin(a) * SHIN, knee[1] + Math.cos(a) * SHIN];
       return { hip: h, knee, ankle, rot: -a * 0.5 + 0.1, lift: 0 };
     }) as [LegJ, LegJ];
-    const sy = hipY - TORSO;
+    const sy = hipY - TORSO * SIT_SLUMP;
     p.hands = [[hx + 13, hipY - 3], [hx + 14, hipY - 4]];
     p.grip = 'lap';
     if (talk) {
@@ -628,7 +635,7 @@ function sitPose(view: View, f: number, pose: string): WPose {
       const ankle: Pt = [knee[0] + side * 0.6, knee[1] + len];
       return { hip: h, knee, ankle, rot: 0, lift: 0 };
     }) as [LegJ, LegJ];
-    const sy = hipY - TORSO;
+    const sy = hipY - TORSO * SIT_SLUMP;
     p.hands = [[CX - 6.4, hipY - 2], [CX + 6.4, hipY - 2]];
     p.grip = 'lap';
     if (talk) {
@@ -646,10 +653,10 @@ function sitPose(view: View, f: number, pose: string): WPose {
   // One blink per swing cycle (not every other frame: she is not dozing).
   p.blink = !talk && !sip && f === 6;
   // Seated, her head sinks a little between her shoulders (shy).
-  p.headDy = 2;
+  p.headDy = 3.4;
   if (talk) {
     p.mouth = (['a', 'shy', 'o', 'grin'] as WMouth[])[f];
-    p.headDy = 2 + [-0.4, 0, -0.6, 0][f];
+    p.headDy = 3.4 + [-0.4, 0, -0.6, 0][f];
   }
   if (sip) p.mouth = 'sip';
   return p;
@@ -711,7 +718,7 @@ function drawFront(p: WPose, back: boolean, id: (n: string) => string): string {
   const s: string[] = [];
   s.push(legsFront(p, back));
   const tor = torsoFront(p, back, id);
-  const sy = p.hip[1] - TORSO - p.breath * 0.6 + 1.2;
+  const sy = p.hip[1] - torsoLen(p) - p.breath * 0.6 + 1.2;
   const shL: Pt = [p.hip[0] - 10, sy];
   const shR: Pt = [p.hip[0] + 10, sy];
   const hc: Pt = [p.hip[0], tor.neck[1] - 17.4 * HEAD_K + p.headDy];
@@ -749,7 +756,7 @@ function drawSide(p: WPose, id: (n: string) => string): string {
   const s: string[] = [];
   const [fl, nl] = p.legs;
   const tor = torsoSide(p, id);
-  const sy = p.hip[1] - TORSO - p.breath * 0.6 + 1.6;
+  const sy = p.hip[1] - torsoLen(p) - p.breath * 0.6 + 1.6;
   const hc: Pt = [tor.neck[0] + 1, tor.neck[1] - 17 * HEAD_K + p.headDy];
   const box: Pt = [hc[0] + 9.4 * HEAD_K, hc[1] + 23.4 * HEAD_K];
   const juice = p.grip === 'juice';
