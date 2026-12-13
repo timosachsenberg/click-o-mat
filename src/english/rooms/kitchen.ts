@@ -21,7 +21,6 @@ import {
   bird,
   bowlGlass,
   coinGlint,
-  crumbs,
   cups,
   drop,
   dustPuff,
@@ -32,7 +31,6 @@ import {
   lamp,
   minuteHand,
   ovenSlice,
-  plate,
   rollingCoin,
   steam,
   sunbeam,
@@ -72,9 +70,10 @@ const CUPBOARD_SPOT = P(552, 352);
 const TEAPOT_SPOT = P(592, 352);
 const PIPE_SPOT = P(662, 358);
 const WINDOW_SPOT = P(800, 358);
-const TABLE_SPOT = P(800, 428);
+/** Right of the plate, so Kit doesn't hide it. */
+const TABLE_SPOT = P(850, 430);
 const TOASTER_SPOT = P(768, 428);
-const PLATE_SPOT = P(834, 428);
+const PLATE_SPOT = TABLE_SPOT;
 const CORNER_SPOT = P(966, 354);
 const BASKET_SPOT = P(1022, 358);
 const HALL_SPOT = P(1110, 354);
@@ -83,6 +82,8 @@ const DOOR_SPOT = P(1160, 394);
 const DOORSTEP = P(1205, 350);
 /** Grandma blocking the door for her check. */
 const CHECK_SPOT = P(1212, 374);
+/** Where the toast lands when there's no plate (off the table's left end). */
+const TOAST_FLOOR = P(672, 430);
 
 /** Grandma's skating loop round the table: behind it (only her top half
  *  shows over the table), down its right side, along the front, up its left. */
@@ -98,6 +99,8 @@ const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]
 
 /** The next point of Grandma's loop (she starts at its third point, in her corner). */
 let leg = 3;
+/** Grandma has stopped Kit at the door once on this visit (later checks skip the "Stop!"). */
+let checkedOnce = false;
 
 // ---- shared lines ----------------------------------------------------------------------------
 
@@ -114,6 +117,9 @@ const TIE_ON = t('I put on my tie.', 'Ich ziehe meine Krawatte an.');
 const SCARF_ON = t("I put on my scarf. It's warm.", 'Ich ziehe meinen Schal an. Er ist warm.');
 const HIGH_NOTE = t('The toast comes down when your dad sings the high note.', 'Der Toast kommt runter, wenn dein Papa den hohen Ton singt.');
 const NOT_HUNGRY = t("No more toast, thank you. I'm not hungry now.", 'Kein Toast mehr, danke. Ich habe jetzt keinen Hunger.');
+const TOO_FAST = t("Grandma? She's too fast!", 'Oma? Sie ist zu schnell!');
+const HMM_NO = t('Hmm. No.', 'Hmm. Nein.');
+const DAD_UPSTAIRS = t('Dad is upstairs.', 'Papa ist oben.');
 
 // ---- helpers ----------------------------------------------------------------------------------
 
@@ -166,6 +172,17 @@ async function grandmaDash(ctx: ScriptContext, x: number, y: number): Promise<vo
   await walk;
 }
 
+/** Grandma is near a scene at x `x0` and in front of it (big in the
+ *  foreground): she skates to `spot` and watches from there. With
+ *  `join`, she also comes over to `spot` when she's far away. */
+async function grandmaWatch(ctx: ScriptContext, x0: number, spot: Vec2, join = false): Promise<void> {
+  const g = ctx.actor('grandma');
+  g.stop();
+  const dx = Math.abs(g.x - x0);
+  if ((g.y > 395 && dx < 170) || (join && dx > 380)) await grandmaDash(ctx, spot.x, spot.y);
+  ctx.face('grandma', g.x < x0 ? 'right' : 'left');
+}
+
 /** Show the transient "fly" toast at a point (centre), spinning freely. */
 function flyToast(ctx: ScriptContext, x: number, y: number) {
   const f = ctx.layerObj('flytoast');
@@ -187,6 +204,7 @@ async function houseShakes(ctx: ScriptContext, deg: number, skippable: boolean):
 async function fetchCoin(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('moneyFound')) return;
   const p = ctx.player;
+  await grandmaWatch(ctx, SLIT_SPOT.x, LOOP[0]);
   await peanutUp(ctx);
   await ctx.playerSay(t('Peanut, can you help me?', 'Peanut, kannst du mir helfen?'));
   await ctx.say('peanutonkit', TOOT);
@@ -272,16 +290,13 @@ async function pushToaster(ctx: ScriptContext): Promise<void> {
   ctx.flash(0xfff4c0, 160);
   ctx.shake(220, 0.008);
   const f = flyToast(ctx, KI.toaster.x - 8, 296);
-  await ctx.tween(f, { x: KI.toast.x, y: KI.toast.y + 14, angle: 720, ease: 'Cubic.easeOut' }, 520);
+  await ctx.tween(f, { x: KI.toast.x, y: KI.toast.y + 6, angle: 720, ease: 'Cubic.easeOut' }, 520);
   ctx.setFlag('toastUp');
   await ctx.repaint();
   f.setVisible(false);
   ctx.sfx('step');
   await ctx.playerSay(t('Wow! My toast! It\'s on the ceiling!', 'Wow! Mein Toast! Er klebt an der Decke!'));
-  const g = ctx.actor('grandma');
-  g.stop();
-  if (Math.abs(g.x - ctx.player.x) > 380) await grandmaJoin(ctx);
-  ctx.face('grandma', g.x < ctx.player.x ? 'right' : 'left');
+  await grandmaWatch(ctx, ctx.player.x, LOOP[1], true);
   await grandma(ctx, t("Grandpa's Turbo-Toaster!", 'Opas Turbo-Toaster!'));
   await grandma(ctx, HIGH_NOTE);
   if (ctx.easyMode && !ctx.flag('plateOnTable')) {
@@ -313,9 +328,10 @@ async function highNote(ctx: ScriptContext): Promise<void> {
     return;
   }
   // The toast comes unstuck.
+  await grandmaWatch(ctx, KI.plate.x, LOOP[1]);
   ctx.setFlag('toastUp', false);
   await ctx.repaint();
-  const f = flyToast(ctx, KI.toast.x, KI.toast.y + 14);
+  const f = flyToast(ctx, KI.toast.x, KI.toast.y + 6);
   f.setAngle(170);
   if (ctx.flag('plateOnTable')) {
     await ctx.tween(f, { x: KI.plate.x, y: KI.plate.y - 10, angle: 360, ease: 'Bounce.easeOut' }, 900);
@@ -335,22 +351,22 @@ async function highNote(ctx: ScriptContext): Promise<void> {
     peanutAway(ctx);
     return;
   }
-  // No plate: off the table and onto the floor.
-  await ctx.tween(f, { y: KI.table.cy - 12, angle: 300, ease: 'Quad.easeIn' }, 520);
+  // No plate: onto the table's end, off it and onto the floor.
+  await ctx.tween(f, { x: KI.toast.x - 10, y: KI.table.cy - 12, angle: 300, ease: 'Quad.easeIn' }, 520);
   ctx.sfx('step');
-  await ctx.tween(f, { x: 884, y: 428, angle: 360, ease: 'Quad.easeIn' }, 420);
+  await ctx.tween(f, { x: TOAST_FLOOR.x, y: TOAST_FLOOR.y, angle: 360, ease: 'Quad.easeIn' }, 420);
   f.setAngle(0);
   const g = ctx.actor('grandma');
   g.stop();
   await grandma(ctx, t("Don't eat toast from the floor, dear! Push the button again.", 'Iss keinen Toast vom Boden, Schätzchen! Drück noch mal auf den Knopf.'));
-  await ctx.walkTo('grandma', 912, 430);
+  await ctx.walkTo('grandma', TOAST_FLOOR.x + 26, TOAST_FLOOR.y);
   ctx.face('grandma', 'left');
   await ctx.wait(250);
   f.setVisible(false);
-  await ctx.walkTo('grandma', 906, 364);
+  await ctx.walkTo('grandma', KI.window.x + 70, 362);
   ctx.face('grandma', 'up');
   // Out of the open window it goes.
-  flyToast(ctx, 900, 300);
+  flyToast(ctx, KI.window.x + 70, 300);
   await ctx.tween(f, { x: KI.window.x + 40, y: KI.window.y + 70, scale: 0.3, angle: -540, alpha: 0.2, ease: 'Sine.easeOut' }, 700);
   f.setVisible(false).setAlpha(1).setScale(1);
   ctx.face('grandma', 'left');
@@ -384,7 +400,8 @@ async function frontDoor(ctx: ScriptContext): Promise<void> {
   await grandmaDash(ctx, CHECK_SPOT.x, CHECK_SPOT.y);
   ctx.face('grandma', 'left');
   ctx.face('player', 'right');
-  await grandma(ctx, t('Stop! Wait, Kit!', 'Halt! Warte, Kit!'));
+  if (!checkedOnce) await grandma(ctx, t('Stop! Wait, Kit!', 'Halt! Warte, Kit!'));
+  checkedOnce = true;
   // 1. The school bag.
   await grandma(ctx, t('School bag?', 'Schultasche?'));
   if (!ctx.flag('bagTaken')) return grandma(ctx, t('No school bag, no school!', 'Keine Schultasche, keine Schule!'));
@@ -456,7 +473,7 @@ async function intro(ctx: ScriptContext): Promise<void> {
   ctx.sfx('pickup');
   ctx.setFlag('coinLost');
   await ctx.repaint();
-  await ctx.playerSay(t('Plink!', 'Pling!'));
+  await ctx.playerSay(t('Oh no!', 'Oh nein!'));
   await grandma(ctx, t('Oops! Sorry, dear. My skates are too fast.', 'Hoppla! Tut mir leid, Schätzchen. Meine Inliner sind zu schnell.'));
   await grandma(ctx, t("And remember: don't go to school without your school bag, your tie, your scarf and your breakfast! And your money!", 'Und denk dran: Geh nicht ohne Schultasche, Krawatte, Schal und Frühstück zur Schule! Und nicht ohne dein Geld!'));
   await ctx.playerSay(t('OK, Grandma.', 'OK, Oma.'));
@@ -545,8 +562,11 @@ const DIALOGS: Record<string, DialogDef> = {
             text: t("Your glasses? They're in the fridge.", 'Deine Brille? Sie ist im Kühlschrank.'),
             script: async (ctx) => {
               const back = P(ctx.actor('grandma').x, ctx.actor('grandma').y);
-              await ctx.panCamera(360);
-              await ctx.walkTo('grandma', FRIDGE_SPOT.x + 4, FRIDGE_SPOT.y + 4);
+              // Off she skates; the camera goes along to the fridge.
+              const walk = ctx.walkTo('grandma', FRIDGE_SPOT.x + 4, FRIDGE_SPOT.y + 4);
+              ctx.actor('grandma').sprint = true;
+              await ctx.panCamera(360, undefined, 900);
+              await walk;
               ctx.face('grandma', 'up');
               ctx.sfx('open');
               ctx.layerObj('fridgeopen').setVisible(true);
@@ -692,16 +712,62 @@ const HOTSPOTS: HotspotDef[] = [
     },
   },
   {
+    id: 'stairdoor',
+    name: t('little door', 'kleine Tür'),
+    rect: R(58, 248, 54, 86),
+    walkTo: P(110, 352),
+    facing: 'left',
+    on: {
+      lookat: t('A little door under the stairs.', 'Eine kleine Tür unter der Treppe.'),
+      open: t('A mop and an old ball. Nothing for school.', 'Ein Wischmopp und ein alter Ball. Nichts für die Schule.'),
+    },
+  },
+  {
     id: 'fridge',
     name: t('fridge', 'Kühlschrank'),
     rect: R(178, 160, 116, 178),
     walkTo: FRIDGE_SPOT,
     facing: 'up',
     on: {
-      lookat: t('Our fridge. Photos of my family are on it.', 'Unser Kühlschrank. Fotos von meiner Familie sind darauf.'),
+      lookat: t('Our fridge. Photos of my family are on it.', 'Unser Kühlschrank. Da hängen Fotos von meiner Familie dran.'),
       open: openFridge,
       use: openFridge,
-      close: t("It's closed.", 'Er ist zu.'),
+      close: t('The fridge is closed.', 'Der Kühlschrank ist zu.'),
+    },
+  },
+  {
+    id: 'cookiejar',
+    name: t('cookie jar', 'Keksdose'),
+    rect: R(186, 154, 58, 36),
+    walkTo: FRIDGE_SPOT,
+    facing: 'up',
+    on: {
+      lookat: t("Our cookie jar. It's an elephant! Of course.", 'Unsere Keksdose. Sie ist ein Elefant! Natürlich.'),
+      pickup: t("It's too high. And no cookies for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
+      open: t("It's too high. And no cookies for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
+    },
+    onItem: {
+      use: {
+        peanut: async (ctx) => {
+          await peanutUp(ctx);
+          await ctx.playerSay(t('Look, Peanut! A big elephant!', 'Schau mal, Peanut! Ein großer Elefant!'));
+          void ctx.animate('peanutonkit', 'toot', 900);
+          await ctx.say('peanutonkit', TOOT);
+          await ctx.playerSay(t("It's only a cookie jar, Peanut.", 'Das ist nur eine Keksdose, Peanut.'));
+          peanutAway(ctx);
+        },
+      },
+    },
+  },
+  {
+    id: 'calendar',
+    name: t('calendar', 'Kalender'),
+    rect: R(338, 70, 60, 70),
+    walkTo: OVEN_SPOT,
+    facing: 'up',
+    on: {
+      lookat: t('Monday. My talk is today!', 'Montag. Heute ist mein Vortrag!'),
+      pickup: t('No. It stays on the wall.', 'Nein. Das bleibt an der Wand.'),
     },
   },
   {
@@ -756,7 +822,7 @@ const HOTSPOTS: HotspotDef[] = [
     facing: 'left',
     visible: (s) => !!s.getFlag('coinLost') && !s.getFlag('moneyFound'),
     on: {
-      lookat: t("My fifty pence! It's behind the oven.", 'Meine fünfzig Pence! Sie sind hinter dem Ofen.'),
+      lookat: t("My fifty pence! It's behind the oven.", 'Meine fünfzig Pence! Sie liegen hinter dem Ofen.'),
       pickup: async (ctx) => {
         await ctx.playerSay(HAND_TOO_BIG);
         await ctx.playerSay(
@@ -822,7 +888,7 @@ const HOTSPOTS: HotspotDef[] = [
   {
     id: 'dad',
     name: t('Dad', 'Papa'),
-    polygon: [P(606, 0), P(724, 0), P(724, 28), P(666, 28), P(666, 296), P(696, 296), P(696, 340), P(642, 340), P(642, 28), P(606, 28)],
+    polygon: [P(606, 0), P(724, 0), P(724, 28), P(666, 28), P(666, 334), P(642, 334), P(642, 28), P(606, 28)],
     walkTo: PIPE_SPOT,
     facing: 'up',
     defaultVerb: 'talkto',
@@ -843,10 +909,27 @@ const HOTSPOTS: HotspotDef[] = [
         await talkToDad(ctx);
       },
       pull: t('No! Then the shower is in the kitchen!', 'Nein! Dann ist die Dusche in der Küche!'),
+      pickup: DAD_UPSTAIRS,
+      open: DAD_UPSTAIRS,
+      close: DAD_UPSTAIRS,
     },
     onItem: {
       use: { peanut: t("Peanut can't sing. He only says 'toot'.", 'Peanut kann nicht singen. Er sagt nur „töröö“.') },
+      give: Object.fromEntries(['phone', 'pencilcase', 'tie', 'chocolate', 'fiftypence', 'scarf', 'plate'].map((id) => [id, DAD_UPSTAIRS])),
     },
+  },
+  {
+    id: 'bucket',
+    name: t('bucket', 'Eimer'),
+    rect: R(660, 306, 38, 36),
+    walkTo: PIPE_SPOT,
+    facing: 'up',
+    on: {
+      lookat: t("A bucket. Water from Dad's shower. Drip, drip!", 'Ein Eimer. Wasser von Papas Dusche. Tropf, tropf!'),
+      pickup: t('No. The water goes in the bucket.', 'Nein. Das Wasser tropft in den Eimer.'),
+      use: t('No. The water goes in the bucket.', 'Nein. Das Wasser tropft in den Eimer.'),
+    },
+    onItem: { use: { peanut: trunkToWater } },
   },
   {
     id: 'lamp',
@@ -862,7 +945,7 @@ const HOTSPOTS: HotspotDef[] = [
   {
     id: 'toast',
     name: t('toast', 'Toast'),
-    rect: R(808, 0, 76, 44),
+    rect: R(KI.toast.x - 36, 0, 72, 40),
     visible: (s) => !!s.getFlag('toastUp'),
     on: {
       lookat: t('My breakfast. On the ceiling.', 'Mein Frühstück. An der Decke.'),
@@ -906,7 +989,7 @@ const HOTSPOTS: HotspotDef[] = [
       push: pushToaster,
       use: pushToaster,
       pickup: t("It's Grandpa's toaster. It stays on the table.", 'Das ist Opas Toaster. Er bleibt auf dem Tisch.'),
-      open: t('No! It is a bit crazy.', 'Nein! Er ist ein bisschen verrückt.'),
+      open: t("No! It's a bit crazy.", 'Nein! Der ist ein bisschen verrückt.'),
     },
     onItem: {
       use: {
@@ -918,7 +1001,7 @@ const HOTSPOTS: HotspotDef[] = [
   {
     id: 'plate',
     name: t('plate', 'Teller'),
-    rect: R(808, 322, 48, 20),
+    rect: R(KI.plate.x - 22, KI.plate.y - 8, 44, 16),
     walkTo: PLATE_SPOT,
     facing: 'up',
     visible: (s) => !!s.getFlag('plateOnTable'),
@@ -968,11 +1051,33 @@ const HOTSPOTS: HotspotDef[] = [
     },
   },
   {
+    id: 'sampler',
+    name: t('picture', 'Bild'),
+    rect: R(940, 168, 52, 42),
+    walkTo: CORNER_SPOT,
+    facing: 'up',
+    on: {
+      lookat: t("'Home sweet home.' Grandma made it.", '„Trautes Heim, Glück allein.“ Oma hat es gestickt.'),
+      pickup: t('No. It stays on the wall.', 'Nein. Das bleibt an der Wand.'),
+    },
+  },
+  {
+    id: 'trophy',
+    name: t('trophy', 'Pokal'),
+    rect: R(1028, 172, 30, 28),
+    walkTo: BASKET_SPOT,
+    facing: 'up',
+    on: {
+      lookat: t("Grandma's trophy. She's number one in her skating club!", 'Omas Pokal. Sie ist die Nummer eins in ihrem Inliner-Verein!'),
+      pickup: t("No. It's Grandma's.", 'Nein. Der gehört Oma.'),
+    },
+  },
+  {
     id: 'clock',
     name: t('clock', 'Uhr'),
     rect: R(974, 90, 52, 52),
     on: {
-      lookat: t("Eight ten! I'm late, late, late!", 'Acht Uhr zehn! Ich bin spät dran, spät, spät!'),
+      lookat: t("Eight ten! I'm late, late, late!", 'Acht Uhr zehn! Ich bin spät dran! Spät, spät, spät!'),
       pickup: t("No. It's Grandma's clock.", 'Nein. Das ist Omas Uhr.'),
     },
   },
@@ -1026,20 +1131,24 @@ const HOTSPOTS: HotspotDef[] = [
     on: {
       lookat: async (ctx) => {
         if (ctx.flag('grandmaGlasses')) {
-          await ctx.playerSay(t('Grandma. Now her glasses are on her nose.', 'Oma. Jetzt ist ihre Brille auf ihrer Nase.'));
+          await ctx.playerSay(t('Grandma. Now her glasses are on her nose.', 'Oma. Jetzt sitzt ihre Brille auf der Nase.'));
           return;
         }
         await ctx.playerSay(t("My grandma. She's seventy-eight.", 'Meine Oma. Sie ist achtundsiebzig.'));
         await ctx.playerSay(t("She's on in-line skates!", 'Sie fährt Inliner!'));
         await ctx.playerSay(t('Her hair is very funny today.', 'Ihre Haare sehen heute sehr lustig aus.'));
-        if (ctx.easyMode) await ctx.playerSay(t('Her glasses are on her head!', 'Ihre Brille ist auf ihrem Kopf!'));
+        if (ctx.easyMode) await ctx.playerSay(t('Her glasses are on her head!', 'Ihre Brille sitzt oben auf ihrem Kopf!'));
       },
       talkto: async (ctx) => {
         await grandmaJoin(ctx);
         await ctx.dialog('grandma');
       },
-      pickup: t("Grandma? She's too fast!", 'Oma? Sie ist zu schnell!'),
-      push: t("Grandma? She's too fast!", 'Oma? Sie ist zu schnell!'),
+      pickup: TOO_FAST,
+      push: TOO_FAST,
+      pull: TOO_FAST,
+      use: TOO_FAST,
+      open: HMM_NO,
+      close: HMM_NO,
     },
     onItem: {
       give: {
@@ -1071,6 +1180,10 @@ const HOTSPOTS: HotspotDef[] = [
         pencilcase: async (ctx) => {
           await grandmaJoin(ctx);
           await grandma(ctx, t("Your pencil case? It's for school, dear.", 'Dein Mäppchen? Das ist für die Schule, Schätzchen.'));
+        },
+        phone: async (ctx) => {
+          await grandmaJoin(ctx);
+          await grandma(ctx, t('Your phone? Phone Grandpa later, dear!', 'Dein Handy? Ruf Opa später an, Schätzchen!'));
         },
       },
     },
@@ -1112,9 +1225,8 @@ const room: RoomDef = {
     roomLayer('ovenside', KI.oven.front + 1, R(422, 262, 28, 98), ovenSlice()),
     roomLayer('banister', KI.base + 10, R(-24, 40, 204, 312), banister()),
     { id: 'dust', depth: 400, x: DUST.x - 45, y: DUST.y - 35, w: 90, h: 70, svg: dustPuff(), visible: () => false },
-    roomLayer('table', KI.table.feet + 2, R(680, 270, 220, 145), (s) => table(toastIn(s))),
-    roomLayer('plate', KI.table.feet + 2, R(806, 322, 52, 22), plate(), { visible: (s) => !!s.getFlag('plateOnTable') }),
-    roomLayer('toastplate', KI.table.feet + 2, R(818, 326, 28, 12), crumbs(), { visible: (s) => !!s.getFlag('breakfastDone') }),
+    // The table (with the toaster, and Kit's plate in front of it).
+    roomLayer('table', KI.table.feet + 2, R(680, 270, 220, 145), (s) => table(toastIn(s), !!s.getFlag('plateOnTable'), !!s.getFlag('breakfastDone'))),
     { id: 'flytoast', depth: KI.table.feet + 3, x: 0, y: 0, w: FLY_BOX.w, h: FLY_BOX.h, svg: flyingToast(), visible: () => false },
     // The morning sun through the window, and its warmth on everything.
     roomLayer('sunbeam', Layer.FRONT, R(520, 96, 390, 354), sunbeam(), { alpha: 0.36 }),
@@ -1147,6 +1259,7 @@ const room: RoomDef = {
 
   async onEnter(ctx) {
     leg = 3;
+    checkedOnce = false;
     // The lamp swings round its cord, the minute hand round the clock's centre.
     ctx.layerObj('lamp').setOrigin(0.5, 0).setPosition(KI.lamp.x, 0);
     ctx.layerObj('clockhand').setOrigin(0.5).setPosition(KI.clock.x, KI.clock.y);
@@ -1165,6 +1278,8 @@ const room: RoomDef = {
         const target = LOOP[leg];
         let over = false;
         void ctx.walkTo('grandma', target.x, target.y).then(() => (over = true));
+        // Behind the table (where her hotspot is off) she's quick: Wheee!
+        if (leg === 1) g.sprint = true;
         while (!over) {
           await pause(ctx, 120);
           if (!g.sprite.scene) return; // the room changed under her

@@ -70,11 +70,13 @@ export const KI = {
   window: { x: 692, y: 100, w: 198, h: 140 },
   /** The ceiling lamp: where its cord hangs from, and the shade's bottom. */
   lamp: { x: 778, y: 94 },
-  toast: { x: 846, y: 14 },
+  /** Left of the lamp: clear of the DE / options / sound buttons at the top right. */
+  toast: { x: 732, y: 14 },
   table: { cx: 785, cy: 334, rx: 86, ry: 15, feet: 410 },
   /** The toaster on the table: centre x, standing on y. */
   toaster: { x: 768, y: 336 },
-  plate: { x: 832, y: 333 },
+  /** On the table's front edge, in front of the toaster, between the near chairs. */
+  plate: { x: 788, y: 342 },
   basket: { x: 1024, y: 342 },
   clock: { x: 1000, y: 116, r: 24 },
   hall: { x: 1062 },
@@ -1097,7 +1099,7 @@ export function toastOnCeiling(): string {
       circle(-6, 18, 1.6, { fill: '#c8783a' }),
       circle(6, 24, 1.2, { fill: '#c8783a' }),
     ],
-    `translate(${x} ${y + 22}) scale(1 0.7) rotate(-8)`
+    `translate(${x} ${y + 10}) scale(1 0.7) rotate(-8)`
   );
 }
 
@@ -1112,8 +1114,9 @@ export function flyingToast(): string {
 }
 
 /** The kitchen table with four chairs and the Turbo-Toaster (toast in its
- *  slots while there is some): an occluder at the near chairs' feet. */
-export function table(toastIn: boolean): string {
+ *  slots while there is some), Kit's plate in front of it (crumbs on it
+ *  after breakfast): an occluder at the near chairs' feet. */
+export function table(toastIn: boolean, plateOn = false, crumbsOn = false): string {
   const { cx, cy, rx, ry, feet } = KI.table;
   const s: string[] = [];
   const chairBack = (x: number, yTop: number, flip: boolean) => {
@@ -1155,6 +1158,9 @@ export function table(toastIn: boolean): string {
   s.push(text(tx - 4, ty - 18, 'TURBO', { size: 6.4, fill: RED, stroke: '#ffffff', sw: 1.4 }));
   s.push(path(`M${tx - 24} ${ty - 6}l4 -3l4 3l4 -3`, { stroke: '#f08a2c', sw: 1.4 }));
   s.push(circle(tx + 15, ty - 7, 5.4, { fill: '#ff3a2a', stroke: INK, sw: 1.8 }) + circle(tx + 13.6, ty - 8.6, 1.8, { fill: '#ffb0a0' }));
+  // Kit's plate on the front edge (the near chairs are left and right of it).
+  if (plateOn) s.push(plate());
+  if (plateOn && crumbsOn) s.push(crumbs());
   // The near chairs, their backs to us.
   const nearChair = (x: number) =>
     inked(`M${x - 16} ${feet}V${cy + 8}`, 'none', 2) +
@@ -1169,15 +1175,20 @@ export function table(toastIn: boolean): string {
 }
 
 /** A white plate with a blue rim, on the table. */
-export function plate(): string {
+function plate(): string {
   const { x, y } = KI.plate;
-  return ellipse(x, y + 1.4, 21, 6, { fill: '#5a2a1a', opacity: 0.3 }) + ellipse(x, y, 20, 5.6, { fill: '#ffffff', stroke: INK, sw: 1.8 }) + ellipse(x, y, 13, 3.4, { stroke: '#5a86d8', sw: 1.4 });
+  return (
+    ellipse(x + 1, y + 1.6, 20, 5.4, { fill: '#5a2a1a', opacity: 0.3 }) +
+    ellipse(x, y, 19, 5.2, { fill: '#ffffff', stroke: INK, sw: 1.8 }) +
+    ellipse(x, y + 0.4, 12, 3, { fill: '#eef2f8', stroke: '#5a86d8', sw: 1.4 }) +
+    path(`M${x - 14} ${y - 2}q6 -3 12 -3`, { stroke: '#ffffff', sw: 1.4 })
+  );
 }
 
 /** Crumbs on the plate (after breakfast). */
-export function crumbs(): string {
+function crumbs(): string {
   const { x, y } = KI.plate;
-  return [[-6, -1], [-2, 1], [3, -1.4], [7, 0.6], [0, -2], [-9, 1.2]].map(([dx, dy]) => circle(x + dx, y + dy, 1.2, { fill: '#c8783a' })).join('');
+  return [[-6, -0.6], [-2, 1], [3, -1], [7, 0.6], [0, -1.4], [-9, 1], [5, 1.6]].map(([dx, dy]) => circle(x + dx, y + dy, 1.3, { fill: '#c8783a', stroke: '#7a4a1a', sw: 0.4 })).join('');
 }
 
 /** The knitting basket: the long red-and-yellow scarf (its end trailing
@@ -1271,20 +1282,40 @@ function iconFiftyPence(): string {
   ].join('');
 }
 
-/** The scarf: red-and-yellow stripes, coiled, with fringes. */
+/** The scarf, folded into a loop with both ends hanging down: red with
+ *  yellow diagonal stripes (like the tie), a fringe on each end. Each piece
+ *  is filled, striped (clipped) and shaded first, inked last. */
 function iconScarf(): string {
-  const d1 = 'M6 30q4 -18 26 -18q20 0 26 14q-8 -6 -24 -6q-18 0 -28 10z';
-  const d2 = 'M38 22q10 2 10 12l-2 10h-9l1 -10q0 -6 -6 -8z';
-  const stripe = (d: string, id: string) =>
-    inked(d, RED, 2) +
-    `<clipPath id="${id}"><path d="${d}"/></clipPath>` +
-    group(Array.from({ length: 10 }, (_, k) => path(`M${-10 + k * 8} 0l26 48`, { stroke: '#ffd34a', sw: 3.4 })), undefined, `clip-path="url(#${id})"`);
+  const YEL = '#ffd34a';
+  const stripes = Array.from({ length: 13 }, (_, k) => path(`M${-20 + k * 7} 0l22 48`, { stroke: YEL, sw: 3 })).join('');
+  const piece = (d: string, id: string, fill: string, shade: string) =>
+    path(d, { fill, extra: 'fill-rule="evenodd"' }) +
+    `<clipPath id="${id}"><path d="${d}" clip-rule="evenodd"/></clipPath>` +
+    group([stripes, shade], undefined, `clip-path="url(#${id})"`) +
+    path(d, { stroke: INK, sw: 2.2, extra: 'fill-rule="evenodd"' });
+  /** A fringe of short tassels below the edge from (x0,y) to (x1,y). */
+  const fringe = (x0: number, x1: number, y: number) => {
+    const xs = [0, 1, 2, 3].map((k) => x0 + ((x1 - x0) * (k + 0.5)) / 4);
+    const d = xs.map((x) => `M${n1(x)} ${y}v4.4`).join('');
+    return path(d, { stroke: INK, sw: 3.6 }) + xs.map((x, k) => path(`M${n1(x)} ${y}v4.4`, { stroke: k % 2 ? YEL : RED, sw: 1.8 })).join('');
+  };
+  // The loop: its inside (dark), then the front of the loop over it.
+  const back = 'M12 15a20 8.4 0 1 0 40 0a20 8.4 0 1 0 -40 0Z';
+  const front = 'M12 15A20 8.4 0 0 0 52 15L43 13.2A11 4 0 0 1 21 13.2Z';
+  // The two ends: the left one hangs behind, the right one crosses over it.
+  const endL = 'M17 19Q23 22 29 22.6Q28.4 31 28.6 37.6L16.4 37.6Q15.6 28 17 19Z';
+  const endR = 'M28 21.6Q35 21.6 41 19.6Q43.4 28.6 48.4 35.6L37.6 39.2Q34.6 29.6 28 21.6Z';
   return [
-    shadow(32, 22),
-    stripe(d1, 'icS1'),
-    stripe(d2, 'icS2'),
-    path('M38 44v3M41 44v3M44 44v3', { stroke: RED, sw: 1.6 }),
-    path('M12 26q10 -10 22 -10', { stroke: '#ffffff', sw: 1.6, opacity: 0.6 }),
+    shadow(32, 21),
+    path(back, { fill: RED_SHADE, stroke: INK, sw: 2.2 }),
+    ellipse(32, 13.2, 11, 4, { fill: '#5a1410' }),
+    piece(front, 'icScF', RED, path('M14 18q18 9 36 0V26H14Z', { fill: '#7a1e18', opacity: 0.28 })),
+    fringe(16.4, 28.6, 37.6),
+    piece(endL, 'icScL', RED, path('M24 20V40H32V20Z', { fill: '#7a1e18', opacity: 0.3 })),
+    group(fringe(0, 11, 0), 'translate(37.6 39.2) rotate(-18)'),
+    piece(endR, 'icScR', RED, path('M42 18L52 38H44L37 20Z', { fill: '#7a1e18', opacity: 0.3 })),
+    path('M15.6 17.8q3 2.4 6.4 3.4M19 25.6v8', { stroke: '#ff9a8a', sw: 1.6, opacity: 0.9 }),
+    path('M31 24.4q2.6 3.6 4.4 8', { stroke: '#ff9a8a', sw: 1.6, opacity: 0.9 }),
   ].join('');
 }
 
