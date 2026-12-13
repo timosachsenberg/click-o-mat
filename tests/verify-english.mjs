@@ -445,11 +445,11 @@ try {
   await step('B1 the shelf: Kit counts her elephants', (await said(/elephant/i, m)));
   await doVerb('talkto', 'greyelephant');
   await step('B1 talking to the small grey elephant opens peanutMeet', await choicesShowing());
-  await pick('Hello! What’s your name?');
+  await pick("Hello! What's your name?");
   await pick('Where are you from?');
   await pick('How old are you?');
   await pick('I like elephants. Do you like me?');
-  await pick('You’re very small. Like a peanut! Your name is Peanut. OK?');
+  await pick("You're very small. Like a peanut! Your name is Peanut. OK?");
   await step('B1 Peanut found: into Kit\'s hair (+peanut)', (await flag('peanutFound')) === true && (await has('peanut')) && !(await spot('greyelephant')));
 
   // --- B2: chocolate for the mouse, the tie for Kit — and the big toot

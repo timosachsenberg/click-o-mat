@@ -25,7 +25,6 @@ const ALL_SUITES = [
   'smoke.mjs',
   'verify-goa.mjs',
   'verify-hoelderlin.mjs',
-  'verify-english.mjs',
   'verify-renderer.mjs',
   'verify-continue.mjs',
   'verify-slotmgmt.mjs',
@@ -49,6 +48,7 @@ const ALL_SUITES = [
   'verify-scroll.mjs',
   'playthrough.mjs',
   'verify-outdoor.mjs',
+  'verify-english.mjs',
 ];
 
 const filter = process.argv.slice(2);
