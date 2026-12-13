@@ -1,72 +1,1027 @@
-import { Layer, type RoomDef } from '../../engine/types';
-import { INK, rect } from '../../game/art/toon';
+import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomDef, type ScriptOrLine, type Vec2 } from '../../engine/types';
+import type { ScriptContext } from '../../engine/ScriptContext';
+import type { GameState } from '../../engine/GameState';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
-import { devScene } from '../dev';
+import { BEDROOM_DONE, devScene } from '../dev';
+import {
+  BAG_BOX,
+  BEDROOM_ICONS,
+  BOOKS_BOX,
+  BR,
+  CHAIR_BOX,
+  CHOCOLATE_BOX,
+  CLOCKHAND_FRAMES,
+  CLOCK_BOX,
+  DOOR_BOX,
+  FOOTPRINTS_BOX,
+  GLINT,
+  LAMPGLOW_BOX,
+  LAMP_BOX,
+  LAMP_FOOT,
+  PEANUT_BOX,
+  PEANUT_FRAMES,
+  PIGEON,
+  POSTER_BOX,
+  RING_BOX,
+  SHELFBOOKS_BOX,
+  SKY,
+  TIE_BOX,
+  alarmClock,
+  bedroomBg,
+  chair,
+  chocolate,
+  doorClosed,
+  doorOpen,
+  dust,
+  floorBooks,
+  footprints,
+  glint,
+  lamp,
+  lampGlow,
+  pigeon,
+  poster,
+  ringText,
+  schoolBag,
+  shelfBooks,
+  sky,
+  sunbeam,
+  tieEnd,
+} from '../art/bedroom';
 
-// PLACEHOLDER — replaced by the real room (see the design spec, section 2).
+// ---- Kit's bedroom (spec 2.1; steps B1–B3) ------------------------------------------------------
+// Monday, 7:50. Kit wakes up; Grandpa's Grow-a-Pet capsule has hatched in
+// her glass of water overnight. B1: count the elephants on the shelf — six,
+// but Kit has only five — and meet Peanut (dialog `peanutMeet`). B2: the
+// chocolate from under the bed buys the tie back from the mouse; Peanut sees
+// the mouse and TOOOOTS (`tootSeen`: books fall, the poster hangs crooked).
+// B3: Grandma says the bag is behind the door — close the door and there it
+// is. The door is the only exit, gated until Peanut is found.
 
-const W = 960;
+const P = (x: number, y: number): Vec2 => ({ x, y });
+const R = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
+const OFF = -300;
+const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)];
+const NOSKIP = { skippable: false };
+
+function at(id: string, name: string, r: Rect, walkTo: Vec2, facing: Facing, rest: Partial<HotspotDef>): HotspotDef {
+  return { id, name, rect: r, walkTo, facing, ...rest };
+}
+
+const kit = (ctx: ScriptContext, en: string, de: string) => ctx.playerSay(t(en, de));
+const flag = (s: GameState, k: string) => !!s.getFlag(k);
+
+// Where Kit stands for things.
+const BED_SPOT = P(150, 412);
+const HOLE_SPOT = P(308, 352);
+const POSTER_SPOT = P(340, 354);
+const DESK_L = P(406, 362);
+const DESK_R = P(562, 362);
+const CHAIR_SPOT = P(420, 384);
+const PHOTO_SPOT = P(612, 352);
+const SHELF_SPOT = P(712, 356);
+const PEANUT_SPOT = P(736, 356);
+const CUPBOARD_SPOT = P(822, 356);
+const DOOR_SPOT = P(892, 376);
+const BAG_SPOT = P(904, 384);
+/** Into the doorway, on the way out. */
+const DOORWAY = P(878, 350);
+/** The mouse, sitting in its hole. */
+const MOUSE_AT = P(BR.hole.x, BR.hole.y + 3);
+
+// ---- lines used more than once ----------------------------------------------------------------
+
+const SQUEAK = t('Squeak!', 'Piep!');
+const TOOT = t('Toot!', 'Törö!');
+const TOOT_SMALL = t('toot…', 'törö …');
+const TOOOOT = t('TOOOOT!', 'TÖRÖÖÖÖ!');
+const LATE_LINE = t('Seven fifty! School starts at eight forty. I’m late!', 'Sieben Uhr fünfzig! Die Schule fängt um acht Uhr vierzig an. Ich bin spät dran!');
+const NOT_TOYS = t('That’s a toy. Where’s the real one?', 'Das ist ein Spielzeug. Wo ist der echte?');
+const NOT_TOYS_AFTER = t('That’s a toy. The real one is in my hair.', 'Das ist ein Spielzeug. Der echte ist in meinen Haaren.');
+const FOR_MOUSE = t('It’s for the mouse.', 'Die ist für die Maus.');
+const DOOR_CLOSED_NOW = t('The door is closed now.', 'Die Tür ist jetzt zu.');
+const NO_BOOKS = t('No time for books!', 'Keine Zeit für Bücher!');
+const NOT_WANTED = t('Nobody wants that here.', 'Das will hier keiner.');
+
+// ---- module state (staging and cosmetics only; the story lives in flags) ---------------------
+
+/** The desk lamp: purely cosmetic, so not a flag. */
+let lampOn = false;
+/** The shelf Peanut's frame is held by a scene (the toot): no blinking. */
+let shelfLocked = false;
+/** The mouse's "Sniff, sniff." hint, not too often. */
+let lastSniff = 0;
+
+/** Is the mouse asleep in its hole (wrapped in the gold paper)? After B2 —
+ *  until it stows away in Kit's school bag (spec: after `tieFound && bagTaken`
+ *  the hole is empty; the bag wiggles in class). */
+const mouseHome = (s: GameState) => flag(s, 'tieFound') && !flag(s, 'bagTaken');
+
+const shelfSprite = (ctx: ScriptContext) => ctx.layerObj('peanutshelf') as Phaser.GameObjects.Sprite;
+
+// ---- staging helpers ------------------------------------------------------------------------
+
+/** Peanut (still on the shelf) says something; he blinks or flaps an ear. */
+async function shelfPeanutSays(ctx: ScriptContext, line: string, anim: 'blink' | 'flap' = 'flap'): Promise<void> {
+  if (!shelfLocked && !ctx.flag('peanutFound')) shelfSprite(ctx).play(`bedroom-peanut${anim}`);
+  await ctx.say('peanutvoice', line);
+}
+
+/** Peanut, riding on Kit's hair, says something (and goes again). */
+async function peanutOnKitSays(ctx: ScriptContext, line: string, pose?: string): Promise<void> {
+  ctx.face('player', 'down');
+  const p = ctx.player;
+  ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+  if (pose) await ctx.animate('peanutonkit', pose);
+  await ctx.say('peanutonkit', line);
+  await ctx.animate('peanutonkit', null);
+  ctx.place('peanutonkit', OFF, p.y);
+}
+
+/** The mouse pokes its head out: "Squeak!" — then back to where it was. */
+async function mouseSqueak(ctx: ScriptContext, line = SQUEAK): Promise<void> {
+  const home = mouseHome(ctx.state);
+  ctx.place('mouse', MOUSE_AT.x, MOUSE_AT.y, 'right');
+  await ctx.animate('mouse', 'peek');
+  await ctx.say('mouse', line);
+  if (home || mouseHome(ctx.state)) {
+    await ctx.animate('mouse', 'wrapped');
+  } else {
+    await ctx.animate('mouse', null);
+    ctx.place('mouse', OFF, MOUSE_AT.y);
+  }
+}
+
+/** The lamp swings (a big swing after the toot, a little wobble later). */
+async function swingLamp(ctx: ScriptContext, big: boolean): Promise<void> {
+  const o = ctx.layerObj('lamp');
+  const angles = big ? [16, -12, 9, -6, 3, 0] : [3, -2, 1, 0];
+  for (const a of angles) await ctx.tween(o, { angle: a, ease: 'Sine.easeInOut' }, big ? 150 : 240, { skippable: big });
+}
+
+/** The engine's title card stays until the room changes: fade it away. */
+async function clearTitle(ctx: ScriptContext): Promise<void> {
+  type Obj = { depth: number; type: string; alpha: number; destroy(): void };
+  const titles = (ctx.scene.children.list as unknown as Obj[]).filter((o) => o.depth === 20000 && o.type === 'Text');
+  if (!titles.length) return;
+  await ctx.tween(titles, { alpha: 0 }, 500);
+  for (const o of titles) o.destroy();
+}
+
+// ---- the opening scene ------------------------------------------------------------------------
+
+async function intro(ctx: ScriptContext): Promise<void> {
+  const black = ctx.layerObj('blackout');
+  const ring = ctx.layerObj('ring');
+  const clock = [ctx.layerObj('alarmclock'), ctx.layerObj('clockhand')];
+  black.setAlpha(1).setVisible(true);
+  ctx.face('player', 'down');
+  await ctx.wait(900);
+  // RRRING! The alarm clock shakes on the desk.
+  ring.setVisible(true);
+  const shake = (async () => {
+    for (let k = 0; k < 14; k++) {
+      if (k % 2 === 0) ctx.sfx('zap');
+      await Promise.all(clock.map((o) => ctx.tween(o, { x: CLOCK_BOX.x + (k % 2 ? -3 : 3) }, 60)));
+    }
+    await Promise.all(clock.map((o) => ctx.tween(o, { x: CLOCK_BOX.x }, 60)));
+  })();
+  await ctx.wait(700);
+  await ctx.tween(black, { alpha: 0 }, 900);
+  await shake;
+  ring.setVisible(false);
+  await ctx.repaint(); // the black screen is gone for good
+  await kit(ctx, 'Yaaawn…', 'Gääähn …');
+  ctx.showTitle(t('JUST ADD WATER!\nChapter 1: A Very Small Problem', 'Kapitel 1: Ein sehr kleines Problem'));
+  await ctx.wait(3400);
+  await clearTitle(ctx);
+  await ctx.playerSay(LATE_LINE);
+  await kit(ctx, 'And today is my English talk. ‘My favourite animal. Bring a photo.’ I haven’t got a photo!', 'Und heute ist mein Englisch-Vortrag. ‚Mein Lieblingstier. Bring ein Foto mit.‘ Ich habe kein Foto!');
+  ctx.face('player', 'right');
+  await kit(ctx, 'Hmm. Last night I put Grandpa’s present in my glass of water. And now the glass is empty!', 'Hm. Gestern Abend habe ich Opas Geschenk in mein Glas Wasser gelegt. Und jetzt ist das Glas leer!');
+  ctx.face('player', 'down');
+  await kit(ctx, 'And there are small wet footprints on my carpet…', 'Und auf meinem Teppich sind kleine nasse Fußspuren …');
+  await ctx.wait(500);
+  await shelfPeanutSays(ctx, t('toot!', 'törö!'), 'flap');
+  ctx.face('player', 'right');
+  await kit(ctx, 'What’s that noise?', 'Was ist das für ein Geräusch?');
+  await ctx.say('grandmavoice', t('KIT! It’s late! Come down for breakfast!', 'KIT! Es ist spät! Komm runter zum Frühstück!'));
+}
+
+// ---- B1: find Peanut --------------------------------------------------------------------------
+
+/** Easy mode: on the first look at the carpet or the shelf. */
+async function countHint(ctx: ScriptContext): Promise<void> {
+  if (!ctx.easyMode || ctx.flag('peanutFound')) return;
+  if (!(await ctx.once('bedroomCountHint'))) return;
+  await kit(ctx, 'I’ve got five elephants. Let’s count them on the shelf!', 'Ich habe fünf Elefanten. Lass sie uns im Regal zählen!');
+}
+
+async function meetPeanut(ctx: ScriptContext): Promise<void> {
+  // B2 came first: the big toot came from the shelf.
+  if (ctx.flag('tootSeen')) {
+    await kit(ctx, 'You don’t like the mouse, right?', 'Du magst die Maus nicht, oder?');
+    await shelfPeanutSays(ctx, TOOT_SMALL, 'blink');
+  }
+  await ctx.dialog('peanutMeet');
+}
+
+/** End of `peanutMeet`: Peanut hops from the shelf into Kit's hair. The hop
+ *  is the shelf Peanut's picture on a FRONT layer, so he lands on top of
+ *  Kit's head rather than behind it. */
+async function hopIntoHair(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('peanutFound');
+  await ctx.repaint(); // the shelf Peanut and the footprints go
+  ctx.face('player', 'down');
+  const p = ctx.player;
+  const hop = ctx.layerObj('hop');
+  const to = { x: p.x - PEANUT_BOX.w / 2, y: p.y - p.sprite.displayHeight + 12 - PEANUT_BOX.h };
+  hop.setPosition(PEANUT_BOX.x, PEANUT_BOX.y).setVisible(true);
+  ctx.sfx('pickup');
+  await ctx.tween(hop, { x: (PEANUT_BOX.x + to.x) / 2, y: Math.min(PEANUT_BOX.y, to.y) - 36, ease: 'Quad.easeOut' }, 300);
+  await ctx.tween(hop, { x: to.x, y: to.y, ease: 'Quad.easeIn' }, 300);
+  hop.setVisible(false);
+  ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+  ctx.addItem('peanut');
+  await kit(ctx, 'Let’s go, Peanut!', 'Los geht’s, Peanut!');
+  ctx.place('peanutonkit', OFF, p.y);
+}
+
+const peanutMeet: DialogDef = {
+  id: 'peanutMeet',
+  start: 'main',
+  nodes: {
+    main: {
+      choices: [
+        {
+          text: t('Hello! What’s your name?', 'Hallo! Wie heißt du?'),
+          once: true,
+          script: async (ctx) => {
+            await shelfPeanutSays(ctx, t('Toot.', 'Törö.'));
+            await kit(ctx, 'Toot? That’s a funny name.', 'Törö? Das ist ein lustiger Name.');
+          },
+        },
+        {
+          text: t('Where are you from?', 'Woher kommst du?'),
+          once: true,
+          script: async (ctx) => {
+            await shelfPeanutSays(ctx, t('Toot.', 'Törö.'), 'blink');
+            await kit(ctx, 'Grandpa is in India. So you’re from India!', 'Opa ist in Indien. Also kommst du aus Indien!');
+          },
+        },
+        {
+          text: t('How old are you?', 'Wie alt bist du?'),
+          once: true,
+          script: async (ctx) => {
+            await shelfPeanutSays(ctx, t('Toot.', 'Törö.'));
+            await kit(ctx, 'You’re new. One day old!', 'Du bist neu. Einen Tag alt!');
+          },
+        },
+        {
+          text: t('I like elephants. Do you like me?', 'Ich mag Elefanten. Magst du mich?'),
+          once: true,
+          script: async (ctx) => {
+            await shelfPeanutSays(ctx, TOOT);
+            await kit(ctx, 'I like you too!', 'Ich mag dich auch!');
+          },
+        },
+        {
+          text: t('You’re very small. Like a peanut! Your name is Peanut. OK?', 'Du bist sehr klein. Wie eine Erdnuss! Du heißt Peanut. OK?'),
+          end: true,
+          script: async (ctx) => {
+            await shelfPeanutSays(ctx, t('Toot toot!', 'Törö törö!'));
+            await hopIntoHair(ctx);
+          },
+        },
+      ],
+    },
+  },
+};
+
+// ---- B2: the tie from the mouse ---------------------------------------------------------------
+
+async function lookUnderBed(ctx: ScriptContext): Promise<void> {
+  if (!ctx.flag('chocolateTaken')) {
+    await kit(ctx, 'It’s dark under the bed. I can see a shoe, a football… and chocolate!', 'Unter dem Bett ist es dunkel. Ich sehe einen Schuh, einen Fußball … und Schokolade!');
+  } else {
+    await kit(ctx, 'A shoe and a football. Only one shoe? Oh. The other one is on my foot.', 'Ein Schuh und ein Fußball. Nur ein Schuh? Ach so. Der andere ist an meinem Fuß.');
+  }
+}
+
+async function takeChocolate(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('chocolateTaken')) {
+    await kit(ctx, 'A shoe and a football. I don’t need them now.', 'Ein Schuh und ein Fußball. Die brauche ich jetzt nicht.');
+    return;
+  }
+  ctx.setFlag('chocolateTaken');
+  await ctx.repaint();
+  ctx.addItem('chocolate');
+  await kit(ctx, 'Chocolate! It’s old. From Christmas. But it’s chocolate!', 'Schokolade! Sie ist alt. Von Weihnachten. Aber es ist Schokolade!');
+}
+
+async function lookHole(ctx: ScriptContext): Promise<void> {
+  if (!ctx.flag('tieFound')) {
+    await ctx.once('bedroomTieSeen');
+    await kit(ctx, 'A mouse hole. There’s a red and yellow thing in it… My tie! The mouse has got my tie!', 'Ein Mauseloch. Da ist ein rot-gelbes Ding drin … Meine Krawatte! Die Maus hat meine Krawatte!');
+    if (ctx.easyMode) {
+      if (ctx.hasItem('chocolate')) await kit(ctx, 'Give the chocolate to the mouse!', 'Gib der Maus die Schokolade!');
+      else if (ctx.flag('once:bedroomTug')) await kit(ctx, 'Mice like chocolate. Is there chocolate in my room?', 'Mäuse mögen Schokolade. Gibt es Schokolade in meinem Zimmer?');
+    }
+  } else if (mouseHome(ctx.state)) {
+    await kit(ctx, 'The mouse is asleep in my chocolate paper. Cute.', 'Die Maus schläft in meinem Schokoladenpapier. Süß.');
+  } else {
+    await kit(ctx, 'The mouse isn’t in its hole. Where is it?', 'Die Maus ist nicht in ihrem Loch. Wo ist sie?');
+  }
+}
+
+/** Pull the tie: a tug of war, and the mouse wins. */
+async function tugTie(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('tieFound')) {
+    if (mouseHome(ctx.state)) await kit(ctx, 'Shhh! The mouse is asleep.', 'Psst! Die Maus schläft.');
+    else await kit(ctx, 'The hole is empty.', 'Das Loch ist leer.');
+    return;
+  }
+  await ctx.once('bedroomTieSeen');
+  await ctx.once('bedroomTug');
+  const tie = ctx.layerObj('tie');
+  const p = ctx.player.sprite;
+  ctx.sfx('step');
+  await ctx.tween(tie, { x: TIE_BOX.x + 7 }, 260);
+  await ctx.tween(tie, { x: TIE_BOX.x + 3 }, 140);
+  await ctx.tween(tie, { x: TIE_BOX.x + 10 }, 220);
+  // The mouse pulls back: the tie snaps into the hole, Kit lands on her bottom.
+  ctx.sfx('deny');
+  await Promise.all([ctx.tween(tie, { x: TIE_BOX.x - 3 }, 110), ctx.tween(p, { x: p.x + 14, angle: 16 }, 170)]);
+  ctx.shake(220, 0.006);
+  await ctx.tween(tie, { x: TIE_BOX.x }, 120);
+  await kit(ctx, 'The mouse pulls back! It’s a very strong mouse.', 'Die Maus zieht zurück! Das ist eine sehr starke Maus.');
+  await ctx.tween(p, { angle: 0 }, 220);
+  await mouseSqueak(ctx);
+}
+
+async function talkHole(ctx: ScriptContext): Promise<void> {
+  if (!ctx.flag('tieFound')) {
+    await ctx.once('bedroomTieSeen');
+    await kit(ctx, 'Hello, mouse! Can I have my tie, please?', 'Hallo, Maus! Kann ich bitte meine Krawatte haben?');
+    await mouseSqueak(ctx);
+  } else if (mouseHome(ctx.state)) {
+    await kit(ctx, 'Thank you for my tie, mouse!', 'Danke für meine Krawatte, Maus!');
+    await mouseSqueak(ctx);
+  } else {
+    await kit(ctx, 'Hello? Mouse? Where are you?', 'Hallo? Maus? Wo bist du?');
+  }
+}
+
+/** Use/Give the chocolate to the mouse: the tie for the chocolate — and the toot. */
+async function chocolateToMouse(ctx: ScriptContext): Promise<void> {
+  await kit(ctx, 'Here, mouse. Chocolate!', 'Hier, Maus. Schokolade!');
+  ctx.removeItem('chocolate');
+  ctx.place('mouse', MOUSE_AT.x, MOUSE_AT.y, 'right');
+  await ctx.animate('mouse', 'peek');
+  await ctx.say('mouse', SQUEAK);
+  // It grabs the chocolate and lets go of the tie.
+  ctx.setFlag('tieFound');
+  await ctx.repaint();
+  ctx.addItem('tie');
+  await kit(ctx, 'My tie! Thank you, mouse!', 'Meine Krawatte! Danke, Maus!');
+  // The mouse wraps itself up in the gold paper.
+  await ctx.animate('mouse', 'wrapped');
+  await ctx.wait(700);
+  await bigToot(ctx);
+}
+
+/** Peanut sees the mouse and panics: TOOOOT! (from Kit's hair, or from the shelf). */
+async function bigToot(ctx: ScriptContext): Promise<void> {
+  const onKit = !!ctx.flag('peanutFound');
+  const p = ctx.player;
+  if (onKit) {
+    ctx.face('player', 'down');
+    ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+    await ctx.animate('peanutonkit', 'sniff', 900);
+    await ctx.animate('peanutonkit', 'toot');
+  } else {
+    shelfLocked = true;
+    const sp = shelfSprite(ctx);
+    sp.stop();
+    sp.setTexture('bedroom-peanut-3'); // trunk straight up
+  }
+  ctx.sfx('thunder');
+  ctx.shake(1000, 0.02);
+  await ctx.say(onKit ? 'peanutonkit' : 'peanutvoice', TOOOOT);
+  // Books fall off the shelf, the poster tilts, the lamp swings.
+  ctx.setFlag('tootSeen');
+  await ctx.repaint();
+  const books = ctx.layerObj('books');
+  books.setY(BOOKS_BOX.y - 34).setAlpha(0.4);
+  await Promise.all([ctx.tween(books, { y: BOOKS_BOX.y, alpha: 1, ease: 'Bounce.easeOut' }, 650), swingLamp(ctx, true)]);
+  if (onKit) {
+    await ctx.animate('peanutonkit', null);
+  } else {
+    shelfSprite(ctx).play('bedroom-peanutshelf');
+    shelfLocked = false;
+  }
+  // The bag is already on Kit's back: the frightened mouse scurries over and
+  // vanishes behind her — into the bag. Kit doesn't notice.
+  if (ctx.flag('bagTaken')) await mouseIntoBag(ctx);
+  await ctx.say('dadvoice', t('Who’s playing the trumpet up there?', 'Wer spielt denn da oben Trompete?'));
+  if (onKit) {
+    await kit(ctx, 'Are you OK, Peanut? Wow. That’s a big noise for a small elephant!', 'Alles in Ordnung, Peanut? Wow. Das ist ein großer Krach für einen kleinen Elefanten!');
+    await ctx.say('peanutonkit', TOOT_SMALL);
+    await kit(ctx, 'Oh! You don’t like mice!', 'Oh! Du magst keine Mäuse!');
+    ctx.place('peanutonkit', OFF, p.y);
+  } else {
+    ctx.face('player', 'right');
+    await kit(ctx, 'The noise is from the shelf!', 'Das Geräusch kommt aus dem Regal!');
+  }
+}
+
+async function mouseIntoBag(ctx: ScriptContext): Promise<void> {
+  const p = ctx.player;
+  const m = ctx.actor('mouse');
+  await ctx.animate('mouse', null);
+  ctx.face('mouse', 'right');
+  await ctx.tween(m.sprite, { x: p.x - 6, y: p.y - 3 }, 420);
+  ctx.place('mouse', OFF, MOUSE_AT.y);
+}
+
+async function peanutAtHole(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('tootSeen')) {
+    await kit(ctx, 'No. Peanut doesn’t like mice.', 'Nein. Peanut mag keine Mäuse.');
+    return;
+  }
+  await kit(ctx, 'Peanut, can you get my tie?', 'Peanut, kannst du meine Krawatte holen?');
+  await peanutOnKitSays(ctx, TOOT_SMALL, 'sniff');
+  await kit(ctx, 'Hmm. No.', 'Hm. Nein.');
+}
+
+/** Chocolate offered to anybody but the mouse. */
+async function chocolateElsewhere(ctx: ScriptContext): Promise<void> {
+  await ctx.playerSay(ctx.flag('once:bedroomTieSeen') ? FOR_MOUSE : NOT_WANTED);
+}
+
+// ---- B3: the school bag behind the door -------------------------------------------------------
+
+async function lookDoor(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('doorClosed')) {
+    await ctx.playerSay(DOOR_CLOSED_NOW);
+    return;
+  }
+  await kit(ctx, 'The door. The stairs go down to the kitchen.', 'Die Tür. Die Treppe geht runter in die Küche.');
+  if (ctx.easyMode && !ctx.flag('bagTaken')) await kit(ctx, 'Behind the door? The door is open. Let’s close it!', 'Hinter der Tür? Die Tür ist offen. Lass sie uns zumachen!');
+}
+
+async function closeDoor(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('doorClosed')) {
+    await kit(ctx, 'It’s closed.', 'Sie ist schon zu.');
+    return;
+  }
+  ctx.sfx('open');
+  ctx.setFlag('doorClosed');
+  await ctx.repaint();
+  ctx.shake(120, 0.003);
+  if (!ctx.flag('bagTaken')) {
+    await kit(ctx, 'Grandma says: ‘Your school bag is behind the door.’ … There it is!', 'Oma sagt: ‚Deine Schultasche ist hinter der Tür.‘ … Da ist sie!');
+  } else {
+    await ctx.playerSay(DOOR_CLOSED_NOW);
+  }
+}
+
+/** The way out: gated until Peanut is found; a closed door opens first. */
+async function leave(ctx: ScriptContext): Promise<void> {
+  if (!ctx.flag('peanutFound')) {
+    await kit(ctx, 'Wait! There’s a small animal in my room. Let’s find it first!', 'Moment! In meinem Zimmer ist ein kleines Tier. Lass es uns zuerst finden!');
+    return;
+  }
+  if (ctx.flag('doorClosed')) {
+    ctx.setFlag('doorClosed', false);
+    ctx.sfx('open');
+    await ctx.repaint();
+  }
+  await ctx.walkTo('player', DOORWAY.x, DOORWAY.y);
+  await ctx.goToRoom('kitchen', 'stairs');
+}
+
+async function takeBag(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('bagTaken');
+  await ctx.repaint();
+  ctx.addItem('pencilcase');
+  await kit(ctx, 'My school bag. I put it on my back. My pencil case is in it.', 'Meine Schultasche. Ich setze sie auf den Rücken. Mein Mäppchen ist drin.');
+  // While Kit is busy with the bag, the mouse slips out of its hole… (it rides along).
+  if (ctx.flag('tieFound') && !mouseHome(ctx.state)) {
+    await ctx.animate('mouse', null);
+    ctx.place('mouse', OFF, MOUSE_AT.y);
+  }
+}
+
+// ---- small things ---------------------------------------------------------------------------
+
+async function toggleLamp(ctx: ScriptContext): Promise<void> {
+  const from = lampOn;
+  const said = ctx.playerSay(from ? t('Off. On. Off.', 'Aus. An. Aus.') : t('On. Off. On.', 'An. Aus. An.'));
+  for (const v of [!from, from, !from]) {
+    lampOn = v;
+    ctx.sfx('step');
+    await ctx.repaint();
+    await ctx.wait(380);
+  }
+  await said;
+}
+
+async function lookShelf(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('peanutFound')) {
+    await kit(ctx, 'Five elephants. And one is in my hair.', 'Fünf Elefanten. Und einer ist in meinen Haaren.');
+    return;
+  }
+  await countHint(ctx);
+  await kit(ctx, 'My shelf: books, a football and my elephants. One, two, three, four, five… six? I’ve only got FIVE elephants!', 'Mein Regal: Bücher, ein Fußball und meine Elefanten. Eins, zwei, drei, vier, fünf … sechs? Ich habe nur FÜNF Elefanten!');
+}
+
+async function lookCarpet(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('peanutFound')) {
+    await kit(ctx, 'My elephant carpet.', 'Mein Elefantenteppich.');
+    return;
+  }
+  await kit(ctx, 'There are small wet footprints on my carpet. They go to the shelf!', 'Auf meinem Teppich sind kleine nasse Fußspuren. Sie führen zum Regal!');
+  await countHint(ctx);
+}
+
+async function waterGlass(ctx: ScriptContext): Promise<void> {
+  ctx.face('player', 'down');
+  const p = ctx.player;
+  ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+  await ctx.animate('peanutonkit', 'sniff', 900);
+  ctx.place('peanutonkit', OFF, p.y);
+  await kit(ctx, 'No! No more water!', 'Nein! Nicht noch mehr Wasser!');
+}
+
+/** Peanut meets the toy elephants. */
+async function peanutAndToys(ctx: ScriptContext): Promise<void> {
+  await kit(ctx, 'Look, Peanut! Your family!', 'Schau, Peanut! Deine Familie!');
+  await peanutOnKitSays(ctx, t('Toot?', 'Törö?'), 'sniff');
+}
+
+const pickToy: ScriptOrLine = async (ctx) => {
+  await ctx.playerSay(ctx.flag('peanutFound') ? NOT_TOYS_AFTER : NOT_TOYS);
+};
+
+function toy(id: string, name: string, r: Rect, look: string, extra: Partial<HotspotDef['on']> = {}): HotspotDef {
+  return at(id, name, r, SHELF_SPOT, 'up', {
+    on: { lookat: look, pickup: pickToy, ...extra },
+    onItem: { use: { peanut: peanutAndToys, chocolate: chocolateElsewhere }, give: { chocolate: chocolateElsewhere } },
+  });
+}
+
+/** A rough ellipse as a polygon (the carpet). */
+function ellipsePoly(cx: number, cy: number, rx: number, ry: number, n = 16): Vec2[] {
+  return Array.from({ length: n }, (_, i) => P(cx + Math.cos((i / n) * Math.PI * 2) * rx, cy + Math.sin((i / n) * Math.PI * 2) * ry));
+}
+
+// ---- hotspots ---------------------------------------------------------------------------------
+
+const HOTSPOTS: HotspotDef[] = [
+  at('window', t('window', 'Fenster'), R(400, 52, 160, 162), P(430, 360), 'up', {
+    on: {
+      lookat: t('It’s sunny. A pigeon is on the window.', 'Es ist sonnig. Eine Taube sitzt am Fenster.'),
+      open: t('Brr! No. It’s cold.', 'Brr! Nein. Es ist kalt.'),
+    },
+  }),
+  at('poster', t('poster', 'Poster'), R(294, 134, 96, 118), POSTER_SPOT, 'up', {
+    on: { lookat: t('‘ELEPHANTS ARE MY FAVOURITE ANIMALS.’ Yes, they are!', '‚ELEFANTEN SIND MEINE LIEBLINGSTIERE.‘ Ja, das sind sie!') },
+  }),
+  at('photo', t('photo', 'Foto'), R(584, 132, 62, 80), PHOTO_SPOT, 'up', {
+    on: { lookat: t('This is my grandpa. He’s always on holiday. Now he’s in India.', 'Das ist mein Opa. Er ist immer im Urlaub. Jetzt ist er in Indien.') },
+  }),
+  at('bed', t('bed', 'Bett'), R(0, 246, 250, 110), BED_SPOT, 'up', {
+    on: {
+      lookat: t('My bed. Very messy. I sleep in my school uniform. It’s faster!', 'Mein Bett. Sehr unordentlich. Ich schlafe in meiner Schuluniform. Das geht schneller!'),
+      push: t('It’s too heavy.', 'Das ist zu schwer.'),
+      pickup: t('A bed? Ha!', 'Ein Bett? Ha!'),
+      use: t('No! I’m late!', 'Nein! Ich bin spät dran!'),
+    },
+  }),
+  at('underbed', t('under the bed', 'unter dem Bett'), R(12, 356, 218, 38), BED_SPOT, 'up', {
+    on: { lookat: lookUnderBed, pickup: takeChocolate },
+  }),
+  at('mousehole', t('mouse hole', 'Mauseloch'), R(256, 304, 62, 42), HOLE_SPOT, 'left', {
+    on: { lookat: lookHole, pull: tugTie, pickup: tugTie, talkto: talkHole },
+    onItem: {
+      use: { chocolate: chocolateToMouse, peanut: peanutAtHole },
+      give: { chocolate: chocolateToMouse, peanut: peanutAtHole },
+    },
+  }),
+  {
+    id: 'carpet',
+    name: t('carpet', 'Teppich'),
+    polygon: ellipsePoly(BR.carpet.cx, BR.carpet.cy, BR.carpet.rx, BR.carpet.ry),
+    // No walkTo: the carpet is in the middle of the floor, and a plain click
+    // on it has to walk Kit to the spot clicked.
+    on: { lookat: lookCarpet, pull: t('Nothing under the carpet.', 'Nichts unter dem Teppich.') },
+  },
+  {
+    id: 'floorbooks',
+    name: t('books', 'Bücher'),
+    rect: R(606, 338, 190, 44),
+    // On the floor where Kit walks: no walkTo, like the carpet.
+    visible: (s) => flag(s, 'tootSeen'),
+    on: { lookat: t('My books are on the floor now. What a big toot!', 'Meine Bücher liegen jetzt auf dem Boden. Was für ein lautes Törö!'), pickup: NO_BOOKS },
+  },
+  at('desk', t('desk', 'Schreibtisch'), R(360, 280, 244, 74), DESK_R, 'up', {
+    on: { lookat: t('My desk. My homework is on it.', 'Mein Schreibtisch. Meine Hausaufgabe liegt darauf.') },
+  }),
+  at('lamp', t('lamp', 'Lampe'), R(358, 220, 68, 70), DESK_L, 'up', {
+    on: {
+      lookat: async (ctx) => {
+        await kit(ctx, 'My elephant lamp. I love it.', 'Meine Elefantenlampe. Ich liebe sie.');
+        if (ctx.flag('tootSeen')) await kit(ctx, 'It’s still moving!', 'Sie wackelt immer noch!');
+      },
+      use: toggleLamp,
+      push: toggleLamp,
+    },
+  }),
+  at('glass', t('glass', 'Glas'), R(420, 254, 24, 38), DESK_L, 'up', {
+    on: {
+      lookat: t('Last night I put Grandpa’s present in my glass of water. Now the glass is empty!', 'Gestern Abend habe ich Opas Geschenk in mein Glas Wasser gelegt. Jetzt ist das Glas leer!'),
+      pickup: t('It’s empty. I don’t need it.', 'Es ist leer. Ich brauche es nicht.'),
+    },
+    onItem: { use: { peanut: waterGlass }, give: { peanut: waterGlass } },
+  }),
+  at('box', t('box', 'Schachtel'), R(444, 238, 64, 54), DESK_L, 'up', {
+    on: {
+      lookat: t('GROW-A-PET. ‘Just add water. Don’t add MORE water!’', 'GROW-A-PET. ‚Einfach Wasser dazugeben. Gib nicht MEHR Wasser dazu!‘'),
+      open: t('It’s empty.', 'Sie ist leer.'),
+      pickup: t('It’s empty.', 'Sie ist leer.'),
+    },
+  }),
+  at('postcard', t('postcard', 'Postkarte'), R(500, 256, 38, 36), DESK_R, 'up', {
+    on: {
+      lookat: async (ctx) => {
+        await kit(ctx, 'From Grandpa: ‘Hello from India! Here’s a present for you.', 'Von Opa: ‚Hallo aus Indien! Hier ist ein Geschenk für dich.');
+        await kit(ctx, 'Put it in a glass of water. Only a little bit of water! Love, Grandpa.’', 'Leg es in ein Glas Wasser. Nur ein kleines bisschen Wasser! Liebe Grüße, Opa.‘');
+      },
+      pickup: t('It’s from Grandpa. It stays on my desk.', 'Sie ist von Opa. Sie bleibt auf meinem Schreibtisch.'),
+    },
+  }),
+  at('homework', t('homework', 'Hausaufgabe'), R(536, 278, 44, 24), DESK_R, 'up', {
+    on: {
+      lookat: async (ctx) => {
+        if (!ctx.flag('peanutFound')) {
+          await kit(ctx, 'English homework: ‘My favourite animal. Talk in class. Bring a photo.’ I haven’t got a photo!', 'Englisch-Hausaufgabe: ‚Mein Lieblingstier. Sprich in der Klasse. Bring ein Foto mit.‘ Ich habe kein Foto!');
+        } else {
+          await kit(ctx, 'No photo… but I’ve got a REAL elephant!', 'Kein Foto … aber ich habe einen ECHTEN Elefanten!');
+        }
+      },
+      pickup: t('It’s my talk. It’s in my head now.', 'Das ist mein Vortrag. Er ist jetzt in meinem Kopf.'),
+    },
+  }),
+  at('clock', t('clock', 'Uhr'), R(566, 246, 40, 46), DESK_R, 'up', {
+    on: { lookat: LATE_LINE, pickup: t('No, thank you. It’s noisy.', 'Nein, danke. Sie ist laut.') },
+  }),
+  at('chair', t('chair', 'Stuhl'), R(444, 288, 80, 100), CHAIR_SPOT, 'right', {
+    on: {
+      lookat: t('My chair.', 'Mein Stuhl.'),
+      use: t('No time to sit down. I’m late!', 'Keine Zeit zum Hinsetzen. Ich bin spät dran!'),
+    },
+  }),
+  at('shelf', t('shelf', 'Regal'), R(632, 94, 166, 244), SHELF_SPOT, 'up', {
+    on: { lookat: lookShelf },
+  }),
+  at('books', t('books', 'Bücher'), R(648, 108, 136, 42), SHELF_SPOT, 'up', {
+    on: { lookat: t('Ten books about elephants. One book about football.', 'Zehn Bücher über Elefanten. Ein Buch über Fußball.'), pickup: NO_BOOKS },
+  }),
+  at('football', t('football', 'Fußball'), R(682, 186, 42, 40), SHELF_SPOT, 'up', {
+    on: { lookat: t('My football.', 'Mein Fußball.'), pickup: t('Not today. Today is school.', 'Heute nicht. Heute ist Schule.') },
+  }),
+  toy('toy1', t('wooden elephant', 'Holzelefant'), R(646, 276, 26, 26), t('A wooden elephant. From Grandpa.', 'Ein Holzelefant. Von Opa.')),
+  toy('toy2', t('pink elephant', 'rosa Elefant'), R(672, 276, 22, 26), t('A pink elephant. From the zoo.', 'Ein rosa Elefant. Aus dem Zoo.')),
+  toy('toy3', t('elephant with a hat', 'Elefant mit Hut'), R(694, 270, 22, 32), t('A plastic elephant with a hat. Very funny.', 'Ein Plastikelefant mit Hut. Sehr lustig.')),
+  toy('toy4', t('Mr Wobble', 'Herr Wobble'), R(715, 262, 32, 40), t('A big soft elephant. His name is Mr Wobble.', 'Ein großer weicher Elefant. Er heißt Herr Wobble.'), {
+    talkto: t('Hi, Mr Wobble!', 'Hallo, Herr Wobble!'),
+  }),
+  toy('toy5', t('blue elephant', 'blauer Elefant'), R(746, 282, 14, 20), t('A small blue elephant. It’s a rubber!', 'Ein kleiner blauer Elefant. Das ist ein Radiergummi!')),
+  at('greyelephant', t('small grey elephant', 'kleiner grauer Elefant'), R(758, 266, 28, 36), PEANUT_SPOT, 'up', {
+    visible: (s) => !flag(s, 'peanutFound'),
+    on: {
+      lookat: t('A small grey elephant. It’s… breathing! And it’s wet!', 'Ein kleiner grauer Elefant. Er … atmet! Und er ist nass!'),
+      pickup: meetPeanut,
+      talkto: meetPeanut,
+    },
+    onItem: { use: { chocolate: chocolateElsewhere }, give: { chocolate: chocolateElsewhere } },
+  }),
+  at('cupboard', t('cupboard', 'Schrank'), R(794, 118, 58, 220), CUPBOARD_SPOT, 'up', {
+    on: {
+      lookat: t('My cupboard.', 'Mein Schrank.'),
+      open: t('My clothes: a uniform, a uniform and… another uniform.', 'Meine Kleider: eine Uniform, eine Uniform und … noch eine Uniform.'),
+      close: t('OK.', 'OK.'),
+    },
+  }),
+  at('door', t('door', 'Tür'), R(852, 204, 48, 150), DOOR_SPOT, 'right', {
+    defaultVerb: 'use',
+    on: { lookat: lookDoor, close: closeDoor, use: leave, open: leave },
+  }),
+  at('doorleaf', t('door', 'Tür'), R(900, 200, 58, 170), DOOR_SPOT, 'right', {
+    visible: (s) => !flag(s, 'doorClosed'),
+    defaultVerb: 'use',
+    on: { lookat: lookDoor, close: closeDoor, use: leave, open: leave },
+  }),
+  at('schoolbag', t('school bag', 'Schultasche'), R(902, 264, 48, 62), BAG_SPOT, 'right', {
+    visible: (s) => flag(s, 'doorClosed') && !flag(s, 'bagTaken'),
+    on: {
+      lookat: t('My school bag! It’s behind the door.', 'Meine Schultasche! Sie ist hinter der Tür.'),
+      pickup: takeBag,
+      use: takeBag,
+    },
+  }),
+];
+
+// ---- the room -----------------------------------------------------------------------------------
 
 const room: RoomDef = {
   id: 'bedroom',
-  name: t("Kit's bedroom", "Kits Zimmer"),
-  size: { w: W, h: 450 },
+  name: t('Kit’s bedroom', 'Kits Zimmer'),
+  size: { w: BR.w, h: BR.h },
   layers: [
-    {
-      id: 'backdrop',
-      depth: Layer.BEHIND,
-      w: W,
-      h: 450,
-      svg:
-        `<rect width="${W}" height="450" fill="#3f8f8a"/>` +
-        `<rect y="330" width="${W}" height="120" fill="#8a6a4a"/>` +
-        `<text x="40" y="80" font-size="40" font-family="sans-serif" fill="#1e1424">BEDROOM (placeholder)</text>`,
-    },
+    // The view through the round window, and a pigeon out there (both under the backdrop).
+    { id: 'sky', depth: Layer.BEHIND, x: SKY.x, y: SKY.y, w: SKY.w, h: SKY.h, svg: sky() },
+    { id: 'pigeon', depth: Layer.BEHIND, x: 600, y: 40, w: PIGEON.w, h: PIGEON.h, svg: pigeon() },
+    { id: 'backdrop', depth: Layer.BEHIND, w: BR.w, h: BR.h, svg: bedroomBg() },
+    { id: 'footprints', depth: Layer.BEHIND, ...FOOTPRINTS_BOX, svg: footprints(), visible: (s) => !flag(s, 'peanutFound') },
+    { id: 'chocolate', depth: Layer.BEHIND, ...CHOCOLATE_BOX, svg: chocolate(), visible: (s) => !flag(s, 'chocolateTaken') },
+    { id: 'chocoglint', depth: Layer.BEHIND, ...GLINT, svg: glint(), alpha: 0, visible: (s) => !flag(s, 'chocolateTaken') },
+    { id: 'tie', depth: Layer.BEHIND, ...TIE_BOX, svg: tieEnd(), visible: (s) => !flag(s, 'tieFound') },
+    { id: 'poster', depth: Layer.BEHIND, ...POSTER_BOX, svg: (s) => poster(flag(s, 'tootSeen')) },
+    { id: 'shelfbooks', depth: Layer.BEHIND, ...SHELFBOOKS_BOX, svg: (s) => shelfBooks(flag(s, 'tootSeen')) },
+    { id: 'peanutshelf', depth: Layer.BEHIND, x: PEANUT_BOX.x, y: PEANUT_BOX.y, anim: 'bedroom-peanutshelf', visible: (s) => !flag(s, 'peanutFound') },
+    { id: 'books', depth: Layer.BEHIND, ...BOOKS_BOX, svg: floorBooks(), visible: (s) => flag(s, 'tootSeen') },
+    { id: 'lamp', depth: Layer.BEHIND, ...LAMP_BOX, svg: lamp() },
+    { id: 'lampglow', depth: Layer.BEHIND, ...LAMPGLOW_BOX, svg: lampGlow(), visible: () => lampOn },
+    { id: 'alarmclock', depth: Layer.BEHIND, ...CLOCK_BOX, svg: alarmClock() },
+    { id: 'clockhand', depth: Layer.BEHIND, x: CLOCK_BOX.x, y: CLOCK_BOX.y, anim: 'bedroom-second' },
+    { id: 'dooropen', depth: Layer.BEHIND, ...DOOR_BOX, svg: doorOpen(), visible: (s) => !flag(s, 'doorClosed') },
+    { id: 'doorclosed', depth: Layer.BEHIND, ...DOOR_BOX, svg: doorClosed(), visible: (s) => flag(s, 'doorClosed') },
+    { id: 'bag', depth: Layer.BEHIND, ...BAG_BOX, svg: schoolBag(), visible: (s) => flag(s, 'doorClosed') && !flag(s, 'bagTaken') },
+    // The chair: Kit walks behind it.
+    { id: 'chair', depth: 385, ...CHAIR_BOX, svg: chair() },
+    // Peanut's hop from the shelf into Kit's hair (shown by the scene only).
+    { id: 'hop', depth: Layer.FRONT, x: PEANUT_BOX.x, y: PEANUT_BOX.y, anim: 'bedroom-peanutshelf', visible: () => false },
+    { id: 'sunbeam', depth: Layer.FRONT, w: BR.w, h: BR.h, svg: sunbeam(), alpha: 0.25 },
+    { id: 'dust', depth: Layer.FRONT, w: BR.w, h: BR.h, svg: dust(), alpha: 0.9 },
+    // The opening scene: a black screen, and the alarm's RRRING over it.
+    { id: 'blackout', depth: Layer.FRONT, w: BR.w, h: BR.h, svg: `<rect width="${BR.w}" height="${BR.h}" fill="#000000"/>`, visible: (s) => !s.getFlag('once:intro') },
+    { id: 'ring', depth: Layer.FRONT, ...RING_BOX, svg: ringText(), visible: () => false },
   ],
+
   walkArea: [
-    { x: 20, y: 340 },
-    { x: W - 20, y: 340 },
-    { x: W - 10, y: 445 },
-    { x: 10, y: 445 },
+    P(258, 346), P(360, 346), P(362, 356), P(604, 356), P(606, 346), P(846, 346),
+    P(860, 343), P(897, 354), P(958, 373), P(956, 445), P(8, 445), P(8, 402), P(246, 402),
   ],
+  // The chair's legs.
+  holes: [[P(450, 364), P(516, 364), P(516, 390), P(450, 390)]],
   scaling: { yTop: 340, scaleTop: 0.92, yBottom: 445, scaleBottom: 1.12 },
+
   entries: {
     start: { x: 230, y: 405, facing: 'down' },
     door: { x: 880, y: 405, facing: 'left' },
   },
+
   actors: [
-    { id: 'mouse', x: 275, y: 340 },
-    { id: 'peanut', x: 520, y: 420 },
-    { id: 'peanutcat', x: 640, y: 430 },
+    { id: 'mouse', x: OFF, y: MOUSE_AT.y, facing: 'right' },
+    { id: 'peanut', x: OFF, y: BR.peanut.y },
+    { id: 'peanutonkit', x: OFF, y: 400 },
+    // Voices: Peanut on the shelf (the speech sits just above him), Grandma
+    // downstairs (through the door), Dad singing at the ceiling.
+    { id: 'peanutvoice', x: BR.peanut.x, y: 388 },
+    { id: 'grandmavoice', x: 878, y: 352 },
+    { id: 'dadvoice', x: 480, y: 130 },
   ],
+
   music: 'home',
-  hotspots: [
+
+  assets: {
+    svgImages: [...PEANUT_FRAMES, ...CLOCKHAND_FRAMES],
+    anims: [
+      { key: 'bedroom-peanutshelf', textures: ['bedroom-peanut-0'], frameRate: 1 },
+      { key: 'bedroom-peanutblink', textures: ['bedroom-peanut-1', 'bedroom-peanut-0'], frameRate: 7, repeat: 0 },
+      { key: 'bedroom-peanutflap', textures: ['bedroom-peanut-2', 'bedroom-peanut-0', 'bedroom-peanut-2', 'bedroom-peanut-0'], frameRate: 9, repeat: 0 },
+      { key: 'bedroom-second', textures: CLOCKHAND_FRAMES.map((f) => f.key), frameRate: 1 },
+    ],
+  },
+
+  async onEnter(ctx) {
+    // The lamp wobbles round its foot.
+    ctx.layerObj('lamp')
+      .setOrigin((LAMP_FOOT.x - LAMP_BOX.x) / LAMP_BOX.w, (LAMP_FOOT.y - LAMP_BOX.y) / LAMP_BOX.h)
+      .setPosition(LAMP_FOOT.x, LAMP_FOOT.y);
+    shelfLocked = false;
+    if (mouseHome(ctx.state)) {
+      ctx.place('mouse', MOUSE_AT.x, MOUSE_AT.y, 'right');
+      await ctx.animate('mouse', 'wrapped');
+    }
+    await ctx.once('intro', intro);
+  },
+
+  async onExit(ctx) {
+    // Leaving opens the door again.
+    ctx.setFlag('doorClosed', false);
+  },
+
+  ambients: [
     {
-      id: 'door',
-      name: t('door', 'Tür'),
-      rect: { x: 870, y: 140, w: 90, h: 260 },
-      walkTo: { x: 880, y: 405 },
-      defaultVerb: 'use',
-      on: {
-        use: (ctx) => ctx.goToRoom('kitchen', 'stairs'),
-        open: (ctx) => ctx.goToRoom('kitchen', 'stairs'),
+      // Dust motes drift in the sunbeam.
+      every: [50, 200],
+      run: async (ctx) => {
+        const o = ctx.layerObj('dust');
+        await ctx.tween(o, { y: -12, alpha: 0.45, ease: 'Sine.easeInOut' }, 4200, NOSKIP);
+        await ctx.tween(o, { y: 0, alpha: 0.95, ease: 'Sine.easeInOut' }, 4200, NOSKIP);
+      },
+    },
+    {
+      // A pigeon lands on the window ledge outside, looks in and flies off.
+      every: [20000, 35000],
+      run: async (ctx) => {
+        const o = ctx.layerObj('pigeon');
+        const ledgeY = 197 - PIGEON.h;
+        o.setFlipX(true).setPosition(590, 60);
+        await ctx.tween(o, { x: 540, y: 120, ease: 'Sine.easeIn' }, 700, NOSKIP);
+        await ctx.tween(o, { x: 492, y: ledgeY, ease: 'Quad.easeOut' }, 600, NOSKIP);
+        await ctx.tween(o, { y: ledgeY - 4, yoyo: true }, 120, NOSKIP);
+        await ctx.wait(900);
+        o.setFlipX(false);
+        await ctx.tween(o, { x: 498 }, 300, NOSKIP);
+        await ctx.wait(1200);
+        o.setFlipX(true);
+        await ctx.tween(o, { y: ledgeY - 4, yoyo: true }, 120, NOSKIP);
+        await ctx.wait(1400);
+        await ctx.tween(o, { x: 380, y: 50, ease: 'Sine.easeIn' }, 900, NOSKIP);
+        o.setPosition(600, 40);
+      },
+    },
+    {
+      // The sixth elephant blinks and flaps an ear.
+      every: [4000, 8000],
+      run: async (ctx) => {
+        if (ctx.flag('peanutFound') || shelfLocked) return;
+        shelfSprite(ctx).play(Math.random() < 0.55 ? 'bedroom-peanutblink' : 'bedroom-peanutflap');
+      },
+    },
+    {
+      // The chocolate glints in the dark under the bed.
+      every: [1600, 3400],
+      run: async (ctx) => {
+        if (ctx.flag('chocolateTaken')) return;
+        const o = ctx.layerObj('chocoglint');
+        await ctx.tween(o, { alpha: 1 }, 160, NOSKIP);
+        await ctx.tween(o, { alpha: 0 }, 420, NOSKIP);
+      },
+    },
+    {
+      // The tie end jerks: the mouse is tugging at it.
+      every: [2500, 6000],
+      run: async (ctx) => {
+        if (ctx.flag('tieFound') || ctx.busy) return;
+        const o = ctx.layerObj('tie');
+        for (let k = Math.random() < 0.5 ? 1 : 2; k > 0; k--) {
+          await ctx.tween(o, { x: TIE_BOX.x - 5 }, 90, NOSKIP);
+          await ctx.tween(o, { x: TIE_BOX.x }, 170, NOSKIP);
+        }
+      },
+    },
+    {
+      // After B2 the mouse, wrapped in the gold paper, peeks out now and then.
+      every: [7000, 14000],
+      run: async (ctx) => {
+        if (ctx.busy || !mouseHome(ctx.state)) return;
+        await ctx.animate('mouse', 'peek');
+        await ctx.wait(1700);
+        if (mouseHome(ctx.state)) await ctx.animate('mouse', 'wrapped');
+      },
+    },
+    {
+      // Hint: with the chocolate in hand near the hole, the mouse's nose twitches.
+      every: [1200, 1800],
+      run: async (ctx) => {
+        if (ctx.busy || ctx.flag('tieFound') || !ctx.hasItem('chocolate')) return;
+        if (Date.now() - lastSniff < 15000) return;
+        const p = ctx.player;
+        if (p.x > 390 || p.y > 405) return;
+        lastSniff = Date.now();
+        ctx.place('mouse', MOUSE_AT.x, MOUSE_AT.y, 'right');
+        await ctx.animate('mouse', 'peek');
+        await ctx.say('mouse', t('Sniff, sniff.', 'Schnupper, schnupper.'));
+        if (!ctx.flag('tieFound')) {
+          await ctx.animate('mouse', null);
+          ctx.place('mouse', OFF, MOUSE_AT.y);
+        }
+      },
+    },
+    {
+      // After the toot the elephant lamp keeps wobbling.
+      every: [2400, 4600],
+      run: async (ctx) => {
+        if (!ctx.flag('tootSeen') || ctx.busy) return;
+        await swingLamp(ctx, false);
+      },
+    },
+    {
+      // Dad sings, faintly.
+      every: [40000, 60000],
+      run: async (ctx) => {
+        if (ctx.busy) return;
+        await ctx.say('dadvoice', t('La la la…', 'La la la …'));
+      },
+    },
+    {
+      // Grandma calls from downstairs — whatever is still relevant.
+      every: [35000, 50000],
+      run: async (ctx) => {
+        if (ctx.busy) return;
+        const calls: Array<() => Promise<void>> = [];
+        if (!ctx.flag('bagTaken')) calls.push(() => ctx.say('grandmavoice', t('Kit! Your school bag is behind the door!', 'Kit! Deine Schultasche ist hinter der Tür!')));
+        if (!ctx.flag('tieFound')) {
+          calls.push(async () => {
+            await ctx.say('grandmavoice', t('Kit! Where’s your tie? Is it under the bed? Behind the cupboard? On the lamp?', 'Kit! Wo ist deine Krawatte? Ist sie unter dem Bett? Hinter dem Schrank? Auf der Lampe?'));
+            if (ctx.easyMode && !ctx.busy) await ctx.say('grandmavoice', t('Is it in the mouse hole?', 'Ist sie im Mauseloch?'));
+          });
+        }
+        calls.push(() => ctx.say('grandmavoice', t('Kit! It’s late! Breakfast!', 'Kit! Es ist spät! Frühstück!')));
+        await pick(calls)();
       },
     },
   ],
+
+  hotspots: HOTSPOTS,
+};
+
+// ---- items --------------------------------------------------------------------------------------
+
+async function lookPeanut(ctx: ScriptContext): Promise<void> {
+  const likes = !!ctx.flag('peanutBought');
+  const mice = !!ctx.flag('tootSeen');
+  const en = 'This is Peanut. He’s from India. He’s one day old.' + (likes ? ' He likes peanuts.' : '') + (mice ? ' He doesn’t like mice.' : '');
+  const de = 'Das ist Peanut. Er kommt aus Indien. Er ist einen Tag alt.' + (likes ? ' Er mag Erdnüsse.' : '') + (mice ? ' Er mag keine Mäuse.' : '');
+  await ctx.playerSay(t(en, de));
+}
+
+/** Use Peanut: he toots (from Kit's hair, where the room has him). */
+async function peanutToots(ctx: ScriptContext): Promise<void> {
+  const here = (ctx.scene as unknown as { actors: Map<string, unknown> }).actors;
+  if (here.has('peanutonkit')) await peanutOnKitSays(ctx, TOOT, 'toot');
+  else await ctx.playerSay(t('Peanut says: ‘Toot!’', 'Peanut sagt: ‚Törö!‘'));
+}
+
+async function wearTie(ctx: ScriptContext): Promise<void> {
+  ctx.removeItem('tie');
+  ctx.setFlag('tieOn');
+  await ctx.repaint();
+  await kit(ctx, 'I put on my tie.', 'Ich ziehe meine Krawatte an.');
+}
+
+const ITEMS: Record<string, ItemDef> = {
+  phone: {
+    id: 'phone',
+    name: t('mobile phone', 'Handy'),
+    icon: 'icon-phone',
+    lookAt: t('My mobile phone. No calls. No messages.', 'Mein Handy. Keine Anrufe. Keine Nachrichten.'),
+    use: t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.'),
+  },
+  peanut: {
+    id: 'peanut',
+    name: t('Peanut', 'Peanut'),
+    icon: 'icon-peanut',
+    lookAt: lookPeanut,
+    use: peanutToots,
+    combine: {
+      chocolate: t('No! Chocolate is for the mouse.', 'Nein! Die Schokolade ist für die Maus.'),
+      tie: t('Peanut in a tie? Funny. But no.', 'Peanut mit Krawatte? Lustig. Aber nein.'),
+    },
+  },
+  chocolate: {
+    id: 'chocolate',
+    name: t('chocolate', 'Schokolade'),
+    icon: 'icon-chocolate',
+    lookAt: t('Old chocolate in gold paper. From Christmas.', 'Alte Schokolade in Goldpapier. Von Weihnachten.'),
+    use: t('It’s very old. From Christmas. No, thank you.', 'Sie ist sehr alt. Von Weihnachten. Nein, danke.'),
+  },
+  tie: {
+    id: 'tie',
+    name: t('tie', 'Krawatte'),
+    icon: 'icon-tie',
+    lookAt: t('My school tie. Red and yellow.', 'Meine Schulkrawatte. Rot und gelb.'),
+    useNow: true,
+    use: wearTie,
+  },
 };
 
 export const BEDROOM: RoomModule = {
   room,
-  items: {
-    phone: {
-      id: 'phone',
-      name: t('mobile phone', 'Handy'),
-      icon: 'icon-phone',
-      lookAt: t('My mobile phone. No calls. No messages.', 'Mein Handy. Keine Anrufe. Keine Nachrichten.'),
-      use: t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.'),
-    },
-  },
-  icons: [{ key: 'icon-phone', width: 64, height: 48, svg: rect(22, 6, 20, 36, { fill: '#3a3a4a', stroke: INK, sw: 2 }, 4) }],
-  devScenes: [devScene('bedroom', 'Bedroom (placeholder)', 'bedroom', 'start')],
+  items: ITEMS,
+  dialogs: { peanutMeet },
+  icons: BEDROOM_ICONS,
+  devScenes: [
+    devScene('bedroom', 'Bedroom · start', 'bedroom', 'start', {}, ['phone']),
+    devScene('bedroom-intro', 'Bedroom · opening scene', 'bedroom', 'start', { 'once:intro': false }, ['phone']),
+    devScene('bedroom-chocolate', 'Bedroom · chocolate found, Peanut on the shelf', 'bedroom', 'start', { chocolateTaken: true }, ['phone', 'chocolate']),
+    devScene('bedroom-peanut', 'Bedroom · Peanut found', 'bedroom', 'start', { peanutFound: true }, ['phone', 'peanut']),
+    devScene('bedroom-door', 'Bedroom · door closed, bag on the hook', 'bedroom', 'start', { peanutFound: true, doorClosed: true }, ['phone', 'peanut']),
+    devScene('bedroom-done', 'Bedroom · all done', 'bedroom', 'start', BEDROOM_DONE, ['phone', 'peanut', 'pencilcase']),
+  ],
 };
