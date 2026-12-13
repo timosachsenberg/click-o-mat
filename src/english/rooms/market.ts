@@ -1,3 +1,4 @@
+import { engine } from '../../engine/Engine';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import { Layer, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type RoomDef } from '../../engine/types';
 import { t } from '../lang';
@@ -159,6 +160,17 @@ const PAY_BELLOWS = t('I must pay Mr Bellows.', 'Ich muss Herrn Bellows bezahlen
 const STATION_CLOSED = t('The station is closed.', 'Die Station ist geschlossen.');
 
 // ---- staging helpers -------------------------------------------------------------------
+
+/** May an ambient speak or start a scene? Not during a scene or dialog, and
+ *  not behind the options menu or the dev picker (they cover the room). */
+const idle = (ctx: ScriptContext): boolean => !ctx.busy && !engine.dialogMode && !engine.menuOpen;
+
+/** Is room x `x` on screen (with a margin), so a line said there is seen
+ *  coming from its speaker? */
+function onScreen(ctx: ScriptContext, x: number, margin = 40): boolean {
+  const v = ctx.scene.cameras.main.worldView;
+  return x >= v.x + margin && x <= v.right - margin;
+}
 
 /** A pause that Esc doesn't cut short (for ambients). */
 function pause(ctx: ScriptContext, ms: number): Promise<void> {
@@ -408,7 +420,7 @@ async function busCycle(ctx: ScriptContext): Promise<void> {
   o.setPosition(BUS_OFF, MK.bus.y);
   bus.here = n;
   bus.phase = 'arriving';
-  if (n === 30 && !bus.mumCalled && !ctx.flag('crowdParted') && !ctx.busy) {
+  if (n === 30 && !bus.mumCalled && !ctx.flag('crowdParted') && idle(ctx)) {
     // Mum looks for Kit at the stop — and can't see her behind the crowd.
     bus.mumCalled = true;
     await ctx.cutscene(async (c) => {
@@ -418,10 +430,16 @@ async function busCycle(ctx: ScriptContext): Promise<void> {
       await c.say('mumvoice', t('Kit? KIT?', 'Kit? KIT?'));
       await c.wait(400);
       await c.say('mumvoice', t('… No Kit. Bye!', '… Kein Kit. Tschüss!'));
-      await Promise.all([busLeave(c, 30, true), c.playerSay(t('Mum! MUM!', 'Mama! MAMA!'))]);
+      // Back to Kit while the bus pulls away: she shouts where she can be seen.
+      await Promise.all([
+        busLeave(c, 30, true),
+        (async () => {
+          await c.followPlayer();
+          await c.playerSay(t('Mum! MUM!', 'Mama! MAMA!'));
+        })(),
+      ]);
       bus.here = 0;
       bus.phase = 'none';
-      await c.followPlayer();
       await c.playerSay(t("… She can't see me. The crowd!", '… Sie sieht mich nicht. Die Menschenmenge!'));
     });
     if (alive()) bus.next = 13;
@@ -952,8 +970,9 @@ const hotspots: HotspotDef[] = [
     id: 'statueSit',
     name: t('silver man', 'Silbermann'),
     rect: { x: 842, y: 276, w: 166, h: 80 },
-    walkTo: { x: 930, y: 372 },
-    facing: 'up',
+    // Right of his legs and cane, so Kit doesn't hide him (or his sign).
+    walkTo: { x: 1034, y: 388 },
+    facing: 'left',
     visible: (s) => !!s.getFlag('crowdParted'),
     on: {
       lookat: t(`He's on the floor now. "BACK IN FIVE MINUTES."`, 'Jetzt sitzt er auf dem Boden. „BIN IN FÜNF MINUTEN ZURÜCK.“'),
@@ -1018,6 +1037,8 @@ const hotspots: HotspotDef[] = [
         await ctx.playerSay(t('Excuse me…', 'Entschuldigung …'));
         await ctx.say('crowdvoice', t("Shhh! We're looking for an elephant!", 'Pssst! Wir suchen einen Elefanten!'));
       },
+      // They stand on the bridge's walkway: "Use" there means the bridge.
+      use: t("No time. I'm late!", 'Keine Zeit. Ich bin spät dran!'),
     },
     onItem: { give: { peanuts: NOT_FOR_BIRDS() } },
   },
@@ -1161,7 +1182,7 @@ const ambients: RoomDef['ambients'] = [
     // Mr Bellows shouts his prices: a numbers exercise.
     every: [15000, 25000],
     run: async (ctx) => {
-      if (ctx.busy || Math.abs(ctx.player.x - 520) > 620) return;
+      if (!idle(ctx) || !onScreen(ctx, 520)) return;
       const lines = [
         () => t('BANANAS! TWENTY P!', 'BANANEN! ZWANZIG PENCE!'),
         () => t('APPLES! FIFTY P!', 'ÄPFEL! FÜNFZIG PENCE!'),
@@ -1174,8 +1195,7 @@ const ambients: RoomDef['ambients'] = [
     // The "50" bag: toot!
     every: [7000, 12000],
     run: async (ctx) => {
-      if (!escapedNotBought(ctx.state) || ctx.busy) return;
-      if (Math.abs(ctx.player.x - MK.bags.b50.x) > 640) return;
+      if (!escapedNotBought(ctx.state) || !idle(ctx) || !onScreen(ctx, MK.bags.b50.x)) return;
       await ctx.say('peanutvoice', t('toot!', 'töröö!'));
     },
   },
