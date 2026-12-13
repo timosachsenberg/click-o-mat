@@ -22,10 +22,19 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 const errors = [];
 const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${extra ? '  ' + extra : ''}`); if (!ok) process.exitCode = 1; };
 let page, settle, settleAll;
-/** A new tab — and with it a new renderer process: one that has loaded the
- *  demo keeps its memory, and a tab killed for memory (the test machines are
- *  shared) would leave every later step waiting, so a crash ends the suite. */
+/** Every text shown without its German, over all the pages of the suite: a
+ *  reload or a new tab starts a new engine with an empty `glossMisses`, so a
+ *  page's misses are gathered here before it goes. */
+const misses = new Set();
+const gatherMisses = async () => {
+  for (const m of (await page?.evaluate(() => [...(window.__engine?.glossMisses ?? [])]).catch(() => [])) ?? []) misses.add(m);
+};
+/** A new tab in a new browser context (no saves, no settings) — and with it a
+ *  new renderer process: one that has loaded the demo keeps its memory, and a
+ *  tab killed for memory (the test machines are shared) would leave every
+ *  later step waiting, so a crash ends the suite. */
 const newPage = async () => {
+  await gatherMisses();
   await page?.close();
   page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -41,7 +50,14 @@ const gx = (x) => box.x + (x / 960) * box.width;
 const gy = (y) => box.y + (y / 600) * box.height;
 const click = (x, y, opts = {}) => page.mouse.click(gx(x), gy(y), opts);
 const ev = (fn, arg) => page.evaluate(fn, arg);
+const wait = (ms) => page.waitForTimeout(ms);
+/** Poll `fn` until it is truthy (true), or give up after `ms` (false). */
+const until = async (fn, ms = 10000, every = 150) => {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(every)) if (await fn()) return true;
+  return !!(await fn());
+};
 const open = async (url) => {
+  await gatherMisses();
   await page.goto(url, { timeout: 90000 }); // a busy machine can take a while to serve the dev build
   await page.waitForTimeout(3000);
   box = await page.locator('canvas').boundingBox();
@@ -103,11 +119,10 @@ for (const s of scenes) {
   if (inDialog) {
     await open(withGame('english', { dev: s.id }));
     await click(480, 300);
-    await page.waitForTimeout(2000);
   } else {
     ok = await ev((id) => window.__engine.devJump(window.__engine.devScenes.find((x) => x.id === id)), s.id);
   }
-  for (let i = 0; i < 40 && (await room()) !== s.room; i++) await page.waitForTimeout(150);
+  await until(() => ev((r) => window.__engine.roomScene?.roomDef?.id === r && window.__engine.state.currentRoom === r, s.room), 15000);
   await page.waitForTimeout(400);
   await settle();
   inDialog = await ev(() => window.__engine.dialogMode);
@@ -121,26 +136,24 @@ for (const s of scenes) {
 // so nothing is clicked at fixed pixels: a hotspot's point comes from the
 // engine (a point where hotspotAt() finds it, on screen and clear of the
 // characters walking about), a slot from the item's place in the inventory, a
-// choice from its text, a verb from the grid. __engine is only read (speech
-// lines are skipped through helpers.mjs; the German help remembered from above
-// is switched off before the new game, which then switches it on itself),
-// never used to act. Every step is checked (flags, inventory, room, what was
-// said); an action that can't be done at all throws, and the rest of the
+// choice from its text, a verb from the grid. It runs in a new browser context
+// (see newPage): no saves, no settings — the German help starts off and the
+// chapter switches it on itself. __engine is only read (speech lines are
+// skipped through helpers.mjs), never used to act. Every step is checked by
+// flags, inventory and room; a line is checked word for word only where it is
+// the only sign of what happened (the wrong answers, the wrong bus), else by
+// a key word or not at all, so a reworded line doesn't read as a broken
+// puzzle. An action that can't be done at all throws, and the rest of the
 // chapter is reported as one FAIL.
 
 const chapterT0 = Date.now();
-const wait = (ms) => page.waitForTimeout(ms);
-/** Poll `fn` until it is truthy (true), or give up after `ms` (false). */
-const until = async (fn, ms = 10000, every = 150) => {
-  for (const end = Date.now() + ms; Date.now() < end; await wait(every)) if (await fn()) return true;
-  return !!(await fn());
-};
 const has = async (id) => (await inv()).includes(id);
 /** Every line spoken in the chapter. The room scene's own Phaser event
  *  for each new text object — only listened to — notes the line as it
  *  appears, so a line that settle() skips at once is heard all the same;
- *  the German under it (the italic gloss) is noted apart. Installed in the
- *  frame the room scene comes up, before the opening scene says a word. */
+ *  the German under it (the italic gloss) is noted apart, with its room.
+ *  Installed in the frame the room scene comes up, before the opening scene
+ *  says a word. */
 const listen = () => page.waitForFunction(() => {
   const rs = window.__engine.roomScene;
   if (!rs) return false;
@@ -148,16 +161,26 @@ const listen = () => page.waitForFunction(() => {
     window.__heard = [];
     window.__glossed = [];
     rs.sys.events.on('addedtoscene', (o) => {
-      if (o.type === 'Text' && o.text) (o.style?.fontStyle === 'italic' ? window.__glossed : window.__heard).push(o.text);
+      if (o.type !== 'Text' || !o.text) return;
+      if (o.style?.fontStyle === 'italic') window.__glossed.push({ text: o.text, room: window.__engine.state.currentRoom });
+      else window.__heard.push(o.text);
     });
   }
   return true;
 }, null, { polling: 'raf', timeout: 30000 });
 const heard = () => ev(() => window.__heard ?? []);
-/** Was `line` spoken (since the `mark()`ed point)? */
-const said = async (line, since = 0) => (await heard()).slice(since).includes(line);
+/** Was `line` (a string: word for word; a RegExp: a line it matches) spoken
+ *  since the `mark()`ed point? */
+const said = async (line, since = 0) => (await heard()).slice(since).some((l) => (typeof line === 'string' ? l === line : line.test(l)));
 const mark = async () => (await heard()).length;
-const glossed = async (line) => (await ev(() => window.__glossed ?? [])).includes(line);
+/** Was anything spoken since the `mark()`ed point? */
+const saidAny = async (since) => (await mark()) > since;
+const glossedLines = () => ev(() => window.__glossed ?? []);
+/** Was the game's German of `line` shown under it? */
+const glossedAs = async (line) => {
+  const de = await ev((l) => window.__engine.glossOf(l), line);
+  return !!de && (await glossedLines()).some((g) => g.text === de);
+};
 const lastLines = async (n = 5) => (await heard().catch(() => [])).slice(-n).join(' | ');
 /** The room counts every click it acts on (a walk or an interaction). */
 const seq = () => ev(() => window.__engine.roomScene.interactionSeq);
@@ -391,7 +414,6 @@ const pick = async (text) => {
   await settle();
 };
 const choicesShowing = () => ev(() => window.__engine.choicesShowing);
-const actorAt = (id) => ev((id) => { const a = window.__engine.roomScene.actors.get(id); return a ? { x: Math.round(a.x), y: Math.round(a.y) } : null; }, id);
 /** A chapter check; a failing one tells where Kit is, what she has and the last lines spoken. */
 const step = async (label, ok, extra = '') => {
   if (!ok && !extra) extra = `in the ${await room()} with ${(await inv()).join(',')}; last lines: ${await lastLines()}`;
@@ -403,21 +425,24 @@ try {
   // --- a new game: the German help on with the DE button, the opening scene
   await newPage();
   await open(withGame('english'));
-  await ev(() => window.__engine.setGloss(false)); // remembered from above; the chapter switches it on itself
-  await click(480, 442); // > NEW GAME <
+  await step('a fresh profile: no saves, the German help off', !(await ev(() => window.__engine.hasSave())) && !(await ev(() => window.__engine.glossOn)));
+  // > NEW GAME < (with no save to continue, the title takes any click off its
+  // game picker as NEW GAME, so a moved button can't turn this into CONTINUE)
+  await click(480, 442);
   await listen();
-  if (!(await until(() => ev(() => window.__engine.state.currentRoom === 'bedroom' && !!window.__engine.uiScene?.glossButton?.active && !!window.__engine.roomScene?.roomDef), 20000))) throw new Error('no new game');
+  if (!(await until(() => ev(() => window.__engine.state.currentRoom === 'bedroom' && !!window.__engine.uiScene?.glossButton?.active && !!window.__engine.roomScene?.roomDef), 20000))) throw new Error('a click on NEW GAME at (480,442) started no game');
   const deNew = await deButton();
   await click(deNew.x, deNew.y);
   await step('NEW GAME, then the DE button: German help on', await until(() => ev(() => window.__engine.glossOn), 3000));
   await until(() => flag('once:intro'), 5000);
   await settle();
-  await step('the opening scene plays: Kit wakes up in her bedroom with her phone', (await room()) === 'bedroom' && (await flag('once:intro')) === true && (await inv()).join(',') === 'phone' && (await said('What’s that noise?')));
+  await step('the opening scene plays: Kit wakes up in her bedroom with her phone', (await room()) === 'bedroom' && (await flag('once:intro')) === true && (await inv()).join(',') === 'phone' && (await saidAny(0)));
   await shot('10-awake');
 
   // --- B1: six elephants on the shelf — one is Peanut
+  let m = await mark();
   await doVerb('lookat', 'shelf');
-  await step('B1 the shelf: six elephants, but Kit has five', (await said('My shelf: books, a football and my elephants. One, two, three, four, five… six? I’ve only got FIVE elephants!')));
+  await step('B1 the shelf: Kit counts her elephants', (await said(/elephant/i, m)));
   await doVerb('talkto', 'greyelephant');
   await step('B1 talking to the small grey elephant opens peanutMeet', await choicesShowing());
   await pick('Hello! What’s your name?');
@@ -425,16 +450,16 @@ try {
   await pick('How old are you?');
   await pick('I like elephants. Do you like me?');
   await pick('You’re very small. Like a peanut! Your name is Peanut. OK?');
-  await step('B1 Peanut found: into Kit\'s hair (+peanut)', (await flag('peanutFound')) === true && (await has('peanut')) && !(await spot('greyelephant')) && (await said('Let’s go, Peanut!')));
+  await step('B1 Peanut found: into Kit\'s hair (+peanut)', (await flag('peanutFound')) === true && (await has('peanut')) && !(await spot('greyelephant')));
 
   // --- B2: chocolate for the mouse, the tie for Kit — and the big toot
   await doVerb('pickup', 'underbed');
   await step('B2 chocolate from under the bed', (await flag('chocolateTaken')) === true && (await has('chocolate')));
   await doVerb('pull', 'mousehole');
-  await step('B2 a tug of war for the tie: the mouse wins', (await flag('once:bedroomTug')) === true && !(await flag('tieFound')) && (await said('The mouse pulls back! It’s a very strong mouse.')));
+  await step('B2 a tug of war for the tie: the mouse wins', (await flag('once:bedroomTug')) === true && !(await flag('tieFound')));
   await giveTo('chocolate', 'mousehole');
   await step('B2 the chocolate buys the tie (−chocolate +tie)', (await flag('tieFound')) === true && (await has('tie')) && !(await has('chocolate')));
-  await step('B2 Peanut sees the mouse: TOOOOT! (tootSeen)', (await flag('tootSeen')) === true && (await said('Oh! You don’t like mice!')));
+  await step('B2 Peanut sees the mouse: TOOOOT! (tootSeen)', (await flag('tootSeen')) === true);
   await useItem('tie');
   await step('B2 Kit puts on her tie', (await flag('tieOn')) === true && !(await has('tie')));
 
@@ -452,8 +477,9 @@ try {
   await step('the kitchen: Grandma\'s fifty pence rolls behind the oven', (await flag('coinLost')) === true && !(await has('fiftypence')));
 
   // --- K1: Peanut fetches the coin from behind the oven
+  m = await mark();
   await doVerb('pickup', 'behindoven');
-  await step('K1 behind the oven: Kit\'s hand is too big', (await said('My hand is too big.')) && !(await flag('moneyFound')));
+  await step('K1 behind the oven: Kit can\'t get the coin herself', (await saidAny(m)) && !(await flag('moneyFound')) && !(await has('fiftypence')));
   await useOn('peanut', 'behindoven');
   await step('K1 Peanut fetches the coin (+fifty pence)', (await flag('moneyFound')) === true && (await has('fiftypence')) && (await has('peanut')) && !(await spot('behindoven')));
 
@@ -484,18 +510,20 @@ try {
   await step('K3 talking to Dad (through the pipe)', await choicesShowing());
   await pick('Morning, Dad!');
   await pick('Dad, can you sing the high note, please?');
-  await step('K3 LA LA LAAAAAA: the toast lands on the plate (breakfast)', (await flag('breakfastDone')) === true && (await flag('toastUp')) === false && (await said('Mmm! Breakfast!')));
+  await step('K3 LA LA LAAAAAA: the toast lands on the plate (breakfast)', (await flag('breakfastDone')) === true && (await flag('toastUp')) === false);
 
   // --- Grandma's check stops Kit: no scarf yet
+  m = await mark();
   await doVerb('use', 'frontdoor');
-  await step('Grandma\'s check: bag yes, tie yes — "Your scarf! Ask me for your scarf"', (await room()) === 'kitchen' && !(await flag('leftHome')) && (await said('Your scarf! Ask me for your scarf, dear!')));
+  await step('Grandma\'s check: bag yes, tie yes — but the scarf!', (await room()) === 'kitchen' && !(await flag('leftHome')) && (await said(/scarf/i, m)));
 
   // --- K2: Grandma's glasses are on her head; then the scarf
   await doVerb('talkto', 'grandma');
   await step('K2 talking to Grandma', await choicesShowing());
+  m = await mark();
   await pick('Can I have my scarf, please?');
-  await step('K2 she can\'t see: where are her glasses?', (await said('Where are my glasses?')) && (await choicesShowing()));
-  let m = await mark();
+  await step('K2 she can\'t see: where are her glasses?', (await said(/glasses/i, m)) && (await choicesShowing()));
+  m = await mark();
   await pick("Your glasses? They're on Bubbles.");
   await step('K2 "on Bubbles" is wrong — still no glasses, still asking', !(await flag('grandmaGlasses')) && (await choicesShowing()) && (await said("On the goldfish? Don't be silly, dear!", m)));
   await pick("Your glasses? They're on your head!");
@@ -507,10 +535,14 @@ try {
   await doVerb('use', 'frontdoor');
   await until(async () => (await room()) === 'market', 20000);
   await settle();
-  await step('Grandma\'s check passes: off you go (leftHome), out to the market', (await flag('leftHome')) === true && (await room()) === 'market' && (await said("Off you go! Bye! Don't be late!")));
+  await step('Grandma\'s check passes: off you go (leftHome), out to the market', (await flag('leftHome')) === true && (await room()) === 'market');
 
   // --- M1: Peanut smells the peanuts and dives into bag "50"
-  await walkTo(620, 425, 'along the stall');
+  const escape = await ev(() => window.__engine.roomScene.roomDef.regions?.find((r) => r.id === 'escape')?.rect);
+  if (!escape) throw new Error('the market has no "escape" region');
+  // (into the part of the region on screen, at its middle height)
+  const cx0 = await camX();
+  await walkTo(Math.max(escape.x + 40, Math.min(escape.x + escape.w - 40, cx0 + 480)), escape.y + escape.h / 2, 'along the stall');
   await until(() => flag('peanutEscaped'), 10000);
   await settle();
   await step('M1 Peanut escapes into bag "50" (−peanut)', (await flag('peanutEscaped')) === true && !(await has('peanut')));
@@ -533,15 +565,26 @@ try {
   await shot('12-crowd-parted');
 
   // --- M3: bus thirty, not thirteen
+  m = await mark();
   await doVerb('lookat', 'busstop');
-  await step('M3 at the bus stop: thirteen to the zoo, thirty to school', (await said("The bus stop. 'Bus thirteen: zoo. Bus thirty: Hilltop School.'")));
-  /** The bus standing at the stop (13, 30 or 0): its layer in the picture and still. */
+  await step('M3 at the bus stop: the timetable names bus thirty', (await said(/thirty/i, m)));
+  /** The bus standing at the stop (13, 30 or 0): its layer in the room
+   *  (a bus away waits beyond the room's right edge) and still. */
   const busStanding = async () => {
-    const pos = () => ev(() => ['bus13', 'bus30'].map((k) => { const o = window.__engine.roomScene.layerObj(k); return { x: o.x, y: o.y }; }));
+    const pos = () => ev(() => {
+      const rs = window.__engine.roomScene;
+      try {
+        return ['bus13', 'bus30'].map((k) => { const o = rs.layerObj(k); return { x: o.x, y: o.y, w: rs.roomDef.size?.w ?? 960 }; });
+      } catch {
+        return null;
+      }
+    });
     const a = await pos();
+    if (!a) throw new Error('the market has no bus13/bus30 layer');
     await wait(300);
     const b = await pos();
-    const still = (i) => a[i].x < 1600 && a[i].x === b[i].x && a[i].y === b[i].y;
+    if (!b) throw new Error('the market has no bus13/bus30 layer');
+    const still = (i) => a[i].x < a[i].w && a[i].x === b[i].x && a[i].y === b[i].y;
     return still(1) ? 30 : still(0) ? 13 : 0;
   };
   /** Wait for bus `n` at the stop and use it (again, should it leave first). */
@@ -560,20 +603,21 @@ try {
   await takeBus(30, async () => (await room()) === 'canteen');
   await until(() => flag('dollopScared'), 20000);
   await settle();
-  await step('M3 Mum\'s bus 30 takes Kit to school (busTaken)', (await flag('busTaken')) === true && (await room()) === 'canteen' && (await said("Kit?! You're late! Come in!")));
+  await step('M3 Mum\'s bus 30 takes Kit to school (busTaken)', (await flag('busTaken')) === true && (await room()) === 'canteen');
   await step('the canteen: Mrs Dollop sees "a MOUSE" and jumps on the bench', (await flag('dollopScared')) === true);
 
   // --- C1: Peanut into the pencil case; tell Mrs Dollop
   await doVerb('talkto', 'dollop');
+  m = await mark();
   await pick('Can I go to my classroom, please?');
-  await step('C1 Mrs Dollop: "Put it away! Somewhere small!"', (await said('Not with a MOUSE! Put it away! In a box! In a bag! Somewhere small!')));
+  await step('C1 Mrs Dollop: put the "mouse" away somewhere small', (await said(/small/i, m)) && !(await flag('dollopDown')));
   await pick('Bye!');
   await combine('pencilcase', 'peanut');
   await step('C1 Peanut moves into the pencil case (−peanut −pencil case +Peanut in the pencil case)', (await flag('peanutHidden')) === true && (await has('peanutcase')) && !(await has('peanut')) && !(await has('pencilcase')));
   await doVerb('talkto', 'dollop');
   await pick('Are you OK, Mrs Dollop?');
   await pick("It's in my pencil case.");
-  await step('C1 she climbs down and paints rule five (dollopDown)', (await flag('dollopDown')) === true && (await said('And THAT is rule number five!')));
+  await step('C1 she climbs down and paints rule five (dollopDown)', (await flag('dollopDown')) === true);
 
   // --- C2: a friend, and her straw
   await doVerb('talkto', 'wanda');
@@ -583,13 +627,13 @@ try {
   await step('C2 Wanda is Kit\'s friend', (await flag('wandaFriend')) === true);
   await pick('Can I have your straw, please?');
   await pick('What about peanuts?');
-  await step('C2 peanuts for the straw: Wanda goes to class (+straw)', (await flag('strawTaken')) === true && (await has('straw')) && (await has('peanuts')) && (await actorAt('wanda'))?.x < 0);
+  await step('C2 peanuts for the straw: Wanda goes to class (+straw)', (await flag('strawTaken')) === true && (await has('straw')) && (await has('peanuts')) && !(await spot('wanda')));
   await shot('13-canteen-done');
 
   // --- R1: "Sorry, I'm late."
   await doVerb('use', 'classroomdoor');
   await until(async () => (await room()) === 'classroom' && (await choicesShowing()), 20000);
-  await step('into the classroom: "Kit Plum! It\'s eight fifty!"', (await room()) === 'classroom' && (await choicesShowing()) && (await said("Kit Plum! It's eight fifty!")));
+  await step('into the classroom: Mrs Twigg asks why Kit is late', (await room()) === 'classroom' && (await choicesShowing()));
   m = await mark();
   await pick('Hi, Mrs Twigg!');
   await step('R1 "Hi, Mrs Twigg!" is wrong: she asks again', !(await flag('lateSaid')) && (await choicesShowing()) && (await said("Hi? HI? You're late, Kit!", m)));
@@ -614,7 +658,7 @@ try {
     await pick(answers[n]);
     await step(`R3 round ${n + 1}: "${answers[n]}" on the board`, (await facts()) === n + 1);
   }
-  await step('R3 ten out of ten (talkDone); the finale ends with the title question', (await flag('talkDone')) === true && (await choicesShowing()) && (await said('Choose the best title for the phone call.')));
+  await step('R3 ten out of ten (talkDone); the finale ends with the title question', (await flag('talkDone')) === true && (await choicesShowing()));
 
   // --- the finale: the title of the phone call
   m = await mark();
@@ -623,10 +667,12 @@ try {
   await pick('A VERY BIG problem.');
   await settleAll();
   const card = await ev(() => window.__engine.roomScene.children.list.filter((o) => o.type === 'Text' && o.visible && o.alpha > 0).map((o) => o.text));
-  await step('the chapter is done: TO BE CONTINUED… (and its German)', (await flag('chapterDone')) === true && card.includes('TO BE CONTINUED…') && card.includes('FORTSETZUNG FOLGT …'), card.join(' | '));
-  await step('the German help stayed on all the way: German under the lines in every room', (await ev(() => window.__engine.glossOn))
-    && (await glossed('Los geht’s, Peanut!')) && (await glossed('Mmm! Frühstück!')) && (await glossed('FÜNFZEHN? ICH HAB KEINE FÜNFZEHNER-TÜTE!'))
-    && (await glossed('Nicht mit einer MAUS! Pack sie weg! In eine Kiste! In eine Tasche! In etwas Kleines!')) && (await glossed('Klein? Schau mal aus dem Fenster!')));
+  const cardDe = await ev(() => window.__engine.glossOf('TO BE CONTINUED…'));
+  await step('the chapter is done: TO BE CONTINUED… (and its German)', (await flag('chapterDone')) === true && card.includes('TO BE CONTINUED…') && !!cardDe && card.includes(cardDe), card.join(' | '));
+  const glossRooms = new Set((await glossedLines()).map((g) => g.room));
+  const chapterRooms = ['bedroom', 'kitchen', 'market', 'canteen', 'classroom'];
+  await step('the German help stayed on all the way: German under the lines in every room', (await ev(() => window.__engine.glossOn)) && chapterRooms.every((r) => glossRooms.has(r)), `German under lines in: ${[...glossRooms].join(', ')}`);
+  await step('… the game\'s own German, e.g. under the wrong answers\' replies', (await glossedAs("On the goldfish? Don't be silly, dear!")) && (await glossedAs("FIFTEEN? I HAVEN'T GOT A FIFTEEN BAG!")) && (await glossedAs('Small? Look out of the window!')));
   await shot('14-to-be-continued');
   console.log(`  (the chapter took ${Math.round((Date.now() - chapterT0) / 1000)} s)`);
 } catch (err) {
@@ -634,7 +680,8 @@ try {
   check('chapter: played through to the end', false, `${err.message} — in the ${await room().catch(() => '?')}; last lines: ${await lastLines()}`);
 }
 
-check('no text without its German', await ev(() => window.__engine.glossMisses.size === 0), await ev(() => [...window.__engine.glossMisses].slice(0, 6).join(' | ')));
+await gatherMisses();
+check('no text without its German (dev scenes and the whole chapter)', misses.size === 0, [...misses].slice(0, 6).join(' | '));
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');
 if (errors.length) process.exitCode = 1;
 await browser.close();
