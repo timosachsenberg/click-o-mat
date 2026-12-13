@@ -64,6 +64,20 @@ export interface GameContent {
    *  and rooms in a particular story state. Omitted, the picker lists every
    *  room once. */
   devScenes?: DevScene[];
+  /** Translations for a language-learning game ("glosses"): the game is
+   *  written in the language to learn, and the player can switch on a
+   *  translation into their own language (an on-screen button, a row in the
+   *  options, the G key; off by default, remembered per game). The engine
+   *  then asks `lookup` for every text it shows — speech, hotspot and item
+   *  names, verbs, the sentence line, dialog choices, toasts, title cards —
+   *  and shows the answer under or beside it in a smaller, quieter style. */
+  gloss?: {
+    /** The translation of `text`, or undefined if there is none. Return the
+     *  text itself for words that stay the same (names). */
+    lookup: (text: string) => string | undefined;
+    /** Label of the on-screen toggle button, e.g. 'DE'. */
+    button: string;
+  };
 }
 
 /** Several games built into one page: the title screen shows a picker, and
@@ -92,6 +106,7 @@ export const AUTO_SLOT = 4;
 const TEXT_SPEED_KEY = 'pnc-text-speed';
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
+const GLOSS_KEY = 'pnc-gloss-';
 
 interface SaveFile {
   v: 1;
@@ -238,6 +253,8 @@ export class Engine {
     this.offersEasyMode = !!content.easyMode;
     this.forgivingItems = !!content.forgivingItems;
     this.contentDevScenes = content.devScenes ?? null;
+    this.glossLookup = content.gloss?.lookup ?? null;
+    this.glossButton = content.gloss?.button ?? '';
     this.gameId = content.id ?? '';
     this.initParty(content.party ?? [content.playerId], content.startItems ?? []);
     // The legacy single-save key predates namespacing: it can only belong to
@@ -406,6 +423,46 @@ export class Engine {
     this.events.emit('ui');
   }
 
+  // ---- glosses (translations for language learners) ----------------------
+
+  private glossLookup: ((text: string) => string | undefined) | null = null;
+  /** Label of the on-screen gloss toggle (GameContent.gloss.button). */
+  glossButton = '';
+  /** Whether the player switched the translations on (a per-game preference). */
+  glossOn = false;
+  /** Texts shown while glosses were on that had no translation — a check
+   *  for tests and developers (the game's lookup missed them). */
+  glossMisses = new Set<string>();
+
+  /** Whether the game offers glosses at all (GameContent.gloss). */
+  get offersGloss(): boolean {
+    return this.glossLookup !== null;
+  }
+
+  setGloss(on: boolean): void {
+    this.glossOn = on && this.offersGloss;
+    try {
+      localStorage.setItem(GLOSS_KEY + this.gameId, this.glossOn ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    // Lines, choices and the sentence on screen re-render with or without.
+    this.events.emit('gloss');
+    this.events.emit('ui');
+  }
+
+  /** The translation to show under/beside `text`: null while glosses are
+   *  off, when the game has none, or when it reads the same. */
+  glossOf(text: string | null | undefined): string | null {
+    if (!this.glossOn || !text || !this.glossLookup) return null;
+    const g = this.glossLookup(text);
+    if (g === undefined) {
+      this.glossMisses.add(text);
+      return null;
+    }
+    return g && g !== text ? g : null;
+  }
+
   /** True once per room per session — used to fire commentary on first entry. */
   shouldNarrate(roomId: string): boolean {
     if (!this.commentary || this.narratedRooms.has(roomId)) return false;
@@ -425,6 +482,7 @@ export class Engine {
       if (raw !== null) this.textSpeed = Math.max(0, Math.min(1, parseFloat(raw)));
       this.commentary = localStorage.getItem(COMMENTARY_KEY) === '1';
       this.easyMode = this.offersEasyMode && localStorage.getItem(EASY_KEY + this.gameId) === '1';
+      this.glossOn = this.offersGloss && localStorage.getItem(GLOSS_KEY + this.gameId) === '1';
     } catch {
       /* ignore */
     }

@@ -349,5 +349,23 @@ export class ScriptContext {
     const fit = Math.min(1, (GAME_W - 40) / t.width, (ROOM_H - 40) / t.height);
     t.setScale(0.2 * fit);
     this.eng.roomScene.tweens.add({ targets: t, scale: fit, duration: 500, ease: 'Back.Out' });
+    // Its translation (glosses on), smaller, under it.
+    const gloss = this.eng.glossOf(text);
+    if (gloss) {
+      this.eng.roomScene.add
+        .text(GAME_W / 2, ROOM_H / 2 + (t.height * fit) / 2 + 10, gloss, {
+          fontFamily: this.eng.theme.font,
+          fontSize: '24px',
+          fontStyle: 'italic',
+          color: '#f2e3a6',
+          stroke: '#000000',
+          strokeThickness: 6,
+          align: 'center',
+          wordWrap: { width: GAME_W - 80 },
+        })
+        .setOrigin(0.5, 0)
+        .setDepth(20000)
+        .setScrollFactor(0);
+    }
   }
 }

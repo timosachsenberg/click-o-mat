@@ -9,6 +9,8 @@ const PANEL_BG = 0x1a1626;
 const SLOT_FRAME = 0x4a4370;
 const INV_SLOTS_X = 4;
 const INV_SLOTS_Y = 2;
+/** Translations (GameContent.gloss): quieter than the text they translate. */
+const GLOSS_COLOR = '#f2e3a6';
 
 /**
  * Persistent overlay scene: sentence line, verb grid, inventory grid,
@@ -16,6 +18,10 @@ const INV_SLOTS_Y = 2;
  */
 export class UIScene extends Phaser.Scene {
   private sentenceText!: Phaser.GameObjects.Text;
+  /** The sentence line's translation, beside it (while glosses are on). */
+  private sentenceGloss!: Phaser.GameObjects.Text;
+  /** Translations under the verbs (while glosses are on). */
+  private verbGlosses = new Map<VerbId, Phaser.GameObjects.Text>();
   private toastText!: Phaser.GameObjects.Text;
   private toastTimer: Phaser.Time.TimerEvent | null = null;
   private verbTexts = new Map<VerbId, Phaser.GameObjects.Text>();
@@ -41,6 +47,11 @@ export class UIScene extends Phaser.Scene {
   private choiceResolve: ((index: number) => void) | null = null;
   /** Set while paginated choices are showing; the wheel cycles pages. */
   private choiceChangePage: ((dir: number) => void) | null = null;
+  /** Rebuilds the choices on screen (with or without translations). */
+  private choiceRebuild: (() => void) | null = null;
+  /** The gloss toggle beside the options gear (games that offer glosses). */
+  glossButton: Phaser.GameObjects.Text | null = null;
+  private glossToggle: Phaser.GameObjects.Text | null = null;
 
   constructor() {
     super('ui');
@@ -64,6 +75,15 @@ export class UIScene extends Phaser.Scene {
         color: engine.theme.sentence,
       })
       .setOrigin(0.5, 0.5);
+    this.sentenceGloss = this.add
+      .text(GAME_W / 2, ROOM_H + 14, '', {
+        fontFamily: engine.theme.font,
+        fontSize: '15px',
+        fontStyle: 'italic',
+        color: GLOSS_COLOR,
+      })
+      .setOrigin(0, 0.5)
+      .setVisible(false);
 
     this.gameplayUI = this.add.container(0, 0);
     this.buildVerbGrid();
@@ -89,6 +109,10 @@ export class UIScene extends Phaser.Scene {
       this.refreshSentence();
     });
     engine.events.on('ui', () => this.refresh());
+    engine.events.on('gloss', () => {
+      this.choiceRebuild?.();
+      this.refreshGloss();
+    });
 
     this.input.keyboard?.on('keydown-F5', () => {
       if (!engine.canSaveOrLoadNow) return this.toast(engine.strings.notNow);
@@ -104,10 +128,13 @@ export class UIScene extends Phaser.Scene {
     });
 
     this.buildAudioButton();
+    this.buildGlossButton();
     this.buildOptionsMenu();
     this.buildDevPicker();
     this.input.keyboard?.on('keydown-M', () => this.toggleMute());
     this.input.keyboard?.on('keydown-F2', () => this.toggleCommentary());
+    if (engine.offersGloss) this.input.keyboard?.on('keydown-G', () => this.toggleGloss());
+    this.refreshGloss();
 
     // SCUMM-style verb hotkeys, laid out like the 3×3 grid on screen.
     const VERB_KEYS = ['Q', 'W', 'E', 'A', 'S', 'D', 'Z', 'X', 'C'];
@@ -301,11 +328,25 @@ export class UIScene extends Phaser.Scene {
     this.muteToggle.on('pointerdown', () => this.toggleMute());
     this.optionsPanel.add(this.muteToggle);
 
-    // Easy/normal mode, for games that offer one; the rows below move down to make room.
-    const shift = engine.offersEasyMode ? 24 : 0;
+    // Easy/normal mode and translations, for games that offer them; the rows
+    // below move down to make room.
+    let optY = 258;
+    if (engine.offersGloss) {
+      this.glossToggle = this.add
+        .text(GAME_W / 2, optY, '', {
+          fontFamily: engine.theme.font,
+          fontSize: '16px',
+          color: GLOSS_COLOR,
+        })
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+      this.glossToggle.on('pointerdown', () => this.toggleGloss());
+      this.optionsPanel.add(this.glossToggle);
+      optY += 24;
+    }
     if (engine.offersEasyMode) {
       this.difficultyToggle = this.add
-        .text(GAME_W / 2, 258, '', {
+        .text(GAME_W / 2, optY, '', {
           fontFamily: engine.theme.font,
           fontSize: '16px',
           color: '#ffd38a',
@@ -314,7 +355,9 @@ export class UIScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: true });
       this.difficultyToggle.on('pointerdown', () => this.toggleDifficulty());
       this.optionsPanel.add(this.difficultyToggle);
+      optY += 24;
     }
+    const shift = optY - 258;
 
     this.commentaryToggle = this.add
       .text(GAME_W / 2, 258 + shift, '', {
@@ -337,7 +380,7 @@ export class UIScene extends Phaser.Scene {
         })
         .setOrigin(0.5)
     );
-    for (let slot = 0; slot < SAVE_SLOTS; slot++) this.buildSlotRow(slot, 308 + shift + slot * 34 - (shift ? 6 * slot : 0));
+    for (let slot = 0; slot < SAVE_SLOTS; slot++) this.buildSlotRow(slot, 308 + shift + slot * (shift ? 28 : 34));
 
     const close = this.add
       .text(GAME_W / 2, 500, str.close, {
@@ -506,6 +549,7 @@ export class UIScene extends Phaser.Scene {
     this.commentaryToggle.setText(str.commentaryState(engine.commentary));
     this.commentaryToggle.setColor(engine.commentary ? '#c9b8ff' : '#6b6488');
     this.difficultyToggle?.setText(str.difficultyState(engine.easyMode));
+    this.glossToggle?.setText(str.glossState(engine.glossOn)).setColor(engine.glossOn ? GLOSS_COLOR : '#6b6488');
     this.updateMuteButton();
     // Slot listings (a row in confirm mode shows the inline Yes/No instead)
     const saves = engine.listSaves();
@@ -557,7 +601,7 @@ export class UIScene extends Phaser.Scene {
     const str = engine.strings;
     const font = engine.theme.font;
     this.devButton = this.add
-      .text(GAME_W - 96, 17, str.devButton, {
+      .text(engine.offersGloss ? GAME_W - 146 : GAME_W - 96, 17, str.devButton, {
         fontFamily: font,
         fontSize: '14px',
         fontStyle: 'bold',
@@ -666,6 +710,53 @@ export class UIScene extends Phaser.Scene {
     this.toast(engine.strings.soundToast(muted));
   }
 
+  /** A toggle beside the options gear, labelled by the game ('DE'): lit
+   *  while the translations show. */
+  private buildGlossButton(): void {
+    if (!engine.offersGloss) return;
+    this.glossButton = this.add
+      .text(GAME_W - 94, 13, engine.glossButton, {
+        fontFamily: engine.theme.font,
+        fontSize: '19px',
+        fontStyle: 'bold',
+        color: GLOSS_COLOR,
+        stroke: '#000000',
+        strokeThickness: 4,
+        backgroundColor: '#00000000',
+        padding: { x: 5, y: 1 },
+      })
+      .setOrigin(1, 0)
+      .setDepth(10000)
+      .setInteractive({ useHandCursor: true });
+    this.glossButton.on('pointerdown', () => {
+      audio.resume();
+      this.toggleGloss();
+    });
+  }
+
+  private toggleGloss(): void {
+    if (!engine.offersGloss) return;
+    engine.setGloss(!engine.glossOn);
+    if (engine.menuOpen) this.refreshOptions();
+    this.toast(engine.strings.glossToast(engine.glossOn));
+  }
+
+  /** Everything that shows translations follows the switch. */
+  private refreshGloss(): void {
+    if (this.glossButton) {
+      const on = engine.glossOn;
+      this.glossButton
+        .setColor(on ? '#2a1a08' : '#8f9bb8')
+        .setStroke(on ? GLOSS_COLOR : '#000000', on ? 2 : 4)
+        .setBackgroundColor(on ? '#f2c94a' : '#00000000');
+    }
+    for (const [verb, t] of this.verbGlosses) {
+      const g = engine.glossOf(verbLabel(verb));
+      t.setText(g ?? '').setVisible(!!g);
+    }
+    this.refreshSentence();
+  }
+
   private toggleDifficulty(): void {
     engine.setEasyMode(!engine.easyMode);
     if (engine.menuOpen) this.refreshOptions();
@@ -722,6 +813,20 @@ export class UIScene extends Phaser.Scene {
       });
       this.verbTexts.set(verb, t);
       this.gameplayUI.add(t);
+      // Its translation, small, right under it (games with glosses).
+      if (engine.offersGloss) {
+        const g = this.add
+          .text(originX + col * colW + 1, originY + row * rowH + 12, '', {
+            fontFamily: engine.theme.font,
+            fontSize: '12px',
+            fontStyle: 'italic',
+            color: GLOSS_COLOR,
+          })
+          .setOrigin(0, 0)
+          .setVisible(false);
+        this.verbGlosses.set(verb, g);
+        this.gameplayUI.add(g);
+      }
     });
   }
 
@@ -858,6 +963,7 @@ export class UIScene extends Phaser.Scene {
     if (!on) {
       engine.choicesShowing = false;
       this.choiceChangePage = null;
+      this.choiceRebuild = null;
       this.choiceContainer.setVisible(false);
       this.choiceContainer.removeAll(true);
     }
@@ -887,82 +993,109 @@ export class UIScene extends Phaser.Scene {
         this.choiceResolve = null;
         engine.choicesShowing = false;
         this.choiceChangePage = null;
+        this.choiceRebuild = null;
         this.choiceContainer.setVisible(false);
         this.choiceContainer.removeAll(true);
         r(index);
       };
 
-      // Build the (top-left anchored) choice objects and measure heights.
-      const items = texts.map((text, i) => {
-        const t = this.add
-          .text(30, 0, `● ${text}`, {
+      const build = (): void => {
+        this.choiceContainer.removeAll(true);
+        // Build the (top-left anchored) choice objects and measure heights;
+        // a translation (glosses on) sits right under its choice and answers
+        // the pointer like it.
+        const items = texts.map((text, i) => {
+          const t = this.add
+            .text(30, 0, `● ${text}`, {
+              fontFamily: engine.theme.font,
+              fontSize: '16px',
+              color: '#9be89b',
+              wordWrap: { width: GAME_W - 60 },
+            })
+            .setOrigin(0, 0)
+            .setInteractive({ useHandCursor: true });
+          const gloss = engine.glossOf(text);
+          const g = gloss
+            ? this.add
+                .text(46, 0, gloss, {
+                  fontFamily: engine.theme.font,
+                  fontSize: '13px',
+                  fontStyle: 'italic',
+                  color: GLOSS_COLOR,
+                  wordWrap: { width: GAME_W - 76 },
+                })
+                .setOrigin(0, 0)
+                .setInteractive({ useHandCursor: true })
+            : null;
+          for (const o of g ? [t, g] : [t]) {
+            o.on('pointerover', () => t.setColor('#ffe066'));
+            o.on('pointerout', () => t.setColor('#9be89b'));
+            o.on('pointerdown', () => pick(i));
+            this.choiceContainer.add(o);
+          }
+          return { t, g, h: t.height + (g ? g.height - 1 : 0) };
+        });
+
+        // Greedy pack into pages; reserve nav space only if multi-page.
+        const pack = (reserve: number) => {
+          const avail = maxBottom - topY - reserve;
+          const pages: Array<Array<(typeof items)[number]>> = [];
+          let cur: Array<(typeof items)[number]> = [];
+          let used = 0;
+          for (const it of items) {
+            if (used + it.h > avail && cur.length) {
+              pages.push(cur);
+              cur = [];
+              used = 0;
+            }
+            cur.push(it);
+            used += it.h + GAP;
+          }
+          if (cur.length) pages.push(cur);
+          return pages;
+        };
+        let pages = pack(0);
+        if (pages.length > 1) pages = pack(NAV_H);
+        const multi = pages.length > 1;
+
+        const nav = this.add
+          .text(30, maxBottom - NAV_H + 4, '', {
             fontFamily: engine.theme.font,
-            fontSize: '16px',
-            color: '#9be89b',
-            wordWrap: { width: GAME_W - 60 },
+            fontSize: '14px',
+            fontStyle: 'bold',
+            color: '#8f7fd4',
           })
           .setOrigin(0, 0)
           .setInteractive({ useHandCursor: true });
-        t.on('pointerover', () => t.setColor('#ffe066'));
-        t.on('pointerout', () => t.setColor('#9be89b'));
-        t.on('pointerdown', () => pick(i));
-        this.choiceContainer.add(t);
-        return { t, h: t.height };
-      });
+        nav.on('pointerover', () => nav.setColor('#ffe066'));
+        nav.on('pointerout', () => nav.setColor('#8f7fd4'));
+        this.choiceContainer.add(nav);
 
-      // Greedy pack into pages; reserve nav space only if multi-page.
-      const pack = (reserve: number) => {
-        const avail = maxBottom - topY - reserve;
-        const pages: Array<Array<(typeof items)[number]>> = [];
-        let cur: Array<(typeof items)[number]> = [];
-        let used = 0;
-        for (const it of items) {
-          if (used + it.h > avail && cur.length) {
-            pages.push(cur);
-            cur = [];
-            used = 0;
+        let page = 0;
+        const render = () => {
+          for (const it of items) {
+            it.t.setVisible(false);
+            it.g?.setVisible(false);
           }
-          cur.push(it);
-          used += it.h + GAP;
-        }
-        if (cur.length) pages.push(cur);
-        return pages;
-      };
-      let pages = pack(0);
-      if (pages.length > 1) pages = pack(NAV_H);
-      const multi = pages.length > 1;
-
-      const nav = this.add
-        .text(30, maxBottom - NAV_H + 4, '', {
-          fontFamily: engine.theme.font,
-          fontSize: '14px',
-          fontStyle: 'bold',
-          color: '#8f7fd4',
-        })
-        .setOrigin(0, 0)
-        .setInteractive({ useHandCursor: true });
-      nav.on('pointerover', () => nav.setColor('#ffe066'));
-      nav.on('pointerout', () => nav.setColor('#8f7fd4'));
-      this.choiceContainer.add(nav);
-
-      let page = 0;
-      const render = () => {
-        for (const it of items) it.t.setVisible(false);
-        let y = topY;
-        for (const it of pages[page]) {
-          it.t.setPosition(30, y).setVisible(true);
-          y += it.h + GAP;
-        }
-        nav.setVisible(multi).setText(engine.strings.moreChoices(page + 1, pages.length));
-      };
-      const changePage = (dir: number) => {
-        if (!multi) return;
-        page = (page + dir + pages.length) % pages.length;
+          let y = topY;
+          for (const it of pages[page]) {
+            it.t.setPosition(30, y).setVisible(true);
+            it.g?.setPosition(46, y + it.t.height - 1).setVisible(true);
+            y += it.h + GAP;
+          }
+          nav.setVisible(multi).setText(engine.strings.moreChoices(page + 1, pages.length));
+        };
+        const changePage = (dir: number) => {
+          if (!multi) return;
+          page = (page + dir + pages.length) % pages.length;
+          render();
+        };
+        nav.on('pointerdown', () => changePage(1));
+        this.choiceChangePage = changePage; // wheel paging (see wheel handler)
         render();
       };
-      nav.on('pointerdown', () => changePage(1));
-      this.choiceChangePage = changePage; // wheel paging (see wheel handler)
-      render();
+      build();
+      this.choiceRebuild = build;
     });
   }
 
@@ -994,6 +1127,7 @@ export class UIScene extends Phaser.Scene {
   private refreshSentence(): void {
     if (engine.dialogMode) {
       this.sentenceText.setText('');
+      this.sentenceGloss.setVisible(false);
       return;
     }
     let head: string;
@@ -1009,10 +1143,25 @@ export class UIScene extends Phaser.Scene {
       head = engine.strings.walkTo;
     }
     this.sentenceText.setText(this.hoverName ? `${head} ${this.hoverName}` : head);
+    // The translation beside it, glossary-style: "Schau an · Schreibtisch".
+    const gHead = engine.glossOf(head);
+    const gName = this.hoverName ? engine.glossOf(this.hoverName) : null;
+    if (!gHead && !gName) {
+      this.sentenceGloss.setVisible(false);
+      this.sentenceText.setX(GAME_W / 2);
+      return;
+    }
+    this.sentenceGloss.setText(this.hoverName ? `${gHead ?? head} · ${gName ?? this.hoverName}` : (gHead ?? head)).setVisible(true);
+    const gap = 18;
+    const total = this.sentenceText.width + gap + this.sentenceGloss.width;
+    const left = GAME_W / 2 - total / 2;
+    this.sentenceText.setX(left + this.sentenceText.width / 2);
+    this.sentenceGloss.setX(left + this.sentenceText.width + gap);
   }
 
   toast(message: string): void {
-    this.toastText.setText(message).setAlpha(1);
+    const gloss = engine.glossOf(message);
+    this.toastText.setText(gloss ? `${message}\n${gloss}` : message).setAlpha(1);
     this.toastTimer?.remove();
     this.toastTimer = this.time.delayedCall(1800, () => {
       this.tweens.add({ targets: this.toastText, alpha: 0, duration: 400 });

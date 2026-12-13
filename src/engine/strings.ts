@@ -49,6 +49,9 @@ export interface UIStrings {
   /** The easy/normal mode switch (only shown when the game offers it). */
   difficultyState: (easy: boolean) => string;
   difficultyToast: (easy: boolean) => string;
+  /** The translation switch (only shown when the game offers glosses). */
+  glossState: (on: boolean) => string;
+  glossToast: (on: boolean) => string;
   saves: string;
   /** Developer scene picker (`?dev`): its button and its title. */
   devButton: string;
@@ -131,6 +134,8 @@ export const DEFAULT_STRINGS: UIStrings = {
   commentaryToast: (on) => `Director's commentary ${on ? 'on' : 'off'}`,
   difficultyState: (easy) => `Mode: ${easy ? 'EASY (more hints)' : 'NORMAL'}  (click to change)`,
   difficultyToast: (easy) => (easy ? 'Easy mode: more hints' : 'Normal mode'),
+  glossState: (on) => `Translation: ${on ? 'ON' : 'OFF'}  (G)`,
+  glossToast: (on) => (on ? 'Translation on' : 'Translation off'),
   saves: '— SAVES —',
   devButton: 'DEV',
   devTitle: 'JUMP TO SCENE  (F4)',

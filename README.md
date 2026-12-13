@@ -698,6 +698,19 @@ export const CONTENT: GameContent = {
   the normal mode (default) and an easy one, remembered per game. Scripts read
   it as `ctx.easyMode` and give more explicit hints when it's on — the adventure
   keeps its normal-mode lines subtle.
+- **Translations for language learners (glosses).** A game written in the
+  language to learn can give the player a translation into their own:
+  `gloss: { lookup, button: 'DE' }`. The player switches it on with a button
+  beside the options gear (labelled `button`), a row in the options panel or
+  the G key (off by default, remembered per game). While it is on, the engine
+  asks `lookup(text)` for every text it shows and puts the answer, smaller and
+  in a quieter colour, under speech lines (switching mid-line adds it at once
+  and gives the line more time), beside the sentence line ("Schau an ·
+  Schreibtisch"), under the verbs and the dialog choices, under toasts and
+  title cards, and on the Tab hotspot labels. `lookup` returns `undefined` for
+  a text it doesn't know; such texts are collected in `engine.glossMisses`,
+  which a test can check. The English game keeps its translations next to the
+  English with a tiny helper, `t(english, german)` in `src/english/lang.ts`.
 
 #### Developer mode: jump to any scene
 

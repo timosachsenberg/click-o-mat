@@ -685,13 +685,16 @@ export class RoomScene extends Phaser.Scene {
         cy = hs.polygon.reduce((s, p) => s + p.y, 0) / hs.polygon.length;
       }
       if (cx === null || cy === null) continue;
+      // With glosses on, the translation goes on a second line.
+      const gloss = engine.glossOf(hs.name);
       const label = this.add
-        .text(cx, cy, hs.name, {
+        .text(cx, cy, gloss ? `${hs.name}\n${gloss}` : hs.name, {
           fontFamily: engine.theme.font,
           fontSize: '13px',
           color: '#ffe066',
           stroke: '#000000',
           strokeThickness: 4,
+          align: 'center',
         })
         .setOrigin(0.5);
       // Hotspots that share a centre (a counter and something on it) would
