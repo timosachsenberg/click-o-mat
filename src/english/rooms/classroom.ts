@@ -14,6 +14,9 @@ import {
   HEAD_BOX,
   MUG_BOX,
   PIGEON,
+  RING_BOX,
+  TWIGG_FLY,
+  TWIGG_SEAT,
   WANDA_BOX,
   WINDOW_ELEPHANT,
   bobbingHead,
@@ -32,10 +35,12 @@ import {
   peanutGiant,
   pigeon,
   popStar,
+  ringRing,
   rows,
   schoolBag,
   sunbeams,
   tankWater,
+  twiggFlying,
   wandaDesk,
   wandaInRoom,
   wandaSeat,
@@ -52,7 +57,9 @@ import {
 //     the vase, used on Peanut (peanutBig: cat size). Until then the door to the
 //     canteen is open, for the straw.
 // R3: the talk, seven questions (dialog talk); every right answer goes on the
-//     board (boardFacts 1–7), then talkDone and the finale: Peanut drinks the
+//     board (boardFacts 1–7). In the rounds about Peanut, "Er… one moment,
+//     please." steps out of the talk, so Peanut can be looked at (his facts);
+//     Talk to Mrs Twigg or Use my desk goes on. Then talkDone and the finale: Peanut drinks the
 //     fish tank, grows giant, takes Mrs Twigg out through the door; Grandpa
 //     phones; the dialog title; chapterDone.
 //
@@ -86,8 +93,9 @@ const AWAY = P(-300, 430);
 /** Where the voices sit: speech appears just above them. */
 const CLASS_VOICE = P(560, 396);
 const WANDA_VOICE = P(CL.wandaDesk, 440);
-/** Mrs Twigg's voice on the giant elephant's head (her actor, unseen). */
-const TWIGG_ON_HEAD = P(774, 150);
+/** Mrs Twigg's voice on the giant elephant's head (her actor, unseen): low
+ *  and to the left of the drawn figure, so the line sits beside her. */
+const TWIGG_ON_HEAD = P(690, 236);
 const GIANT_VOICE = P(800, 250);
 
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
@@ -97,7 +105,7 @@ const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 const L = {
   toot: () => t('Toot!', 'Töröö!'),
   sitDown: () => t('Sit down, please, Kit!', 'Setz dich bitte, Kit!'),
-  notNow: () => t("Not now. It's for Peanut.", 'Jetzt nicht. Das ist für Peanut.'),
+  notNow: () => t("Not now. It's for Peanut.", 'Jetzt nicht. Der ist für Peanut.'),
   tooMuch: () => t('No! Too much water!', 'Nein! Zu viel Wasser!'),
   twiggs: () => t("That's Mrs Twigg's.", 'Das gehört Frau Twigg.'),
 };
@@ -162,7 +170,7 @@ const twiggLate: DialogDef = {
         { text: t('Hi, Mrs Twigg!', 'Hallo, Frau Twigg!'), once: true, script: lateWrong(() => t("Hi? HI? You're late, Kit!", 'Hallo? HALLO? Du bist zu spät, Kit!')) },
         { text: t("It's Grandma's fault.", 'Oma ist schuld.'), once: true, script: lateWrong(() => t('Hmm. And what do you say?', 'Hm. Und was sagt man da?'), true) },
         {
-          text: t("Sorry, I'm late.", 'Entschuldigung, ich bin zu spät.'),
+          text: t("Sorry, I'm late.", 'Entschuldigung, dass ich zu spät komme.'),
           end: true,
           script: async (ctx) => {
             await ctx.say('twigg', t("…That's OK. Sit down, please.", '… Schon gut. Setz dich bitte.'));
@@ -248,15 +256,19 @@ async function growPeanut(ctx: ScriptContext): Promise<void> {
   ctx.sfx('zap');
   ctx.flash(0xffffff, 300);
   ctx.shake(400, 0.008);
+  // The POP! star bursts from its centre. It is shown by alpha (no `visible`
+  // condition), so the repaint below leaves it alone.
   const pop = ctx.layerObj('pop');
-  pop.setVisible(true).setScale(0.4);
-  void ctx.tween(pop, { scale: 1, ease: 'Back.Out' }, 300);
+  const [sx, sy] = [pop.scaleX, pop.scaleY];
+  pop.setOrigin(0.5).setPosition(POP_BOX.x + POP_BOX.w / 2, POP_BOX.y + POP_BOX.h / 2).setScale(sx * 0.4, sy * 0.4).setAlpha(1);
+  void ctx.tween(pop, { scaleX: sx, scaleY: sy, ease: 'Back.Out' }, 300);
   ctx.setFlag('peanutBig');
   ctx.place('peanut', AWAY.x, AWAY.y);
   ctx.place('peanutcat', PEANUT_SPOT.x, PEANUT_SPOT.y, 'down');
   await ctx.repaint();
-  await ctx.wait(500);
-  pop.setVisible(false);
+  await ctx.wait(700);
+  await ctx.tween(pop, { alpha: 0 }, 250);
+  pop.setAlpha(0).setScale(sx, sy).setOrigin(0).setPosition(POP_BOX.x, POP_BOX.y);
   await ctx.say('peanutcat', L.toot());
   await ctx.say('classvoice', t('WOOOW!', 'WOOOW!'));
   ctx.face('twigg', 'right');
@@ -337,6 +349,18 @@ const wrong =
     await ask(ctx, n, true);
   };
 
+/** In the rounds about Peanut, Kit may stop to think: the dialog ends, and she
+ *  can look at Peanut (his Look line lists the facts — the normal-mode hint)
+ *  before Talk to Mrs Twigg (or her desk) goes on with the talk. */
+const pause = () => ({
+  text: t('Er… one moment, please.', 'Äh … einen Moment, bitte.'),
+  end: true,
+  script: async (ctx: ScriptContext) => {
+    await ctx.say('twigg', t("OK, Kit. We're waiting.", 'Okay, Kit. Wir warten.'));
+    if (ctx.easyMode) await ctx.playerSay(t("What do I know about Peanut? Let's look at him!", 'Was weiß ich über Peanut? Schauen wir ihn uns an!'));
+  },
+});
+
 const classLaughs = (line: () => string): Script => async (ctx) => ctx.say('classvoice', line());
 const haha = () => t('Ha ha ha!', 'Ha ha ha!');
 
@@ -399,6 +423,7 @@ const talk: DialogDef = {
         { text: t('His name is Peanut.', 'Er heißt Peanut.'), script: right(3), next: 'r4' },
         { text: t('His name is Football.', 'Er heißt Fußball.'), script: wrong(3, async (ctx) => peanutNo(ctx, L.toot())) },
         { text: t('His name is Mr Wobble.', 'Er heißt Herr Wobble.'), script: wrong(3, async (ctx) => ctx.playerSay(t('No, wait. Mr Wobble is a toy.', 'Nein, Moment. Herr Wobble ist ein Spielzeug.'))) },
+        pause(),
       ],
     },
     r4: {
@@ -406,6 +431,7 @@ const talk: DialogDef = {
         { text: t("He's from the fridge.", 'Er kommt aus dem Kühlschrank.'), script: wrong(4, classLaughs(haha)) },
         { text: t("He's from India.", 'Er kommt aus Indien.'), script: right(4), next: 'r5' },
         { text: t("He's from Crumpet Street.", 'Er kommt aus der Crumpet Street.'), script: wrong(4, async (ctx) => ctx.playerSay(t('Well… now, yes. But no.', 'Na ja … jetzt schon. Aber nein.'))) },
+        pause(),
       ],
     },
     r5: {
@@ -413,6 +439,7 @@ const talk: DialogDef = {
         { text: t("He's ninety.", 'Er ist neunzig.'), script: wrong(5, async (ctx) => peanutNo(ctx, L.toot())) },
         { text: t("He's eleven. Like me.", 'Er ist elf. Wie ich.'), script: wrong(5, classLaughs(() => t('Ha ha!', 'Ha ha!'))) },
         { text: t("He's one day old.", 'Er ist einen Tag alt.'), script: right(5), next: 'r6' },
+        pause(),
       ],
     },
     r6: {
@@ -420,6 +447,7 @@ const talk: DialogDef = {
         { text: t('He likes peanuts.', 'Er mag Erdnüsse.'), script: right(6), next: 'r7' },
         { text: t('He likes homework.', 'Er mag Hausaufgaben.'), script: wrong(6, classLaughs(() => t('Booo!', 'Buuuh!'))) },
         { text: t('He likes water. A lot of water!', 'Er mag Wasser. Viel Wasser!'), script: wrong(6, async (ctx) => ctx.playerSay(t('No! NO! Not a lot of water!', 'Nein! NEIN! Nicht viel Wasser!'))) },
+        pause(),
       ],
     },
     r7: {
@@ -427,6 +455,7 @@ const talk: DialogDef = {
         { text: t("He doesn't like peanuts.", 'Er mag keine Erdnüsse.'), script: wrong(7, async (ctx) => peanutNo(ctx, t('TOOT!', 'TÖRÖÖ!'))) },
         { text: t("He doesn't like mice.", 'Er mag keine Mäuse.'), script: right(7), end: true },
         { text: t("He doesn't like Mrs Twigg.", 'Er mag Frau Twigg nicht.'), script: wrong(7, trunkHug) },
+        pause(),
       ],
     },
   },
@@ -458,7 +487,7 @@ async function fishFly(ctx: ScriptContext): Promise<void> {
   const fj = ctx.layerObj('fishjump');
   const from = P(CL.tank.x + 26, CL.tank.y + 4);
   const to = P(MUG_BOX.x + 2, MUG_BOX.y + 8);
-  fj.setPosition(from.x, from.y).setVisible(true);
+  fj.setPosition(from.x, from.y).setAlpha(1);
   await Promise.all([
     ctx.tween(fj, { x: to.x }, 1500),
     (async () => {
@@ -466,7 +495,63 @@ async function fishFly(ctx: ScriptContext): Promise<void> {
       await ctx.tween(fj, { y: to.y, ease: 'Sine.easeIn' }, 750);
     })(),
   ]);
-  fj.setVisible(false);
+  fj.setAlpha(0);
+}
+
+/** Cat-size Peanut hops down from Kit's desk to the floor. */
+async function hopDown(ctx: ScriptContext): Promise<void> {
+  const sprite = ctx.actor('peanutcat').sprite;
+  const to = P(PEANUT_SPOT.x + 36, 424);
+  ctx.face('peanutcat', 'right');
+  ctx.sfx('step');
+  await Promise.all([
+    ctx.tween(sprite, { x: to.x }, 420),
+    (async () => {
+      await ctx.tween(sprite, { y: PEANUT_SPOT.y - 22, ease: 'Sine.easeOut' }, 160);
+      await ctx.tween(sprite, { y: to.y, ease: 'Quad.easeIn' }, 260);
+    })(),
+  ]);
+  ctx.place('peanutcat', to.x, to.y, 'right');
+  ctx.sfx('step');
+  ctx.shake(120, 0.003);
+}
+
+/** Up she goes: Mrs Twigg is whisked through the air onto the giant's head. */
+async function liftTwigg(ctx: ScriptContext): Promise<void> {
+  const twigg = ctx.actor('twigg');
+  const fly = ctx.layerObj('twiggfly');
+  const seat = TWIGG_FLY.seat;
+  fly.setPosition(twigg.x - seat.x, twigg.y - (seat.y + 42)).setAlpha(1);
+  twigg.sprite.setAlpha(0);
+  ctx.sfx('open');
+  const giant = ctx.layerObj('peanutgiant');
+  void ctx.tween(giant, { y: CL.giant.y + 8, yoyo: true, ease: 'Sine.easeInOut' }, 450);
+  await Promise.all([
+    ctx.tween(fly, { x: TWIGG_SEAT.x - seat.x, ease: 'Sine.easeInOut' }, 1000),
+    (async () => {
+      await ctx.tween(fly, { y: -60, ease: 'Sine.easeOut' }, 600);
+      await ctx.tween(fly, { y: TWIGG_SEAT.y - seat.y, ease: 'Quad.easeIn' }, 400);
+    })(),
+  ]);
+  giant.y = CL.giant.y;
+  ctx.place('twigg', TWIGG_ON_HEAD.x, TWIGG_ON_HEAD.y);
+  await show(ctx, ST.LIFT);
+  fly.setAlpha(0);
+}
+
+/** Kit's phone rings in her pocket: RING! RING! */
+async function phoneRings(ctx: ScriptContext): Promise<void> {
+  const ring = ctx.layerObj('ring');
+  const x = ctx.player.x - RING_BOX.w / 2 + 6;
+  ring.setPosition(x, ctx.player.y - 132).setAlpha(1);
+  for (let k = 0; k < 2; k++) {
+    for (let b = 0; b < 3; b++) {
+      ctx.sfx('pickup');
+      await ctx.tween(ring, { x: x + 3, yoyo: true }, 60);
+      ring.x = x;
+    }
+    await ctx.wait(350);
+  }
 }
 
 async function finale(ctx: ScriptContext): Promise<void> {
@@ -479,7 +564,7 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await ctx.say('classvoice', t('Clap, clap, clap!', 'Klatsch, klatsch, klatsch!'));
   // 2. All those peanuts: Peanut is thirsty. He trots to the fish tank.
   await ctx.say('peanutcat', t('toot?', 'töröö?'));
-  ctx.place('peanutcat', PEANUT_SPOT.x + 36, 424, 'right');
+  await hopDown(ctx);
   await ctx.walkTo('peanutcat', TANK_SPOT.x, TANK_SPOT.y);
   ctx.face('peanutcat', 'up');
   await ctx.playerSay(t('No, Peanut! NO WATER!', 'Nein, Peanut! KEIN WASSER!'));
@@ -524,11 +609,8 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await ctx.say('peanutvoice', t('TOOOOOOOOT!', 'TÖRÖÖÖÖÖÖÖ!'));
   ctx.face('twigg', 'right');
   await ctx.say('twigg', t('Oh! Oh my!', 'Oh! Du meine Güte!'));
-  ctx.sfx('open');
   const twigg = ctx.actor('twigg');
-  ctx.place('twigg', TWIGG_ON_HEAD.x, TWIGG_ON_HEAD.y);
-  twigg.sprite.setAlpha(0);
-  await show(ctx, ST.LIFT);
+  await liftTwigg(ctx);
   await ctx.say('twigg', t('…Wheee!', '… Juhuuu!'));
   // 6. He squeezes out through the door. From the corridor: DON'T RUN!
   const giant = ctx.layerObj('peanutgianttwigg');
@@ -564,12 +646,11 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await ctx.say('grandma', t('…Was that an elephant?', '… War das ein Elefant?'));
   await ctx.playerSay(t('Er… yes, Grandma.', 'Äh … ja, Oma.'));
   // 9. Kit's phone rings: Grandpa.
-  ctx.place('grandpavoice', ctx.player.x + 34, ctx.player.y);
-  ctx.sfx('pickup');
-  await ctx.say('grandpavoice', t('Ring, ring!', 'Klingeling!'));
-  ctx.sfx('pickup');
+  await phoneRings(ctx);
   await ctx.say(asker(ctx), t("Your phone! Mrs Twigg isn't here. Answer it!", 'Dein Handy! Frau Twigg ist nicht da. Geh ran!'));
+  ctx.layerObj('ring').setAlpha(0);
   ctx.face('player', 'down');
+  ctx.place('grandpavoice', ctx.player.x + 34, ctx.player.y);
   await ctx.playerSay(t('Hello?', 'Hallo?'));
   await ctx.say('grandpavoice', t("Hello, Kit! It's Grandpa! Do you like my present?", 'Hallo, Kit! Hier ist Opa! Gefällt dir mein Geschenk?'));
   await ctx.say('grandpavoice', t("Remember: only a little bit of water, OK? Don't add MORE water!", 'Denk dran: nur ein bisschen Wasser, ja? Gib nicht MEHR Wasser dazu!'));
@@ -773,7 +854,7 @@ const HOTSPOTS: HotspotDef[] = [
   }),
   at('door', t('door', 'Tür'), R(0, 104, 110, 210), P(62, 336), 'up', {
     defaultVerb: 'use',
-    on: { lookat: t('The door. The canteen is down there.', 'Die Tür. Da unten ist die Kantine.'), use: useDoor, open: useDoor, close: t("It's closed.", 'Sie ist zu.') },
+    on: { lookat: t('The door. The canteen is down there.', 'Die Tür. Da unten ist die Kantine.'), use: useDoor, open: useDoor, close: t('The door is closed.', 'Die Tür ist zu.') },
   }),
   at('classmates', t('classmates', 'Klassenkameraden'), R(350, 236, 420, 134), undefined, undefined, {
     on: {
@@ -796,10 +877,31 @@ const HOTSPOTS: HotspotDef[] = [
       use: async (ctx) => {
         if (!ctx.flag('lateSaid')) return ctx.dialog('twiggLate');
         if (!ctx.flag('talkStarted')) return startTalk(ctx);
+        if (ctx.flag('peanutBig') && !ctx.flag('talkDone')) return runTalk(ctx, true);
         await ctx.playerSay(t("I'm at my desk. Now: my talk!", 'Ich bin an meinem Tisch. Jetzt: mein Vortrag!'));
       },
       push: t("No. It's my desk.", 'Nein. Das ist mein Tisch.'),
       pull: t("No. It's my desk.", 'Nein. Das ist mein Tisch.'),
+    },
+    // "Put Peanut on my desk": the pencil case on the desk starts the talk too.
+    onItem: {
+      use: {
+        peanutcase: async (ctx) => {
+          if (!ctx.flag('lateSaid')) return ctx.dialog('twiggLate');
+          if (!ctx.flag('talkStarted')) return startTalk(ctx);
+        },
+      },
+    },
+  }),
+  // Before C2 Wanda is still in the canteen: her desk is empty.
+  at('wandadesk', t("Wanda's desk", 'Wandas Tisch'), R(CL.wandaDesk - 44, 346, 88, 66), P(CL.wandaDesk - 30, 432), 'up', {
+    visible: (s) => !on(s, 'strawTaken') && st(s) < ST.GIANT,
+    on: {
+      lookat: async (ctx) => {
+        await ctx.playerSay(t("Wanda's desk. Wanda isn't here.", 'Wandas Tisch. Wanda ist nicht da.'));
+        if (ctx.easyMode) await ctx.playerSay(t("She's in the canteen.", 'Sie ist in der Kantine.'));
+      },
+      pickup: t("It's Wanda's desk.", 'Das ist Wandas Tisch.'),
     },
   }),
   at('wandaseat', t('Wanda', 'Wanda'), R(CL.wandaDesk - 42, 300, 84, 112), P(CL.wandaDesk - 30, 432), 'up', {
@@ -825,7 +927,7 @@ const HOTSPOTS: HotspotDef[] = [
       open: async (ctx) =>
         ctx.playerSay(
           st(ctx.state) >= ST.MOUSE
-            ? t('My school things. And chocolate paper. The mouse was in my bag!', 'Meine Schulsachen. Und Schokoladenpapier. Die Maus war in meiner Tasche!')
+            ? t("My school things. And chocolate paper. The mouse! It's from my bag!", 'Meine Schulsachen. Und Schokoladenpapier. Die Maus! Sie kommt aus meiner Tasche!')
             : t('My school things. And… chocolate paper? Hmm.', 'Meine Schulsachen. Und … Schokoladenpapier? Hm.')
         ),
       pickup: t('It stays by my desk now.', 'Die bleibt jetzt neben meinem Tisch.'),
@@ -878,7 +980,7 @@ const HOTSPOTS: HotspotDef[] = [
       lookat: async (ctx) =>
         ctx.playerSay(
           ctx.flag('peanutBig')
-            ? t('Mrs Twigg. She likes elephants! Who knew?', 'Frau Twigg. Sie mag Elefanten! Wer hätte das gedacht?')
+            ? t('Mrs Twigg. She likes elephants! Wow!', 'Frau Twigg. Sie mag Elefanten! Wow!')
             : t('Mrs Twigg, my English teacher. Very tall. Very strict.', 'Frau Twigg, meine Englischlehrerin. Sehr groß. Sehr streng.')
         ),
       talkto: talkToTwigg,
@@ -954,8 +1056,11 @@ const room: RoomDef = {
     { id: 'bagbydesk', depth: 413, ...box(BAG_BOX), svg: (s) => schoolBag(st(s) >= ST.MOUSE), visible: (s) => on(s, 'talkStarted') },
     { id: 'peanutgiant', depth: 415, ...box(CL.giant), svg: (s) => peanutGiant(false, st(s) >= ST.MOUSE), visible: (s) => st(s) >= ST.GIANT && st(s) < ST.LIFT },
     { id: 'peanutgianttwigg', depth: 415, ...box(CL.giant), svg: peanutGiant(true), visible: (s) => st(s) >= ST.LIFT && st(s) < ST.OUT },
-    { id: 'fishjump', depth: Layer.FRONT, x: 0, y: 0, ...FISHJUMP, svg: fishJump(), visible: () => false },
-    { id: 'pop', depth: Layer.FRONT, ...POP_BOX, svg: popStar(), visible: () => false },
+    // Transient staging, shown by alpha only (a repaint must not hide them).
+    { id: 'fishjump', depth: Layer.FRONT, x: 0, y: 0, ...FISHJUMP, svg: fishJump(), alpha: 0 },
+    { id: 'pop', depth: Layer.FRONT, ...POP_BOX, svg: popStar(), alpha: 0 },
+    { id: 'twiggfly', depth: Layer.FRONT, x: 0, y: 0, w: TWIGG_FLY.w, h: TWIGG_FLY.h, svg: twiggFlying(), alpha: 0 },
+    { id: 'ring', depth: Layer.FRONT, x: 0, y: 0, ...RING_BOX, svg: ringRing(), alpha: 0 },
     { id: 'sun', depth: Layer.FRONT, svg: sunbeams(), alpha: 0.2 },
     { id: 'dust', depth: Layer.FRONT, svg: dust(), alpha: 0.5 },
     { id: 'light', depth: Layer.FRONT, svg: `<rect width="${CL.w}" height="${CL.h}" fill="#fff0c0"/>`, alpha: 0.05 },
@@ -968,6 +1073,8 @@ const room: RoomDef = {
     on(s, 'chapterDone')
       ? [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(350, 362), P(770, 362), P(950, 362), P(952, 446), P(8, 446)]
       : [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(348, 418), P(712, 418), P(770, 362), P(950, 362), P(952, 446), P(8, 446)],
+  // After the chapter Wanda keeps her chair in the middle of the floor.
+  holes: (s) => (on(s, 'chapterDone') && on(s, 'strawTaken') ? [[P(626, 386), P(696, 386), P(696, 418), P(626, 418)]] : []),
   scaling: { yTop: 320, scaleTop: 0.88, yBottom: 445, scaleBottom: 1.1 },
 
   get music() {
@@ -1064,7 +1171,12 @@ const room: RoomDef = {
           })(),
         ]);
         ball.setAlpha(0);
-        if (ctx.busy) return;
+        if (ctx.busy) {
+          // Something started meanwhile: face the class again, unless that
+          // scene has already turned her some other way.
+          if (ctx.actor('twigg').facing === 'up') ctx.face('twigg', 'down');
+          return;
+        }
         ctx.face('twigg', 'down');
         await ctx.say('twigg', t("Don't throw things!", 'Nicht mit Sachen werfen!'));
       },

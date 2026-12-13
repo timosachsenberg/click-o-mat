@@ -46,9 +46,10 @@ export const CL = {
   /** Where the back wall meets the floor. */
   base: 300,
   door: { x: 18, y: 118, w: 80 },
-  tdesk: { x0: 116, x1: 334, top: 284, feet: 380 },
-  mug: { x: 206, y: 286 },
-  vase: { x: 148, y: 286 },
+  /** Mrs Twigg's desk: a grown-up's desk, about Kit's chest high. */
+  tdesk: { x0: 116, x1: 334, top: 320, feet: 380 },
+  mug: { x: 206, y: 322 },
+  vase: { x: 148, y: 322 },
   board: { x: 252, y: 60, w: 396, h: 166 },
   rules: { x: 664, y: 86, w: 80, h: 120 },
   clock: { x: 704, y: 56, r: 19 },
@@ -380,33 +381,53 @@ function spiderPlant(): string {
   return s.join('');
 }
 
-/** Mrs Twigg's desk: big, old, very tidy. (The mug is a layer: it gets fish.) */
+/** Mrs Twigg's desk: big, old, very tidy — seen from the class, so it shows
+ *  its panelled front (her chair and drawers are on her side). (The mug is a
+ *  layer: it gets fish.) */
 function teacherDesk(): string {
   const { x0, x1, top, feet } = CL.tdesk;
   const s: string[] = [];
   s.push(ellipse((x0 + x1) / 2, feet + 2, (x1 - x0) / 2 + 8, 6, { fill: '#3a2414', opacity: 0.3 }));
-  // Top (seen a little from above), then the front with drawers and the kneehole.
+  // Behind it, just over the top: the back of her chair, pushed in.
+  const cx = x0 + 72;
+  const chair = (d: string, w: number) => path(d, { stroke: INK, sw: w + 2.4 }) + path(d, { stroke: '#8a3a2a', sw: w });
+  s.push(chair(`M${cx - 20} ${top - 2}V${top - 30}M${cx + 20} ${top - 2}V${top - 30}`, 4.4));
+  s.push(chair(`M${cx - 8} ${top - 2}V${top - 24}M${cx} ${top - 2}V${top - 24}M${cx + 8} ${top - 2}V${top - 24}`, 2.6));
+  s.push(inked(`M${cx - 24} ${top - 26}q24 -10 48 0v-8q-24 -10 -48 0z`, '#8a3a2a', 1.6));
+  s.push(path(`M${cx - 18} ${top - 32}q18 -7 36 0`, { stroke: '#c86a4a', sw: 1.6, opacity: 0.8 }));
+  // Top (seen a little from above), then the edge band and the front panel.
   s.push(inked(poly([[x0 + 4, top - 8], [x1 - 4, top - 8], [x1 + 2, top + 2], [x0 - 2, top + 2]]), WOOD_LIGHT, 2.2));
   s.push(path(`M${x0 + 12} ${top - 4}H${x1 - 30}`, { stroke: '#fbe0a8', sw: 2, opacity: 0.8 }));
-  s.push(inked(`M${x0 - 2} ${top + 2}H${x1 + 2}V${top + 11}H${x0 - 2}Z`, WOOD, 2));
-  s.push(inked(`M${x0 + 2} ${top + 11}H${x1 - 2}V${feet}H${x0 + 2}Z`, WOOD, 2.4));
-  for (let k = 0; k < 3; k++) {
-    const dy = top + 18 + k * 28;
-    s.push(rect(x0 + 10, dy, 70, 22, { fill: WOOD_LIGHT, stroke: WOOD_DARK, sw: 1.6 }, 2));
-    s.push(inked(`M${x0 + 38} ${dy + 9}h14v4h-14z`, '#e8c050', 1));
+  s.push(inked(`M${x0 - 2} ${top + 2}H${x1 + 2}V${top + 10}H${x0 - 2}Z`, WOOD, 2));
+  s.push(inked(`M${x0 + 2} ${top + 10}H${x1 - 2}V${feet}H${x0 + 2}Z`, WOOD, 2.4));
+  // The edge band's shadow on the panel, and a dark plinth at the floor.
+  s.push(path(`M${x0 + 4} ${top + 13}H${x1 - 4}`, { stroke: WOOD_DARK, sw: 3, opacity: 0.55 }));
+  s.push(inked(`M${x0 + 2} ${feet - 6}H${x1 - 2}V${feet}H${x0 + 2}Z`, WOOD_DARK, 1.4));
+  // Two sunk panels with a little grain, a brass name plate between them.
+  const mid = (x0 + x1) / 2;
+  const py = top + 18;
+  const ph = feet - 12 - py;
+  const r = rng(43);
+  for (const [px0, px1] of [[x0 + 10, mid - 34], [mid + 34, x1 - 10]] as Pt[]) {
+    s.push(rect(px0, py, px1 - px0, ph, { fill: '#c88a46', stroke: WOOD_DARK, sw: 1.6 }, 3));
+    s.push(path(`M${px0 + 2} ${py + 2}H${px1 - 2}M${px0 + 2} ${py + 2}V${py + ph - 2}`, { stroke: '#8a5222', sw: 2, opacity: 0.6 }));
+    s.push(path(`M${px0 + 3} ${py + ph - 1}H${px1 - 2}V${py + 3}`, { stroke: WOOD_LIGHT, sw: 1.6, opacity: 0.9 }));
+    for (let k = 0; k < 3; k++) {
+      const gy = py + 8 + k * 9 + r() * 3;
+      s.push(path(`M${px0 + 6} ${n1(gy)}q${n1((px1 - px0) / 3)} ${n1(-3 + r() * 6)} ${px1 - px0 - 12} ${n1(-1 + r() * 2)}`, { stroke: WOOD_DARK, sw: 1, opacity: 0.35 }));
+    }
   }
-  s.push(inked(`M${x0 + 92} ${top + 18}H${x1 - 12}V${feet}H${x0 + 92}Z`, '#5a3418', 2));
-  s.push(path(`M${x0 + 96} ${top + 22}H${x1 - 16}`, { stroke: '#3a200c', sw: 6, opacity: 0.6 }));
-  // In the kneehole: Mrs Twigg's chair, pushed in, and her tartan handbag.
-  const kx = (x0 + 92 + x1 - 12) / 2;
-  s.push(path(`M${kx - 30} ${feet - 2}l6 -34M${kx + 30} ${feet - 2}l-6 -34M${kx - 12} ${feet - 2}l2 -34M${kx + 12} ${feet - 2}l-2 -34`, { stroke: '#2a1a0c', sw: 4 }));
-  s.push(inked(`M${kx - 34} ${feet - 40}h68l-4 10h-60z`, '#8a3a2a', 1.6));
-  s.push(path(`M${kx - 28} ${feet - 37}h52`, { stroke: '#c86a4a', sw: 1.6, opacity: 0.8 }));
-  const hb = x1 - 46;
-  s.push(inked(`M${hb} ${feet - 2}l3 -22h26l3 22z`, '#2e6a4a', 1.6));
-  s.push(path(`M${hb + 4} ${feet - 16}h24M${hb + 3} ${feet - 8}h26M${hb + 11} ${feet - 22}v20M${hb + 21} ${feet - 22}v20`, { stroke: '#d8322a', sw: 1.4, opacity: 0.8 }));
-  s.push(path(`M${hb + 8} ${feet - 24}q8 -12 16 0`, { stroke: INK, sw: 2.4 }) + path(`M${hb + 8} ${feet - 24}q8 -12 16 0`, { stroke: '#7a4a22', sw: 1.2 }));
-  s.push(path(`M${x0 + 2} ${feet - 6}H${x1 - 2}`, { stroke: WOOD_DARK, sw: 3 }));
+  s.push(inked(`M${mid - 27} ${py + ph / 2 - 8}h54v16h-54z`, '#e8c050', 1.4));
+  s.push(path(`M${mid - 24} ${py + ph / 2 - 5}h48`, { stroke: '#fff2b0', sw: 1.4, opacity: 0.9 }));
+  s.push(text(mid, py + ph / 2 + 3.5, 'MRS TWIGG', { size: 8, fill: '#5a3418' }));
+  s.push(circle(mid - 23, py + ph / 2, 1.2, { fill: '#8a6a20' }) + circle(mid + 23, py + ph / 2, 1.2, { fill: '#8a6a20' }));
+  // A pupil's gold-star sticker, a bit crooked, on the right panel.
+  s.push(group(path('M0 -7l2 5h5l-4 3l2 6l-5 -4l-5 4l2 -6l-4 -3h5z', { fill: '#f2c230', stroke: INK, sw: 1 }), `translate(${x1 - 38} ${py + 12}) rotate(12)`));
+  // Her tartan handbag, leaning on the front by the left corner.
+  const hb = x0 + 10;
+  s.push(inked(`M${hb} ${feet + 1}l3 -22h26l3 22z`, '#2e6a4a', 1.6));
+  s.push(path(`M${hb + 4} ${feet - 13}h24M${hb + 3} ${feet - 5}h26M${hb + 11} ${feet - 19}v20M${hb + 21} ${feet - 19}v20`, { stroke: '#d8322a', sw: 1.4, opacity: 0.8 }));
+  s.push(path(`M${hb + 8} ${feet - 21}q8 -12 16 0`, { stroke: INK, sw: 2.4 }) + path(`M${hb + 8} ${feet - 21}q8 -12 16 0`, { stroke: '#7a4a22', sw: 1.2 }));
   // A wire waste-paper basket beside the desk, a paper ball that missed.
   const wb = x1 + 22;
   s.push(ellipse(wb, feet + 4, 15, 3, { fill: '#3a2414', opacity: 0.3 }));
@@ -1015,6 +1036,27 @@ function twiggRiding(x: number, y: number): string {
   return s.join('');
 }
 
+/** Mrs Twigg in mid-air, whisked up onto the giant's head: the riding figure
+ *  alone, for a transient tween. Its box: `TWIGG_FLY`, with her seat at
+ *  (TWIGG_FLY.seat.x, TWIGG_FLY.seat.y) inside it — on the head that is
+ *  (TWIGG_SEAT.x, TWIGG_SEAT.y) in the room. */
+export const TWIGG_SEAT = { x: 770, y: 126 };
+export const TWIGG_FLY = { w: 84, h: 172, seat: { x: 42, y: 126 } };
+export function twiggFlying(): string {
+  const { x, y } = TWIGG_FLY.seat;
+  // A few whoosh lines trailing behind her.
+  const whoosh = path(`M${x - 20} ${y + 30}l-14 6M${x - 18} ${y + 14}l-16 2M${x - 16} ${y - 2}l-12 -2`, { stroke: '#fbf4dc', sw: 2.4, opacity: 0.9 });
+  return whoosh + twiggRiding(x, y);
+}
+
+/** Kit's phone rings: comic ring marks and a RING! (a transient layer). */
+export const RING_BOX = { w: 92, h: 46 };
+export function ringRing(): string {
+  const arcs = path('M12 30q-6 -8 0 -16M6 34q-10 -12 0 -24M80 30q6 -8 0 -16M86 34q10 -12 0 -24', { stroke: INK, sw: 2.4 }) +
+    path('M12 30q-6 -8 0 -16M80 30q6 -8 0 -16', { stroke: '#fff6a8', sw: 1 });
+  return arcs + text(46, 30, 'RING!', { size: 17, fill: '#f2c230', stroke: INK, sw: 3.2, rotate: -6 });
+}
+
 /** A tapering tube (a trunk) through centre points [x, y, width]: its
  *  outline as one smooth closed path. */
 function tube(pts: Array<[number, number, number]>): string {
@@ -1166,7 +1208,7 @@ export function peanutGiant(withTwigg: boolean, scared = withTwigg): string {
     // A drop of fish-tank water, still on his trunk.
     s.push(path('M900 368q-4 6 0 9q4 -3 0 -9z', { fill: '#8ad8f0', stroke: INK, sw: 1 }));
   }
-  if (withTwigg) s.push(twiggRiding(770, 126));
+  if (withTwigg) s.push(twiggRiding(TWIGG_SEAT.x, TWIGG_SEAT.y));
   return local(CL.giant.x, CL.giant.y, s.join(''));
 }
 
