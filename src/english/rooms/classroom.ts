@@ -88,7 +88,8 @@ const KIT_SPOT = P(CL.kitSpot.x, CL.kitSpot.y);
 const PEANUT_SPOT = P(CL.peanut.x, CL.peanut.y);
 const TANK_SPOT = P(828, 372);
 const WINDOW_SPOT = P(872, 392);
-const GRANDMA_SPOT = P(196, 428);
+/** Grandma after the finale: in front of Mrs Twigg's desk, clear of the mug and the vase. */
+const GRANDMA_SPOT = P(268, 428);
 const AWAY = P(-300, 430);
 /** Where the voices sit: speech appears just above them. */
 const CLASS_VOICE = P(560, 396);
@@ -153,7 +154,7 @@ const lateWrong =
   async (ctx) => {
     await ctx.say('twigg', reply());
     if (ctx.easyMode) {
-      await ctx.say('twigg', t("When you're late, you say: 'Sorry, I'm…'", 'Wenn man zu spät kommt, sagt man: „Sorry, I’m …“'));
+      await ctx.say('twigg', t("When you're late, you say: \"Sorry, I'm…\"", "Wenn man zu spät kommt, sagt man: „Sorry, I'm …“"));
     } else if (!nudged) {
       // She taps her watch.
       void ctx.animate('twigg', 'point', 1200);
@@ -218,7 +219,7 @@ async function startTalk(ctx: ScriptContext): Promise<void> {
       ? t('Tie: yes. Scarf: yes. Good.', 'Krawatte: ja. Schal: ja. Gut.')
       : t(`Tie: ${tie ? 'yes' : 'no'}. Scarf: ${scarf ? 'yes' : 'no'}. Hmm.`, `Krawatte: ${tie ? 'ja' : 'nein'}. Schal: ${scarf ? 'ja' : 'nein'}. Hm.`)
   );
-  await ctx.say('twigg', t("Now, Kit. Your talk: 'My favourite animal.' Where's your photo?", 'So, Kit. Dein Vortrag: „Mein Lieblingstier“. Wo ist dein Foto?'));
+  await ctx.say('twigg', t("Now, Kit. Your talk: \"My favourite animal.\" Where's your photo?", 'So, Kit. Dein Vortrag: „Mein Lieblingstier“. Wo ist dein Foto?'));
   await ctx.playerSay(t("I haven't got a photo. I've got something better!", 'Ich habe kein Foto. Ich habe etwas Besseres!'));
   // The pencil case opens, and Peanut climbs out onto the desk.
   ctx.removeItem('peanutcase');
@@ -234,7 +235,7 @@ async function startTalk(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t("He isn't a mouse! He's an elephant!", 'Er ist keine Maus! Er ist ein Elefant!'));
   await ctx.say('classvoice', t("An elephant? We can't see! He's very small!", 'Ein Elefant? Wir können nichts sehen! Er ist sehr klein!'));
   await ctx.say('twigg', t('Well, Kit?', 'Na, Kit?'));
-  await ctx.playerSay(t("Hmm. Peanut is too small. 'Just add water.' But only a little bit… One drop!", 'Hm. Peanut ist zu klein. „Einfach Wasser dazugeben.“ Aber nur ein bisschen … Ein Tropfen!'));
+  await ctx.playerSay(t("Hmm. Peanut is too small. \"Just add water.\" But only a little bit… One drop!", 'Hm. Peanut ist zu klein. „Einfach Wasser dazugeben.“ Aber nur ein bisschen … Ein Tropfen!'));
   await dropHint(ctx);
 }
 
@@ -766,10 +767,10 @@ const FACTS: Array<[string, string]> = [
 ];
 
 async function readBoard(ctx: ScriptContext): Promise<void> {
-  await ctx.playerSay(t("'Monday. English. Open your books at page seven. Exercise two: Choose the best title for the phone call.'", '„Montag. Englisch. Schlagt eure Bücher auf Seite sieben auf. Übung zwei: Wähle den besten Titel für das Telefonat.“'));
+  await ctx.playerSay(t('"Monday. English. Open your books at page seven. Exercise two: Choose the best title for the phone call."', '„Montag. Englisch. Schlagt eure Bücher auf Seite sieben auf. Übung zwei: Wähle den besten Titel für das Telefonat.“'));
   const n = factsOf(ctx.state);
   if (n === 0) {
-    await ctx.playerSay(t("'Then: Kit's talk. My favourite animal.' That's me!", '„Dann: Kits Vortrag. Mein Lieblingstier.“ Das bin ich!'));
+    await ctx.playerSay(t("\"Then: Kit's talk. My favourite animal.\" That's me!", '„Dann: Kits Vortrag. Mein Lieblingstier.“ Das bin ich!'));
     return;
   }
   const facts = FACTS.slice(0, n);
@@ -784,7 +785,7 @@ const HOTSPOTS: HotspotDef[] = [
   }),
   at('drawings', t('drawings', 'Bilder'), R(112, 42, 132, 158), undefined, undefined, {
     on: {
-      lookat: t("'My favourite animal.' A dog, a cat, a rabbit and a horse. No elephants!", '„Mein Lieblingstier.“ Ein Hund, eine Katze, ein Hase und ein Pferd. Keine Elefanten!'),
+      lookat: t('"My favourite animal." A dog, a cat, a rabbit and a horse. No elephants!', '„Mein Lieblingstier.“ Ein Hund, eine Katze, ein Hase und ein Pferd. Keine Elefanten!'),
       pickup: t("They aren't mine.", 'Die gehören mir nicht.'),
     },
   }),
@@ -904,7 +905,18 @@ const HOTSPOTS: HotspotDef[] = [
       pickup: t("It's Wanda's desk.", 'Das ist Wandas Tisch.'),
     },
   }),
-  at('wandaseat', t('Wanda', 'Wanda'), R(CL.wandaDesk - 42, 300, 84, 112), P(CL.wandaDesk - 30, 432), 'up', {
+  {
+    id: 'wandaseat',
+    name: t('Wanda', 'Wanda'),
+    rect: R(CL.wandaDesk - 42, 300, 84, 112),
+    // At her desk Kit stands behind her; after the chapter Wanda sits in the
+    // middle of the floor, and Kit stands beside her chair, not in front of it.
+    get walkTo() {
+      return engine.state.getFlag('chapterDone') ? P(CL.wandaDesk - 56, 432) : P(CL.wandaDesk - 30, 432);
+    },
+    get facing(): Facing {
+      return engine.state.getFlag('chapterDone') ? 'right' : 'up';
+    },
     visible: (s) => on(s, 'strawTaken'),
     on: {
       lookat: async (ctx) =>
@@ -918,7 +930,7 @@ const HOTSPOTS: HotspotDef[] = [
         peanutcase: async (ctx) => ctx.say('wandaclass', t('Shhh! Is Peanut in there?', 'Pssst! Ist Peanut da drin?')),
       },
     },
-  }),
+  },
   at('bagbydesk', t('school bag', 'Schultasche'), R(BAG_BOX.x + 6, BAG_BOX.y + 4, BAG_BOX.w - 12, BAG_BOX.h - 4), KIT_SPOT, 'right', {
     visible: (s) => on(s, 'talkStarted'),
     on: {
@@ -974,6 +986,12 @@ const HOTSPOTS: HotspotDef[] = [
     id: 'twigg',
     name: t('Mrs Twigg', 'Frau Twigg'),
     actor: 'twigg',
+    // Kit goes up to her from the side she comes from: in front of her desk,
+    // or in the aisle in front of the first row (not inside its desks).
+    get walkTo() {
+      const kit = engine.roomScene?.actors.get('player');
+      return kit && kit.x < TWIGG_SPOT.x ? P(226, 412) : P(372, 430);
+    },
     visible: (s) => !on(s, 'chapterDone'),
     defaultVerb: 'talkto',
     on: {

@@ -22,6 +22,9 @@ import {
   wobble,
   type Pt,
 } from '../../game/art/toon';
+import { MOUSE_ACTOR } from './cast/mouse';
+import { TWIGG_ACTOR } from './cast/twigg';
+import { WANDA_CAST } from './cast/wanda';
 
 /**
  * Mrs Twigg's classroom at Hilltop School, 8:50 on a sunny Monday — seen from
@@ -1006,34 +1009,14 @@ export function desksPushed(): string {
   return s.join('');
 }
 
-/** Mrs Twigg sitting on the giant elephant's head, waving (room coordinates). */
-function twiggRiding(x: number, y: number): string {
-  const s: string[] = [];
-  const TWEED = '#5f8a4a';
-  const TWEED_SHADE = '#45683a';
-  const skin = '#f2d0b0';
-  // Legs astride his head: a long skirt, brown shoes dangling.
-  s.push(inked(`M${x - 14} ${y}q-6 18 -2 34l10 2q2 -18 6 -34z`, TWEED, 1.6));
-  s.push(inked(`M${x - 18} ${y + 34}q-4 6 4 8h12v-6z`, '#7a4a22', 1.4));
-  // Torso, long neck, the other arm waving.
-  s.push(path(`M${x + 12} ${y - 52}l18 -26`, { stroke: INK, sw: 7 }) + path(`M${x + 12} ${y - 52}l18 -26`, { stroke: TWEED, sw: 4.6 }));
-  s.push(circle(x + 31, y - 80, 4, { fill: skin, stroke: INK, sw: 1.4 }));
-  s.push(path(`M${x + 36} ${y - 88}q4 -4 2 -8M${x + 26} ${y - 90}q-3 -4 0 -8`, { stroke: INK, sw: 1.2 }));
-  s.push(inked(`M${x - 12} ${y + 2}Q${x - 14} ${y - 36} ${x - 8} ${y - 56}Q${x} ${y - 62} ${x + 8} ${y - 56}Q${x + 14} ${y - 36} ${x + 12} ${y + 2}Z`, TWEED, 1.8));
-  s.push(path(`M${x + 4} ${y - 58}Q${x + 13} ${y - 36} ${x + 11} ${y}H${x + 4}Z`, { fill: TWEED_SHADE, opacity: 0.8 }));
-  s.push(path(`M${x - 8} ${y - 54}l8 10l8 -10`, { stroke: '#f4efe4', sw: 2 }));
-  s.push(path(`M${x - 4} ${y - 50}q6 12 4 22`, { stroke: '#c8ccd4', sw: 1 }) + circle(x, y - 27, 2.4, { fill: '#dfe4ec', stroke: INK, sw: 0.8 }));
-  s.push(path(`M${x - 10} ${y - 48}q-10 16 -4 30`, { stroke: INK, sw: 7 }) + path(`M${x - 10} ${y - 48}q-10 16 -4 30`, { stroke: TWEED, sw: 4.6 }));
-  s.push(rect(x - 3, y - 70, 6, 12, { fill: skin, stroke: INK, sw: 1.4 }));
-  // Head: grey bun with pencils, green cat-eye glasses, a delighted "Wheee!".
-  s.push(path(`M${x + 2} ${y - 104}l-4 -16M${x + 8} ${y - 104}l6 -14M${x + 5} ${y - 104}l1 -18`, { stroke: '#f2b632', sw: 2.6 }));
-  s.push(circle(x + 4, y - 100, 9, { fill: '#b8b8c0', stroke: INK, sw: 1.6 }));
-  s.push(ellipse(x, y - 80, 10, 12, { fill: skin, stroke: INK, sw: 1.6 }));
-  s.push(path(`M${x - 10} ${y - 84}Q${x - 6} ${y - 96} ${x + 6} ${y - 93}Q${x + 11} ${y - 88} ${x + 10} ${y - 82}Q${x + 2} ${y - 90} ${x - 10} ${y - 84}Z`, { fill: '#a8a8b0', stroke: INK, sw: 1.2 }));
-  s.push(path(`M${x - 6} ${y - 82}l5 -2l1 4h-5zM${x + 2} ${y - 84}l6 -2l1 4h-6z`, { fill: '#e6fff0', stroke: '#2e8a4a', sw: 1.4 }));
-  s.push(path(`M${x - 6} ${y - 80}q-4 6 -2 12`, { stroke: '#c8ccd4', sw: 0.8 }));
-  s.push(ellipse(x + 1, y - 73, 3, 3.4, { fill: '#7a2a2a', stroke: INK, sw: 1 }));
-  return s.join('');
+/** Mrs Twigg sitting on the giant elephant's head, waving: the cast's `ride`
+ *  frame (96×164; her seat, the bottom of the skirt, at (48, 126) in it),
+ *  with the seat at (x, y) in room coordinates. Frame 1 has her "Wheee!"
+ *  mouth. Each frame has its own ids: never put the same frame twice into
+ *  one layer. */
+const RIDE = { seatX: 48, seatY: 126, s: 0.95 };
+function twiggRiding(x: number, y: number, f = 1): string {
+  return group(TWIGG_ACTOR.draw('front', 'ride', f), `translate(${n1(x - RIDE.seatX * RIDE.s)} ${n1(y - RIDE.seatY * RIDE.s)}) scale(${RIDE.s})`);
 }
 
 /** Mrs Twigg in mid-air, whisked up onto the giant's head: the riding figure
@@ -1041,12 +1024,12 @@ function twiggRiding(x: number, y: number): string {
  *  (TWIGG_FLY.seat.x, TWIGG_FLY.seat.y) inside it — on the head that is
  *  (TWIGG_SEAT.x, TWIGG_SEAT.y) in the room. */
 export const TWIGG_SEAT = { x: 770, y: 126 };
-export const TWIGG_FLY = { w: 84, h: 172, seat: { x: 42, y: 126 } };
+export const TWIGG_FLY = { w: 128, h: 172, seat: { x: 80, y: 126 } };
 export function twiggFlying(): string {
   const { x, y } = TWIGG_FLY.seat;
   // A few whoosh lines trailing behind her.
   const whoosh = path(`M${x - 20} ${y + 30}l-14 6M${x - 18} ${y + 14}l-16 2M${x - 16} ${y - 2}l-12 -2`, { stroke: '#fbf4dc', sw: 2.4, opacity: 0.9 });
-  return whoosh + twiggRiding(x, y);
+  return whoosh + twiggRiding(x, y, 0);
 }
 
 /** Kit's phone rings: comic ring marks and a RING! (a transient layer). */
@@ -1214,46 +1197,29 @@ export function peanutGiant(withTwigg: boolean, scared = withTwigg): string {
 
 /** Wanda, sitting calmly on her chair in the middle of it all — holding the
  *  mouse, once she has it (front view). */
-export const WANDA_BOX = { x: CL.wandaDesk - 40, y: CL.front.y - 96, w: 80, h: 100 };
+export const WANDA_BOX = { x: CL.wandaDesk - 40, y: CL.front.y - 112, w: 80, h: 118 };
+/** Seated Wanda from the cast (`wanda-sit`, front view: 64×114, her seat 30 px
+ *  above the frame bottom) at her room scale — baseScale 0.88 times the
+ *  classroom's scaling at the front row (y 412: 1.04). */
+const WANDA_SIT = { cx: 32, h: 114, s: 0.92 };
 export function wandaInRoom(withMouse: boolean): string {
   const s: string[] = [];
-  const skin = '#f6d8bc';
-  const hair = '#f1d36b';
-  // The chair (front view) and her legs.
-  s.push(path('M-20 -24L-22 0M20 -24L22 0', { stroke: INK, sw: 4.6 }) + path('M-20 -24L-22 0M20 -24L22 0', { stroke: METAL, sw: 2.4 }));
-  s.push(inked('M-24 -40H24V-26H-24Z', '#c8863e', 1.8));
-  s.push(inked('M-24 -30H24L22 -22H-22Z', '#b8763a', 1.6));
-  s.push(path('M-8 -28q0 10 -4 24M8 -28q0 10 4 24', { stroke: INK, sw: 7 }) + path('M-8 -28q0 10 -4 24M8 -28q0 10 4 24', { stroke: '#7a8088', sw: 4.6 }));
-  s.push(inked('M-18 0q0 -6 6 -6h4v6zM18 0q0 -6 -6 -6h-4v6z', '#1e1424', 1.2));
-  // Body: blazer, tie a bit too tight, calculator on its string.
-  s.push(inked('M-15 -26Q-17 -54 -11 -60Q0 -64 11 -60Q17 -54 15 -26Z', NAVY, 1.6));
-  s.push(path('M-4 -62l4 7l4 -7z', { fill: '#ffffff', stroke: INK, sw: 1 }) + path('M0 -57v12', { stroke: '#d8322a', sw: 2.6 }) + path('M0 -55v10', { stroke: '#f2c230', sw: 0.9, extra: 'stroke-dasharray="2 2"' }));
-  s.push(path('M-6 -60q-2 14 4 22M6 -60q2 14 -4 22', { stroke: INK, sw: 0.8 }) + inked('M-5 -40h10v12h-10z', '#4a5a6a', 1) + rect(-3.5, -38, 7, 3, { fill: '#cfe8c0' }));
-  // Plaits, head, shy smile.
-  for (const sx of [-1, 1]) {
-    s.push(inked(`M${sx * 9} -76q${sx * 8} 10 ${sx * 7} 30l${sx * -4} 2q${sx * -4} -16 ${sx * -8} -28z`, hair, 1.3));
-    s.push(circle(sx * 14, -44, 2.2, { fill: '#e8503a', stroke: INK, sw: 0.9 }));
-  }
-  s.push(circle(0, -74, 11, { fill: skin, stroke: INK, sw: 1.6 }));
-  s.push(path('M-11 -74Q-12 -88 0 -88Q12 -88 11 -74Q4 -82 0 -78Q-4 -82 -11 -74Z', { fill: hair, stroke: INK, sw: 1.3 }));
-  s.push(circle(-4, -74, 1.3, { fill: INK }) + circle(4, -74, 1.3, { fill: INK }));
-  s.push(path('M-3 -68q3 2 6 0', { stroke: INK, sw: 1.2 }));
-  s.push(circle(-7, -70, 1.8, { fill: '#f08a8a', opacity: 0.5 }) + circle(7, -70, 1.8, { fill: '#f08a8a', opacity: 0.5 }));
-  // Hands in her lap — or holding the mouse up, gently.
-  const arm = (d: string) => path(d, { stroke: INK, sw: 6.4 }) + path(d, { stroke: NAVY, sw: 4 });
+  // Her chair (front view): the back behind her, metal legs, the seat at her
+  // seat height (30 frame px × 0.92 above the floor).
+  const chair: string[] = [];
+  chair.push(inked('M-20 -62H20V-44H-20Z', '#c8863e', 1.8) + path('M-16 -44V-34M16 -44V-34', { stroke: INK, sw: 3.4 }) + path('M-16 -44V-34M16 -44V-34', { stroke: METAL, sw: 1.6 }));
+  chair.push(path('M-20 -24L-22 0M20 -24L22 0', { stroke: INK, sw: 4.6 }) + path('M-20 -24L-22 0M20 -24L22 0', { stroke: METAL, sw: 2.4 }));
+  chair.push(inked('M-24 -40H24V-26H-24Z', '#c8863e', 1.8));
+  chair.push(inked('M-24 -30H24L22 -22H-22Z', '#b8763a', 1.6));
+  s.push(group(chair, `scale(${CL.front.s + 0.1})`));
+  const k = WANDA_SIT.s;
+  s.push(group(WANDA_CAST[1].draw('front', 'idle', 0), `translate(${n1(-WANDA_SIT.cx * k)} ${n1(-WANDA_SIT.h * k)}) scale(${k})`));
   if (withMouse) {
-    s.push(arm('M-12 -54q-6 10 2 16M12 -54q6 10 -2 16'));
-    // The mouse: brown, round pink ears, a long tail, chocolate on its face.
-    s.push(path('M8 -44q14 4 12 16q-2 6 4 8', { stroke: '#e8a0a8', sw: 1.6 }));
-    s.push(inked('M-10 -42q0 -10 10 -10q10 0 10 10q-4 4 -10 4q-6 0 -10 -4z', '#8a5a3c', 1.3));
-    s.push(circle(-6, -53, 4, { fill: '#f4a6b8', stroke: INK, sw: 1.1 }) + circle(6, -53, 4, { fill: '#f4a6b8', stroke: INK, sw: 1.1 }));
-    s.push(circle(-3, -46, 1, { fill: INK }) + circle(3, -46, 1, { fill: INK }) + circle(0, -43, 1.3, { fill: '#e8607a' }));
-    s.push(path('M-1 -43l-8 -1M1 -43l8 -1', { stroke: INK, sw: 0.6 }) + circle(5, -41, 1.6, { fill: '#5a3418', opacity: 0.8 }));
-    s.push(circle(-6, -37, 3.2, { fill: skin, stroke: INK, sw: 1.1 }) + circle(6, -37, 3.2, { fill: skin, stroke: INK, sw: 1.1 }));
-  } else {
-    s.push(arm('M-12 -54q-4 14 4 22M12 -54q4 14 -4 22') + circle(-6, -31, 3.2, { fill: skin, stroke: INK, sw: 1.1 }) + circle(6, -31, 3.2, { fill: skin, stroke: INK, sw: 1.1 }));
+    // The mouse (the cast's, 64×34 with its feet at (32, 32)) sitting in her
+    // lap, between her hands.
+    s.push(group(MOUSE_ACTOR.draw('front', 'idle', 0), `translate(-32 -${n1(30 * k + 32)}) scale(1)`));
   }
-  return local(WANDA_BOX.x, WANDA_BOX.y, group(s, `translate(${CL.wandaDesk} ${CL.front.y}) scale(${CL.front.s + 0.1})`));
+  return local(WANDA_BOX.x, WANDA_BOX.y, group(s, `translate(${CL.wandaDesk} ${CL.front.y})`));
 }
 
 /** Far down the high street in the window: a giant elephant trotting to the
