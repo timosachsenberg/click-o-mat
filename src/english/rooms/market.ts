@@ -1,6 +1,5 @@
-import { engine } from '../../engine/Engine';
 import type { ScriptContext } from '../../engine/ScriptContext';
-import { Layer, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type RoomDef, type Vec2 } from '../../engine/types';
+import { Layer, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type RoomDef } from '../../engine/types';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { KITCHEN_DONE, devScene } from '../dev';
@@ -21,7 +20,9 @@ import {
   MK,
   PIGEON,
   PIGEON_FRAMES,
+  SIT_FEET,
   STATUE,
+  STATUE_BOX,
   STATUE_SIT,
   bag50Art,
   blinkArt,
@@ -34,6 +35,7 @@ import {
   ducksArt,
   farLayer,
   lightArt,
+  statueBox,
   statueSitting,
   statueStanding,
   streetLayer,
@@ -54,10 +56,10 @@ import {
  * - M3: buses 13 and 30 take turns at the stop (an ambient loop, module
  *   state, not flags); bus 30 takes Kit to school (`busTaken` → canteen).
  *
- * Peanut flying from Kit's hair into the bag and back is the `peanutonkit`
- * actor (a frame as tall as Kit, Peanut at its top) moved in an arc: its
- * feet stay low, so it sorts in front of the counter while it leaves Kit and
- * behind the bag as it dives in.
+ * Peanut jumping from Kit's hair into the bag and back is the tiny `peanut`
+ * actor. Its feet give its depth and size, so in the air it keeps them low
+ * (in front of the counter, then just behind the "50" bag, which sorts at the
+ * counter's front) and is drawn higher up by moving the sprite's origin.
  */
 
 const W = MK.w;
@@ -74,14 +76,28 @@ const BAGS_SPOT = { x: 626, y: 384 };
 const CROWD_SPOT = { x: 776, y: 400 };
 /** At the bus stop, just left of a stopped bus's front. */
 const BUS_SPOT = { x: 1338, y: 392 };
-/** Peanut's feet (peanutonkit) when he sits on the "50" bag's open top, and inside it. */
-const BAG_TOP_FEET = 300;
-const BAG_IN_FEET = 334;
 /** The bus layers wait off the right edge. */
 const BUS_OFF = 1640;
 /** The boat layer starts hidden behind the toy shop and ends behind the newsagent. */
 const BOAT_X0 = 886;
 const BOAT_X1 = 1356;
+
+/** The room's scaling band (also used to size Peanut in the air). */
+const SCALING = { yTop: 350, scaleTop: 0.9, yBottom: 445, scaleBottom: 1.1 };
+const scaleAt = (y: number): number =>
+  SCALING.scaleTop + (SCALING.scaleBottom - SCALING.scaleTop) * Math.min(1, Math.max(0, (y - SCALING.yTop) / (SCALING.yBottom - SCALING.yTop)));
+
+/** Where tiny Peanut's feet rest on Kit's hair: frame px from the top of her
+ *  frame (the cast's KIT_HAIR_TOP, ~44, plus how deep he sinks into the curls). */
+const KIT_SEAT = 50;
+/** The "50" bag's open top (Peanut's feet when he sits in it) and how deep he
+ *  goes to vanish inside it. */
+const BAG_RIM = 233;
+const BAG_DEEP = 270;
+/** Peanut's depth in the air: in front of the counter (it sorts at 349), and
+ *  behind the "50" bag (also 349) but in front of Mr Bellows (346). */
+const FRONT_OF_COUNTER = 352;
+const IN_BAG = 348;
 
 /** A voice actor's feet for a speech line ending at `bottom` (the blank voice
  *  frame is 120 high; its scale follows the room's scaling band). */
@@ -93,12 +109,13 @@ function vy(bottom: number): number {
 
 // ---- module state (staging only: never saved, reset on every visit) ---------------------
 
+type BusPhase = 'none' | 'arriving' | 'stopped' | 'leaving';
 const bus = {
   /** Bumped on room entry: a loop from an earlier visit stops. */
   visit: 0,
-  /** The bus at the stop (or arriving/leaving: `moving`). */
+  /** The bus at the stop, arriving or leaving (0: none). */
   here: 0 as 0 | 13 | 30,
-  moving: false,
+  phase: 'none' as BusPhase,
   /** Kit is getting on: the loop leaves the bus to the boarding scene. */
   boarding: false,
   /** A scene talks to the bus: it waits. */
@@ -109,7 +126,7 @@ const bus = {
 };
 
 /** Is a bus standing at the stop right now (0: none)? */
-const busStopped = (): 0 | 13 | 30 => (bus.here && !bus.moving ? bus.here : 0);
+const busStopped = (): 0 | 13 | 30 => (bus.phase === 'stopped' ? bus.here : 0);
 
 /** The boat layer while it passes (its hotspot follows it). */
 let boatObj: { x: number } | null = null;
@@ -136,6 +153,8 @@ const MONEY_FIRST = () => t('HEY! MONEY FIRST!', 'HEY! ERST DAS GELD!');
 const NO_WATER = () => t('No, Peanut! No water!', 'Nein, Peanut! Kein Wasser!');
 const HOW_MANY = () => t('HOW MANY?', 'WIE VIELE?');
 const NOT_FOR_BIRDS = () => t('No. These are for Peanut.', 'Nein. Die sind für Peanut.');
+const PAY_BELLOWS = t('I must pay Mr Bellows.', 'Ich muss Herrn Bellows bezahlen.');
+const STATION_CLOSED = t('The station is closed.', 'Die Station ist geschlossen.');
 
 // ---- staging helpers -------------------------------------------------------------------
 
@@ -156,23 +175,63 @@ function peanutAway(ctx: ScriptContext): void {
   ctx.place('peanutonkit', OFF, 400, 'down');
 }
 
-/** Move an actor along an arc: x straight, y up to `apexY` and down again. */
-async function jump(ctx: ScriptContext, id: string, to: Vec2, apexY: number, ms: number): Promise<void> {
-  const s = ctx.actor(id).sprite;
+/** Tiny Peanut in the air: the `peanut` actor with its feet — its depth and
+ *  size — at `depth`, but drawn with the feet at `feet`. */
+interface Air {
+  x: number;
+  feet: number;
+  depth: number;
+}
+
+function putAir(ctx: ScriptContext, a: Air): void {
+  const s = ctx.actor('peanut').sprite;
+  s.setPosition(a.x, a.depth);
+  s.setOrigin(0.5, 1 + (a.depth - a.feet) / (s.height * scaleAt(a.depth)));
+}
+
+/** Tween Peanut through the air: x and depth straight, his feet up to `apex`
+ *  and down again. */
+async function fly(ctx: ScriptContext, a: Air, to: Air, apex: number, ms: number): Promise<void> {
+  const onUpdate = () => putAir(ctx, a);
   await Promise.all([
-    ctx.tween(s, { x: to.x }, ms),
+    ctx.tween(a, { x: to.x, depth: to.depth, onUpdate }, ms),
     (async () => {
-      await ctx.tween(s, { y: apexY, ease: 'Quad.easeOut' }, ms * 0.5);
-      await ctx.tween(s, { y: to.y, ease: 'Quad.easeIn' }, ms * 0.5);
+      await ctx.tween(a, { feet: apex, ease: 'Quad.easeOut', onUpdate }, ms * 0.5);
+      await ctx.tween(a, { feet: to.feet, ease: 'Quad.easeIn', onUpdate }, ms * 0.5);
     })(),
   ]);
+  putAir(ctx, a);
+}
+
+/** Where Peanut sits on Kit's hair, as an Air position. */
+function kitSeat(ctx: ScriptContext): Air {
+  const p = ctx.player;
+  return { x: p.x, depth: p.y + 1, feet: p.y + 1 - (p.sprite.height - KIT_SEAT) * p.sprite.scaleY };
+}
+
+/** Peanut leaves Kit's hair: `peanutonkit` goes, the tiny `peanut` takes his place. */
+function launchFromKit(ctx: ScriptContext, facing: 'left' | 'right'): Air {
+  const a = kitSeat(ctx);
+  peanutAway(ctx);
+  ctx.place('peanut', a.x, a.depth, facing);
+  putAir(ctx, a);
+  ctx.animate('peanut', 'walk');
+  return a;
+}
+
+/** The tiny `peanut` off the stage again, its origin back at its feet. */
+function peanutGone(ctx: ScriptContext): void {
+  const pe = ctx.actor('peanut');
+  ctx.animate('peanut', null);
+  pe.sprite.setOrigin(0.5, 1);
+  ctx.place('peanut', OFF, 400, 'down');
 }
 
 /** Put the voices where their speakers are drawn, by state. */
 function placeVoices(ctx: ScriptContext): void {
   const parted = !!ctx.flag('crowdParted');
-  ctx.place('statue', MK.statue.x - (parted ? 4 : 0), vy(parted ? 252 : 132), 'down');
-  ctx.place('crowdvoice', parted ? 1226 : 944, vy(parted ? 194 : 258), 'down');
+  ctx.place('statue', parted ? SIT_FEET.x : MK.statue.x, vy(parted ? 268 : 162), 'down');
+  ctx.place('crowdvoice', parted ? 1226 : 944, vy(parted ? 194 : 262), 'down');
   ctx.place('peanutvoice', MK.bags.b50.x, vy(226), 'down');
   ctx.place('mumvoice', MK.bus.x + 60, vy(180), 'down');
   ctx.place('drivervoice', MK.bus.x + 60, vy(180), 'down');
@@ -196,13 +255,21 @@ async function escapeScene(ctx: ScriptContext): Promise<void> {
   await ctx.say('peanutonkit', t('Sniff, sniff…', 'Schnupper, schnupper …'));
   await ctx.animate('peanutonkit', 'toot');
   await ctx.say('peanutonkit', t('TOOT!', 'TÖRÖÖ!'));
-  await ctx.animate('peanutonkit', null);
   // Out of her hair, over the counter, head first into the "50" bag.
-  const p = ctx.player;
-  ctx.face('player', p.x < MK.bags.b50.x ? 'right' : 'left');
-  await jump(ctx, 'peanutonkit', { x: MK.bags.b50.x, y: BAG_TOP_FEET }, Math.min(p.y - 120, 250), 950);
-  await ctx.tween(ctx.actor('peanutonkit').sprite, { y: BAG_IN_FEET, ease: 'Quad.easeIn' }, 240);
-  peanutAway(ctx);
+  const bx = MK.bags.b50.x;
+  const dir = ctx.player.x < bx ? 'right' : 'left';
+  const a = launchFromKit(ctx, dir);
+  const turn = (async () => {
+    await ctx.wait(160);
+    ctx.face('player', dir);
+  })();
+  await fly(ctx, a, { x: bx, feet: BAG_RIM, depth: FRONT_OF_COUNTER }, Math.min(a.feet, BAG_RIM) - 30, 950);
+  await turn;
+  // In he goes: behind the bag's front, and down.
+  a.depth = IN_BAG;
+  putAir(ctx, a);
+  await ctx.tween(a, { feet: BAG_DEEP, ease: 'Quad.easeIn', onUpdate: () => putAir(ctx, a) }, 280);
+  peanutGone(ctx);
   ctx.removeItem('peanut');
   ctx.setFlag('peanutEscaped');
   await ctx.repaint();
@@ -218,15 +285,27 @@ async function buyScene(ctx: ScriptContext): Promise<void> {
   ctx.sfx('pickup');
   await ctx.wait(300);
   // The bag opens — out pops Peanut, cheeks full of peanuts.
-  ctx.place('peanutonkit', MK.bags.b50.x, BAG_IN_FEET, 'down');
-  const s = ctx.actor('peanutonkit').sprite;
-  await ctx.tween(s, { y: BAG_TOP_FEET - 6, ease: 'Back.easeOut' }, 320);
-  await ctx.animate('peanutonkit', 'toot');
-  await ctx.say('peanutonkit', TOOT());
-  await ctx.animate('peanutonkit', null);
+  const bx = MK.bags.b50.x;
   const p = ctx.player;
+  ctx.face('player', p.x < bx ? 'right' : 'left');
+  const a: Air = { x: bx, depth: IN_BAG, feet: BAG_DEEP };
+  ctx.place('peanut', bx, IN_BAG, p.x < bx ? 'left' : 'right');
+  putAir(ctx, a);
+  await ctx.tween(a, { feet: BAG_RIM - 4, ease: 'Back.easeOut', onUpdate: () => putAir(ctx, a) }, 380);
+  putAir(ctx, a);
+  ctx.place('peanutvoice', bx, vy(BAG_RIM - 34), 'down');
+  await ctx.animate('peanut', 'toot');
+  await ctx.say('peanutvoice', TOOT());
+  ctx.place('peanutvoice', bx, vy(226), 'down');
+  // Back onto Kit's hair.
+  ctx.animate('peanut', 'walk');
   ctx.face('player', 'down');
-  await jump(ctx, 'peanutonkit', { x: p.x, y: p.y + 1 }, 236, 950);
+  a.depth = FRONT_OF_COUNTER;
+  putAir(ctx, a);
+  const seat = kitSeat(ctx);
+  await fly(ctx, a, seat, Math.min(seat.feet, BAG_RIM) - 30, 950);
+  peanutGone(ctx);
+  peanutOnKit(ctx);
   ctx.addItem('peanut', { silent: true });
   ctx.addItem('peanuts');
   ctx.setFlag('peanutBought');
@@ -241,20 +320,29 @@ async function crowdScene(ctx: ScriptContext): Promise<void> {
   peanutOnKit(ctx);
   await ctx.wait(200);
   await ctx.playerSay(t('Peanut… look! A MOUSE!', 'Peanut … schau! Eine MAUS!'));
-  await ctx.animate('peanutonkit', 'toot');
-  ctx.shake(1500, 0.02);
-  ctx.sfx('thunder');
+  // The crowd stops swaying: a sway tween still running would pull the
+  // halves back while they part.
   crowdStaged = true;
   const l = ctx.layerObj('crowdL');
   const r = ctx.layerObj('crowdR');
+  for (const o of [l, r]) for (const tw of ctx.scene.tweens.getTweensOf(o)) tw.complete();
+  l.setPosition(CROWD_L.x, CROWD_L.y);
+  r.setPosition(CROWD_R.x, CROWD_R.y);
   const st = ctx.layerObj('statue');
   const sit = ctx.layerObj('statueSit');
-  // The crowd jumps apart like a curtain; the silver man topples off his box.
+  await ctx.animate('peanutonkit', 'toot');
+  ctx.shake(1500, 0.02);
+  ctx.sfx('thunder');
+  // The crowd jumps apart like a curtain; the silver man topples off his box
+  // (turning round his feet).
+  st.setOrigin((MK.statue.x - STATUE.x) / STATUE.w, (MK.statue.box - STATUE.y) / STATUE.h).setPosition(MK.statue.x, MK.statue.box);
   const parting = Promise.all([
-    ctx.tween(l, { x: CROWD_L.x - 90, y: CROWD_L.y - 14, ease: 'Back.easeOut' }, 520),
-    ctx.tween(r, { x: CROWD_R.x + 110, y: CROWD_R.y - 14, ease: 'Back.easeOut' }, 520),
+    ctx.tween(l, { x: CROWD_L.x - 26, ease: 'Back.easeOut' }, 460),
+    ctx.tween(r, { x: CROWD_R.x + 64, ease: 'Back.easeOut' }, 460),
+    ctx.tween(l, { y: CROWD_L.y - 16, ease: 'Quad.easeOut', yoyo: true }, 200),
+    ctx.tween(r, { y: CROWD_R.y - 16, ease: 'Quad.easeOut', yoyo: true }, 200),
     (async () => {
-      await ctx.tween(st, { angle: 10, x: STATUE.x + 30, y: STATUE.y - 6, ease: 'Quad.easeIn' }, 300);
+      await ctx.tween(st, { angle: 16, x: MK.statue.x + 14, y: MK.statue.box + 10, ease: 'Quad.easeIn' }, 320);
       sit.setVisible(true).setAlpha(0);
       await Promise.all([ctx.tween(st, { alpha: 0 }, 160), ctx.tween(sit, { alpha: 1 }, 160)]);
     })(),
@@ -262,18 +350,25 @@ async function crowdScene(ctx: ScriptContext): Promise<void> {
   await ctx.say('peanutonkit', t('TOOOOOOT!', 'TÖRÖÖÖÖÖÖ!'));
   await parting;
   await ctx.animate('peanutonkit', null);
-  ctx.place('statue', MK.statue.x - 4, vy(252), 'down');
+  ctx.place('statue', SIT_FEET.x, vy(268), 'down');
   await ctx.say('statue', t('I moved! Oh no, I moved!', 'Ich hab mich bewegt! Oh nein, ich hab mich bewegt!'));
   await ctx.say('crowdvoice', t('An elephant?! Where?', 'Ein Elefant?! Wo?'));
   await ctx.say('crowdvoice', t('In the canal!', 'Im Kanal!'));
-  // Off they run, to the bridge.
+  // Off they run, to the bridge: right, out of the picture, then they are
+  // on the bridge (`crowdbridge`).
+  const right = ctx.scene.cameras.main.worldView.right;
+  const hop = (o: typeof l, y: number) => ctx.tween(o, { y: y - 8, ease: 'Sine.easeOut', yoyo: true, repeat: 3 }, 150);
   await Promise.all([
-    ctx.tween(l, { x: CROWD_L.x + 380, alpha: 0, ease: 'Quad.easeIn' }, 900),
-    ctx.tween(r, { x: CROWD_R.x + 420, alpha: 0, ease: 'Quad.easeIn' }, 800),
+    ctx.tween(l, { x: Math.max(CROWD_L.x + 420, right + 10), ease: 'Quad.easeIn' }, 1250),
+    ctx.tween(r, { x: Math.max(CROWD_R.x + 300, right + 10), ease: 'Quad.easeIn' }, 1050),
+    hop(l, CROWD_L.y),
+    hop(r, CROWD_R.y),
   ]);
   ctx.setFlag('crowdParted');
   ctx.layerObj('crowdbridge').setAlpha(0);
   await ctx.repaint();
+  l.setPosition(CROWD_L.x, CROWD_L.y);
+  r.setPosition(CROWD_R.x, CROWD_R.y);
   crowdStaged = false;
   await ctx.tween(ctx.layerObj('crowdbridge'), { alpha: 1 }, 500);
   placeVoices(ctx);
@@ -294,37 +389,36 @@ const busLayer = (n: 13 | 30): string => (n === 13 ? 'bus13' : 'bus30');
 /** Off it goes: left along the road, then down round the bend. */
 async function busLeave(ctx: ScriptContext, n: 13 | 30, skippable: boolean): Promise<void> {
   const o = ctx.layerObj(busLayer(n));
+  bus.phase = 'leaving';
   await ctx.tween(o, { x: MK.bus.x - 150, ease: 'Quad.easeIn' }, 1100, { skippable });
   await ctx.tween(o, { x: MK.bus.x - 340, y: MK.bus.y + 250, ease: 'Sine.easeIn' }, 850, { skippable });
   o.setPosition(BUS_OFF, MK.bus.y);
 }
 
-/** One bus: in, eight seconds at the stop (longer while Kit is busy at it), out. */
+/** One bus: in, eight seconds at the stop (longer while Kit is busy at it or
+ *  on her way to it), out. */
 async function busCycle(ctx: ScriptContext): Promise<void> {
   const visit = bus.visit;
   const alive = () => visit === bus.visit && ctx.state.currentRoom === 'market';
-  if (bus.here || bus.moving || bus.boarding) return;
+  if (bus.here || bus.boarding) return;
   const n = bus.next;
   const o = ctx.layerObj(busLayer(n));
   o.setPosition(BUS_OFF, MK.bus.y);
   bus.here = n;
-  bus.moving = true;
-  const callMum =
-    n === 30 && !bus.mumCalled && !ctx.flag('crowdParted') && !ctx.busy && !engine.dialogMode && !engine.menuOpen;
-  if (callMum) {
+  bus.phase = 'arriving';
+  if (n === 30 && !bus.mumCalled && !ctx.flag('crowdParted') && !ctx.busy) {
     // Mum looks for Kit at the stop — and can't see her behind the crowd.
     bus.mumCalled = true;
     await ctx.cutscene(async (c) => {
       c.player.stop();
       await Promise.all([c.panCamera(1300, undefined, 1500), c.tween(o, { x: MK.bus.x, ease: 'Quad.easeOut' }, 2200)]);
-      bus.moving = false;
+      bus.phase = 'stopped';
       await c.say('mumvoice', t('Kit? KIT?', 'Kit? KIT?'));
       await c.wait(400);
       await c.say('mumvoice', t('… No Kit. Bye!', '… Kein Kit. Tschüss!'));
-      bus.moving = true;
       await Promise.all([busLeave(c, 30, true), c.playerSay(t('Mum! MUM!', 'Mama! MAMA!'))]);
       bus.here = 0;
-      bus.moving = false;
+      bus.phase = 'none';
       await c.followPlayer();
       await c.playerSay(t("… She can't see me. The crowd!", '… Sie sieht mich nicht. Die Menschenmenge!'));
     });
@@ -333,27 +427,38 @@ async function busCycle(ctx: ScriptContext): Promise<void> {
   }
   await ctx.tween(o, { x: MK.bus.x, ease: 'Quad.easeOut' }, 2200, { skippable: false });
   if (!alive()) return;
-  bus.moving = false;
+  bus.phase = 'stopped';
+  // It waits while Kit is busy at the stop, or busy walking towards it.
   let waited = 0;
-  // It waits for Kit while she is busy at the stop, or on her way there.
-  const kitComing = () =>
-    ctx.busy && !!ctx.flag('crowdParted') && (ctx.player.x > 1100 || (engine.interruptible && ctx.player.x > 760));
-  while (waited < 8000 || bus.hold > 0 || kitComing()) {
+  let lastX = ctx.player.x;
+  for (;;) {
+    const x = ctx.player.x;
+    const coming = ctx.busy && !!ctx.flag('crowdParted') && (x > 1100 || x > lastX + 0.5);
+    lastX = x;
+    if (waited >= 8000 && bus.hold === 0 && !coming) break;
     await pause(ctx, 250);
     waited += 250;
     if (!alive() || bus.boarding) return;
   }
-  bus.moving = true;
   await busLeave(ctx, n, false);
   if (!alive()) return;
   bus.here = 0;
-  bus.moving = false;
+  bus.phase = 'none';
   bus.next = n === 13 ? 30 : 13;
 }
 
 async function useBus(ctx: ScriptContext): Promise<void> {
   if (!ctx.flag('crowdParted')) {
     await ctx.playerSay(t("I can't get past the crowd.", 'Ich komme nicht an der Menschenmenge vorbei.'));
+    return;
+  }
+  if (bus.phase === 'arriving') {
+    // It's pulling in: Kit waits for it to stop.
+    await ctx.playerSay(t("Wait! It's coming.", 'Warte! Er kommt gleich.'));
+    for (let i = 0; i < 20 && bus.phase === 'arriving'; i++) await pause(ctx, 150);
+  }
+  if (bus.phase === 'leaving') {
+    await ctx.playerSay(t("Too late. It's leaving.", 'Zu spät. Er fährt weg.'));
     return;
   }
   const n = busStopped();
@@ -386,7 +491,6 @@ async function useBus(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo('player', MK.bus.x + 70, 390);
   ctx.player.sprite.setAlpha(0);
   ctx.setFlag('busTaken');
-  bus.moving = true;
   await ctx.wait(400);
   await busLeave(ctx, 30, true);
   await ctx.goToRoom('canteen', 'yard');
@@ -405,7 +509,7 @@ const BELLOWS_NODES: Record<string, DialogNode> = {
     choices: [
       { text: t('Hello!', 'Hallo!'), script: bellowsSays('HELLO! PEANUTS! APPLES! BANANAS!', 'HALLO! ERDNÜSSE! ÄPFEL! BANANEN!') },
       {
-        text: t('My elephant is in your peanuts!', 'Mein Elefant ist in Ihren Erdnüssen!'),
+        text: t('My elephant is in your peanuts!', 'Mein Elefant ist in deinen Erdnüssen!'),
         if: escapedNotBought,
         script: bellowsSays('AN ELEPHANT? IN MY PEANUTS? HA HA HA! VERY FUNNY!', 'EIN ELEFANT? IN MEINEN ERDNÜSSEN? HA HA HA! SEHR LUSTIG!'),
       },
@@ -414,7 +518,7 @@ const BELLOWS_NODES: Record<string, DialogNode> = {
         script: bellowsSays('TWENTY! FIFTY! ONE HUNDRED!', 'ZWANZIG! FÜNFZIG! HUNDERT!'),
       },
       {
-        text: t('Why are you so loud?', 'Warum sind Sie so laut?'),
+        text: t('Why are you so loud?', 'Warum bist du so laut?'),
         script: bellowsSays("LOUD? ME? I'M NOT LOUD! I'M HAPPY!", 'LAUT? ICH? ICH BIN NICHT LAUT! ICH BIN FRÖHLICH!'),
       },
       {
@@ -579,6 +683,13 @@ function pigeonHotspot(pg: Pigeon): HotspotDef {
   };
 }
 
+/** Coins and peanut bags: Mr Bellows sells them, Kit doesn't just take them. */
+const payFirst = { use: { fiftypence: PAY_BELLOWS }, give: { fiftypence: PAY_BELLOWS } };
+
+/** Mr Bellows' body above the counter (he never moves: a rect, so the apples
+ *  in front of him stay clickable). */
+const BELLOWS_RECT = { x: 482, y: 222, w: 84, h: 74 };
+
 const hotspots: HotspotDef[] = [
   // -- left: home --
   {
@@ -625,95 +736,12 @@ const hotspots: HotspotDef[] = [
       lookat: t("Mr Bellows' stall. Apples, bananas and peanuts.", 'Der Stand von Herrn Bellows. Äpfel, Bananen und Erdnüsse.'),
       pickup: moneyFirst,
     },
-  },
-  {
-    id: 'bananas',
-    name: t('bananas', 'Bananen'),
-    rect: { x: MK.bananas.x, y: MK.bananas.y, w: MK.bananas.w, h: MK.bananas.h },
-    walkTo: { x: 352, y: 384 },
-    facing: 'up',
-    on: {
-      lookat: t('Bananas. A banana for my lunch?', 'Bananen. Eine Banane fürs Mittagessen?'),
-      pickup: moneyFirst,
-    },
-  },
-  {
-    id: 'apples',
-    name: t('apples', 'Äpfel'),
-    rect: { x: MK.apples.x, y: MK.apples.y, w: MK.apples.w, h: MK.apples.h },
-    walkTo: { x: 444, y: 384 },
-    facing: 'up',
-    on: {
-      lookat: t('Red apples. Fifty p.', 'Rote Äpfel. Fünfzig Pence.'),
-      pickup: moneyFirst,
-    },
-  },
-  {
-    id: 'sign',
-    name: t('sign', 'Schild'),
-    rect: { x: MK.sign.x, y: MK.sign.y, w: MK.sign.w, h: MK.sign.h },
-    on: {
-      lookat: t("'PEANUTS: twenty p, fifty p, one pound.'", '„ERDNÜSSE: zwanzig Pence, fünfzig Pence, ein Pfund.“'),
-    },
-  },
-  {
-    id: 'bag20',
-    name: t('bag "20"', 'Tüte „20“'),
-    rect: { x: MK.bags.b20.x - 22, y: MK.stall.counter - 8 - MK.bags.b20.h - 4, w: 44, h: MK.bags.b20.h + 8 },
-    walkTo: BAGS_SPOT,
-    facing: 'up',
-    on: {
-      lookat: t("A small bag. 'Twenty peanuts. Twenty p.'", 'Eine kleine Tüte. „Zwanzig Erdnüsse. Zwanzig Pence.“'),
-      pickup: moneyFirst,
-      open: moneyFirst,
-    },
-  },
-  {
-    id: 'bag50',
-    name: t('bag "50"', 'Tüte „50“'),
-    rect: { x: MK.bags.b50.x - 24, y: MK.stall.counter - 8 - MK.bags.b50.h - 6, w: 48, h: MK.bags.b50.h + 10 },
-    walkTo: BAGS_SPOT,
-    facing: 'up',
-    visible: (s) => !s.getFlag('peanutBought'),
-    on: {
-      lookat: async (ctx) => {
-        if (!ctx.flag('peanutEscaped')) {
-          await ctx.playerSay(t("'Fifty peanuts. Fifty p.'", '„Fünfzig Erdnüsse. Fünfzig Pence.“'));
-          return;
-        }
-        await ctx.playerSay(t("'Fifty peanuts.' It's moving! And it says 'toot'!", '„Fünfzig Erdnüsse.“ Sie bewegt sich! Und sie macht „töröö“!'));
-        if (ctx.easyMode) {
-          await ctx.playerSay(t("It's moving! It's bag fifty. Let's say 'fifty' to Mr Bellows!", 'Sie bewegt sich! Das ist die Tüte fünfzig. Lass uns zu Herrn Bellows „fifty“ sagen!'));
-        }
-      },
-      pickup: moneyFirst,
-      open: moneyFirst,
-      talkto: async (ctx) => {
-        if (!ctx.flag('peanutEscaped')) {
-          await ctx.playerSay(t("It's a bag. Bags don't talk.", 'Das ist eine Tüte. Tüten reden nicht.'));
-          return;
-        }
-        await ctx.playerSay(t('Peanut? Are you in there?', 'Peanut? Bist du da drin?'));
-        await ctx.say('peanutvoice', TOOT());
-      },
-    },
-  },
-  {
-    id: 'bag100',
-    name: t('bag "100"', 'Tüte „100“'),
-    rect: { x: MK.bags.b100.x - 27, y: MK.stall.counter - 8 - MK.bags.b100.h - 6, w: 54, h: MK.bags.b100.h + 10 },
-    walkTo: BAGS_SPOT,
-    facing: 'up',
-    on: {
-      lookat: t("A big bag. 'One hundred peanuts. One pound.'", 'Eine große Tüte. „Hundert Erdnüsse. Ein Pfund.“'),
-      pickup: moneyFirst,
-      open: moneyFirst,
-    },
+    onItem: payFirst,
   },
   {
     id: 'bellows',
     name: t('Mr Bellows', 'Herr Bellows'),
-    actor: 'bellows',
+    rect: BELLOWS_RECT,
     walkTo: BELLOWS_SPOT,
     facing: 'right',
     defaultVerb: 'talkto',
@@ -745,14 +773,106 @@ const hotspots: HotspotDef[] = [
     },
   },
   {
+    id: 'bananas',
+    name: t('bananas', 'Bananen'),
+    rect: { x: MK.bananas.x, y: MK.bananas.y, w: MK.bananas.w, h: MK.bananas.h },
+    walkTo: { x: 352, y: 384 },
+    facing: 'up',
+    on: {
+      lookat: t('Bananas. A banana for my lunch?', 'Bananen. Eine Banane fürs Mittagessen?'),
+      pickup: moneyFirst,
+    },
+    onItem: payFirst,
+  },
+  {
+    id: 'apples',
+    name: t('apples', 'Äpfel'),
+    rect: { x: MK.apples.x, y: MK.apples.y, w: MK.apples.w, h: MK.apples.h },
+    walkTo: { x: 444, y: 384 },
+    facing: 'up',
+    on: {
+      lookat: t('Red apples. Fifty p.', 'Rote Äpfel. Fünfzig Pence.'),
+      pickup: moneyFirst,
+    },
+    onItem: payFirst,
+  },
+  {
+    id: 'sign',
+    name: t('sign', 'Schild'),
+    rect: { x: MK.sign.x, y: MK.sign.y, w: MK.sign.w, h: MK.sign.h },
+    on: {
+      lookat: t("'PEANUTS: twenty p, fifty p, one pound.'", '„ERDNÜSSE: zwanzig Pence, fünfzig Pence, ein Pfund.“'),
+    },
+  },
+  {
+    id: 'bag20',
+    name: t('bag "20"', 'Tüte „20“'),
+    rect: { x: MK.bags.b20.x - 22, y: MK.stall.counter - 8 - MK.bags.b20.h - 4, w: 44, h: MK.bags.b20.h + 8 },
+    walkTo: BAGS_SPOT,
+    facing: 'up',
+    on: {
+      lookat: t("A small bag. 'Twenty peanuts. Twenty p.'", 'Eine kleine Tüte. „Zwanzig Erdnüsse. Zwanzig Pence.“'),
+      pickup: moneyFirst,
+      open: moneyFirst,
+    },
+    onItem: payFirst,
+  },
+  {
+    id: 'bag50',
+    name: t('bag "50"', 'Tüte „50“'),
+    rect: { x: MK.bags.b50.x - 24, y: MK.stall.counter - 8 - MK.bags.b50.h - 6, w: 48, h: MK.bags.b50.h + 10 },
+    walkTo: BAGS_SPOT,
+    facing: 'up',
+    visible: (s) => !s.getFlag('peanutBought'),
+    on: {
+      lookat: async (ctx) => {
+        if (!ctx.flag('peanutEscaped')) {
+          await ctx.playerSay(t("'Fifty peanuts. Fifty p.'", '„Fünfzig Erdnüsse. Fünfzig Pence.“'));
+          return;
+        }
+        await ctx.playerSay(t("'Fifty peanuts.' It's moving! And it says 'toot'!", '„Fünfzig Erdnüsse.“ Sie bewegt sich! Und sie macht „töröö“!'));
+        if (ctx.easyMode) {
+          await ctx.playerSay(t("Peanut is in there! It's bag fifty. Let's say 'fifty' to Mr Bellows!", 'Peanut ist da drin! Das ist die Tüte fünfzig. Lass uns zu Herrn Bellows „fifty“ sagen!'));
+        }
+      },
+      pickup: moneyFirst,
+      open: moneyFirst,
+      talkto: async (ctx) => {
+        if (!ctx.flag('peanutEscaped')) {
+          await ctx.playerSay(t("It's a bag. Bags don't talk.", 'Das ist eine Tüte. Tüten reden nicht.'));
+          return;
+        }
+        await ctx.playerSay(t('Peanut? Are you in there?', 'Peanut? Bist du da drin?'));
+        await ctx.say('peanutvoice', TOOT());
+      },
+    },
+    onItem: payFirst,
+  },
+  {
+    id: 'bag100',
+    name: t('bag "100"', 'Tüte „100“'),
+    rect: { x: MK.bags.b100.x - 27, y: MK.stall.counter - 8 - MK.bags.b100.h - 6, w: 54, h: MK.bags.b100.h + 10 },
+    walkTo: BAGS_SPOT,
+    facing: 'up',
+    on: {
+      lookat: t("A big bag. 'One hundred peanuts. One pound.'", 'Eine große Tüte. „Hundert Erdnüsse. Ein Pfund.“'),
+      pickup: moneyFirst,
+      open: moneyFirst,
+    },
+    onItem: payFirst,
+  },
+  {
     id: 'flowers',
     name: t('flowers', 'Blumen'),
-    rect: { x: MK.flowers.x0, y: 262, w: MK.flowers.x1 - MK.flowers.x0, h: MK.pave - 262 + 6 },
+    rect: { x: MK.flowers.x0, y: 262, w: MK.flowers.x1 - MK.flowers.x0, h: MK.pave - 262 + 12 },
     walkTo: { x: 748, y: 372 },
     facing: 'up',
     on: {
       lookat: t('Flowers. Very nice.', 'Blumen. Sehr schön.'),
       pickup: t("They aren't mine.", 'Die gehören mir nicht.'),
+    },
+    onItem: {
+      use: { peanut: peanutAt(TOOT, 'Yes, Peanut. They smell nice.', 'Ja, Peanut. Die riechen gut.') },
     },
   },
   // -- the toy shop, the crowd, the silver man --
@@ -797,13 +917,14 @@ const hotspots: HotspotDef[] = [
         fiftypence: async (ctx) => {
           await ctx.say('crowdvoice', t("Shhh! We're watching!", 'Pssst! Wir schauen zu!'));
         },
+        peanuts: NOT_FOR_BIRDS(),
       },
     },
   },
   {
     id: 'statue',
     name: t('silver man', 'Silbermann'),
-    rect: { x: MK.statue.x - 34, y: STATUE.y - 8, w: 68, h: MK.statue.box - STATUE.y - 26 },
+    rect: { x: MK.statue.x - 24, y: STATUE.y + 16, w: 48, h: MK.statue.box - STATUE.y - 16 },
     walkTo: CROWD_SPOT,
     facing: 'right',
     visible: (s) => !s.getFlag('crowdParted'),
@@ -816,13 +937,15 @@ const hotspots: HotspotDef[] = [
     onItem: {
       give: {
         fiftypence: statueWhispers('(whispers) No, keep it. Buy something nice.', '(flüstert) Nein, behalt es. Kauf dir was Schönes.'),
+        peanuts: t("He doesn't eat. He's silver!", 'Er isst nicht. Er ist silbern!'),
       },
+      use: { peanut: peanutAt(() => t('Toot?', 'Töröö?'), "Shhh, Peanut! He's working.", 'Pssst, Peanut! Er arbeitet.') },
     },
   },
   {
     id: 'statueSit',
     name: t('silver man', 'Silbermann'),
-    rect: { x: STATUE_SIT.x - 6, y: STATUE_SIT.y + 8, w: STATUE_SIT.w + 12, h: STATUE_SIT.h - 6 },
+    rect: { x: 842, y: 276, w: 166, h: 80 },
     walkTo: { x: 930, y: 372 },
     facing: 'up',
     visible: (s) => !!s.getFlag('crowdParted'),
@@ -834,26 +957,28 @@ const hotspots: HotspotDef[] = [
     onItem: {
       give: {
         fiftypence: statueWhispers('(whispers) No, keep it. Buy something nice.', '(flüstert) Nein, behalt es. Kauf dir was Schönes.'),
+        peanuts: t("He doesn't eat. He's silver!", 'Er isst nicht. Er ist silbern!'),
       },
+      use: { peanut: peanutAt(() => t('Toot?', 'Töröö?'), "Shhh, Peanut! He's on a break.", 'Pssst, Peanut! Er macht Pause.') },
     },
   },
   // -- the canal --
   {
     id: 'underground',
     name: t('Underground station', 'U-Bahn-Station'),
-    rect: { x: MK.station.x, y: MK.station.y, w: MK.station.w, h: 50 },
+    rect: { x: MK.station.x, y: MK.station.y, w: MK.station.w, h: 74 },
     walkTo: { x: 1270, y: 368 },
     facing: 'up',
     on: {
       lookat: t("The Underground station. 'Closed today. Sorry!' Well… next time.", 'Die U-Bahn-Station. „Heute geschlossen. Tut uns leid!“ Na ja … nächstes Mal.'),
-      open: t("It's closed.", 'Geschlossen.'),
-      use: t("It's closed.", 'Geschlossen.'),
+      open: STATION_CLOSED,
+      use: STATION_CLOSED,
     },
   },
   {
     id: 'canal',
     name: t('canal', 'Kanal'),
-    rect: { x: MK.gap.x0, y: MK.bridge.crown + 6, w: MK.gap.x1 - MK.gap.x0, h: MK.water.near + 8 - MK.bridge.crown - 6 },
+    rect: { x: MK.gap.x0, y: 290, w: MK.gap.x1 - MK.gap.x0, h: MK.water.near + 8 - 290 },
     walkTo: { x: 1226, y: 366 },
     facing: 'up',
     on: {
@@ -862,10 +987,23 @@ const hotspots: HotspotDef[] = [
     onItem: { use: { peanut: noWater } },
   },
   {
+    id: 'bridge',
+    name: t('bridge', 'Brücke'),
+    rect: { x: MK.bridge.x0, y: MK.bridge.crown - 4, w: MK.bridge.x1 - MK.bridge.x0, h: 290 - MK.bridge.crown + 4 },
+    walkTo: { x: 1226, y: 366 },
+    facing: 'up',
+    on: {
+      lookat: t('An old bridge over the canal.', 'Eine alte Brücke über den Kanal.'),
+      use: t("No time. I'm late!", 'Keine Zeit. Ich bin spät dran!'),
+    },
+  },
+  {
     id: 'people',
     name: t('people', 'Leute'),
-    rect: { x: BRIDGE_PEOPLE.x + 12, y: 212, w: BRIDGE_PEOPLE.w - 24, h: 52 },
-    walkTo: { x: 1226, y: 366 },
+    // The main group, left of the station's door (the two on the right are
+    // just part of the bridge).
+    rect: { x: BRIDGE_PEOPLE.x + 8, y: 212, w: 140, h: 52 },
+    walkTo: { x: 1180, y: 366 },
     facing: 'up',
     visible: (s) => !!s.getFlag('crowdParted'),
     on: {
@@ -874,6 +1012,27 @@ const hotspots: HotspotDef[] = [
         await ctx.playerSay(t('Excuse me…', 'Entschuldigung …'));
         await ctx.say('crowdvoice', t("Shhh! We're looking for an elephant!", 'Pssst! Wir suchen einen Elefanten!'));
       },
+    },
+    onItem: { give: { peanuts: NOT_FOR_BIRDS() } },
+  },
+  {
+    // Before the boat: it passes in front of the ducks, and its hotspot wins.
+    id: 'ducks',
+    name: t('ducks', 'Enten'),
+    rect: { x: DUCKS.x + 2, y: DUCKS.y - 4, w: DUCKS.w - 6, h: DUCKS.h + 6 },
+    walkTo: { x: 1226, y: 366 },
+    facing: 'up',
+    on: {
+      lookat: t('Ducks.', 'Enten.'),
+      talkto: async (ctx) => {
+        await ctx.playerSay(t("Sorry, I'm late!", 'Entschuldigung, dass ich zu spät komme!'));
+        await ctx.wait(400);
+        await ctx.playerSay(t('"Quack."', '„Quak.“'));
+      },
+    },
+    onItem: {
+      give: { peanuts: NOT_FOR_BIRDS() },
+      use: { peanut: noWater },
     },
   },
   {
@@ -897,52 +1056,13 @@ const hotspots: HotspotDef[] = [
     },
     onItem: { use: { peanut: noWater } },
   },
-  {
-    id: 'ducks',
-    name: t('ducks', 'Enten'),
-    rect: { x: DUCKS.x - 4, y: DUCKS.y - 8, w: DUCKS.w + 8, h: DUCKS.h + 12 },
-    walkTo: { x: 1226, y: 366 },
-    facing: 'up',
-    on: {
-      lookat: t('Ducks.', 'Enten.'),
-      talkto: async (ctx) => {
-        await ctx.playerSay(t("Sorry, I'm late!", 'Entschuldigung, dass ich zu spät komme!'));
-        await ctx.wait(400);
-        await ctx.playerSay(t('"Quack."', '„Quak.“'));
-      },
-    },
-    onItem: {
-      give: { peanuts: NOT_FOR_BIRDS() },
-      use: { peanut: noWater },
-    },
-  },
   // -- the bus stop --
-  {
-    id: 'bus',
-    name: t('bus', 'Bus'),
-    rect: { x: 1380, y: 180, w: 220, h: 240 },
-    walkTo: BUS_SPOT,
-    facing: 'right',
-    defaultVerb: 'use',
-    on: {
-      lookat: async (ctx) => {
-        const n = busStopped();
-        if (n === 13) await ctx.playerSay(t('Bus number thirteen.', 'Bus Nummer dreizehn.'));
-        else if (n === 30) await ctx.playerSay(t("Bus number thirty! That's Mum's bus!", 'Bus Nummer dreißig! Das ist Mamas Bus!'));
-        else await ctx.playerSay(t("No bus now. Let's wait.", 'Gerade kein Bus. Lass uns warten.'));
-      },
-      use: useBus,
-      open: useBus,
-      talkto: useBus,
-    },
-  },
   {
     id: 'shelter',
     name: t('bus stop', 'Bushaltestelle'),
     rect: { x: MK.stop.shelter.x, y: 190, w: MK.stop.shelter.w, h: MK.pave - 190 + 4 },
     walkTo: BUS_SPOT,
     facing: 'right',
-    visible: () => !bus.here,
     on: { lookat: async (ctx) => lookBusStop(ctx) },
   },
   {
@@ -952,6 +1072,33 @@ const hotspots: HotspotDef[] = [
     walkTo: BUS_SPOT,
     facing: 'up',
     on: { lookat: async (ctx) => lookBusStop(ctx) },
+  },
+  {
+    // Always there: the road at the stop, and the whole bus while one is at the
+    // stop (it covers the shelter then).
+    id: 'bus',
+    name: t('bus', 'Bus'),
+    get rect() {
+      return bus.here ? { x: 1380, y: 180, w: 220, h: 240 } : { x: 1380, y: MK.kerb + 2, w: 220, h: 44 };
+    },
+    walkTo: BUS_SPOT,
+    facing: 'right',
+    // A plain click gets on a bus; with no bus it only walks to the stop.
+    get defaultVerb() {
+      return bus.here ? ('use' as const) : undefined;
+    },
+    on: {
+      lookat: async (ctx) => {
+        const n = bus.phase === 'leaving' ? 0 : bus.here;
+        if (n === 13) await ctx.playerSay(t('Bus number thirteen.', 'Bus Nummer dreizehn.'));
+        else if (n === 30) await ctx.playerSay(t("Bus number thirty! That's Mum's bus!", 'Bus Nummer dreißig! Das ist Mamas Bus!'));
+        else if (bus.phase === 'leaving') await ctx.playerSay(t("Too late. It's leaving.", 'Zu spät. Er fährt weg.'));
+        else await ctx.playerSay(t("No bus now. Let's wait.", 'Gerade kein Bus. Lass uns warten.'));
+      },
+      use: useBus,
+      open: useBus,
+      talkto: useBus,
+    },
   },
   ...PIGEONS.map(pigeonHotspot),
 ];
@@ -1008,7 +1155,7 @@ const ambients: RoomDef['ambients'] = [
     // Mr Bellows shouts his prices: a numbers exercise.
     every: [15000, 25000],
     run: async (ctx) => {
-      if (ctx.busy || engine.dialogMode || Math.abs(ctx.player.x - 520) > 620) return;
+      if (ctx.busy || Math.abs(ctx.player.x - 520) > 620) return;
       const lines = [
         () => t('BANANAS! TWENTY P!', 'BANANEN! ZWANZIG PENCE!'),
         () => t('APPLES! FIFTY P!', 'ÄPFEL! FÜNFZIG PENCE!'),
@@ -1021,7 +1168,7 @@ const ambients: RoomDef['ambients'] = [
     // The "50" bag: toot!
     every: [7000, 12000],
     run: async (ctx) => {
-      if (!escapedNotBought(ctx.state) || ctx.busy || engine.dialogMode) return;
+      if (!escapedNotBought(ctx.state) || ctx.busy) return;
       if (Math.abs(ctx.player.x - MK.bags.b50.x) > 640) return;
       await ctx.say('peanutvoice', t('toot!', 'töröö!'));
     },
@@ -1120,10 +1267,12 @@ const room: RoomDef = {
       svg: cut(BRIDGE_PEOPLE.x, BRIDGE_PEOPLE.y, crowdBridgeArt()),
       visible: (s) => !!s.getFlag('crowdParted'),
     },
+    // The ducks (local art) bob near the far bank; the boat passes in front of them.
+    { id: 'ducks', depth: Layer.BEHIND, x: DUCKS.x, y: DUCKS.y, w: DUCKS.w, h: DUCKS.h, svg: ducksArt() },
     { id: 'boat', depth: Layer.BEHIND, x: BOAT_X0, y: BOAT.y, w: BOAT.w, h: BOAT.h, svg: boatArt() },
-    { id: 'ducks', depth: Layer.BEHIND, x: DUCKS.x, y: DUCKS.y, w: DUCKS.w, h: DUCKS.h, svg: cut(DUCKS.x, DUCKS.y, ducksArt()) },
     { id: 'street', depth: Layer.BEHIND, w: W, h: 450, svg: streetLayer() },
     { id: 'bunting', depth: Layer.BEHIND, x: BUNTING.x, y: BUNTING.y, anim: 'market-bunting' },
+    { id: 'statueBox', depth: Layer.BEHIND, x: STATUE_BOX.x, y: STATUE_BOX.y, w: STATUE_BOX.w, h: STATUE_BOX.h, svg: cut(STATUE_BOX.x, STATUE_BOX.y, statueBox()) },
     {
       id: 'statue',
       depth: Layer.BEHIND,
@@ -1193,13 +1342,14 @@ const room: RoomDef = {
     { id: 'light', depth: Layer.FRONT, w: W, h: 450, svg: lightArt(), alpha: 0.08 },
   ],
   walkArea: (s) => (s.getFlag('crowdParted') ? walkAfter : walkBefore),
-  scaling: { yTop: 350, scaleTop: 0.9, yBottom: 445, scaleBottom: 1.1 },
+  scaling: SCALING,
   entries: {
     home: { x: 170, y: 410, facing: 'right' },
   },
   actors: [
     { id: 'bellows', x: 520, y: 346, facing: 'down' },
     { id: 'peanutonkit', x: OFF, y: 400 },
+    { id: 'peanut', x: OFF, y: 400 },
     { id: 'peanutvoice', x: MK.bags.b50.x, y: vy(226) },
     { id: 'statue', x: MK.statue.x, y: vy(132) },
     { id: 'crowdvoice', x: 944, y: vy(258) },
@@ -1223,7 +1373,7 @@ const room: RoomDef = {
     // A fresh visit: no bus at the stop, no boat on the canal, pigeons down.
     bus.visit++;
     bus.here = 0;
-    bus.moving = false;
+    bus.phase = 'none';
     bus.boarding = false;
     bus.hold = 0;
     bus.next = 13;
@@ -1233,6 +1383,7 @@ const room: RoomDef = {
     for (const pg of PIGEONS) pg.away = false;
     placeVoices(ctx);
     ctx.place('peanutonkit', OFF, 400, 'down');
+    ctx.place('peanut', OFF, 400, 'down');
   },
 };
 

@@ -69,7 +69,7 @@ export const MK = {
   /** The kerb of the road at the bus stop (it bends down out of the picture on the left). */
   kerb: 396,
   /** The bus at the stop: layer position, size. */
-  bus: { x: 1384, y: 186, w: 300, h: 262 },
+  bus: { x: 1384, y: 186, w: 316, h: 262 },
 };
 
 const W = MK.w;
@@ -101,6 +101,12 @@ const n1 = (v: number) => Math.round(v * 10) / 10;
 /** Move room-coordinate art into a layer at (x, y). */
 export function cut(x: number, y: number, art: string): string {
   return group(art, `translate(${-x} ${-y})`);
+}
+
+/** Scale art drawn in room coordinates by `k` about the point (x, y) (a
+ *  figure's feet). */
+function scaledAt(x: number, y: number, k: number, art: string): string {
+  return group(art, `translate(${x} ${y}) scale(${k}) translate(${-x} ${-y})`);
 }
 
 /** A soft cast shadow on the pavement (the sun is up on the left: shadows fall right). */
@@ -201,7 +207,7 @@ function sky(): string {
     const a = (Math.PI * (0.12 + k * 0.13));
     s.push(path(`M${n1(70 + Math.cos(a) * 56)} ${n1(-6 + Math.sin(a) * 56)}L${n1(70 + Math.cos(a) * 74)} ${n1(-6 + Math.sin(a) * 74)}`, { stroke: '#ffd84a', sw: 4, opacity: 0.8 }));
   }
-  s.push(cloud(470, 30, 70, 20, 4));
+  s.push(cloud(380, 22, 62, 16, 4));
   s.push(cloud(860, 18, 90, 22, 7));
   s.push(cloud(1230, 70, 66, 20, 11));
   s.push(cloud(1500, 26, 80, 20, 5));
@@ -265,11 +271,11 @@ function station(): string {
   }
   s.push(path(`M${ex} ${y + 46}h${ew}`, { stroke: '#c4ccd8', sw: 3 }));
   s.push(group([
-    inked('M-26 -14h52v28h-52z', '#fffdf2', 1.4),
-    rect(-6, -17, 12, 5, { fill: '#e8e0b0', opacity: 0.9 }),
+    inked('M-36 -15h72v30h-72z', '#fffdf2', 1.4),
+    rect(-6, -18, 12, 5, { fill: '#e8e0b0', opacity: 0.9 }),
     text(0, -3, 'CLOSED TODAY.', { size: 7.4, fill: '#d8322a', family: HAND, weight: 700 }),
-    text(0, 9, 'SORRY!', { size: 9, fill: '#2a2030', family: HAND, weight: 700 }),
-  ], `translate(${ex + ew / 2 + 8} ${y + 60}) rotate(-4)`));
+    text(0, 10, 'SORRY!', { size: 9.5, fill: '#2a2030', family: HAND, weight: 700 }),
+  ], `translate(${ex + ew / 2 + 4} ${y + 60}) rotate(-4)`));
   // Little round lamps either side.
   for (const lx of [x + 22, x + w - 22]) {
     s.push(path(`M${lx} ${y + h}V${y + 50}`, { stroke: INK, sw: 3 }));
@@ -526,8 +532,7 @@ function bakery(): string {
   s.push(inked(`M${x0 - 4} ${top + 8}h${x1 - x0 + 8}v-12h-${x1 - x0 + 8}z`, TRIM, 2.2));
   s.push(inked(`M${(x0 + x1) / 2 - 80} ${top - 4}l80 -26l80 26z`, TRIM, 2.2));
   s.push(text((x0 + x1) / 2, top - 8, 'CRUMPET ST.', { size: 9, fill: '#8a7a5a', spacing: 1 }));
-  for (let k = 0; k < 4; k++) {
-    const cx = 318 + k * 120;
+  for (const cx of [300, 392, 640, 732]) {
     s.push(inked(`M${cx - 10} ${top - 4}V${top - 22}h20v18z`, STOCK, 1.8));
     s.push(rect(cx - 10, top - 22, 20, 18, { fill: 'url(#mkStockBrick)', stroke: INK, sw: 1.8 }));
     for (const px of [cx - 5, cx + 5]) s.push(inked(`M${px - 3} ${top - 22}l1 -9h4l1 9z`, '#c8643a', 1.2));
@@ -546,10 +551,39 @@ function bakery(): string {
   s.push(path(`M${x0} 174h${x1 - x0}`, { stroke: GOLD, sw: 1.6 }));
   s.push(path(`M${x0} 194h${x1 - x0}`, { stroke: GOLD, sw: 1.6 }));
   s.push(text(510, 190, 'CRUMPETS  ·  TEA  ·  CAKES', { size: 13, fill: GOLD, spacing: 1.5 }));
-  // Behind the stall: the shop window, dim, with a cake stand.
-  s.push(rect(x0 + 10, 198, x1 - x0 - 20, MK.pave - 198, { fill: '#5a4a5a' }));
-  s.push(rect(x0 + 10, 198, x1 - x0 - 20, MK.pave - 198, { fill: GLASS_DK, opacity: 0.5, stroke: INK, sw: 1.6 }));
-  s.push(path(`M${x0 + 10} 198L${x0 + 80} 198L${x0 + 10} 270Z`, { fill: '#ffffff', opacity: 0.12 }));
+  // Behind the stall: the bakery's window, dim behind the glass — shelves of
+  // crumpets, cakes on stands, teapots, a warm lamp.
+  const wx0 = x0 + 10;
+  const wx1 = x1 - 10;
+  s.push(rect(wx0, 198, wx1 - wx0, MK.pave - 198, { fill: '#6a4e58' }));
+  s.push(glow('mkBakeryLamp', 470, 206, 230, '#ffcf8a', 0.4, 70));
+  s.push(rect(wx0, 198, wx1 - wx0, 10, { fill: '#3a2430', opacity: 0.4 }));
+  const r = rng(61);
+  for (const sy of [236, 274]) {
+    s.push(rect(wx0, sy, wx1 - wx0, 5, { fill: '#9a6a44', stroke: '#3a2430', sw: 1 }));
+    s.push(rect(wx0, sy + 5, wx1 - wx0, 3, { fill: '#2a1824', opacity: 0.35 }));
+    for (let x = wx0 + 14; x < wx1 - 20; x += 34 + Math.round(r() * 10)) {
+      const kind = Math.floor(r() * 3);
+      if (kind === 0) {
+        // A stack of crumpets.
+        for (let k = 0; k < 4; k++) s.push(ellipse(x + 8, sy - 3 - k * 5, 11, 3.4, { fill: k % 2 ? '#d8a868' : '#c89458', stroke: '#3a2430', sw: 1 }));
+      } else if (kind === 1) {
+        // A cake on a stand.
+        s.push(path(`M${x + 2} ${sy}h14l-5 -3v-6h-4v6z`, { fill: '#e8e0d8', stroke: '#3a2430', sw: 1 }));
+        s.push(path(`M${x - 2} ${sy - 9}v-12q11 -5 22 0v12z`, { fill: r() < 0.5 ? '#f4b8c8' : '#f0d898', stroke: '#3a2430', sw: 1 }));
+        s.push(path(`M${x - 2} ${sy - 17}q11 4 22 0`, { stroke: '#ffffff', sw: 2, opacity: 0.7 }));
+        s.push(circle(x + 9, sy - 25, 2.4, { fill: '#e8323a', stroke: '#3a2430', sw: 0.8 }));
+      } else {
+        // A round teapot.
+        s.push(ellipse(x + 9, sy - 8, 10, 8, { fill: r() < 0.5 ? '#6a9ad0' : '#e8e0d0', stroke: '#3a2430', sw: 1 }));
+        s.push(path(`M${x + 18} ${sy - 10}l7 -5M${x} ${sy - 12}q-6 2 -2 8`, { stroke: '#3a2430', sw: 1.6 }));
+        s.push(circle(x + 9, sy - 17, 2, { fill: '#3a2430' }));
+      }
+    }
+  }
+  s.push(rect(wx0, 198, wx1 - wx0, MK.pave - 198, { fill: GLASS_DK, opacity: 0.32, stroke: INK, sw: 1.6 }));
+  s.push(path(`M${wx0} 198L${wx0 + 80} 198L${wx0} 270Z`, { fill: '#ffffff', opacity: 0.14 }));
+  s.push(path(`M${wx0 + 120} 198l40 0l-70 80l-20 0z`, { fill: '#ffffff', opacity: 0.07 }));
   return s.join('');
 }
 
@@ -643,7 +677,7 @@ function flowers(): string {
   const buckets: Array<[number, number, string[]]> = [
     [736, 0, ['#e8323a', '#ff5a6a']],
     [756, 8, ['#ffd84a', '#f8b020']],
-    [744, 22, ['#ff8ab8', '#ffffff']],
+    [746, 11, ['#ff8ab8', '#ffffff']],
   ];
   for (const [bx, dy, cols] of buckets) {
     const by = MK.pave + dy;
@@ -791,13 +825,43 @@ function newsagent(): string {
     const a = x0 + k * aw;
     s.push(path(poly([[a, 186], [a + aw, 186], [a + aw + 3, 210], [a + 3, 210]]), { fill: k % 2 ? '#ffffff' : BLUE, stroke: INK, sw: 1.2 }));
   }
-  // The window (behind the shelter): newspapers and sweet jars.
-  s.push(rect(x0 + 10, 212, x1 - x0 - 20, MK.pave - 212, { fill: '#3a4a6a', stroke: INK, sw: 1.8 }));
+  // The window (behind the shelter): sweet jars, comics and magazines, the
+  // newspapers in their rack.
+  const wx0 = x0 + 10;
+  const wx1 = x1 - 10;
+  s.push(rect(wx0, 212, wx1 - wx0, MK.pave - 212, { fill: '#4a5a7a' }));
+  s.push(glow('mkNewsLamp', 1470, 224, 170, '#fff0c0', 0.3, 50));
+  const jarCols = ['#ff5a8a', '#ffd84a', '#5ad87a', '#ff9a3a', '#b88aff'];
   for (let k = 0; k < 9; k++) {
     const jx = 1372 + k * 26;
-    s.push(inked(`M${jx} 248v-18h14v18z`, '#e8f4ff', 1.2) + circle(jx + 7, 242, 4, { fill: ['#ff5a8a', '#ffd84a', '#5ad87a'][k % 3] }));
+    s.push(inked(`M${jx} 248v-18h14v18z`, '#e8f4ff', 1.2));
+    for (let b = 0; b < 3; b++) s.push(circle(jx + 4 + (b % 2) * 6, 244 - b * 4, 2.6, { fill: jarCols[(k + b) % jarCols.length] }));
+    s.push(rect(jx - 1, 227, 16, 4, { fill: '#c8323a', stroke: INK, sw: 0.8 }, 1));
   }
-  s.push(path(`M${x0 + 10} 252h${x1 - x0 - 20}`, { stroke: '#c89458', sw: 3 }));
+  s.push(path(`M${wx0} 252h${wx1 - wx0}`, { stroke: '#c89458', sw: 3 }));
+  // Comics and magazines, leaning on a second shelf.
+  const r = rng(73);
+  const mags = ['#ff6a5a', '#5ab4ff', '#ffd84a', '#7ad87a', '#ff8ac8', '#f4f0e4'];
+  for (let k = 0, x = wx0 + 6; x < wx1 - 24; k++) {
+    const w = 18 + Math.round(r() * 6);
+    const tilt = (r() - 0.5) * 6;
+    s.push(group([
+      inked(`M0 0v-26h${w}v26z`, mags[k % mags.length], 1.2),
+      rect(3, -23, w - 6, 5, { fill: '#ffffff', opacity: 0.7 }),
+      circle(w / 2, -10, 4, { fill: mags[(k + 2) % mags.length], stroke: INK, sw: 0.8 }),
+    ], `translate(${x} 288) rotate(${n1(tilt)})`));
+    x += w + 3;
+  }
+  s.push(path(`M${wx0} 289h${wx1 - wx0}`, { stroke: '#c89458', sw: 3 }));
+  // The newspaper rack at the bottom.
+  for (let k = 0; k < 6; k++) {
+    const nx = wx0 + 8 + k * 38;
+    s.push(inked(`M${nx} 334v-34h30v34z`, '#f4f0e4', 1.2));
+    s.push(rect(nx + 3, 303, 24, 5, { fill: k % 2 ? '#2a2a3a' : '#c8323a' }));
+    for (let l = 0; l < 4; l++) s.push(line([nx + 4, 313 + l * 5], [nx + 26, 313 + l * 5], '#9a9aa8', 1));
+  }
+  s.push(rect(wx0, 212, wx1 - wx0, MK.pave - 212, { fill: GLASS_DK, opacity: 0.22, stroke: INK, sw: 1.8 }));
+  s.push(path(`M${wx0} 212l50 0l-50 60z`, { fill: '#ffffff', opacity: 0.12 }));
   return s.join('');
 }
 
@@ -998,19 +1062,31 @@ const SILVER = '#c9ced6';
 const SILVER_SH = '#8e96a4';
 const SILVER_HI = '#f4f6fa';
 
+/** Steve's size in the drawing: a grown-up about 1.25 times as tall as Kit
+ *  at the back of the pavement (where the room scales her to 0.9). */
+const STEVE_K = 0.8;
+
+/** Steve's wooden box (a layer of its own: it stays put when he falls off). */
+export const STATUE_BOX = { x: 896, y: 294, w: 90, h: 56 };
+export function statueBox(): string {
+  const x = MK.statue.x;
+  const b = MK.statue.box;
+  return (
+    shadow(x + 10, MK.pave + 2, 36, 5, 0.3) +
+    inked(`M${x - 27} ${MK.pave}V${b}h54V${MK.pave}z`, '#c48a4a', 2.2) +
+    path(`M${x - 27} ${b + 12}h54M${x - 27} ${b + 26}h54`, { stroke: '#8a5a2a', sw: 1.4 }) +
+    path(`M${x + 12} ${b}V${MK.pave}H${x + 27}V${b}z`, { fill: '#5a3018', opacity: 0.25 })
+  );
+}
+
 /** Steve standing very straight on his box, top hat, cane, coins hat. */
-export const STATUE = { x: 880, y: 140, w: 100, h: 206 };
+export const STATUE = { x: 880, y: 150, w: 100, h: 196 };
 export function statueStanding(): string {
   const s: string[] = [];
   const x = MK.statue.x;
   const b = MK.statue.box;
-  // The wooden box.
-  s.push(shadow(x + 10, MK.pave + 2, 40, 5, 0.3));
-  s.push(inked(`M${x - 30} ${MK.pave}V${b}h60V${MK.pave}z`, '#c48a4a', 2.2));
-  s.push(path(`M${x - 30} ${b + 12}h60M${x - 30} ${b + 26}h60`, { stroke: '#8a5a2a', sw: 1.4 }));
-  s.push(path(`M${x + 14} ${b}V${MK.pave}H${x + 30}V${b}z`, { fill: '#5a3018', opacity: 0.25 }));
-  s.push(coinsHat(x - 46, MK.pave + 6));
-  s.push(silverMan(x, b, false));
+  s.push(coinsHat(x - 44, MK.pave + 6));
+  s.push(scaledAt(x, b, STEVE_K, silverMan(x, b, false)));
   return s.join('');
 }
 
@@ -1082,34 +1158,42 @@ function silverMan(x: number, y: number, sitting: boolean): string {
     s.push(inked(`M${x + 58} ${y - 1}h30v-4h-30z`, SILVER_SH, 1.4) + inked(`M${x + 62} ${y - 5}v-22h22v22z`, SILVER, 1.8));
     s.push(rect(x + 62, y - 12, 22, 4, { fill: SILVER_SH }));
     s.push(path(`M${x + 54} ${y - 2}L${x + 96} ${y - 30}`, { stroke: INK, sw: 4.4 }) + path(`M${x + 54} ${y - 2}L${x + 96} ${y - 30}`, { stroke: SILVER_HI, sw: 2.2 }));
-    // The cardboard sign, leaning on the box at his side.
-    s.push(group([
-      inked('M-34 -36h68v36h-68z', '#c8a068', 1.8),
-      path('M-30 -4l14 -2M18 -32l12 2', { stroke: '#a88048', sw: 1 }),
-      text(0, -22, 'BACK IN', { size: 9.5, fill: INK, family: HAND, weight: 700 }),
-      text(0, -9, 'FIVE MINUTES', { size: 8.4, fill: INK, family: HAND, weight: 700 }),
-    ], `translate(${x - 52} ${y - 2}) rotate(-7)`));
   }
   return s.join('');
 }
 
+/** Where Steve sits after M2: his feet, in front of the box. */
+export const SIT_FEET = { x: MK.statue.x - 4, y: MK.pave + 16 };
 export const STATUE_SIT = { x: 836, y: 240, w: 200, h: 120 };
 export function statueSitting(): string {
   const x = MK.statue.x;
+  const { x: fx, y: fy } = SIT_FEET;
   const s: string[] = [];
-  // The empty box behind him, his coin hat on it.
-  s.push(inked(`M${x - 30} ${MK.pave}V${MK.statue.box}h60V${MK.pave}z`, '#c48a4a', 2.2));
-  s.push(path(`M${x - 30} ${MK.statue.box + 12}h60M${x - 30} ${MK.statue.box + 26}h60`, { stroke: '#8a5a2a', sw: 1.4 }));
-  s.push(coinsHat(x + 16, MK.statue.box));
-  s.push(silverMan(x - 4, MK.pave + 16, true));
+  // His coin hat on the empty box behind him.
+  s.push(coinsHat(x + 14, MK.statue.box));
+  s.push(scaledAt(fx, fy, STEVE_K, silverMan(fx, fy, true)));
+  // The cardboard sign, leaning on the box at his side (full size: it must be read).
+  s.push(group([
+    inked('M-34 -36h68v36h-68z', '#c8a068', 1.8),
+    path('M-30 -4l14 -2M18 -32l12 2', { stroke: '#a88048', sw: 1 }),
+    text(0, -22, 'BACK IN', { size: 9.5, fill: INK, family: HAND, weight: 700 }),
+    text(0, -9, 'FIVE MINUTES', { size: 8.4, fill: INK, family: HAND, weight: 700 }),
+  ], `translate(${fx - 48} ${fy - 2}) rotate(-7)`));
   return s.join('');
 }
 
-/** His eyelids, for a blink (a tiny layer of its own). */
-export const BLINK = { x: MK.statue.x - 10, y: MK.statue.box - 128, w: 20, h: 8 };
-export const BLINK_SIT = { x: MK.statue.x - 14, y: MK.pave + 16 - 86, w: 20, h: 8 };
+/** His eyelids, for a blink (a tiny layer of its own over his eyes, which sit
+ *  at (-5, -e) and (+4, -e) from his feet in the unscaled figure). */
+const blinkBox = (fx: number, fy: number, e: number) => ({
+  x: n1(fx - 10.5 * STEVE_K),
+  y: n1(fy - (e + 4) * STEVE_K),
+  w: Math.ceil(20 * STEVE_K),
+  h: Math.ceil(8 * STEVE_K),
+});
+export const BLINK = blinkBox(MK.statue.x, MK.statue.box, 124);
+export const BLINK_SIT = blinkBox(SIT_FEET.x, SIT_FEET.y, 82);
 export function blinkArt(): string {
-  return path('M2 4h7M11 4h7', { stroke: INK, sw: 2 }) + path('M1.4 2.4q3.6 -2 7.2 0v2.4h-7.2zM11.4 2.4q3.6 -2 7.2 0v2.4h-7.2z', { fill: SILVER_SH });
+  return group(path('M2 4h7M11 4h7', { stroke: INK, sw: 2 }) + path('M1.4 2.4q3.6 -2 7.2 0v2.4h-7.2zM11.4 2.4q3.6 -2 7.2 0v2.4h-7.2z', { fill: SILVER_SH }), `scale(${STEVE_K})`);
 }
 
 /** The coins hat at his feet (in front of the box, on the pavement). */
@@ -1196,6 +1280,7 @@ function backView(p: Person, f: number, k: number): string {
 /** A dad with a toddler on his shoulders (the toddler claps, of course). */
 function dadAndToddler(x: number, y: number, f: number): string {
   const s: string[] = [];
+  const k = adultH(y) / 134;
   s.push(backView({ x, y, h: 134, coat: '#3a7a5a', legs: '#3a4a6a', hair: '#3a2a1a' }, 0, 1));
   const sy = y - 134 * 0.8 - 26;
   s.push(inked(`M${x - 10} ${sy + 18}q10 -26 20 0z`, '#ffd84a', 1.6));
@@ -1205,20 +1290,31 @@ function dadAndToddler(x: number, y: number, f: number): string {
   const hy = f ? sy - 24 : sy - 14;
   s.push(path(`M${x - 8} ${sy + 4}L${x - (f ? 3 : 14)} ${hy}M${x + 8} ${sy + 4}L${x + (f ? 3 : 14)} ${hy}`, { stroke: INK, sw: 4.6 }) + path(`M${x - 8} ${sy + 4}L${x - (f ? 3 : 14)} ${hy}M${x + 8} ${sy + 4}L${x + (f ? 3 : 14)} ${hy}`, { stroke: '#ffd84a', sw: 2.6 }));
   if (f) s.push(path(`M${x - 8} ${hy - 6}l-3 -4M${x + 8} ${hy - 6}l3 -4M${x} ${hy - 8}v-5`, { stroke: INK, sw: 1.4 }));
-  return s.join('');
+  return scaledAt(x, y, k, s.join(''));
 }
 
-const CROWD: Person[] = [
-  { x: 952, y: 372, h: 128, coat: '#7a6a9a', legs: '#3a3a4a', hair: '#c8c8d0', hat: 'flower', clap: true },
-  { x: 1004, y: 376, h: 132, coat: '#c86a3a', legs: '#4a3a2a', hair: '#2a1a12', clap: true },
-  { x: 860, y: 380, h: 136, coat: '#3a5a8a', legs: '#2a2a3a', hair: '#8a5a2a', hat: 'bowler' },
-  { x: 1060, y: 386, h: 130, coat: '#d8c89a', legs: '#5a4a3a', hair: '#e8c060', bag: '#ffffff', clap: true },
-  { x: 902, y: 396, h: 140, coat: '#a83a3a', legs: '#2a2a2a', hair: '#1a1a1a', hat: 'cap', clap: true },
-  { x: 818, y: 408, h: 132, coat: '#5a8a5a', legs: '#3a3a3a', hair: '#d8a060', hat: 'bobble', bag: '#ffd84a' },
-  { x: 1030, y: 418, h: 142, coat: '#2a3a5a', legs: '#2a2a2a', hair: '#5a3a2a', wide: 1.15 },
-  { x: 958, y: 432, h: 136, coat: '#e8d8b8', legs: '#4a4a5a', hair: '#a85a2a', bag: '#d8322a', clap: true },
-  { x: 848, y: 440, h: 128, coat: '#c87ab0', legs: '#3a3a4a', hair: '#2a1a12', clap: true },
-];
+/** How the room scales a figure standing at y (the scaling band: 0.9 at the
+ *  back of the pavement, 1.1 at the front). */
+const persp = (y: number): number => 0.9 + 0.2 * Math.min(1, Math.max(0, (y - 350) / 95));
+/** A grown-up's height at y: about 1.25 times Kit's (her figure is ~94 px at
+ *  scale 1), times their own size. */
+const adultH = (y: number, size = 1): number => Math.round(117 * persp(y) * size);
+
+const CROWD: Person[] = (
+  [
+    { x: 952, y: 372, size: 0.95, coat: '#7a6a9a', legs: '#3a3a4a', hair: '#c8c8d0', hat: 'flower', clap: true },
+    { x: 1004, y: 376, size: 1.0, coat: '#c86a3a', legs: '#4a3a2a', hair: '#2a1a12', clap: true },
+    { x: 860, y: 380, size: 1.04, coat: '#3a5a8a', legs: '#2a2a3a', hair: '#8a5a2a', hat: 'bowler' },
+    { x: 1060, y: 386, size: 0.96, coat: '#d8c89a', legs: '#5a4a3a', hair: '#e8c060', bag: '#ffffff', clap: true },
+    { x: 902, y: 396, size: 1.02, coat: '#a83a3a', legs: '#2a2a2a', hair: '#1a1a1a', hat: 'cap', clap: true },
+    { x: 1090, y: 404, size: 1.0, coat: '#5a7ab8', legs: '#2a2a3a', hair: '#3a2a1a', hat: 'cap' },
+    { x: 818, y: 408, size: 0.94, coat: '#5a8a5a', legs: '#3a3a3a', hair: '#d8a060', hat: 'bobble', bag: '#ffd84a' },
+    { x: 1030, y: 418, size: 1.03, coat: '#2a3a5a', legs: '#2a2a2a', hair: '#5a3a2a', wide: 1.15 },
+    { x: 884, y: 426, size: 0.93, coat: '#e8a03a', legs: '#3a3a4a', hair: '#6a4a2a', clap: true },
+    { x: 958, y: 432, size: 0.98, coat: '#e8d8b8', legs: '#4a4a5a', hair: '#a85a2a', bag: '#d8322a', clap: true },
+    { x: 848, y: 440, size: 0.92, coat: '#c87ab0', legs: '#3a3a4a', hair: '#2a1a12', clap: true },
+  ] as Array<Omit<Person, 'h'> & { size: number }>
+).map(({ size, ...p }) => ({ ...p, h: adultH(p.y, size) }));
 
 /** The crowd, left or right half (one painted group around the silver man). */
 export const CROWD_L = { x: 770, y: 210, w: 186, h: 240 };
@@ -1241,17 +1337,17 @@ export const crowdFrames = (half: 'L' | 'R'): SvgImageAsset[] =>
   });
 
 /** The same people later, on the bridge, leaning over the parapet and pointing at the water. */
-export const BRIDGE_PEOPLE = { x: 1100, y: 190, w: 256, h: 100 };
+export const BRIDGE_PEOPLE = { x: 1096, y: 190, w: 260, h: 100 };
 export function crowdBridgeArt(): string {
   const s: string[] = [];
   const { deck } = bridgePath();
   const people: Array<[number, string, string, string?]> = [
-    [1124, '#3a5a8a', '#8a5a2a', 'bowler'],
-    [1146, '#7a6a9a', '#c8c8d0', 'flower'],
-    [1170, '#a83a3a', '#1a1a1a', 'cap'],
-    [1194, '#c86a3a', '#2a1a12'],
-    [1216, '#5a8a5a', '#d8a060', 'bobble'],
-    [1236, '#d8c89a', '#e8c060'],
+    [1118, '#3a5a8a', '#8a5a2a', 'bowler'],
+    [1140, '#7a6a9a', '#c8c8d0', 'flower'],
+    [1162, '#a83a3a', '#1a1a1a', 'cap'],
+    [1184, '#c86a3a', '#2a1a12'],
+    [1206, '#5a8a5a', '#d8a060', 'bobble'],
+    [1226, '#d8c89a', '#e8c060'],
     [1316, '#2a3a5a', '#5a3a2a'],
     [1336, '#c87ab0', '#2a1a12'],
   ];
@@ -1411,39 +1507,46 @@ export const PIGEON_FRAMES: SvgImageAsset[] = [
 ];
 
 /**
- * A red double-decker in three-quarter view (local coordinates, 300×262),
- * its front on the left: the number huge on the front, the driver in the
- * windscreen — Mum (cap, orange curls) on the 30, a man with a grey
+ * A red double-decker in three-quarter view (local coordinates, 316×262; the
+ * body ends at x 302, with its rear end drawn — it shows when the bus pulls
+ * out), its front on the left: the number huge on the front, the driver in
+ * the windscreen — Mum (cap, orange curls) on the 30, a man with a grey
  * moustache on the 13.
  */
 export function busArt(num: 13 | 30): string {
   const s: string[] = [];
   const fx0 = 6;
   const fx1 = 88;
+  const rx = 302;
   const bot = 236;
   const top = 8;
-  s.push(ellipse(150, bot + 20, 150, 9, { fill: '#1e1424', opacity: 0.3 }));
-  // Side: from the front corner back to the right edge (and beyond).
-  s.push(inked(`M${fx1} ${bot}V${top + 6}H${310}V${bot}Z`, RED, 2.6));
-  s.push(path(`M${fx1} ${top + 6}H310V${top + 20}H${fx1}Z`, { fill: '#ff6a5a', opacity: 0.45 }));
+  s.push(ellipse(156, bot + 20, 152, 9, { fill: '#1e1424', opacity: 0.3 }));
+  // Side: from the front corner back to the rounded rear corner.
+  s.push(inked(`M${fx1} ${bot}V${top + 6}H${rx - 12}Q${rx} ${top + 6} ${rx} ${top + 20}V${bot}Z`, RED, 2.6));
+  s.push(path(`M${fx1} ${top + 6}H${rx - 12}Q${rx - 2} ${top + 6} ${rx - 2} ${top + 20}H${fx1}Z`, { fill: '#ff6a5a', opacity: 0.45 }));
+  // The rear: a shaded strip, lights, the bumper.
+  s.push(path(`M${rx - 10} ${top + 10}Q${rx} ${top + 10} ${rx} ${top + 22}V${bot}H${rx - 10}Z`, { fill: RED_SH, opacity: 0.55 }));
+  s.push(rect(rx - 7, 196, 7, 16, { fill: '#ff3a2a', stroke: INK, sw: 1.4 }, 2) + rect(rx - 6, 198, 3, 5, { fill: '#ffd0c0', opacity: 0.8 }));
+  s.push(rect(rx - 7, 160, 7, 10, { fill: '#ffb02a', stroke: INK, sw: 1.2 }, 2));
+  s.push(rect(rx - 24, 226, 28, 10, { fill: '#2a2a30', stroke: INK, sw: 1.6 }, 3));
   // Cream band between the decks.
-  s.push(rect(fx1, 118, 222, 12, { fill: '#f4ecd8', stroke: INK, sw: 1.6 }));
+  s.push(rect(fx1, 118, rx - fx1, 12, { fill: '#f4ecd8', stroke: INK, sw: 1.6 }));
   // Upper deck windows (passengers' heads), lower deck windows.
   for (let k = 0; k < 4; k++) {
-    const wx = fx1 + 12 + k * 56;
-    s.push(rect(wx, 34, 46, 70, { fill: GLASS_DK, stroke: INK, sw: 2 }, 5));
-    s.push(path(`M${wx + 4} ${38}h16l-14 40z`, { fill: '#ffffff', opacity: 0.2 }));
-    if (k % 2 === 1) s.push(circle(wx + 26, 86, 9, { fill: '#2a2a44' }) + rect(wx + 14, 94, 24, 10, { fill: '#2a2a44' }));
-    s.push(rect(wx, 146, 46, 52, { fill: GLASS_DK, stroke: INK, sw: 2 }, 5));
-    s.push(path(`M${wx + 4} ${150}h14l-12 30z`, { fill: '#ffffff', opacity: 0.2 }));
+    const wx = fx1 + 12 + k * 50;
+    s.push(rect(wx, 34, 42, 70, { fill: GLASS_DK, stroke: INK, sw: 2 }, 5));
+    s.push(path(`M${wx + 4} ${38}h15l-13 40z`, { fill: '#ffffff', opacity: 0.2 }));
+    if (k % 2 === 1) s.push(circle(wx + 24, 86, 9, { fill: '#2a2a44' }) + rect(wx + 12, 94, 24, 10, { fill: '#2a2a44' }));
+    s.push(rect(wx, 146, 42, 52, { fill: GLASS_DK, stroke: INK, sw: 2 }, 5));
+    s.push(path(`M${wx + 4} ${150}h13l-11 30z`, { fill: '#ffffff', opacity: 0.2 }));
   }
   // The door just behind the front: open, folded.
   s.push(rect(fx1 + 6, 138, 36, bot - 140, { fill: '#2a2a3a', stroke: INK, sw: 2 }));
   s.push(path(`M${fx1 + 6} 138l10 6V${bot - 6}l-10 4`, { fill: GLASS, stroke: INK, sw: 1.4 }));
   s.push(path(`M${fx1 + 42} 138l-10 6V${bot - 6}l10 4`, { fill: GLASS, stroke: INK, sw: 1.4 }));
   // An advert on the side.
-  s.push(rect(fx1 + 60, 204, 120, 24, { fill: num === 13 ? '#ffd84a' : '#f4f0e4', stroke: INK, sw: 1.6 }, 3));
-  s.push(text(fx1 + 120, 221, num === 13 ? 'VISIT THE ZOO!' : 'EAT CRUMPETS!', { size: 11, fill: num === 13 ? '#2a6a2a' : RED }));
+  s.push(rect(fx1 + 58, 204, 120, 24, { fill: num === 13 ? '#ffd84a' : '#f4f0e4', stroke: INK, sw: 1.6 }, 3));
+  s.push(text(fx1 + 118, 221, num === 13 ? 'VISIT THE ZOO!' : 'EAT CRUMPETS!', { size: 11, fill: num === 13 ? '#2a6a2a' : RED }));
   // Front face.
   s.push(inked(`M${fx0} ${bot}V${top + 16}Q${fx0} ${top} ${fx0 + 16} ${top}H${fx1}V${bot}Z`, RED, 2.6));
   s.push(path(`M${fx1 - 12} ${top}H${fx1}V${bot}H${fx1 - 12}Z`, { fill: RED_SH, opacity: 0.6 }));
@@ -1465,7 +1568,7 @@ export function busArt(num: 13 | 30): string {
   s.push(rect(fx0 - 2, 226, fx1 - fx0 + 4, 10, { fill: '#2a2a30', stroke: INK, sw: 1.6 }, 3));
   s.push(rect(fx0 + 26, 227, 32, 7, { fill: '#ffd84a', stroke: INK, sw: 1 }, 1));
   // Wheels.
-  for (const wx of [fx1 + 36, 270]) {
+  for (const wx of [fx1 + 36, rx - 40]) {
     s.push(path(`M${wx - 26} ${bot}a26 22 0 0 1 52 0z`, { fill: '#2a1a1a' }));
     s.push(circle(wx, bot + 2, 20, { fill: '#1a1a1e', stroke: INK, sw: 2.4 }));
     s.push(circle(wx, bot + 2, 8, { fill: '#a8a8b4', stroke: INK, sw: 1.6 }));
