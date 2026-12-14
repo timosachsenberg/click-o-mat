@@ -67,19 +67,38 @@ export interface KitOpts {
 }
 
 type KitMouth = 'grin' | 'ee' | 'a' | 'o';
+/** The rig's poses: the engine's three and `reach`. */
+type KitPose = ActorPose | 'reach';
+
+/** An arm: shoulder, elbow, and the sleeve's end (`hand`). Raised high
+ *  (`reach`), the big sleeve slides back down the arm: `wrist` is then the
+ *  end of the bare forearm beyond the shirt cuff, and `grip` the hand. */
+interface KitArm {
+  shoulder: Pt;
+  elbow: Pt;
+  hand: Pt;
+  wrist?: Pt;
+  grip?: 'open' | 'fist';
+}
 
 interface KitRig {
   hipY: number;
   /** [far, near] in the side view, [left, right] (screen) from the front. */
   legs: Array<{ hip: Pt; knee: Pt; ankle: Pt; footRot: number; lift: number }>;
-  arms: Array<{ shoulder: Pt; elbow: Pt; hand: Pt }>;
+  arms: KitArm[];
   headDy: number;
+  /** Side view: the head this far forward (reaching, she cranes her neck). */
+  headDx?: number;
   tilt: number;
   breath: number;
   mouth: KitMouth;
   blink: boolean;
   /** Pupils sideways, -1..1. */
   look: number;
+  /** Pupils (and brows) up, 0..1: looking up at what she reaches for. */
+  lookUp: number;
+  /** On tiptoe: the heels this many px off the floor. */
+  tiptoe: number;
   /** The hair cloud lags the head on every bounce. */
   hairDy: number;
   /** Skirt hem and scarf ends swing, -1..1. */
@@ -90,6 +109,9 @@ export const KIT_POSES = {
   idle: { frames: 8, frameRate: 4 }, // breathing, a glance (3–4), a blink (6)
   walk: { frames: 8, frameRate: 13 }, // quick and bouncy
   talk: { frames: 4, frameRate: 8 },
+  // On tiptoe, both arms stretched up: the hands open (0), then closed,
+  // holding on (1). Always played with a duration (`animate(..., 300)`).
+  reach: { frames: 2, frameRate: 4 },
 };
 
 /** Kit on the phone (Grandpa's call in the finale): listening (`phone`:
@@ -118,7 +140,8 @@ function fitShoe(rot: number, lift: number): number {
   return 0;
 }
 
-function sideRig(pose: ActorPose, f: number): KitRig {
+function sideRig(pose: KitPose, f: number): KitRig {
+  if (pose === 'reach') return reachSideRig(f);
   const walking = pose === 'walk';
   const ph = (f / 8) * TAU;
   const leg = (p: number) => (walking ? { th: 0.56 * Math.sin(p), k: 1.0 * Math.max(0, Math.cos(p)) ** 1.3 } : { th: 0.03, k: 0.04 });
@@ -165,12 +188,15 @@ function sideRig(pose: ActorPose, f: number): KitRig {
     mouth: pose === 'talk' ? TALK_MOUTH[f] : 'grin',
     blink: pose === 'idle' && f === 6,
     look: 0,
+    lookUp: 0,
+    tiptoe: 0,
     hairDy: walking ? 1.1 * Math.sin(ph * 2 - 1.1) : pose === 'talk' ? (f % 2) * 0.5 : breath * 0.3,
     sway: walking ? Math.sin(ph) : 0,
   };
 }
 
-function frontRig(pose: ActorPose, f: number): KitRig {
+function frontRig(pose: KitPose, f: number): KitRig {
+  if (pose === 'reach') return reachFrontRig(f);
   const walking = pose === 'walk';
   const ph = (f / 8) * TAU;
   const hipY = ANK - THIGH - SHIN + 0.6 - (walking ? 2.4 * Math.abs(Math.sin(ph)) : 0);
@@ -204,10 +230,87 @@ function frontRig(pose: ActorPose, f: number): KitRig {
     mouth: pose === 'talk' ? TALK_MOUTH[f] : 'grin',
     blink: pose === 'idle' && f === 6,
     look: pose === 'idle' ? [0, 0, 0, -1, -1, 0, 0, 0][f] : 0,
+    lookUp: 0,
+    tiptoe: 0,
     hairDy: walking ? 1.2 * Math.sin(ph * 2 - 1.2) : pose === 'talk' ? (f % 2) * 0.5 : breath * 0.3,
     sway: walking ? Math.sin(ph) : 0,
   };
 }
+
+// ---- reach: on tiptoe, both arms up ------------------------------------------------------
+
+/** Heels off the floor on tiptoe (px). */
+const TIPTOE = 3.4;
+/** Raised high, the too-big sleeve slides back: the blazer's forearm is
+ *  this much shorter, and shirt cuff and bare wrist show beyond it. */
+const REACH_SLEEVE = 8.6;
+const REACH_WRIST = 12;
+
+/** The arm from the shoulder at angles from straight down (`step`): upper
+ *  arm `a`, forearm `b`; the sleeve ends REACH_SLEEVE along the forearm, the
+ *  bare wrist goes on to REACH_WRIST beyond it. */
+function raisedArm(shoulder: Pt, a: number, b: number, grip: 'open' | 'fist', wrist = REACH_WRIST): KitArm {
+  const elbow = step(shoulder, UARM, a);
+  const hand = step(elbow, REACH_SLEEVE, b);
+  return { shoulder, elbow, hand, wrist: step(hand, wrist, b), grip };
+}
+
+/** From the front (and back): stretched up on tiptoe, the arms up in a V
+ *  past her curls, the hands open, then closing on what they reach. */
+function reachFrontRig(f: number): KitRig {
+  const hipY = ANK - TIPTOE - THIGH - SHIN + 0.3;
+  const legs = [-1, 1].map((side) => {
+    const hip: Pt = [CX + side * 4.3, hipY];
+    const ankle: Pt = [CX + side * 4.7, ANK - TIPTOE];
+    const knee: Pt = [(hip[0] + ankle[0]) / 2 + side * 0.2, (hip[1] + ankle[1]) / 2];
+    return { hip, knee, ankle, footRot: 0, lift: 0 };
+  });
+  // Shoulders hunched up to the ears; the hands climb a little on frame 1.
+  const sy = hipY - 24;
+  const grip = f ? 'fist' : 'open';
+  const arms = [-1, 1].map((side) => raisedArm([CX + side * 11.8, sy - 0.4], Math.PI - side * 0.36, Math.PI - side * 0.24, grip, REACH_WRIST + f * 0.8));
+  return { hipY, legs, arms, headDy: 0.6, tilt: 0, breath: 0, mouth: f ? 'ee' : 'o', blink: false, look: 0, lookUp: 1, tiptoe: TIPTOE, hairDy: f ? -0.4 : 0, sway: 0 };
+}
+
+/** In profile: on tiptoe, craning her neck and looking up; the far arm up
+ *  and forward (its hand shows above her forehead), the near one up past her
+ *  ear, behind her eye. */
+function reachSideRig(f: number): KitRig {
+  const lift = TIPTOE;
+  const hipY = ANK - lift - THIGH - SHIN + 0.4;
+  // The toe stays on the floor: turn the shoe until its tip (12.6, 5) touches it.
+  const R = Math.hypot(12.6, 5);
+  const toe = Math.asin(Math.min(1, (5 + lift) / R)) - Math.atan2(5, 12.6);
+  const legs = [-1.5, 1].map((dx) => {
+    const hip: Pt = [CX + dx, hipY];
+    const ankle: Pt = [CX + dx + 0.6, ANK - lift];
+    const knee: Pt = [(hip[0] + ankle[0]) / 2 + 0.5, (hip[1] + ankle[1]) / 2];
+    return { hip, knee, ankle, footRot: toe, lift };
+  });
+  const sy = hipY - 24;
+  const grip = f ? 'fist' : 'open';
+  const arms = [
+    raisedArm([CX, sy - 2.6], Math.PI - 0.66, Math.PI - 0.56, grip, REACH_WRIST + f * 0.8),
+    raisedArm([CX + 1, sy - 1.6], Math.PI + 0.1, Math.PI - 0.2, grip, REACH_WRIST + 2.4 + f * 0.8),
+  ];
+  return { hipY, legs, arms, headDy: 0.6, headDx: 2, tilt: -8, breath: 0, mouth: f ? 'ee' : 'o', blink: false, look: 0, lookUp: 1, tiptoe: lift, hairDy: f ? -0.4 : 0, sway: 0 };
+}
+
+/** Where something held up in `reach` sits (the top of the closed hand,
+ *  frame 1): px from her feet (the frame's bottom centre) at scale 1, per
+ *  variant — from the front and back the screen-right hand, in profile the
+ *  forward one. Multiply by the sprite's scale, and mirror x when she faces
+ *  left (e.g. Number Seven on her hand in F3). */
+export const KIT_REACH_HAND: Record<ActorVariant, Pt> = (() => {
+  const top = (a: KitArm): Pt => {
+    const w = a.wrist ?? a.hand;
+    const l = Math.hypot(w[0] - a.hand[0], w[1] - a.hand[1]) || 1;
+    const k = 2.6 + 4.6;
+    return [Math.round((w[0] + ((w[0] - a.hand[0]) / l) * k - KIT_W / 2) * 10) / 10, Math.round((w[1] + ((w[1] - a.hand[1]) / l) * k - KIT_H) * 10) / 10];
+  };
+  const fr = reachFrontRig(1);
+  return { front: top(fr.arms[1]), back: top(fr.arms[1]), side: top(reachSideRig(1).arms[0]) };
+})();
 
 // ---- the hair cloud ---------------------------------------------------------------------
 
@@ -408,14 +511,15 @@ function faceFront(r: KitRig): string {
     }
     s.push(ellipse(x, -1.4, 3.6, 4.6, { fill: '#ffffff', stroke: INK, sw: 1.4 }));
     const px = x - o * 0.2 + r.look * 1.1;
-    s.push(circle(px, -0.6, 2.75, { fill: C.iris }));
-    s.push(circle(px, -0.6, 1.35, { fill: INK }));
-    s.push(circle(px + 1, -1.8, 0.95, { fill: '#ffffff' }));
-    s.push(circle(px - 0.9, 0.6, 0.45, { fill: '#ffffff' }));
+    const py = -0.6 - r.lookUp * 1.5;
+    s.push(circle(px, py, 2.75, { fill: C.iris }));
+    s.push(circle(px, py, 1.35, { fill: INK }));
+    s.push(circle(px + 1, py - 1.2, 0.95, { fill: '#ffffff' }));
+    s.push(circle(px - 0.9, py + 1.2, 0.45, { fill: '#ffffff' }));
     s.push(path(`M${x + o * 2.8} -4.6L${x + o * 4.6} -6.2`, { stroke: INK, sw: 1.2 }));
   }
-  // Brows: up and happy.
-  s.push(path('M-9.2 -8Q-5.8 -10.6 -2.4 -8.6M2.4 -8.6Q5.8 -10.6 9.2 -8', { stroke: C.hairDark, sw: 1.7 }));
+  // Brows: up and happy (higher still when she looks up).
+  s.push(group(path('M-9.2 -8Q-5.8 -10.6 -2.4 -8.6M2.4 -8.6Q5.8 -10.6 9.2 -8', { stroke: C.hairDark, sw: 1.7 }), r.lookUp ? `translate(0 ${-r.lookUp})` : undefined));
   // Rosy cheeks and a splash of freckles over the nose.
   s.push(ellipse(-9.8, 7, 3, 1.8, { fill: C.cheek, opacity: 0.42 }));
   s.push(ellipse(9.8, 7, 3, 1.8, { fill: C.cheek, opacity: 0.42 }));
@@ -473,12 +577,13 @@ function faceSide(r: KitRig): string {
     s.push(path('M5.8 -1Q8.6 1.6 11.4 -1', { stroke: INK, sw: 1.5 }));
   } else {
     s.push(ellipse(8.6, -1.4, 3, 4.4, { fill: '#ffffff', stroke: INK, sw: 1.4 }));
-    s.push(circle(9.7, -0.7, 2.3, { fill: C.iris }));
-    s.push(circle(10, -0.7, 1.15, { fill: INK }));
-    s.push(circle(10.6, -1.9, 0.8, { fill: '#ffffff' }));
+    const py = -0.7 - r.lookUp * 1.6;
+    s.push(circle(9.7, py, 2.3, { fill: C.iris }));
+    s.push(circle(10, py, 1.15, { fill: INK }));
+    s.push(circle(10.6, py - 1.2, 0.8, { fill: '#ffffff' }));
     s.push(path('M10.4 -4.8L12.2 -6.4', { stroke: INK, sw: 1.2 }));
   }
-  s.push(path('M5 -8.4Q8.4 -10.6 11.6 -8.6', { stroke: C.hairDark, sw: 1.6 }));
+  s.push(path(`M5 ${-8.4 - r.lookUp}Q8.4 ${-10.6 - r.lookUp} 11.6 ${-8.6 - r.lookUp}`, { stroke: C.hairDark, sw: 1.6 }));
   s.push(ellipse(5.4, 7, 2.8, 1.8, { fill: C.cheek, opacity: 0.42 }));
   for (const [x, y] of [[4.4, 4.2], [6.4, 5.2], [3.8, 6.2], [7.6, 3.6], [12.4, 3]]) s.push(circle(x, y, 0.55, { fill: C.freckle }));
   // Button nose, a little upturned.
@@ -500,9 +605,11 @@ const stripeDefs = (): string =>
   `<pattern id="kitStripes" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(-40)">` +
   `<rect width="5" height="5" fill="${C.red}"/><rect width="2.4" height="5" fill="${C.yellow}"/></pattern>`;
 
-/** Big red trainers, seen from the front. */
-function shoeFront(ankle: Pt, lift: number, side: number, back = false): string {
+/** Big red trainers, seen from the front. On tiptoe (`tip` px) the heel is
+ *  up: the shoe stands steeper, taller, its toe still on the floor. */
+function shoeFront(ankle: Pt, lift: number, side: number, back = false, tip = 0): string {
   const k = 1 + lift * 0.025;
+  if (tip) return shoeTiptoe(ankle, side, back, tip);
   const shape: Pt[] = [[-5.2, -2.6], [5.2, -2.6], [7.4, 1.2], [7, 5], [-7, 5], [-7.4, 1.2]];
   if (back) {
     // From behind: the heel with its white tab.
@@ -527,6 +634,31 @@ function shoeFront(ankle: Pt, lift: number, side: number, back = false): string 
     ],
     `translate(${ankle[0].toFixed(1)} ${ankle[1].toFixed(1)}) scale(${k.toFixed(3)})`
   );
+}
+
+/** A trainer on tiptoe, from the front or (heel up, its sole showing) from
+ *  behind; the floor is `tip` px further below the ankle than usual. */
+function shoeTiptoe(ankle: Pt, side: number, back: boolean, tip: number): string {
+  const b = 5 + tip;
+  const shape: Pt[] = [[-4.6, -2.6], [4.6, -2.6], [6.6, 1.2 + tip * 0.6], [6.6, b], [-6.6, b], [-6.6, 1.2 + tip * 0.6]];
+  const parts = back
+    ? [
+        path(smoothClosed(shape), { fill: C.red, stroke: INK, sw: OUT }),
+        // The raised heel shows the sole: a white tread under the heel tab.
+        path(smoothClosed([[-5.6, b - 4.4], [5.6, b - 4.4], [6, b - 1.2], [-6, b - 1.2]]), { fill: '#ffffff', stroke: INK, sw: 1 }),
+        path(`M-3.8 ${b - 2.8}h7.6`, { stroke: '#cfcac0', sw: 0.9 }),
+        path('M-1.6 -2.4V1.4H1.6V-2.4', { fill: '#ffffff', stroke: INK, sw: 0.9 }),
+        path(`M-6.6 ${b}H6.6`, { stroke: INK, sw: 1.2 }),
+      ]
+    : [
+        path(smoothClosed(shape), { fill: C.red, stroke: INK, sw: OUT }),
+        path(`M${side < 0 ? 2 : -2} -2.2Q${side < 0 ? 6 : -6} 0 ${side < 0 ? 6.2 : -6.2} ${b - 2}`, { stroke: C.redShade, sw: 1.6 }),
+        ellipse(0, b - 2.6, 3.6, 2, { fill: '#ffffff', stroke: INK, sw: 1 }),
+        path(`M-6.4 ${b - 0.9}H6.4`, { stroke: '#ffffff', sw: 1.8 }),
+        path(`M-6.6 ${b}H6.6`, { stroke: INK, sw: 1.2 }),
+        path('M-1.8 -1.4H1.8M-1.6 0.2H1.6M-1.4 1.8H1.4', { stroke: '#ffffff', sw: 0.9 }),
+      ];
+  return group(parts, `translate(${ankle[0].toFixed(1)} ${ankle[1].toFixed(1)})`);
 }
 
 /** A trainer in profile, toe to the right. */
@@ -606,8 +738,24 @@ function palm(c: Pt, ux: number, uy: number, dk: (c: string) => string): string 
   return handGroup(c, ux, uy, handSkin(pts, ux, uy, dk, OUT) + path('M7.5 -1.2L5.7 -1.1M7.5 0.9L5.7 0.9', { stroke: dk(C.skinShade), sw: 0.85 }));
 }
 
-/** A sleeve one size too big: it swallows half the hand. */
-function arm(a: KitRig['arms'][number], dark = false, wave = false): string {
+/** A hand closed round something (a cord, a rope): knuckles and a thumb
+ *  wrapped over the fingers. */
+function fist(c: Pt, ux: number, uy: number, dk: (c: string) => string): string {
+  const pts: Pt[] = [[-2.8, -3.2], [1.2, -3.6], [3.8, -2.4], [4.6, 0.2], [3.8, 2.8], [1, 3.6], [-2.8, 3.2]];
+  return handGroup(
+    c,
+    ux,
+    uy,
+    handSkin(pts, ux, uy, dk, OUT) +
+      path('M2.2 -3.1Q3.4 -1.6 2.6 0.1M2.6 0.1Q3.6 1.4 2.4 3.1', { stroke: dk(C.skinShade), sw: 0.85 }) +
+      path('M-1.4 -3.3Q1.6 -2.2 1.2 0.8', { stroke: INK, sw: 1.1 })
+  );
+}
+
+/** A sleeve one size too big: it swallows half the hand — unless the arm is
+ *  raised high (`wrist`): then the sleeve slides back, and shirt cuff, bare
+ *  wrist and the whole hand show beyond it. */
+function arm(a: KitArm, dark = false, wave = false): string {
   const dk = (c: string) => (dark ? mix(c, INK, 0.22) : c);
   const dx = a.hand[0] - a.elbow[0];
   const dy = a.hand[1] - a.elbow[1];
@@ -615,8 +763,19 @@ function arm(a: KitRig['arms'][number], dark = false, wave = false): string {
   const ux = dx / len;
   const uy = dy / len;
   let s = '';
-  // The hand first: the cuff covers its root.
-  s += wave ? palm([a.hand[0] + ux * 3.2, a.hand[1] + uy * 3.2], ux, uy, dk) : mitten([a.hand[0] + ux * 4.9, a.hand[1] + uy * 4.9], ux, uy, dk);
+  if (a.wrist) {
+    const w = a.wrist;
+    const wl = Math.hypot(w[0] - a.hand[0], w[1] - a.hand[1]) || 1;
+    const vx = (w[0] - a.hand[0]) / wl;
+    const vy = (w[1] - a.hand[1]) / wl;
+    s += a.grip === 'fist' ? fist([w[0] + vx * 2.6, w[1] + vy * 2.6], vx, vy, dk) : palm([w[0] - vx * 0.6, w[1] - vy * 0.6], vx, vy, dk);
+    s += limb([a.hand, w], 4.4, [dk(C.skin)]);
+    s += path(`M${(a.hand[0] + vx * 2 + vy * 1.1).toFixed(1)} ${(a.hand[1] + vy * 2 - vx * 1.1).toFixed(1)}l${(vx * (wl - 3)).toFixed(1)} ${(vy * (wl - 3)).toFixed(1)}`, { stroke: dk(C.skinShade), sw: 1 });
+    s += limb([a.hand, [a.hand[0] + vx * 2.6, a.hand[1] + vy * 2.6]], 5.2, [dk(C.shirt)]);
+  } else {
+    // The hand first: the cuff covers its root.
+    s += wave ? palm([a.hand[0] + ux * 3.2, a.hand[1] + uy * 3.2], ux, uy, dk) : mitten([a.hand[0] + ux * 4.9, a.hand[1] + uy * 4.9], ux, uy, dk);
+  }
   s += limb([a.shoulder, a.elbow, a.hand], 7, [dk(C.blazer), dk(C.blazer)]);
   // The cuff: a slightly wider, lighter band at the sleeve's end.
   const cuff: Pt = [a.hand[0] - (dx / len) * 1.6, a.hand[1] - (dy / len) * 1.6];
@@ -902,12 +1061,21 @@ function kitFront(o: KitOpts, r: KitRig, back: boolean, phone = false): string {
   const [lft, rgt] = r.legs;
   s.push(back ? leg(lft, C.yellow, C.red) : leg(lft, C.red, C.yellow));
   s.push(back ? leg(rgt, C.red, C.yellow) : leg(rgt, C.yellow, C.red));
-  s.push(shoeFront(lft.ankle, lft.lift, -1, back), shoeFront(rgt.ankle, rgt.lift, 1, back));
+  s.push(shoeFront(lft.ankle, lft.lift, -1, back, r.tiptoe), shoeFront(rgt.ankle, rgt.lift, 1, back, r.tiptoe));
   s.push(skirtFront(r));
   // A short neck under the chin.
   s.push(limb([[CX, T - 4], [CX, T + 1]], 7, [back ? C.skin : C.skinShade]));
   s.push(blazerFront(o, r, back));
   if (o.scarf) s.push(scarfFront(r, back));
+  // Arms raised high (`reach`) go up past her curls: from behind they are
+  // drawn over the hair, so the hands show.
+  const raised = !!r.arms[0].wrist;
+  if (raised && back) {
+    if (o.scarf) s.push(scarfOver(r, back));
+    s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_BACK, true), `rotate(${(-r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
+    s.push(arm(r.arms[0]), arm(r.arms[1]));
+    return s.join('');
+  }
   s.push(arm(r.arms[0]));
   // From behind, the phone and her hand are hidden in her curls (only the
   // raised elbow shows); from the front they are drawn over her cheek.
@@ -931,7 +1099,7 @@ function kitSide(o: KitOpts, r: KitRig, phone = false): string {
   const T = r.hipY - 24 - r.breath * 0.7;
   const [farArm, nearArm] = r.arms;
   const [farLeg, nearLeg] = r.legs;
-  const hx = CX + 1;
+  const hx = CX + 1 + (r.headDx ?? 0);
   const hy = T - 18.5 + r.headDy;
   s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_SIDE), `rotate(${(r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
   s.push(arm(farArm, true, farArm.hand[1] < farArm.elbow[1]));
@@ -943,8 +1111,11 @@ function kitSide(o: KitOpts, r: KitRig, phone = false): string {
   s.push(blazerSide(o, r));
   if (o.scarf) s.push(scarfSide(r));
   if (o.tie) s.push(tieSide(r));
-  if (!hold) s.push(arm(nearArm, false, nearArm.hand[1] < nearArm.elbow[1]));
+  const raised = !!nearArm.wrist;
+  if (!hold && !raised) s.push(arm(nearArm, false, nearArm.hand[1] < nearArm.elbow[1]));
   s.push(group(faceSide(r), `translate(${hx} ${hy.toFixed(1)}) rotate(${r.tilt.toFixed(1)})`));
+  // Raised high (`reach`), the near arm goes up past her ear, behind her eye.
+  if (raised) s.push(arm(nearArm));
   if (hold) s.push(phoneProp(hold.phone, -12, 5.4, 14), arm(hold.arm));
   return s.join('');
 }
@@ -952,7 +1123,7 @@ function kitSide(o: KitOpts, r: KitRig, phone = false): string {
 function kitDraw(o: KitOpts) {
   return (variant: ActorVariant, pose: string, f: number): string => {
     const phone = pose in KIT_PHONE_POSES;
-    const p: ActorPose = pose === 'walk' || pose === 'talk' ? pose : pose === 'phonetalk' ? 'talk' : 'idle';
+    const p: KitPose = pose === 'walk' || pose === 'talk' || pose === 'reach' ? pose : pose === 'phonetalk' ? 'talk' : 'idle';
     const fr = pose === 'phone' ? f * 2 : f;
     return variant === 'side' ? kitSide(o, sideRig(p, fr), phone) : kitFront(o, frontRig(p, fr), variant === 'back', phone);
   };

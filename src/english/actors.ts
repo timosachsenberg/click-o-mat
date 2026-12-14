@@ -79,13 +79,22 @@ export const ACTORS: Record<string, ActorDef> = {
     baseScale: 1.02,
   },
   /** Wanda sits at the canteen table (`wanda-sit`, seated in idle and talk)
-   *  until she leaves with the peanuts (flag strawTaken: standing `wanda`). */
+   *  until she leaves with the peanuts (flag strawTaken: standing `wanda`).
+   *  In chapter 2 Number Seven rides on her head (`wanda-mouse`), except
+   *  while he is off it (flag mouseOff). */
   wanda: {
     id: 'wanda',
     name: t('Wanda', 'Wanda'),
     talkColor: WANDA,
     get textureSet() {
-      return engine.state.getFlag('strawTaken') ? 'wanda' : 'wanda-sit';
+      const s = engine.state;
+      if (s?.getFlag('c2Started')) return s.getFlag('mouseOff') ? 'wanda' : 'wanda-mouse';
+      return s?.getFlag('strawTaken') ? 'wanda' : 'wanda-sit';   // chapter 1, unchanged
+    },
+    /** `wanda-mouse` is 16 px taller (MOUSE_ROOM in art/cast/wanda.ts: the
+     *  mouse on her head), so her lines start where they always do. */
+    get headroom() {
+      return this.textureSet === 'wanda-mouse' ? 16 : 0;
     },
     baseScale: 0.88,
   },
