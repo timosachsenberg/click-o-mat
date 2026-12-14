@@ -15,7 +15,7 @@
  * VU meter) read the live output level.
  */
 
-export type SfxName = 'pickup' | 'open' | 'zap' | 'deny' | 'win' | 'step' | 'thunder';
+export type SfxName = 'pickup' | 'open' | 'zap' | 'deny' | 'win' | 'step' | 'thunder' | 'toot';
 
 const SFX_PATTERNS: Record<SfxName, Array<[freq: number, dur: number]>> = {
   pickup: [[660, 0.06], [880, 0.09]],
@@ -26,6 +26,8 @@ const SFX_PATTERNS: Record<SfxName, Array<[freq: number, dur: number]>> = {
   step: [[200, 0.03]],
   // A low, rolling rumble — evokes thunder from the square-wave synth.
   thunder: [[70, 0.35], [55, 0.5], [90, 0.25], [48, 0.45], [64, 0.6]],
+  // A trumpet blast: a quick run up into a long, slightly sagging note.
+  toot: [[330, 0.05], [440, 0.05], [587, 0.45], [554, 0.5]],
 };
 
 /** A procedural chiptune loop (games can add their own via

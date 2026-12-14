@@ -367,12 +367,6 @@ const pause = () => ({
   },
 });
 
-/** With the German help on, every choice takes two lines, and only three fit
- *  on the first page: in the rounds with "Er… one moment, please." one wrong
- *  answer steps aside, so the pause (the way to Peanut's facts) is never
- *  hidden on a second page. */
-const plainChoices = () => !engine.glossOn;
-
 const classLaughs = (line: () => string): Script => async (ctx) => ctx.say('classvoice', line());
 const haha = () => t('Ha ha ha!', 'Ha ha ha!');
 
@@ -433,14 +427,14 @@ const talk: DialogDef = {
     r3: {
       choices: [
         { text: t('His name is Peanut.', 'Er heißt Peanut.'), script: right(3), next: 'r4' },
-        { text: t('His name is Football.', 'Er heißt Fußball.'), if: plainChoices, script: wrong(3, async (ctx) => peanutNo(ctx, L.toot())) },
+        { text: t('His name is Football.', 'Er heißt Fußball.'), script: wrong(3, async (ctx) => peanutNo(ctx, L.toot())) },
         { text: t('His name is Mr Wobble.', 'Er heißt Herr Wobble.'), script: wrong(3, async (ctx) => ctx.playerSay(t('No, wait. Mr Wobble is a toy.', 'Nein, Moment. Herr Wobble ist ein Spielzeug.'))) },
         pause(),
       ],
     },
     r4: {
       choices: [
-        { text: t("He's from the fridge.", 'Er kommt aus dem Kühlschrank.'), if: plainChoices, script: wrong(4, classLaughs(haha)) },
+        { text: t("He's from the fridge.", 'Er kommt aus dem Kühlschrank.'), script: wrong(4, classLaughs(haha)) },
         { text: t("He's from India.", 'Er kommt aus Indien.'), script: right(4), next: 'r5' },
         { text: t("He's from Crumpet Street.", 'Er kommt aus der Crumpet Street.'), script: wrong(4, async (ctx) => ctx.playerSay(t('Well… now, yes. But no.', 'Na ja … jetzt schon. Aber nein.'))) },
         pause(),
@@ -448,7 +442,7 @@ const talk: DialogDef = {
     },
     r5: {
       choices: [
-        { text: t("He's ninety.", 'Er ist neunzig.'), if: plainChoices, script: wrong(5, async (ctx) => peanutNo(ctx, L.toot())) },
+        { text: t("He's ninety.", 'Er ist neunzig.'), script: wrong(5, async (ctx) => peanutNo(ctx, L.toot())) },
         { text: t("He's eleven. Like me.", 'Er ist elf. Wie ich.'), script: wrong(5, classLaughs(() => t('Ha ha!', 'Ha ha!'))) },
         { text: t("He's one day old.", 'Er ist einen Tag alt.'), script: right(5), next: 'r6' },
         pause(),
@@ -457,14 +451,14 @@ const talk: DialogDef = {
     r6: {
       choices: [
         { text: t('He likes peanuts.', 'Er mag Erdnüsse.'), script: right(6), next: 'r7' },
-        { text: t('He likes homework.', 'Er mag Hausaufgaben.'), if: plainChoices, script: wrong(6, classLaughs(() => t('Booo!', 'Buuuh!'))) },
+        { text: t('He likes homework.', 'Er mag Hausaufgaben.'), script: wrong(6, classLaughs(() => t('Booo!', 'Buuuh!'))) },
         { text: t('He likes water. A lot of water!', 'Er mag Wasser. Viel Wasser!'), script: wrong(6, async (ctx) => ctx.playerSay(t('No! NO! Not a lot of water!', 'Nein! NEIN! Nicht viel Wasser!'))) },
         pause(),
       ],
     },
     r7: {
       choices: [
-        { text: t("He doesn't like peanuts.", 'Er mag keine Erdnüsse.'), if: plainChoices, script: wrong(7, async (ctx) => peanutNo(ctx, t('TOOT!', 'TÖRÖÖ!'))) },
+        { text: t("He doesn't like peanuts.", 'Er mag keine Erdnüsse.'), script: wrong(7, async (ctx) => peanutNo(ctx, t('TOOT!', 'TÖRÖÖ!'))) },
         { text: t("He doesn't like mice.", 'Er mag keine Mäuse.'), script: right(7), end: true },
         { text: t("He doesn't like Mrs Twigg.", 'Er mag Frau Twigg nicht.'), script: wrong(7, trunkHug) },
         pause(),
@@ -617,6 +611,7 @@ async function finale(ctx: ScriptContext): Promise<void> {
   ctx.face('mouse', 'right');
   // 5. TOOOOOOOOT! He wants out — and takes Mrs Twigg along.
   ctx.place('peanutvoice', GIANT_VOICE.x, GIANT_VOICE.y);
+  ctx.sfx('toot');
   ctx.sfx('thunder');
   ctx.shake(1200, 0.025);
   await ctx.say('peanutvoice', t('TOOOOOOOOT!', 'TÖRÖÖÖÖÖÖÖ!'));

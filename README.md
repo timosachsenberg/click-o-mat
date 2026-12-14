@@ -1277,7 +1277,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.repaint()` | Redraw paint/svg layers, re-check layer visibility, rebuild walk area (await it to wait for new SVG variants) |
 | `ctx.layerObj(id)` | Live Phaser object of a layer (transient cutscene tweens only) |
 | `ctx.tween(obj, props, ms?, { skippable? })` | Tween any game object and await completion; ambient motion passes `skippable: false` so a fast-forward elsewhere doesn't snap it |
-| `ctx.sfx(name)` | Play a sound effect (loaded key, or a built-in bleep: `pickup`/`open`/`zap`/`deny`/`win`/`step`) |
+| `ctx.sfx(name)` | Play a sound effect (loaded key, or a built-in bleep: `pickup`/`open`/`zap`/`deny`/`win`/`step`/`thunder`/`toot`) |
 | `ctx.playMusic(key)` / `ctx.stopMusic()` | Start/switch or fade out background music |
 | `ctx.flash(color?, ms?)` / `ctx.shake(ms?, intensity?)` | Camera effects |
 | `ctx.zoomCamera(zoom, ms?)` | Tween camera zoom (cutscene-scoped; rooms reset to 1) |
@@ -1285,7 +1285,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
-| `ctx.showTitle(text)` | Big centered title card |
+| `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long (await it to wait for that) |
 
 ## Using PNG assets
 

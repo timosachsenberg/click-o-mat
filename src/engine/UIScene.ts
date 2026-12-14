@@ -980,6 +980,9 @@ export class UIScene extends Phaser.Scene {
     engine.skipping = false; // a fast-forward always stops at a choice
 
     const GAP = 5;
+    /** How far a choice's translation tucks up under it (into the line's
+     *  empty space below the baseline). */
+    const GLOSS_TUCK = 3;
     const NAV_H = 22;
     const topY = ROOM_H + 10;
     const maxBottom = GAME_H - 6;
@@ -1033,8 +1036,11 @@ export class UIScene extends Phaser.Scene {
             o.on('pointerdown', () => pick(i));
             this.choiceContainer.add(o);
           }
-          return { t, g, h: t.height + (g ? g.height - 1 : 0) };
+          return { t, g, h: t.height + (g ? g.height - GLOSS_TUCK : 0) };
         });
+        // Translated choices are two lines each: pack them a little closer so
+        // four still share a page.
+        const gap = items.some((it) => it.g) ? 3 : GAP;
 
         // Greedy pack into pages; reserve nav space only if multi-page.
         const pack = (reserve: number) => {
@@ -1049,7 +1055,7 @@ export class UIScene extends Phaser.Scene {
               used = 0;
             }
             cur.push(it);
-            used += it.h + GAP;
+            used += it.h + gap;
           }
           if (cur.length) pages.push(cur);
           return pages;
@@ -1080,8 +1086,8 @@ export class UIScene extends Phaser.Scene {
           let y = topY;
           for (const it of pages[page]) {
             it.t.setPosition(30, y).setVisible(true);
-            it.g?.setPosition(46, y + it.t.height - 1).setVisible(true);
-            y += it.h + GAP;
+            it.g?.setPosition(46, y + it.t.height - GLOSS_TUCK).setVisible(true);
+            y += it.h + gap;
           }
           nav.setVisible(multi).setText(engine.strings.moreChoices(page + 1, pages.length));
         };

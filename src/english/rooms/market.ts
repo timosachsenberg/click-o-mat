@@ -346,7 +346,7 @@ async function crowdScene(ctx: ScriptContext): Promise<void> {
   const sit = ctx.layerObj('statueSit');
   await ctx.animate('peanutonkit', 'toot');
   ctx.shake(1500, 0.02);
-  ctx.sfx('thunder');
+  ctx.sfx('toot');
   // The crowd jumps apart like a curtain; the silver man topples off his box
   // (turning round his feet).
   st.setOrigin((MK.statue.x - STATUE.x) / STATUE.w, (MK.statue.box - STATUE.y) / STATUE.h).setPosition(MK.statue.x, MK.statue.box);

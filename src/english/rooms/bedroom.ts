@@ -222,24 +222,6 @@ async function swingLamp(ctx: ScriptContext, big: boolean): Promise<void> {
   for (const a of angles) await ctx.tween(o, { angle: a, ease: 'Sine.easeInOut' }, big ? 150 : 240, { skippable: big });
 }
 
-/** A title card that goes away again. The engine's `ctx.showTitle` card
- *  stays until the room changes and has no API to hide it, so this notes what
- *  the call added to the scene (the card, and its German line under it) and
- *  fades exactly those objects out after `ms`. Coupling: it relies only on
- *  showTitle adding its objects to the room scene; an engine `hideTitle()`
- *  (or a duration option) would replace it. */
-async function flashTitle(ctx: ScriptContext, text: string, ms: number): Promise<void> {
-  type Obj = { destroy(): void };
-  const list = ctx.scene.children.list as unknown as Obj[];
-  const before = new Set(list);
-  ctx.showTitle(text);
-  const added = list.filter((o) => !before.has(o));
-  await ctx.wait(ms);
-  if (!added.length) return;
-  await ctx.tween(added, { alpha: 0 }, 500);
-  for (const o of added) o.destroy();
-}
-
 /** Is this actor in the current room? (`ctx.actor` throws when it is not.) */
 function inRoom(ctx: ScriptContext, id: string): boolean {
   try {
@@ -274,7 +256,7 @@ async function intro(ctx: ScriptContext): Promise<void> {
   ring.setVisible(false);
   await ctx.repaint(); // the black screen is gone for good
   await kit(ctx, 'Yaaawn…', 'Gääähn …');
-  await flashTitle(ctx, t('JUST ADD WATER!\nChapter 1: A Very Small Problem', 'Kapitel 1: Ein sehr kleines Problem'), 3400);
+  await ctx.showTitle(t('JUST ADD WATER!\nChapter 1: A Very Small Problem', 'Kapitel 1: Ein sehr kleines Problem'), 3400);
   await ctx.playerSay(LATE_LINE);
   await kit(ctx, `And today is my English talk. "My favourite animal. Bring a photo." I haven't got a photo!`, 'Und heute ist mein Englisch-Vortrag. „Mein Lieblingstier. Bring ein Foto mit.“ Ich habe kein Foto!');
   ctx.face('player', 'right');
@@ -501,7 +483,7 @@ async function bigToot(ctx: ScriptContext): Promise<void> {
     sp.stop();
     sp.setTexture('bedroom-peanut-3'); // trunk straight up
   }
-  ctx.sfx('thunder');
+  ctx.sfx('toot');
   ctx.shake(1000, 0.02);
   await ctx.say(onKit ? 'peanutonkit' : 'peanutvoice', TOOOOT);
   // Books fall off the shelf, the poster tilts, the lamp swings.

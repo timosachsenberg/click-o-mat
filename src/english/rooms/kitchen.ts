@@ -324,7 +324,7 @@ async function fetchCoin(ctx: ScriptContext): Promise<void> {
   const dust = ctx.layerObj('dust');
   dust.setPosition(DUST.x, DUST.y).setScale(0.4).setAlpha(1).setVisible(true);
   ctx.shake(250, 0.006);
-  ctx.sfx('thunder');
+  ctx.sfx('deny');
   await ctx.tween(dust, { scale: 1.15, ease: 'Back.easeOut' }, 280);
   void ctx.tween(dust, { alpha: 0, y: DUST.y - 24, scale: 1.35, delay: 700, ease: 'Quad.easeIn' }, 1100);
   await ctx.say('peanut', t('ACHOO!', 'HATSCHI!'));

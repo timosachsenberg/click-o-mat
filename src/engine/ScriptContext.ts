@@ -148,7 +148,9 @@ export class ScriptContext {
     a.setOverride(pose);
     if (pose === null || ms === undefined) return;
     await this.wait(ms);
-    a.setOverride(null);
+    // A load or room change during the wait destroyed this actor: nothing
+    // to reset (its sprite has no animations any more).
+    if (a.sprite.active) a.setOverride(null);
   }
 
   wait(ms: number): Promise<void> {
@@ -329,8 +331,9 @@ export class ScriptContext {
     this.eng.uiScene.toast(text);
   }
 
-  /** Big centered title card (e.g. "THE END"). Cleared on room change. */
-  showTitle(text: string): void {
+  /** Big centered title card (e.g. "THE END"). Cleared on room change;
+   *  with `ms`, it fades out after that long (await it to wait for that). */
+  async showTitle(text: string, ms?: number): Promise<void> {
     const t = this.eng.roomScene.add
       .text(GAME_W / 2, ROOM_H / 2, text, {
         fontFamily: this.eng.theme.font,
@@ -351,8 +354,9 @@ export class ScriptContext {
     this.eng.roomScene.tweens.add({ targets: t, scale: fit, duration: 500, ease: 'Back.Out' });
     // Its translation (glosses on), smaller, under it.
     const gloss = this.eng.glossOf(text);
+    const card: Phaser.GameObjects.Text[] = [t];
     if (gloss) {
-      this.eng.roomScene.add
+      card.push(this.eng.roomScene.add
         .text(GAME_W / 2, ROOM_H / 2 + (t.height * fit) / 2 + 10, gloss, {
           fontFamily: this.eng.theme.font,
           fontSize: '24px',
@@ -365,7 +369,12 @@ export class ScriptContext {
         })
         .setOrigin(0.5, 0)
         .setDepth(20000)
-        .setScrollFactor(0);
+        .setScrollFactor(0));
     }
+    if (ms === undefined) return;
+    await this.wait(ms);
+    if (!t.active) return; // the room changed meanwhile
+    await this.tween(card, { alpha: 0 }, 500);
+    for (const o of card) o.destroy();
   }
 }
