@@ -701,7 +701,7 @@ function ridePose(f: number): TPose {
 
 // ---- assembly ------------------------------------------------------------------------
 
-function drawFront(p: TPose, back: boolean, id: (n: string) => string): string {
+function drawFront(p: TPose, back: boolean, id: (n: string) => string, bare = false): string {
   const s: string[] = [];
   const [ll, rl] = p.legs;
   if (p.sit) {
@@ -726,7 +726,7 @@ function drawFront(p: TPose, back: boolean, id: (n: string) => string): string {
   const aL = arm(shL, p.hands[0], -1, kinds[0], false, 1, p.free === 'palm' ? -0.3 : p.freeAng);
   const aR = arm(shR, p.hands[1], 1, kinds[1], false, 1, p.free === 'palm' ? Math.PI + 0.3 : p.freeAng);
   const held = p.pHand === 0 ? aL : aR;
-  const ptr = pointer(held.end, p.pAng, p.pLen ?? (p.sit ? 40 : 50), p.pBack);
+  const ptr = bare ? '' : pointer(held.end, p.pAng, p.pLen ?? (p.sit ? 40 : 50), p.pBack);
   const hc: Pt = [p.hip[0], tor.neck[1] - 25.4 + p.headDy];
   const head = group(back ? headBack(id) : headFront(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
   if (back) {
@@ -748,7 +748,7 @@ function drawFront(p: TPose, back: boolean, id: (n: string) => string): string {
   return s.join('');
 }
 
-function drawSide(p: TPose, id: (n: string) => string): string {
+function drawSide(p: TPose, id: (n: string) => string, bare = false): string {
   const s: string[] = [];
   const [fl, nl] = p.legs;
   const tor = torsoSide(p, id);
@@ -757,7 +757,7 @@ function drawSide(p: TPose, id: (n: string) => string): string {
   const aF = arm([p.hip[0] - 1.4, sy + 0.6], p.hands[0], -1, kinds[0], true, -1, p.free === 'palm' ? Math.PI - 0.2 : p.freeAng);
   const aN = arm([p.hip[0] + 0.6, sy], p.hands[1], -1, kinds[1], false, -1, p.free === 'palm' ? Math.PI - 0.2 : p.freeAng);
   const held = p.pHand === 0 ? aF : aN;
-  const ptr = pointer(held.end, p.pAng, p.pLen, p.pBack);
+  const ptr = bare ? '' : pointer(held.end, p.pAng, p.pLen, p.pBack);
   const hc: Pt = [tor.neck[0] + 2.4, tor.neck[1] - 24.6 + p.headDy];
   if (p.pHand === 0) s.push(ptr);
   s.push(aF.art);
@@ -777,13 +777,14 @@ function drawSide(p: TPose, id: (n: string) => string): string {
   return s.join('');
 }
 
-function draw(variant: ActorVariant, pose: string, f: number): string {
-  const id = idsFor('twigg', variant, pose, f);
-  if (pose === 'ride') return drawFront(ridePose(f), variant === 'back', id);
+/** `bare`: without her pointer (chapter 2: Kit has it), the same hands. */
+function draw(variant: ActorVariant, pose: string, f: number, bare = false): string {
+  const id = idsFor(bare ? 'twigg-bare' : 'twigg', variant, pose, f);
+  if (pose === 'ride') return drawFront(ridePose(f), variant === 'back', id, bare);
   const view: View = variant;
   const p = pose === 'walk' ? walkPose(view, f) : pose === 'talk' ? talkPose(view, f) : pose === 'point' ? pointPose(view, f) : idlePose(view, f);
-  if (view === 'back') return drawFront(mirrored(p), true, id);
-  return view === 'side' ? drawSide(p, id) : drawFront(p, false, id);
+  if (view === 'back') return drawFront(mirrored(p), true, id, bare);
+  return view === 'side' ? drawSide(p, id, bare) : drawFront(p, false, id, bare);
 }
 
 /** Seen from behind, her right hand is on the screen's right: mirror the
@@ -815,4 +816,19 @@ export const TWIGG_ACTOR: SvgActorAsset = {
     ride: { frames: 4, frameRate: 6 },
   },
   draw,
+};
+
+/** Mrs Twigg without her pointer (chapter 2, at the canal: Kit has it until
+ *  she gives it back in the finale). The actor's `textureSet` getter picks it. */
+export const TWIGG_BARE_ACTOR: SvgActorAsset = {
+  key: 'twigg-bare',
+  width: W,
+  height: H,
+  poses: {
+    idle: { frames: 8, frameRate: 5 },
+    walk: { frames: 8, frameRate: 9 },
+    talk: { frames: 4, frameRate: 6 },
+    point: { frames: 2, frameRate: 3 },
+  },
+  draw: (variant, pose, f) => draw(variant, pose, f, true),
 };

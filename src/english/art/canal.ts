@@ -27,9 +27,9 @@ import { DOLLOP_CAST } from './cast/dollop';
 import { GRANDMA_CAST } from './cast/grandma';
 import { KIT_CAST, KIT_H, KIT_W } from './cast/kit';
 import { PEANUT_ON_KIT } from './cast/peanut';
-import { TWIGG_ACTOR } from './cast/twigg';
+import { TWIGG_ACTOR, TWIGG_BARE_ACTOR } from './cast/twigg';
 import { WANDA_MOUSE_CAST } from './cast/wanda';
-import { TWIGG_FLY, peanutGiant, tube, tubeRings, twiggFlying } from './classroom';
+import { TWIGG_FLY, peanutGiant, tube, tubeRings } from './classroom';
 
 /**
  * The canal lock behind the Underground station, sunny London at twelve
@@ -661,10 +661,19 @@ function crates(): string {
       s.push(crate(x, c.y + row * c.h, c.w, c.h, 3 + col * 3 + row));
     }
   }
+  // The lone crate's shadow (the crate itself is a layer of its own: CRATE_BOX).
   const one = CN.crate;
   s.push(shadow(one.x + one.w / 2, one.y + one.h, one.w * 0.66, 5, 0.25));
-  s.push(crate(one.x, one.y, one.w, one.h, 19));
   return s.join('');
+}
+
+/** The seventh crate, alone on the towpath in front of the gate: a layer of
+ *  its own, so the skating ring passes behind it while Peanut stands on it
+ *  (spec §2.8), and tiny Peanut can stand on it after the POPs. */
+export const CRATE_BOX = { x: CN.crate.x - 4, y: CN.crate.y - 12, w: CN.crate.w + 16, h: CN.crate.h + 16 };
+export function crateArt(): string {
+  const one = CN.crate;
+  return cut(CRATE_BOX.x, CRATE_BOX.y, crate(one.x, one.y, one.w, one.h, 19));
 }
 
 /** The near towpath: coping stones along the water, cobbles, weeds, puddles. */
@@ -820,7 +829,8 @@ function cushionDog(cx: number, y: number, awake: boolean): string {
   return s.join('');
 }
 
-export function boatArt(): string {
+/** BETTY (room coordinates). `awake`: the dog sits up on its cushion (the photo). */
+export function boatArt(awake = false): string {
   const s: string[] = [];
   const { x0, x1, wl, gunwale, roof } = CN.boat;
   const c = CN.cushion;
@@ -891,8 +901,8 @@ export function boatArt(): string {
   s.push(path(`M${wc - 6} ${roof - 16}q6 -10 12 0`, { stroke: INK, sw: 1.6 }));
   s.push(rect(wc + 17, roof - 19, 6, 4, { fill: '#5aba6a', stroke: INK, sw: 1 }, 1));
   // The cushion and the dog, asleep.
-  s.push(cushionDog(c.x + c.w / 2, c.y, false));
-  s.push(text(c.x + 26, c.y - 22, 'z', { size: 8, fill: '#ffffff', stroke: INK, sw: 2 }) + text(c.x + 34, c.y - 30, 'Z', { size: 10, fill: '#ffffff', stroke: INK, sw: 2 }));
+  s.push(cushionDog(c.x + c.w / 2, c.y, awake));
+  if (!awake) s.push(text(c.x + 26, c.y - 22, 'z', { size: 8, fill: '#ffffff', stroke: INK, sw: 2 }) + text(c.x + 34, c.y - 30, 'Z', { size: 10, fill: '#ffffff', stroke: INK, sw: 2 }));
   // Ripples along the waterline.
   s.push(path(`M${x0 - 10} ${wl + 6}q8 -3 16 0t16 0M${x1 - 20} ${wl + 6}q8 -3 16 0t16 0`, { stroke: '#d8f4f0', sw: 1.6, opacity: 0.8 }));
   return s.join('');
@@ -1038,9 +1048,10 @@ function fountain(f: number): string {
 export const FOUNTAIN_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `canal-fountain-${f}`, width: FOUNTAIN.w, height: FOUNTAIN.h, svg: fountain(f) }));
 
 /** The lock's water, in front of his legs (2 frames): see-through, ripples
- *  round him, the near coping and the black-and-white balance beams. */
+ *  round him (`calm`: he is out, no rings), the near coping and the
+ *  black-and-white balance beams. */
 export const LOCKWATER = { x: 556, y: 274, w: 510, h: 80 };
-function lockWater(f: number): string {
+function lockWater(f: number, calm = false): string {
   const s: string[] = [];
   const { top, bottom } = CN.water;
   const x0 = CN.gateL.x + CN.gateL.w;
@@ -1051,8 +1062,10 @@ function lockWater(f: number): string {
   // Ripple rings round the trunk and round him.
   const ring = (cx: number, rx: number, k: number) =>
     ellipse(cx, top + 3 + k * 4, rx + k * 10, 3 + k * 1.6, { stroke: '#e0f6f2', sw: 1.8 - k * 0.4, opacity: 0.9 - k * 0.3 });
-  for (const [cx, rx] of [[mx(930), 22], [mx(886), 22], [840, 150], [975, 40]] as Pt[]) {
-    s.push(ring(cx, rx, f ? 1 : 0) + ring(cx, rx, f ? 2 : 1));
+  if (!calm) {
+    for (const [cx, rx] of [[mx(930), 22], [mx(886), 22], [840, 150], [975, 40]] as Pt[]) {
+      s.push(ring(cx, rx, f ? 1 : 0) + ring(cx, rx, f ? 2 : 1));
+    }
   }
   const r = rng(13 + f);
   for (let k = 0; k < 16; k++) {
@@ -1078,6 +1091,8 @@ function lockWater(f: number): string {
   return cut(LOCKWATER.x, LOCKWATER.y, s.join(''));
 }
 export const LOCKWATER_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `canal-lockwater-${f}`, width: LOCKWATER.w, height: LOCKWATER.h, svg: lockWater(f) }));
+/** The same once he is out of the lock: no rings round him any more. */
+export const LOCKCALM_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `canal-lockcalm-${f}`, width: LOCKWATER.w, height: LOCKWATER.h, svg: lockWater(f, true) }));
 
 // ---- the class on skates ------------------------------------------------------------------
 
@@ -1169,26 +1184,45 @@ function classFar(f: number): string {
 export const CLASSFAR_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `canal-classfar-${f}`, width: CLASSFAR.w, height: CLASSFAR.h, svg: classFar(f) }));
 
 /** The far half of the skating ring round Peanut on the crate (4 frames):
- *  six classmates gliding left to right behind the crate. */
+ *  six classmates gliding left to right behind the crate. At the ends of the
+ *  half ring (where the near half, not drawn, would bring them in front of
+ *  the actors) a skater is left out, never drawn see-through. */
 export const SKATERING = { x: 1076, y: 280, w: 312, h: 76 };
 function skateRing(f: number): string {
   const s: string[] = [];
   const cx = 1232;
   const rx = 138;
-  const kids: Array<{ x: number; y: number; o: number; i: number }> = [];
+  const kids: Array<{ x: number; y: number; i: number }> = [];
   for (let k = 0; k < 6; k++) {
     const th = (Math.PI * (k + f / 4 + 0.5)) / 6;
-    kids.push({ x: cx - rx * Math.cos(th), y: 352 - 9 * Math.sin(th), o: Math.min(1, Math.sin(th) * 2.4), i: k });
+    if (Math.sin(th) > 0.35) kids.push({ x: cx - rx * Math.cos(th), y: 352 - 9 * Math.sin(th), i: k });
   }
   kids.sort((a, b) => a.y - b.y);
   for (const k of kids) {
-    s.push(group(skater(KIDS[(k.i * 7 + 3) % KIDS.length], (k.i + f) % 2 ? 'swing0' : 'swing1', 10, 1), `translate(${n1(k.x)} ${n1(k.y)}) scale(0.55)`, `opacity="${n1(k.o)}"`));
+    s.push(group(skater(KIDS[(k.i * 7 + 3) % KIDS.length], (k.i + f) % 2 ? 'swing0' : 'swing1', 10, 1), `translate(${n1(k.x)} ${n1(k.y)}) scale(0.55)`));
   }
   // Speed lines behind them.
-  for (const k of kids) s.push(path(`M${n1(k.x - 22)} ${n1(k.y - 20)}h-10M${n1(k.x - 20)} ${n1(k.y - 12)}h-8`, { stroke: '#ffffff', sw: 2, opacity: n1(k.o * 0.8) }));
+  for (const k of kids) s.push(path(`M${n1(k.x - 22)} ${n1(k.y - 20)}h-10M${n1(k.x - 20)} ${n1(k.y - 12)}h-8`, { stroke: '#ffffff', sw: 2, opacity: 0.8 }));
   return cut(SKATERING.x, SKATERING.y, s.join(''));
 }
 export const SKATERING_FRAMES: SvgImageAsset[] = [0, 1, 2, 3].map((f) => ({ key: `canal-skatering-${f}`, width: SKATERING.w, height: SKATERING.h, svg: skateRing(f) }));
+
+/** After the POPs (the finale): the ring has stopped, and the class stands
+ *  on its skates round the empty crate and waves (2 frames) — between the
+ *  crate and the station wall again, left and right of the crate. */
+export const CLASSNEAR = { x: 1062, y: 258, w: 336, h: 98 };
+function classNear(f: number): string {
+  const s: string[] = [];
+  const spots: Pt[] = [[1080, 350], [1106, 344], [1134, 350], [1158, 343], [1264, 343], [1292, 350], [1320, 344], [1348, 350], [1374, 343]];
+  spots.sort((a, b) => a[1] - b[1]);
+  spots.forEach(([x, y], i) => {
+    const kid = KIDS[(i * 5 + 2) % KIDS.length];
+    const up = (i + f) % 2 === 1;
+    s.push(group(skater(kid, up ? 'up' : 'one', up ? 3 : -3, x < 1200 ? 1 : -1), `translate(${x} ${y - (up ? 2 : 0)}) scale(0.55)`));
+  });
+  return cut(CLASSNEAR.x, CLASSNEAR.y, s.join(''));
+}
+export const CLASSNEAR_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `canal-classnear-${f}`, width: CLASSNEAR.w, height: CLASSNEAR.h, svg: classNear(f) }));
 
 // ---- giant Peanut on the crate ------------------------------------------------------------
 
@@ -1353,19 +1387,40 @@ export const POLAROID = { w: 360, h: 300 };
 export function polaroidArt(): string {
   const s: string[] = [];
   const ph = { x: 18, y: 18, w: 324, h: 220 };
+  // The photo's own picture lines: the far bank's wall, the canal, the towpath.
+  const wall = ph.y + 98;
+  const wtop = ph.y + 120;
+  const near = ph.y + 150;
   s.push(defs(
-    linear('poSky', 0, ph.y, 0, ph.y + ph.h, [[0, '#6ab8f0'], [1, '#d8f0ff']]),
+    linear('poSky', 0, ph.y, 0, wall, [[0, '#6ab8f0'], [1, '#d8f0ff']]),
+    linear('poWater', 0, wtop, 0, near, [[0, '#62aea4'], [0.4, '#3f8e88'], [1, '#2a6a64']]),
+    bricks('poBrick', STOCK, '#f0dcb4', STOCK_SH, 16, 8),
     `<clipPath id="poClip"><rect x="${ph.x}" y="${ph.y}" width="${ph.w}" height="${ph.h}"/></clipPath>`
   ));
   const inner: string[] = [];
   inner.push(rect(ph.x, ph.y, ph.w, ph.h, { fill: 'url(#poSky)' }));
-  inner.push(rect(ph.x, ph.y + 90, ph.w, 100, { fill: TILE }));
-  inner.push(rect(ph.x, ph.y + 90, ph.w, 8, { fill: TILE_GREEN }));
-  inner.push(rect(ph.x, ph.y + 160, ph.w, 30, { fill: TILE_GREEN }));
-  inner.push(rect(ph.x, ph.y + 186, ph.w, 40, { fill: '#c8baa2' }));
   inner.push(circle(ph.x + 30, ph.y + 30, 16, { fill: '#ffe680', stroke: INK, sw: 1.6 }));
-  // Classmates waving at the back.
-  for (let k = 0; k < 7; k++) inner.push(group(skater(KIDS[(k * 5 + 1) % KIDS.length], k % 2 ? 'up' : 'one', 0, 1), `translate(${ph.x + 22 + k * 48} ${ph.y + 176}) scale(0.62)`));
+  inner.push(cloud(ph.x + 150, ph.y + 30, 34, 12, 3) + cloud(ph.x + 268, ph.y + 46, 28, 10, 4));
+  // The far bank: bushes over a brick wall with its coping.
+  for (let k = 0; k < 9; k++) {
+    const bx = ph.x + 6 + k * 40;
+    inner.push(path(puff(bx, wall - 6, 26, 15, 6, 31 + k, 0.2), { fill: k % 2 ? IVY : IVY_DK, stroke: INK, sw: 1.4 }));
+    inner.push(path(puff(bx - 6, wall - 12, 12, 7, 5, 41 + k, 0.2), { fill: IVY_LT, opacity: 0.7 }));
+  }
+  inner.push(rect(ph.x, wall, ph.w, wtop - wall, { fill: 'url(#poBrick)', stroke: INK, sw: 1.2 }));
+  inner.push(rect(ph.x - 2, wall - 3, ph.w + 4, 5, { fill: STONE, stroke: INK, sw: 1.2 }));
+  // The canal, with ripples.
+  inner.push(rect(ph.x, wtop, ph.w, near - wtop, { fill: 'url(#poWater)' }));
+  const rw = rng(23);
+  for (let k = 0; k < 10; k++) inner.push(path(`M${n1(ph.x + rw() * ph.w)} ${n1(wtop + 5 + rw() * 22)}q5 -2 10 0`, { stroke: '#d8f4f0', sw: 1.4, opacity: 0.7 }));
+  // BETTY on the water at the back, the dog awake on its cushion on her roof.
+  inner.push(group(boatArt(true), `translate(${ph.x + 72} ${n1(near - 6 - CN.boat.wl * 0.5)}) scale(0.5)`));
+  // The near coping and the towpath the group stands on.
+  inner.push(rect(ph.x, near, ph.w, ph.y + ph.h - near, { fill: '#c8baa2' }));
+  inner.push(rect(ph.x - 2, near - 2, ph.w + 4, 6, { fill: STONE, stroke: INK, sw: 1.2 }));
+  for (let k = 0; k < 14; k++) inner.push(rect(ph.x + ((k * 53) % ph.w), near + 12 + ((k * 7) % 40), 12, 5, { fill: '#b4a68e', opacity: 0.8 }, 2));
+  // Classmates on skates waving at the back.
+  for (let k = 0; k < 7; k++) inner.push(group(skater(KIDS[(k * 5 + 1) % KIDS.length], k % 2 ? 'up' : 'one', 0, 1), `translate(${ph.x + 22 + k * 48} ${ph.y + 172}) scale(0.62)`));
   const fig = (draw: string, fw: number, fh: number, x: number, base: number, k: number) =>
     group(draw, `translate(${n1(x - (fw * k) / 2)} ${n1(base - fh * k)}) scale(${k})`);
   const by = ph.y + ph.h + 12;
@@ -1380,8 +1435,6 @@ export function polaroidArt(): string {
   const kit = KIT_CAST.find((a) => a.key === 'kit-tie-scarf')!;
   inner.push(fig(kit.draw('front', 'talk', 1), KIT_W, KIT_H, ph.x + 168, by + 14, 1));
   inner.push(fig(PEANUT_ON_KIT.draw('front', 'idle', 0), PEANUT_ON_KIT.width, PEANUT_ON_KIT.height, ph.x + 168, by + 14, 1));
-  // The dog on BETTY's roof, peeping in at the edge.
-  inner.push(group(rect(-40, 0, 80, 40, { fill: '#2e6a3e', stroke: INK, sw: 1.6 }) + cushionDog(0, -4, true), `translate(${ph.x + ph.w - 18} ${ph.y + 118}) scale(0.9)`));
   s.push(group([
     rect(4, 6, POLAROID.w - 8, POLAROID.h - 8, { fill: '#000000', opacity: 0.25 }, 2),
     rect(0, 0, POLAROID.w - 6, POLAROID.h - 6, { fill: '#fffdf6', stroke: INK, sw: 2.4 }, 2),
@@ -1393,12 +1446,16 @@ export function polaroidArt(): string {
   return s.join('');
 }
 
-/** Mrs Twigg sliding down his trunk (TWIGG_FLY mirrored: she goes left;
- *  her seat at SLIDE_SEAT in the box). */
+/** Mrs Twigg sliding down his trunk (the classroom's flying Twigg, mirrored:
+ *  she goes left; her seat at SLIDE_SEAT in the box) — without her pointer:
+ *  Kit has it. */
 export const SLIDE = { w: TWIGG_FLY.w, h: TWIGG_FLY.h };
 export const SLIDE_SEAT = { x: TWIGG_FLY.w - TWIGG_FLY.seat.x, y: TWIGG_FLY.seat.y };
 export function slideArt(): string {
-  return group(twiggFlying(), `translate(${TWIGG_FLY.w} 0) scale(-1 1)`);
+  const { x, y } = TWIGG_FLY.seat;
+  const whoosh = path(`M${x - 20} ${y + 30}l-14 6M${x - 18} ${y + 14}l-16 2M${x - 16} ${y - 2}l-12 -2`, { stroke: '#fbf4dc', sw: 2.4, opacity: 0.9 });
+  const fig = group(TWIGG_BARE_ACTOR.draw('front', 'ride', 0), `translate(${n1(x - 48 * RIDE_S)} ${n1(y - 126 * RIDE_S)}) scale(${RIDE_S})`);
+  return group(whoosh + fig, `translate(${TWIGG_FLY.w} 0) scale(-1 1)`);
 }
 
 /** The sun on everything, actors included (a flat warm tint). */
@@ -1434,4 +1491,4 @@ export function iconNumberSeven(): string {
 export const CANAL_ICONS: SvgImageAsset[] = [{ key: 'icon-numberseven', width: 64, height: 48, svg: iconNumberSeven() }];
 
 /** Every SVG frame the room's animated layers play. */
-export const CANAL_FRAMES: SvgImageAsset[] = [...FOUNTAIN_FRAMES, ...LOCKWATER_FRAMES, ...CLASSFAR_FRAMES, ...SKATERING_FRAMES];
+export const CANAL_FRAMES: SvgImageAsset[] = [...FOUNTAIN_FRAMES, ...LOCKWATER_FRAMES, ...LOCKCALM_FRAMES, ...CLASSFAR_FRAMES, ...SKATERING_FRAMES, ...CLASSNEAR_FRAMES];

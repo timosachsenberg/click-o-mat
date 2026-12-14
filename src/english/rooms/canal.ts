@@ -1,5 +1,6 @@
 import { Layer, type DialogChoice, type DialogDef, type Facing, type HotspotDef, type ItemDef, type RoomDef, type Vec2 } from '../../engine/types';
 import { engine } from '../../engine/Engine';
+import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import {
   BOAT_BOX,
@@ -8,7 +9,10 @@ import {
   CANAL_ICONS,
   CLASSFAR,
   CLASSFAR_FRAMES,
+  CLASSNEAR,
+  CLASSNEAR_FRAMES,
   CN,
+  CRATE_BOX,
   DOGUP,
   FOUNTAIN,
   FOUNTAIN_FRAMES,
@@ -16,6 +20,7 @@ import {
   GIANTCRATE,
   HAT,
   LEFTOVERS,
+  LOCKCALM_FRAMES,
   LOCKWATER,
   LOCKWATER_FRAMES,
   NUT,
@@ -30,11 +35,13 @@ import {
   SLIDE,
   SLIDE_SEAT,
   SPLASH,
+  TRUNK_TIP,
   TWIGG_HEAD,
   TWIGG_ON_HEAD,
   bgArt,
   boatArt,
   busBridgeArt,
+  crateArt,
   cut,
   dogUpArt,
   farArt,
@@ -57,7 +64,7 @@ import { BELLOWS_ACTOR } from '../art/cast/bellows';
 import { DOLLOP_CAST } from '../art/cast/dollop';
 import { KIT_HAIR_TOP, KIT_REACH_HAND } from '../art/cast/kit';
 import { PEANUT_CAT } from '../art/cast/peanut';
-import { TWIGG_ACTOR } from '../art/cast/twigg';
+import { TWIGG_ACTOR, TWIGG_BARE_ACTOR } from '../art/cast/twigg';
 import {
   AWAY,
   EASY,
@@ -136,6 +143,12 @@ const POINTER_SPOT = P(1100, 410);
 /** The crate's top (Peanut's feet, small and cat-sized), and where the giant
  *  layer is anchored while it shrinks (the top of the crate stays put). */
 const CRATE_TOP = P(1206, 318);
+/** The camera in the mouse scare (centre x): on the giant landing on the
+ *  crate; on the bollard end (Mrs Dollop, Mr Bellows, Grandma, Wanda, Kit);
+ *  on the ring round the crate with the club and Kit still in view. */
+const SCARE_CRATE = 900;
+const SCARE_BOLLARD = 620;
+const SCARE_RING = 820;
 
 /** The scaling band of the room (spec §2.8). */
 function scaleAt(y: number): number {
@@ -151,11 +164,17 @@ function vy(bottom: number): number {
   return y <= 444 ? y : bottom + 136;
 }
 
-/** Where the voices stand (their lines appear above). */
+/** Where the voices stand (their lines appear above). Lines near the top of
+ *  the room stay clear of the DE / options / sound buttons at the top right
+ *  of the screen (x ≥ 790, y < 50): Peanut on the crate speaks from over his
+ *  left ear, which is never that far right at the scroll positions his lines
+ *  are said at (the scare's ring view, centred at SCARE_RING, is the furthest
+ *  left), and Mrs Twigg on his head see `twiggSays`. */
 const V = {
   peanutLock: P(700, 210),
-  peanutCrate: P(1220, 120),
-  twiggTop: P(TWIGG_ON_HEAD.x, 124),
+  peanutCrate: P(1070, vy(60)),
+  twiggTop: P(TWIGG_ON_HEAD.x, vy(50)),
+  twiggTopLow: P(TWIGG_ON_HEAD.x, vy(150)),
   classFar: P(430, vy(186)),
   classRing: P(1232, vy(276)),
   everybodyLock: P(700, 300),
@@ -169,7 +188,8 @@ const V = {
 /** The giant's hotspot on the crate: his body and the crate column. */
 const CRATE_POLY: Vec2[] = [P(1060, 30), P(1396, 30), P(1396, 300), P(1250, 300), P(1250, 358), P(1168, 358), P(1168, 300), P(1060, 300)];
 
-const onCrate = (): boolean => on('peanutOut') && !on('peanutSmall');
+const onCrateState = (s: GameState): boolean => !!s.getFlag('peanutOut') && !s.getFlag('peanutSmall');
+const onCrate = (): boolean => !!engine.state && onCrateState(engine.state);
 
 // ---- lines used more than once -------------------------------------------------------------
 
@@ -203,9 +223,18 @@ function onScreen(ctx: ScriptContext, x: number, margin = 40): boolean {
   return x >= v.x + margin && x <= v.right - margin;
 }
 
-/** Mrs Twigg's speaker: the voice on the giant's head, or her puppet once she is down. */
-const twiggId = (ctx: ScriptContext): string => (ctx.flag('twiggDown') ? 'twigg' : 'twiggvoice');
-const twiggSays = (ctx: ScriptContext, line: string) => ctx.say(twiggId(ctx), line);
+/** Mrs Twigg speaks: her puppet once she is down, else the voice on the
+ *  giant's head. That voice's lines appear just above her, unless she is on
+ *  the right of the screen: there a long line (two lines and the German
+ *  under them) would reach up under the buttons at the top right, so it
+ *  appears a little lower, over her. */
+async function twiggSays(ctx: ScriptContext, line: string): Promise<void> {
+  if (ctx.flag('twiggDown')) return ctx.say('twigg', line);
+  const high = TWIGG_ON_HEAD.x - ctx.scene.cameras.main.scrollX <= 560;
+  const p = high ? V.twiggTop : V.twiggTopLow;
+  ctx.place('twiggvoice', p.x, p.y);
+  return ctx.say('twiggvoice', line);
+}
 
 /** The next easy line of "What now?" (spec §4.4), in easy mode. */
 async function nextEasy(ctx: ScriptContext): Promise<void> {
@@ -488,9 +517,9 @@ async function twiggSlides(ctx: ScriptContext): Promise<void> {
   await ctx.say('dog', t('Woof?', 'Wuff?'));
   // She climbs off the boat onto the towpath.
   slide.setAlpha(0);
-  ctx.place('twigg', cushion.x, 404, 'left');
   ctx.setFlag('boatMoved');
   ctx.setFlag('twiggDown');
+  ctx.place('twigg', cushion.x, 404, 'left');
   await ctx.repaint();
   boat.setX(BOAT_BOX.x);
   head.setAlpha(1);
@@ -522,13 +551,16 @@ async function twiggSlides(ctx: ScriptContext): Promise<void> {
 async function mouseScare(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo('player', LOCK_SPOT.x, LOCK_SPOT.y);
   ctx.face('player', 'left');
+  // The line first: above her head it would hide Number Seven on her raised hand.
+  await ctx.playerSay(t('Peanut… look! A MOUSE!', 'Peanut … schau! Eine MAUS!'));
   void ctx.animate('player', 'reach');
   await ctx.wait(120);
   mouseOnHand(ctx);
-  await ctx.playerSay(t('Peanut… look! A MOUSE!', 'Peanut … schau! Eine MAUS!'));
+  await ctx.wait(700);
   ctx.sfx('toot');
   ctx.shake(300);
-  void splash(ctx, 690, 250);
+  // The TOOT blows a burst of water out of his trunk.
+  void splash(ctx, TRUNK_TIP.x, TRUNK_TIP.y + 20);
   await ctx.say('peanutvoice', t('TOOOOOOOOT!', 'TÖRÖÖÖÖÖÖÖ!'));
   // Out of the water in one jump, onto the crate.
   const far = ctx.layerObj('classfar');
@@ -545,13 +577,16 @@ async function mouseScare(ctx: ScriptContext): Promise<void> {
   await Promise.all([
     ctx.tween(crate, { alpha: 1 }, 160),
     ctx.tween(crate, { y: GIANTCRATE.y, ease: 'Bounce.easeOut' }, 600),
-    // The camera follows him to the crate (Kit, the club and the bollard stay in view).
-    ctx.panCamera(900, undefined, 700),
+    // The camera follows him to the crate.
+    ctx.panCamera(SCARE_CRATE, undefined, 700),
   ]);
   ctx.shake(250, 0.008);
   ctx.face('player', 'right');
   mouseOnHand(ctx);
-  // Mrs Dollop hops up onto the bollard; Mr Bellows hides behind little Grandma.
+  await ctx.wait(700);
+  // Over to the bollard (Kit and Wanda in view): Mrs Dollop hops up onto it,
+  // Mr Bellows hides behind little Grandma.
+  await ctx.panCamera(SCARE_BOLLARD, undefined, 800);
   ctx.face('dollop', 'right');
   await ctx.say('dollop', t('Is that… a MOUSE? EEEEEK!', 'Ist das … eine MAUS? IIIIIIH!'));
   const hide = ctx.walkTo('bellows', BELLOWS_HIDE.x, BELLOWS_HIDE.y);
@@ -571,21 +606,23 @@ async function mouseScare(ctx: ScriptContext): Promise<void> {
   await ctx.say('wanda', t('My brave mouse!', 'Meine mutige Maus!'));
   await sevenSay(ctx);
   await ctx.say('grandma', t('Club! Make a circle!', 'Klub! Macht einen Kreis!'));
-  await ctx.tween(ring, { alpha: 1 }, 700);
+  // Back to the crate (Grandma still in view): the club skates round him.
+  await Promise.all([ctx.panCamera(SCARE_RING, undefined, 800), ctx.tween(ring, { alpha: 1 }, 800)]);
   await ctx.say('classvoice', WHEEE);
   await ctx.say('grandma', CLUB_CATCH);
   await ctx.playerSay(MOUSE_NICE);
   await ctx.say('peanutvoice', TOOT_UNSURE);
-  // Everybody calms down.
+  // Everybody calms down; the camera goes back to Kit.
+  const cam = ctx.followPlayer(900);
   const back = ctx.walkTo('bellows', BELLOWS_SPOT.x, BELLOWS_SPOT.y);
   await hop(ctx, 'dollop', P(470, 384), 30, 340);
   await hop(ctx, 'dollop', DOLLOP_SPOT, 26, 340);
   await back;
+  await cam;
   ctx.face('dollop', 'right');
   ctx.face('bellows', 'right');
   ring.setAlpha(1);
   crate.setAlpha(1).setY(GIANTCRATE.y);
-  await ctx.followPlayer(700);
   await nextEasy(ctx);
 }
 
@@ -622,13 +659,20 @@ async function shrink(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('peanutSmall');
   const crate = ctx.layerObj('giantcrate');
   const anchor = P(CRATE_TOP.x - GIANTCRATE.x, CRATE_TOP.y - GIANTCRATE.y);
+  // The club stops skating (the ring goes with the giant layers at the repaint).
+  const ring = ctx.layerObj('skatering');
+  void ctx.tween(ring, { alpha: 0 }, 500);
   await pop(ctx, CRATE_TOP.x, 200, () =>
     ctx.tween(crate, { scale: 0.5, x: CRATE_TOP.x - anchor.x * 0.5, y: CRATE_TOP.y - anchor.y * 0.5, ease: 'Back.easeIn' }, 300)
   );
   await ctx.wait(350);
   await pop(ctx, CRATE_TOP.x, 270, async () => {
+    const near = ctx.layerObj('classnear');
+    near.setAlpha(0);
     await ctx.repaint();
     crate.setScale(1).setPosition(GIANTCRATE.x, GIANTCRATE.y);
+    ring.setAlpha(1);
+    void ctx.tween(near, { alpha: 1 }, 600);
     ctx.place('peanutcat', CRATE_TOP.x, CRATE_TOP.y, 'left');
   });
   await ctx.wait(450);
@@ -646,31 +690,39 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t("Peanut! You're small again!", 'Peanut! Du bist wieder klein!'));
   ctx.face('player', 'down');
   await peanutHopsToKit(ctx);
-  await ctx.say('peanutonkit', TOOT);
+  // He toots, and everybody cheers with him.
+  void ctx.say('peanutonkit', TOOT);
+  await ctx.wait(300);
   await ctx.say('everybody', t('HOORAY!', 'HURRA!'));
-  // Bus thirty on the bridge: Mum.
+  // Bus thirty on the bridge: Mum. The camera goes over while the bus glides in.
   const bus = ctx.layerObj('bus');
   bus.setPosition(-BUS.w, BUS.y).setAlpha(1);
   ctx.place('mumvoice', V.mum.x, V.mum.y);
-  await ctx.panCamera(480, undefined, 1100);
-  await ctx.tween(bus, { x: 46, ease: 'Sine.easeOut' }, 2500);
+  const busIn = ctx.tween(bus, { x: 46, ease: 'Sine.easeOut' }, 2500);
+  await ctx.panCamera(480, undefined, 1000);
+  await ctx.wait(400);
   await ctx.say('mumvoice', t('… Is that a mouse in your hair?', '… Ist das eine Maus in deinen Haaren?'));
+  await busIn;
+  // Back to Kit for her answer; the bus drives on, out of the picture.
+  await ctx.followPlayer(800);
   await ctx.playerSay(t("No, Mum. It's an elephant.", 'Nein, Mama. Das ist ein Elefant.'));
   await ctx.say('peanutonkit', TOOT);
   ctx.sfx('toot');
   void ctx.say('mumvoice', t('Beep beep!', 'Hup hup!'));
-  await ctx.tween(bus, { x: 150, alpha: 0, ease: 'Sine.easeIn' }, 1400);
-  bus.setAlpha(0);
-  ctx.place('mumvoice', AWAY.x, AWAY.y);
-  await ctx.followPlayer(1000);
+  const busOut = ctx.tween(bus, { x: 150, alpha: 0, ease: 'Sine.easeIn' }, 1400);
   // The pointer goes back to Mrs Twigg.
   peanutOffKit(ctx);
   await ctx.walkTo('player', POINTER_SPOT.x, POINTER_SPOT.y);
   peanutOnKit(ctx);
   ctx.face('twigg', 'right');
   await ctx.playerSay(t('Mrs Twigg! Your pointer.', 'Frau Twigg! Ihr Zeigestock.'));
+  await busOut;
+  bus.setAlpha(0);
+  ctx.place('mumvoice', AWAY.x, AWAY.y);
   if (ctx.hasItem('pointer')) ctx.removeItem('pointer');
   ctx.sfx('pickup');
+  // She has her pointer again (her texture set follows the inventory).
+  await ctx.repaint();
   void ctx.animate('twigg', 'point', 900);
   await ctx.say('twigg', t('Thank you, Kit. Tap tap. Good elephant.', 'Danke, Kit. Tapp tapp. Braver Elefant.'));
   await ctx.say('twigg', t('Your talk: ten out of ten. Very… exciting.', 'Dein Vortrag: zehn von zehn Punkten. Sehr … aufregend.'));
@@ -678,8 +730,8 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await ctx.say('peanutonkit', TOOT_Q);
   await ctx.say('twigg', t("(whispers) … Well. Maybe on Fridays. DON'T tell the class!", '(flüstert) … Na ja. Vielleicht freitags. Sag es NICHT der Klasse!'));
   await ctx.say('classvoice', t('We can hear you, Mrs Twigg!', 'Wir hören Sie, Frau Twigg!'));
-  await ctx.say('bellows', t("HE'S SMALL! … FREE PEANUTS! FOR LIFE!", 'ER IST KLEIN! … GRATIS ERDNÜSSE! FÜRS GANZE LEBEN!'));
-  await ctx.playerSay(t('Er… only a small bag, please.', 'Äh … nur eine kleine Tüte, bitte.'));
+  // (Spec §6.2 rows 15–16, Mr Bellows' free peanuts, are the cut list's first
+  // cut: with German help on, the finale stays under a minute.)
   await ctx.say('dollop', t('Everybody! Say BEANS!', 'Alle zusammen! Sagt BOHNEN!'));
   await ctx.say('everybody', t('BEANS!', 'BOHNEN!'));
   // Click! The group photo.
@@ -689,7 +741,7 @@ async function finale(ctx: ScriptContext): Promise<void> {
   const cam = ctx.scene.cameras.main;
   photo.setPosition(cam.scrollX + (960 - POLAROID.w) / 2, 70).setAngle(-3).setAlpha(0);
   await ctx.tween(photo, { alpha: 1, y: 60 }, 400);
-  await ctx.wait(2500);
+  await ctx.wait(2000);
   await ctx.tween(photo, { alpha: 0 }, 400);
   photo.setAlpha(0);
   peanutOffKit(ctx);
@@ -1000,7 +1052,7 @@ const hotspots: HotspotDef[] = [
     id: 'skatering',
     name: t('classmates', 'Klassenkameraden'),
     rect: { x: 1078, y: 288, w: 310, h: 64 },
-    visible: (s) => !!s.getFlag('peanutOut') && !s.getFlag('peanutSmall'),
+    visible: onCrateState,
     walkTo: CRATE_SPOT,
     facing: 'right',
     on: {
@@ -1168,13 +1220,15 @@ const room: RoomDef = {
     return engine.state?.getFlag('clubHere') ? 'finale' : 'market';
   },
   assets: withC2Casts({
-    svgActors: [TWIGG_ACTOR, ...DOLLOP_CAST, BELLOWS_ACTOR, PEANUT_CAT],
+    svgActors: [TWIGG_ACTOR, TWIGG_BARE_ACTOR, ...DOLLOP_CAST, BELLOWS_ACTOR, PEANUT_CAT],
     svgImages: CANAL_FRAMES,
     anims: [
       { key: 'canal-fountain', frameRate: 3, textures: FOUNTAIN_FRAMES.map((f) => f.key) },
       { key: 'canal-lockwater', frameRate: 2, textures: LOCKWATER_FRAMES.map((f) => f.key) },
+      { key: 'canal-lockcalm', frameRate: 2, textures: LOCKCALM_FRAMES.map((f) => f.key) },
       { key: 'canal-classfar', frameRate: 3, textures: [0, 1, 0, 1, 1, 0].map((f) => CLASSFAR_FRAMES[f].key) },
       { key: 'canal-skatering', frameRate: 6, textures: SKATERING_FRAMES.map((f) => f.key) },
+      { key: 'canal-classnear', frameRate: 3, textures: [0, 1, 0, 1, 1, 0].map((f) => CLASSNEAR_FRAMES[f].key) },
     ],
   }),
   layers: [
@@ -1197,16 +1251,23 @@ const room: RoomDef = {
     { id: 'rope2', depth: Layer.BEHIND, ...boxed(ROPE_BOX), svg: ropeArt(true), visible: (s) => !!s.getFlag('boatMoved') },
     { id: 'ropepull', depth: Layer.BEHIND, x: ROPE_ENDS.at.x, y: ROPE_ENDS.at.y, w: ROPEPULL.w, h: ROPEPULL.h, svg: ropePullArt(), alpha: 0 },
     { id: 'sign', depth: Layer.BEHIND, ...boxed(SIGN_BOX), svg: signArt() },
+    // The lone crate (tiny Peanut stands on it after the POPs).
+    { id: 'crate', depth: Layer.BEHIND, ...boxed(CRATE_BOX), svg: crateArt() },
     // Giant Peanut in the lock, Mrs Twigg on his head, his fountain, the lock's water.
     { id: 'giant', depth: Layer.BEHIND, ...boxed(GIANT), svg: (s) => giantLockArt(!!s.getFlag('twiggDown')), visible: (s) => !s.getFlag('peanutOut') },
     { id: 'hat', depth: Layer.BEHIND, ...boxed(HAT), svg: hatArt(), alpha: 0 },
     { id: 'twigghead', depth: Layer.BEHIND, ...boxed(TWIGG_HEAD), svg: twiggHeadArt(), visible: (s) => !s.getFlag('twiggDown') && !s.getFlag('peanutOut') },
     { id: 'fountain', depth: Layer.BEHIND, x: FOUNTAIN.x, y: FOUNTAIN.y, anim: 'canal-fountain', visible: (s) => !s.getFlag('peanutOut') },
-    { id: 'lockwater', depth: Layer.BEHIND, x: LOCKWATER.x, y: LOCKWATER.y, anim: 'canal-lockwater' },
-    { id: 'leftovers', depth: Layer.BEHIND, ...boxed(LEFTOVERS), svg: leftoversArt(), visible: (s) => !!s.getFlag('peanutSmall') },
-    // On the crate (F3–F4): the club skating round him (the far half of the ring).
-    { id: 'skatering', depth: 352, x: SKATERING.x, y: SKATERING.y, anim: 'canal-skatering', visible: (s) => !!s.getFlag('peanutOut') },
-    { id: 'giantcrate', depth: 356, ...boxed(GIANTCRATE), svg: giantCrateArt(), visible: (s) => !!s.getFlag('peanutOut') && !s.getFlag('peanutSmall') },
+    { id: 'lockwater', depth: Layer.BEHIND, x: LOCKWATER.x, y: LOCKWATER.y, anim: 'canal-lockwater', visible: (s) => !s.getFlag('peanutOut') },
+    { id: 'lockcalm', depth: Layer.BEHIND, x: LOCKWATER.x, y: LOCKWATER.y, anim: 'canal-lockcalm', visible: (s) => !!s.getFlag('peanutOut') },
+    // After the POPs: his umbrella and toy on the towpath, in front of the class waving round the crate.
+    { id: 'classnear', depth: 352, x: CLASSNEAR.x, y: CLASSNEAR.y, anim: 'canal-classnear', visible: (s) => !!s.getFlag('peanutSmall') },
+    { id: 'leftovers', depth: 355, ...boxed(LEFTOVERS), svg: leftoversArt(), visible: (s) => !!s.getFlag('peanutSmall') },
+    // On the crate (F3–F4): the club skating round him (the far half of the
+    // ring, behind the crate), the crate again in front of them, and Peanut.
+    { id: 'skatering', depth: 352, x: SKATERING.x, y: SKATERING.y, anim: 'canal-skatering', visible: onCrateState },
+    { id: 'cratefront', depth: 354, ...boxed(CRATE_BOX), svg: crateArt(), visible: onCrateState },
+    { id: 'giantcrate', depth: 356, ...boxed(GIANTCRATE), svg: giantCrateArt(), visible: onCrateState },
     { id: 'nut', depth: 357, x: 0, y: 0, w: NUT.w, h: NUT.h, svg: nutArt(), alpha: 0 },
     { id: 'light', depth: Layer.FRONT, w: W, h: H, svg: lightArt(), alpha: 0.08 },
     // Staging (transient: alpha 0 between scenes).
@@ -1249,7 +1310,7 @@ const room: RoomDef = {
       every: [25000, 40000],
       run: async (ctx) => {
         if (ctx.flag('twiggDown') || ctx.flag('peanutOut') || !idle(ctx) || !onScreen(ctx, TWIGG_ON_HEAD.x)) return;
-        await ctx.say('twiggvoice', DRINK);
+        await twiggSays(ctx, DRINK);
       },
     },
   ],
