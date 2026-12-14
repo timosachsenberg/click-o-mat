@@ -1431,3 +1431,239 @@ export const BEDROOM_ICONS: SvgImageAsset[] = [
   { key: 'icon-chocolate', width: 64, height: 48, svg: iconChocolate() },
   { key: 'icon-tie', width: 64, height: 48, svg: iconTie() },
 ];
+
+// ---- chapter 2: the hatch to the attic (spec §2.6) ----------------------------------------------
+
+/** The hatch in the right ceiling slope: its corners (back left, back right,
+ *  front right, front left), foreshortened along the planks. It keeps left
+ *  of x 820 above y 44, clear of the DE button in the top right corner
+ *  (about x 828–866, y 13–42); its ring sits right of the middle of the
+ *  lower edge, so the cord hangs just right of the shelf (x 798). */
+export const HATCH: Pt[] = [[763, 1], [818, 17], [810, 58], [755, 43]];
+const HATCH_RING: Pt = [796, 50];
+const DAD_SKIN = '#f8d2b4';
+export type HatchState = 'shut' | 'cracked' | 'open';
+
+/** The hatch layer's box: the hatch, and the pointer hanging from its ring. */
+export const HATCH_BOX = { x: 740, y: 0, w: 96, h: 160 };
+
+/** A point between two corners. */
+const mix = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+/** The quad shrunk towards its middle by `k` px (roughly). */
+function inset(q: Pt[], k: number): Pt[] {
+  const cx = q.reduce((a, p) => a + p[0], 0) / q.length;
+  const cy = q.reduce((a, p) => a + p[1], 0) / q.length;
+  return q.map(([x, y]) => {
+    const d = Math.hypot(x - cx, y - cy);
+    return [x + ((cx - x) * k) / d, y + ((cy - y) * k) / d] as Pt;
+  });
+}
+
+/** Mrs Twigg's pointer: a long wooden stick with a red rubber tip. */
+function pointerStick(tip: Pt, end: Pt): string {
+  const s: string[] = [];
+  s.push(line(tip, end, INK, 6.4));
+  s.push(line(tip, end, '#b77a3e', 4));
+  s.push(line([tip[0] + 1, tip[1]], [end[0] + 1, end[1]], '#e2aa66', 1.2, 0.8));
+  const g = mix(tip, end, 0.82);
+  s.push(line(g, end, INK, 7.2));
+  s.push(line(g, end, '#2a2a30', 5));
+  s.push(circle(tip[0], tip[1], 3.4, { fill: '#d8352a', stroke: INK, sw: 1.2 }));
+  return s.join('');
+}
+
+/** The hatch: shut (both chapters), cracked with the pointer stuck in its
+ *  ring (`hatchHooked`), or open with the attic's warm light (`hatchOpen`). */
+export function hatch(state: HatchState): string {
+  const s: string[] = [];
+  const [A, B, C, D] = HATCH;
+  s.push(defs(radial('brHatchGlow', 788, 30, 38, [[0, '#ffd890', 0.95], [0.55, '#c88a40', 0.55], [1, '#3a2010', 0]])));
+  // A soft shadow round the frame on the planks.
+  s.push(path(poly(inset(HATCH, -5)), { fill: '#3a2010', opacity: 0.22 }));
+  // The frame.
+  s.push(inked(poly(HATCH), '#6e4022', 2.4));
+  s.push(path(`M${A[0]} ${A[1]}L${B[0]} ${B[1]}`, { stroke: '#a8703e', sw: 2, opacity: 0.8 }));
+  const inner = inset(HATCH, 6);
+  if (state === 'open') {
+    // A dark square, warm and dusty inside: the attic's light.
+    s.push(inked(poly(inner), '#1c1008', 1.6));
+    s.push(path(poly(inner), { fill: 'url(#brHatchGlow)' }));
+    // A rafter up there, and specks in the light.
+    s.push(line(mix(inner[0], inner[3], 0.3), mix(inner[1], inner[2], 0.3), '#5a3418', 4, 0.8));
+    const r = rng(77);
+    for (let k = 0; k < 9; k++) {
+      const u = 0.12 + r() * 0.76;
+      const [x, y] = mix(mix(inner[0], inner[1], u), mix(inner[3], inner[2], u), 0.15 + r() * 0.7);
+      s.push(circle(x, y, 0.9 + r(), { fill: '#fff0c0', opacity: 0.7 }));
+    }
+    // The inside of the frame, lit from above.
+    s.push(path(`M${inner[3][0]} ${inner[3][1]}L${inner[2][0]} ${inner[2][1]}`, { stroke: '#e8a860', sw: 2.4 }));
+    return box(HATCH_BOX.x, HATCH_BOX.y, s.join(''));
+  }
+  // The door: pine boards along the depth of the slope.
+  const panel = state === 'cracked' ? [inner[0], inner[1], mix(inner[1], inner[2], 0.78), mix(inner[0], inner[3], 0.78)] : inner;
+  if (state === 'cracked') {
+    // The gap along the lower edge: dark, with a thin warm line of light.
+    s.push(inked(poly(inner), '#1c1008', 1.4));
+    s.push(line(mix(inner[3], inner[0], 0.12), mix(inner[2], inner[1], 0.12), '#e8a050', 1.4, 0.7));
+  }
+  s.push(inked(poly(panel), '#d6a466', 1.6));
+  for (let k = 1; k < 4; k++) {
+    const a = mix(panel[0], panel[1], k / 4);
+    const b = mix(panel[3], panel[2], k / 4);
+    s.push(line(a, b, '#9a6a36', 1.2));
+    s.push(line([a[0] + 1.6, a[1] + 0.4], [b[0] + 1.6, b[1] + 0.4], '#f2c88a', 0.9, 0.6));
+  }
+  // Light on the back half, shade towards the front.
+  s.push(path(poly([panel[0], panel[1], mix(panel[1], panel[2], 0.4), mix(panel[0], panel[3], 0.4)]), { fill: '#fff0c8', opacity: 0.18 }));
+  s.push(path(poly([mix(panel[0], panel[3], 0.6), mix(panel[1], panel[2], 0.6), panel[2], panel[3]]), { fill: '#5a3418', opacity: 0.16 }));
+  // Two hinges on the back edge.
+  for (const t of [0.22, 0.74]) {
+    const h = mix(panel[0], panel[1], t);
+    s.push(inked(`M${h[0] - 5} ${h[1] - 1.5}l10 3l-0.6 3l-10 -3z`, '#8a8a92', 0.9));
+  }
+  // The brass ring on the front edge.
+  const ring: Pt = state === 'cracked' ? [HATCH_RING[0], HATCH_RING[1] + 3] : HATCH_RING;
+  s.push(inked(`M${ring[0] - 4} ${ring[1] - 3}h8v3h-8z`, '#b8862e', 0.9));
+  s.push(circle(ring[0], ring[1] + 5, 4.6, { stroke: INK, sw: 3.6 }));
+  s.push(circle(ring[0], ring[1] + 5, 4.6, { stroke: '#e8b84a', sw: 1.8 }));
+  s.push(path(`M${ring[0] - 3} ${ring[1] + 2.4}a4 4 0 0 1 4 -1.4`, { stroke: '#fff0b0', sw: 0.9 }));
+  if (state === 'cracked') s.push(pointerStick([ring[0] + 1, ring[1] + 8], [792, 150]));
+  void C;
+  void D;
+  return box(HATCH_BOX.x, HATCH_BOX.y, s.join(''));
+}
+
+/** The cord from the hatch's ring, with a small wooden elephant at its end. */
+export const CORD_BOX = { x: 788, y: 50, w: 28, h: 92 };
+export function cord(): string {
+  const s: string[] = [];
+  const string = `M${HATCH_RING[0]} ${HATCH_RING[1] + 9}q-1 24 4 40t5 18`;
+  s.push(path(string, { stroke: INK, sw: 2.6 }));
+  s.push(path(string, { stroke: '#e8dcc0', sw: 1.2 }));
+  // The bead: a wooden elephant, trunk down (drawn at its old spot, moved
+  // under the cord's end).
+  const bead: string[] = [];
+  bead.push(inked('M806 126q0 -8 7 -8q6 0 6 8q0 6 -2 8h-2v-3h-4v3h-3q-2 -2 -2 -8z', '#c8945a', 1.1));
+  bead.push(inked('M807 124q-3 4 -1 9q1 2 3 1', '#c8945a', 1));
+  bead.push(inked('M812 121q-4 0 -4 4q0 3 3 3q3 -1 3 -4', '#b07a44', 0.9));
+  bead.push(circle(810, 123, 0.9, { fill: INK }));
+  bead.push(path('M815 120q2 -1 3 1', { stroke: '#e8b880', sw: 0.9 }));
+  s.push(group(bead.join(''), 'translate(-7 -2)'));
+  return box(CORD_BOX.x, CORD_BOX.y, s.join(''));
+}
+
+/** The folding ladder from the open hatch down to the floor in front of the
+ *  cupboard: three sections, scuffed rungs (occludes Kit above y 352). */
+export const LADDER_BOX = { x: 772, y: 52, w: 74, h: 302 };
+export function ladder(): string {
+  const s: string[] = [];
+  // From the hatch's lower edge down to the floor in front of the cupboard:
+  // it widens towards the viewer and leans a little to the right.
+  const top = 56;
+  const foot = 350;
+  const L = (y: number): number => 780 + ((y - top) / (foot - top)) * 2;
+  const R = (y: number): number => 806 + ((y - top) / (foot - top)) * 30;
+  s.push(ellipse(810, foot + 1, 34, 4, { fill: '#3a2010', opacity: 0.28 }));
+  // Rungs first, the rails over their ends.
+  for (let k = 0; k < 12; k++) {
+    const y = top + 18 + k * 23.6;
+    const x0 = L(y) + 2;
+    const x1 = R(y) - 2;
+    s.push(inked(`M${x0} ${y}H${x1}v4.6H${x0}z`, '#c08550', 1.1));
+    s.push(line([x0 + 1, y + 1], [x1 - 1, y + 1], '#ecc08a', 0.9, 0.8));
+    // Scuffs where the feet go.
+    if (k % 3 !== 1) s.push(path(`M${(x0 + x1) / 2 - 5} ${y + 2.6}h${4 + (k % 4)}`, { stroke: '#7a4a24', sw: 1, opacity: 0.6 }));
+  }
+  for (const side of [L, R]) {
+    const xt = side(top);
+    const xb = side(foot);
+    s.push(inked(`M${xt - 3} ${top}L${xt + 3} ${top}L${xb + 3.6} ${foot}L${xb - 3.6} ${foot}z`, '#b07038', 1.6));
+    s.push(line([xt - 0.6, top + 2], [xb - 0.8, foot - 2], '#e0a868', 1.1, 0.8));
+    // The hinges between the three sections, and rubber feet.
+    for (const y of [top + (foot - top) / 3, top + ((foot - top) * 2) / 3]) {
+      const x = side(y);
+      s.push(inked(`M${x - 4.4} ${y - 3}h8.8v6h-8.8z`, '#9a9aa4', 0.9));
+      s.push(circle(x, y, 0.9, { fill: INK }));
+    }
+    s.push(inked(`M${xb - 4.4} ${foot - 4}h8.8v5h-8.8z`, '#3a3a40', 0.9));
+  }
+  return box(LADDER_BOX.x, LADDER_BOX.y, s.join(''));
+}
+
+/** A puff of dust round the hatch (the hatch drops, Dad's song shakes it). */
+export const HATCHDUST_BOX = { x: 700, y: 0, w: 200, h: 200 };
+export function hatchDust(): string {
+  const s: string[] = [];
+  const puffs: Array<[number, number, number, number]> = [[790, 64, 32, 15], [760, 86, 22, 12], [822, 90, 24, 12], [786, 114, 18, 10], [748, 54, 16, 9]];
+  puffs.forEach(([x, y, rx, ry], k) => {
+    s.push(path(puff(x, y, rx, ry, 6, 31 + k), { fill: '#d8ccb4', stroke: '#a89878', sw: 1.2, opacity: 0.75 }));
+    s.push(path(puff(x - rx * 0.2, y - ry * 0.25, rx * 0.55, ry * 0.5, 5, 41 + k), { fill: '#f4ecdc', opacity: 0.7 }));
+  });
+  const r = rng(53);
+  for (let k = 0; k < 26; k++) s.push(circle(714 + r() * 150, 36 + r() * 150, 0.8 + r() * 1.6, { fill: '#e8dcc4', opacity: 0.8 }));
+  return box(HATCHDUST_BOX.x, HATCHDUST_BOX.y, s.join(''));
+}
+
+/** The alarm clock's face in chapter 2: 9:45, or 11:45 after the attic
+ *  (the ticking second hand stays on top). */
+export function clockC2(h: number, m: number): string {
+  const { x, y, r } = CLK;
+  const s: string[] = [];
+  s.push(circle(x, y, r - 3.4, { fill: '#fffaf0', stroke: INK, sw: 1.2 }));
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    const r0 = k % 3 ? r - 5.6 : r - 6.6;
+    s.push(line([x + Math.sin(a) * r0, y - Math.cos(a) * r0], [x + Math.sin(a) * (r - 4.4), y - Math.cos(a) * (r - 4.4)], INK, k % 3 ? 0.7 : 1.1));
+  }
+  const hand = (deg: number, len: number, sw: number) => {
+    const a = (deg * Math.PI) / 180;
+    return line([x, y], [x + Math.sin(a) * len, y - Math.cos(a) * len], INK, sw);
+  };
+  s.push(hand(((h % 12) + m / 60) * 30, 4.6, 1.8));
+  s.push(hand(m * 6, 6.8, 1.3));
+  return box(CLOCK_BOX.x, CLOCK_BOX.y, s.join(''));
+}
+
+/** Dad's cameo in the doorway (B2's "Bless you!"): up the stairs in his
+ *  white bathrobe, a pink shower cap, foam on his ears, the shower head as a
+ *  microphone. Two frames: mouth shut, mouth open (he sings). */
+export const DADPEEK_BOX = { x: 846, y: 176, w: 66, h: 178 };
+export function dadPeek(open: boolean): string {
+  const s: string[] = [];
+  const cx = 874;
+  const cy = 218;
+  // The bathrobe: shoulders, the lapels, the belt; the stairs hide his feet.
+  s.push(inked(`M${cx - 19} 352q-3 -54 2 -84q3 -16 17 -20q14 4 17 20q5 30 2 84z`, '#f4f4f8', 1.8));
+  s.push(path(`M${cx - 16} 352q-2 -50 3 -80`, { stroke: '#c8ccd8', sw: 3, opacity: 0.8 }));
+  s.push(path(`M${cx - 7} 248l7 22l7 -22`, { stroke: INK, sw: 1.4, fill: '#e2e2ec' }));
+  s.push(path(`M${cx} 270v82`, { stroke: '#b8bccb', sw: 1.2 }));
+  s.push(inked(`M${cx - 18} 300q18 4 36 0v6q-18 4 -36 0z`, '#e8e8f0', 1.2));
+  s.push(path(`M${cx + 4} 306q2 10 -2 18M${cx + 8} 306q4 9 2 16`, { stroke: INK, sw: 1.2, fill: 'none' }));
+  // His left arm hangs; the right one holds the shower head up.
+  s.push(inked(`M${cx - 17} 262q-7 20 -4 40l7 1q0 -18 4 -36z`, '#f4f4f8', 1.4));
+  s.push(circle(cx - 16, 305, 4.4, { fill: DAD_SKIN, stroke: INK, sw: 1.3 }));
+  s.push(inked(`M${cx + 15} 258q12 8 12 22l-8 2q-2 -10 -8 -14z`, '#f4f4f8', 1.4));
+  // The head.
+  s.push(circle(cx, cy, 15, { fill: DAD_SKIN, stroke: INK, sw: 2 }));
+  s.push(path(`M${cx - 15} ${cy + 2}q2 10 10 13`, { stroke: '#dea486', sw: 2, opacity: 0.6 }));
+  s.push(inked(`M${cx - 4} ${cy + 14}h8v9h-8z`, DAD_SKIN, 1.2));
+  // Foam on his ears.
+  for (const ex of [cx - 15, cx + 15]) s.push(path(puff(ex, cy + 2, 6, 5, 5, ex), { fill: '#ffffff', stroke: '#9ab4c8', sw: 1 }));
+  // The pink shower cap with its frill.
+  s.push(inked(`M${cx - 17} ${cy - 3}q0 -20 17 -20q17 0 17 20q-17 -6 -34 0z`, '#f08ab8', 1.8));
+  s.push(path(`M${cx - 17} ${cy - 3}q4 3 8.5 0t8.5 0t8.5 0t8.5 0`, { stroke: INK, sw: 1.4, fill: '#f6a6cc' }));
+  s.push(circle(cx - 6, cy - 15, 1.6, { fill: '#ffffff', opacity: 0.8 }));
+  // Eyes shut with joy, a big nose, the mouth.
+  s.push(path(`M${cx - 9} ${cy + 1}q3 -3 6 0M${cx + 3} ${cy + 1}q3 -3 6 0`, { stroke: INK, sw: 1.4 }));
+  s.push(path(`M${cx} ${cy + 2}q4 4 0 6`, { stroke: INK, sw: 1.2 }));
+  if (open) s.push(inked(`M${cx - 4} ${cy + 8}q4 -2 8 0q0 6 -4 6q-4 0 -4 -6z`, '#7a2a2a', 1.2));
+  else s.push(path(`M${cx - 4} ${cy + 9}q4 3 8 0`, { stroke: INK, sw: 1.4 }));
+  // The shower head in his hand, like a microphone, and a note when he sings.
+  s.push(path(`M${cx + 23} 282l6 -40`, { stroke: INK, sw: 4.4 }));
+  s.push(path(`M${cx + 23} 282l6 -40`, { stroke: '#c8c8d0', sw: 2.4 }));
+  s.push(inked(`M${cx + 24} 240a7 4.5 -10 1 1 12 2a7 4.5 -10 1 1 -12 -2z`, '#c8c8d0', 1.2));
+  s.push(circle(cx + 24, 280, 5, { fill: DAD_SKIN, stroke: INK, sw: 1.4 }));
+  if (open) s.push(path(`M${cx + 36} 226v-10l6 -2v10M${cx + 36} 226a2 1.6 0 1 1 -0.1 0M${cx + 42} 224a2 1.6 0 1 1 -0.1 0`, { stroke: INK, sw: 1.3 }));
+  return box(DADPEEK_BOX.x, DADPEEK_BOX.y, s.join(''));
+}
