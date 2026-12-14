@@ -502,8 +502,9 @@ async function bigToot(ctx: ScriptContext): Promise<void> {
     shelfSprite(ctx).play('bedroom-peanutshelf');
     shelfLocked = false;
   }
-  // The bag is already on Kit's back: the frightened mouse scurries over and
-  // vanishes behind her — into the bag. Kit doesn't notice.
+  // Kit has already taken her bag (no picture shows it): the frightened mouse
+  // scurries over to her and vanishes — into the bag. Kit doesn't notice
+  // (the bag wiggles in class).
   if (ctx.flag('bagTaken')) await mouseIntoBag(ctx);
   await ctx.say('dadvoice', t("Who's playing the trumpet up there?", 'Wer spielt denn da oben Trompete?'));
   if (onKit) {
@@ -600,7 +601,7 @@ async function takeBag(ctx: ScriptContext): Promise<void> {
   // While Kit is busy with the bag, the mouse slips out of its hole (it rides
   // along to school in the bag; spec: after tieFound && bagTaken the hole is empty).
   await restMouse(ctx);
-  await kit(ctx, 'My school bag. I put it on my back.', 'Meine Schultasche. Ich nehme sie auf den Rücken.');
+  await kit(ctx, 'My school bag!', 'Meine Schultasche!');
   await kit(ctx, 'My pencil case is in it.', 'Mein Mäppchen ist drin.');
   // Last, so the room is complete even if the item could not be shown:
   // `pencilcase` is the canteen module's item.
