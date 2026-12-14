@@ -328,23 +328,37 @@ function windowView(evening: boolean): string {
   s.push(path(`M${cx - 30} ${cy + 4}q0 -12 10 -12q10 0 10 12z`, { fill: far }) + rect(cx - 21, cy - 12, 2, 5, { fill: far }));
   s.push(path(`M${cx + 30} ${cy + 8}v-22l3 -5l3 5v22z`, { fill: far }));
   if (!evening) s.push(circle(cx + 33, cy - 8, 1.6, { fill: '#f4f0d8' }));
-  // The canal, far away: a grey-blue ribbon with a grey dot in it.
-  s.push(path(`M${cx - 50} ${cy + 24}q30 -4 52 -1t50 -2v4q-24 3 -50 2t-52 2z`, { fill: evening ? '#3a4a7a' : '#9ab8c8' }));
+  // The canal, far away below the skyline: a clear blue band between a sunlit
+  // far bank and a green towpath, with glints.
+  const bankTop = `M${cx - 50} ${cy + 15}q26 -3 50 0t50 -1`;
+  s.push(path(`${bankTop}v10q-26 3 -50 0t-50 1z`, { fill: evening ? '#4a5a3a' : '#7a9a52' }));
+  s.push(path(`${bankTop}v7q-26 3 -50 0t-50 1z`, { fill: evening ? '#22346a' : '#3a78b4', stroke: evening ? '#121a3a' : '#24507e', sw: 0.9 }));
+  s.push(path(bankTop, { stroke: evening ? '#6a7cb0' : '#dcf0fa', sw: 1.3 }));
   if (!evening) {
-    s.push(circle(cx + 12, cy + 23.6, 2.3, { fill: '#8a929c', stroke: '#5a626c', sw: 0.6 }));
-    s.push(circle(cx + 11.3, cy + 23, 0.6, { fill: '#c8d0d8' }));
+    s.push(path(`M${cx - 38} ${cy + 18.6}h7M${cx - 14} ${cy + 19}h5M${cx + 30} ${cy + 18.4}h6`, { stroke: '#cfe8f6', sw: 0.9, opacity: 0.9 }));
+    // Peanut, giant in the lock, but far away: a grey elephant blob with a
+    // dark outline, an ear and his trunk in the water, and a ripple.
+    const px = cx + 12;
+    const py = cy + 18;
+    s.push(ellipse(px + 0.6, py + 3.4, 7, 1.3, { fill: 'none', stroke: '#e8f6ff', sw: 0.8, opacity: 0.9 }));
+    s.push(path(`M${px - 4.4} ${py + 1.6}q-2.6 1 -2 3.6`, { stroke: INK, sw: 1.9 }));
+    s.push(path(`M${px - 4.4} ${py + 1.6}q-2.6 1 -2 3.6`, { stroke: '#a4adb8', sw: 0.8 }));
+    s.push(path(`M${px - 4} ${py + 3}q-0.6 -6 4.4 -6.6q5.6 0 6 6.6z`, { fill: '#a4adb8', stroke: INK, sw: 1.1 }));
+    s.push(path(`M${px - 1.6} ${py - 1.8}q1.8 -1.2 2.8 0.4q0 2.6 -2 3q-1.4 -1 -0.8 -3.4z`, { fill: '#c8ced6', stroke: INK, sw: 0.6 }));
+    s.push(circle(px - 2.4, py - 0.6, 0.5, { fill: INK }));
   } else {
-    s.push(path(`M${cx + 10} ${cy + 24}h16`, { stroke: '#fff4c4', sw: 1, opacity: 0.6 }));
+    s.push(path(`M${cx + 10} ${cy + 19}h16M${cx + 14} ${cy + 21}h9`, { stroke: '#fff4c4', sw: 1, opacity: 0.6 }));
   }
-  s.push(path(`M${cx - 50} ${cy + 38}l10 -10h18l8 -8h16l6 6h14l10 -8h12l8 8h10v30h-110z`, { fill: roofs }));
+  // The near roofs, lower down, with chimney pots.
+  s.push(path(`M${cx - 50} ${cy + 42}l10 -8h18l6 -6h16l6 5h14l8 -7h12l8 7h12v30h-110z`, { fill: roofs }));
   s.push(path(`M${cx - 50} ${cy + 50}h110v20h-110z`, { fill: near }));
-  for (const [px, py] of [[cx - 26, cy + 20], [cx + 4, cy + 20], [cx + 36, cy + 22]] as Pt[]) {
+  for (const [px, py] of [[cx - 30, cy + 32], [cx + 28, cy + 31]] as Pt[]) {
     s.push(rect(px, py, 8, 10, { fill: evening ? '#1a1c34' : '#7a4a3a', stroke: INK, sw: 0.7 }));
     s.push(rect(px + 1, py - 4, 2.4, 4, { fill: evening ? '#1a1c34' : '#b86a4a' }) + rect(px + 4.6, py - 3, 2.4, 3, { fill: evening ? '#1a1c34' : '#b86a4a' }));
   }
   if (evening) {
     const r = rng(29);
-    for (let k = 0; k < 14; k++) s.push(rect(cx - 46 + r() * 90, cy + 28 + r() * 24, 2.2, 2.6, { fill: '#ffd860', opacity: 0.85 }));
+    for (let k = 0; k < 14; k++) s.push(rect(cx - 46 + r() * 90, cy + 33 + r() * 20, 2.2, 2.6, { fill: '#ffd860', opacity: 0.85 }));
   }
   return s.join('');
 }
@@ -365,7 +379,7 @@ function roundWindow(view: string): string {
   s.push(circle(cx, cy, r - 4, { fill: 'none', stroke: '#b07a48', sw: 3 }));
   s.push(group(view, undefined, 'clip-path="url(#atGlass)"'));
   // Reflections on the old glass.
-  s.push(group([path(`M${cx - 30} ${cy - 10}l22 -26M${cx - 22} ${cy - 2}l12 -14M${cx + 18} ${cy + 26}l14 -16`, { stroke: '#ffffff', sw: 3, opacity: 0.35 })], undefined, 'clip-path="url(#atGlass)"'));
+  s.push(group([path(`M${cx - 30} ${cy - 10}l22 -26M${cx - 22} ${cy - 2}l12 -14M${cx + 26} ${cy + 36}l14 -16`, { stroke: '#ffffff', sw: 3, opacity: 0.35 })], undefined, 'clip-path="url(#atGlass)"'));
   s.push(circle(cx, cy, glass, { fill: 'none', stroke: INK, sw: 2.2 }));
   // The cross bars.
   s.push(inked(`M${cx - 3} ${cy - glass}h6v${glass * 2}h-6z`, '#8a5630', 1.6));

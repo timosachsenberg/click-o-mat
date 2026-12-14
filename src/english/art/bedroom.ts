@@ -1435,14 +1435,17 @@ export const BEDROOM_ICONS: SvgImageAsset[] = [
 // ---- chapter 2: the hatch to the attic (spec §2.6) ----------------------------------------------
 
 /** The hatch in the right ceiling slope: its corners (back left, back right,
- *  front right, front left), foreshortened along the planks. */
-const HATCH: Pt[] = [[775, 4], [852, 27], [844, 66], [767, 46]];
-const HATCH_RING: Pt = [806, 52];
+ *  front right, front left), foreshortened along the planks. It keeps left
+ *  of x 820 above y 44, clear of the DE button in the top right corner
+ *  (about x 828–866, y 13–42); its ring sits right of the middle of the
+ *  lower edge, so the cord hangs just right of the shelf (x 798). */
+export const HATCH: Pt[] = [[763, 1], [818, 17], [810, 58], [755, 43]];
+const HATCH_RING: Pt = [796, 50];
 const DAD_SKIN = '#f8d2b4';
 export type HatchState = 'shut' | 'cracked' | 'open';
 
 /** The hatch layer's box: the hatch, and the pointer hanging from its ring. */
-export const HATCH_BOX = { x: 756, y: 0, w: 104, h: 160 };
+export const HATCH_BOX = { x: 740, y: 0, w: 96, h: 160 };
 
 /** A point between two corners. */
 const mix = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -1474,7 +1477,7 @@ function pointerStick(tip: Pt, end: Pt): string {
 export function hatch(state: HatchState): string {
   const s: string[] = [];
   const [A, B, C, D] = HATCH;
-  s.push(defs(radial('brHatchGlow', 808, 40, 46, [[0, '#ffd890', 0.95], [0.55, '#c88a40', 0.55], [1, '#3a2010', 0]])));
+  s.push(defs(radial('brHatchGlow', 788, 30, 38, [[0, '#ffd890', 0.95], [0.55, '#c88a40', 0.55], [1, '#3a2010', 0]])));
   // A soft shadow round the frame on the planks.
   s.push(path(poly(inset(HATCH, -5)), { fill: '#3a2010', opacity: 0.22 }));
   // The frame.
@@ -1488,7 +1491,11 @@ export function hatch(state: HatchState): string {
     // A rafter up there, and specks in the light.
     s.push(line(mix(inner[0], inner[3], 0.3), mix(inner[1], inner[2], 0.3), '#5a3418', 4, 0.8));
     const r = rng(77);
-    for (let k = 0; k < 9; k++) s.push(circle(780 + r() * 56, 18 + r() * 34, 0.9 + r(), { fill: '#fff0c0', opacity: 0.7 }));
+    for (let k = 0; k < 9; k++) {
+      const u = 0.12 + r() * 0.76;
+      const [x, y] = mix(mix(inner[0], inner[1], u), mix(inner[3], inner[2], u), 0.15 + r() * 0.7);
+      s.push(circle(x, y, 0.9 + r(), { fill: '#fff0c0', opacity: 0.7 }));
+    }
     // The inside of the frame, lit from above.
     s.push(path(`M${inner[3][0]} ${inner[3][1]}L${inner[2][0]} ${inner[2][1]}`, { stroke: '#e8a860', sw: 2.4 }));
     return box(HATCH_BOX.x, HATCH_BOX.y, s.join(''));
@@ -1521,36 +1528,42 @@ export function hatch(state: HatchState): string {
   s.push(circle(ring[0], ring[1] + 5, 4.6, { stroke: INK, sw: 3.6 }));
   s.push(circle(ring[0], ring[1] + 5, 4.6, { stroke: '#e8b84a', sw: 1.8 }));
   s.push(path(`M${ring[0] - 3} ${ring[1] + 2.4}a4 4 0 0 1 4 -1.4`, { stroke: '#fff0b0', sw: 0.9 }));
-  if (state === 'cracked') s.push(pointerStick([ring[0] + 1, ring[1] + 8], [790, 150]));
+  if (state === 'cracked') s.push(pointerStick([ring[0] + 1, ring[1] + 8], [792, 150]));
   void C;
   void D;
   return box(HATCH_BOX.x, HATCH_BOX.y, s.join(''));
 }
 
 /** The cord from the hatch's ring, with a small wooden elephant at its end. */
-export const CORD_BOX = { x: 800, y: 52, w: 24, h: 90 };
+export const CORD_BOX = { x: 788, y: 50, w: 28, h: 92 };
 export function cord(): string {
   const s: string[] = [];
-  s.push(path('M806 61q-2 24 2 40t4 18', { stroke: INK, sw: 2.6 }));
-  s.push(path('M806 61q-2 24 2 40t4 18', { stroke: '#e8dcc0', sw: 1.2 }));
-  // The bead: a wooden elephant, trunk down.
-  s.push(inked('M806 126q0 -8 7 -8q6 0 6 8q0 6 -2 8h-2v-3h-4v3h-3q-2 -2 -2 -8z', '#c8945a', 1.1));
-  s.push(inked('M807 124q-3 4 -1 9q1 2 3 1', '#c8945a', 1));
-  s.push(inked('M812 121q-4 0 -4 4q0 3 3 3q3 -1 3 -4', '#b07a44', 0.9));
-  s.push(circle(810, 123, 0.9, { fill: INK }));
-  s.push(path('M815 120q2 -1 3 1', { stroke: '#e8b880', sw: 0.9 }));
+  const string = `M${HATCH_RING[0]} ${HATCH_RING[1] + 9}q-1 24 4 40t5 18`;
+  s.push(path(string, { stroke: INK, sw: 2.6 }));
+  s.push(path(string, { stroke: '#e8dcc0', sw: 1.2 }));
+  // The bead: a wooden elephant, trunk down (drawn at its old spot, moved
+  // under the cord's end).
+  const bead: string[] = [];
+  bead.push(inked('M806 126q0 -8 7 -8q6 0 6 8q0 6 -2 8h-2v-3h-4v3h-3q-2 -2 -2 -8z', '#c8945a', 1.1));
+  bead.push(inked('M807 124q-3 4 -1 9q1 2 3 1', '#c8945a', 1));
+  bead.push(inked('M812 121q-4 0 -4 4q0 3 3 3q3 -1 3 -4', '#b07a44', 0.9));
+  bead.push(circle(810, 123, 0.9, { fill: INK }));
+  bead.push(path('M815 120q2 -1 3 1', { stroke: '#e8b880', sw: 0.9 }));
+  s.push(group(bead.join(''), 'translate(-7 -2)'));
   return box(CORD_BOX.x, CORD_BOX.y, s.join(''));
 }
 
 /** The folding ladder from the open hatch down to the floor in front of the
  *  cupboard: three sections, scuffed rungs (occludes Kit above y 352). */
-export const LADDER_BOX = { x: 776, y: 58, w: 70, h: 296 };
+export const LADDER_BOX = { x: 772, y: 52, w: 74, h: 302 };
 export function ladder(): string {
   const s: string[] = [];
-  const top = 62;
+  // From the hatch's lower edge down to the floor in front of the cupboard:
+  // it widens towards the viewer and leans a little to the right.
+  const top = 56;
   const foot = 350;
-  const L = (y: number): number => 794 - ((y - top) / (foot - top)) * 12;
-  const R = (y: number): number => 820 + ((y - top) / (foot - top)) * 16;
+  const L = (y: number): number => 780 + ((y - top) / (foot - top)) * 2;
+  const R = (y: number): number => 806 + ((y - top) / (foot - top)) * 30;
   s.push(ellipse(810, foot + 1, 34, 4, { fill: '#3a2010', opacity: 0.28 }));
   // Rungs first, the rails over their ends.
   for (let k = 0; k < 12; k++) {
@@ -1582,13 +1595,13 @@ export function ladder(): string {
 export const HATCHDUST_BOX = { x: 700, y: 0, w: 200, h: 200 };
 export function hatchDust(): string {
   const s: string[] = [];
-  const puffs: Array<[number, number, number, number]> = [[806, 70, 34, 16], [776, 92, 22, 12], [838, 96, 24, 12], [800, 120, 18, 10], [760, 60, 16, 9]];
+  const puffs: Array<[number, number, number, number]> = [[790, 64, 32, 15], [760, 86, 22, 12], [822, 90, 24, 12], [786, 114, 18, 10], [748, 54, 16, 9]];
   puffs.forEach(([x, y, rx, ry], k) => {
     s.push(path(puff(x, y, rx, ry, 6, 31 + k), { fill: '#d8ccb4', stroke: '#a89878', sw: 1.2, opacity: 0.75 }));
     s.push(path(puff(x - rx * 0.2, y - ry * 0.25, rx * 0.55, ry * 0.5, 5, 41 + k), { fill: '#f4ecdc', opacity: 0.7 }));
   });
   const r = rng(53);
-  for (let k = 0; k < 26; k++) s.push(circle(730 + r() * 150, 40 + r() * 150, 0.8 + r() * 1.6, { fill: '#e8dcc4', opacity: 0.8 }));
+  for (let k = 0; k < 26; k++) s.push(circle(714 + r() * 150, 36 + r() * 150, 0.8 + r() * 1.6, { fill: '#e8dcc4', opacity: 0.8 }));
   return box(HATCHDUST_BOX.x, HATCHDUST_BOX.y, s.join(''));
 }
 

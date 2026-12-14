@@ -1271,8 +1271,12 @@ const room: RoomDef = {
   hotspots: HOTSPOTS,
   regions: [
     {
+      // Only the last strip before the dark (its walk area ends at x 790):
+      // a floor click into the dark walks Kit in here, while the stand spots
+      // at x 780 of the dark half's hotspots stay outside — a region Kit
+      // walks into stops her walk, and with it any pending interaction.
       id: 'darkedge',
-      rect: { x: 760, y: 366, w: 40, h: 76 },
+      rect: { x: 784, y: 366, w: 16, h: 76 },
       active: dark,
       onEnter: async (ctx) => {
         if (darkSaid) return;

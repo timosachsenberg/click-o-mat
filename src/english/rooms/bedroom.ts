@@ -20,6 +20,7 @@ import {
   DOOR_BOX,
   FOOTPRINTS_BOX,
   GLINT,
+  HATCH,
   HATCHDUST_BOX,
   HATCH_BOX,
   type HatchState,
@@ -867,9 +868,10 @@ const c2 = (s: GameState) => flag(s, 'c2Started');
 const hatchStuck = (s: GameState) => flag(s, 'hatchHooked') && !flag(s, 'hatchOpen');
 const hatchState = (s: GameState): HatchState => (flag(s, 'hatchOpen') ? 'open' : flag(s, 'hatchHooked') ? 'cracked' : 'shut');
 
-/** Under the hatch, where Kit reaches up (B1); the ladder's foot; how high
- *  she climbs before she is gone (feet y); the ladder's occluder baseline. */
-const UNDER_HATCH = P(812, 404);
+/** Under the hatch's ring, where Kit reaches up (B1); the ladder's foot;
+ *  how high she climbs before she is gone (feet y); the ladder's occluder
+ *  baseline. */
+const UNDER_HATCH = P(798, 404);
 const LADDER_FOOT = P(806, 362);
 const LADDER_TOP_Y = 300;
 const LADDER_DEPTH = 352;
@@ -877,6 +879,18 @@ const LADDER_DEPTH = 352;
 const LADDER_CLIMB_DEPTH = 100;
 /** Dad in chapter 2: in the shower downstairs, heard by the door. */
 const DAD_C2 = P(870, 300);
+/** Where Wanda steps to when Kit goes under the hatch: her door spot
+ *  (790, 412) is right in front of the hatch and the ladder's foot. */
+const WANDA_ASIDE = P(700, 414);
+
+/** Wanda makes room under the hatch (staging: she is placed per entry). */
+async function wandaAside(ctx: ScriptContext): Promise<void> {
+  if (!c2(ctx.state)) return; // chapter 1 has no Wanda here
+  const w = ctx.actor('wanda');
+  if (Math.abs(w.x - UNDER_HATCH.x) > 70 || w.y < 380) return; // not there, or out of the way
+  await ctx.walkTo('wanda', WANDA_ASIDE.x, WANDA_ASIDE.y);
+  ctx.face('wanda', 'right');
+}
 
 const LA_LA = t('La la la…', 'La la la …');
 const STUCK = t("Hnnng! It's stuck. Very stuck.", 'Hnnng! Sie klemmt. Und wie.');
@@ -956,6 +970,7 @@ function withC2(hs: HotspotDef): HotspotDef {
 
 /** Pull the cord (or the hatch): Kit hops — too high; once hooked, stuck. */
 async function hopForCord(ctx: ScriptContext): Promise<void> {
+  await wandaAside(ctx);
   ctx.face('player', 'up');
   const p = ctx.player.sprite;
   const y = p.y;
@@ -980,6 +995,7 @@ async function hookHatch(ctx: ScriptContext): Promise<void> {
     return;
   }
   await ctx.walkTo('player', UNDER_HATCH.x, UNDER_HATCH.y);
+  await wandaAside(ctx);
   ctx.face('player', 'up');
   await ctx.animate('player', 'reach', 300);
   ctx.sfx('open');
@@ -1071,6 +1087,7 @@ async function rattleHatch(ctx: ScriptContext): Promise<void> {
 /** Up the ladder to the attic: on its front side, then gone through the hatch. */
 async function climbLadder(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo('player', LADDER_FOOT.x, LADDER_FOOT.y);
+  await wandaAside(ctx);
   ctx.face('player', 'up');
   ctx.layerObj('ladder').setDepth(LADDER_CLIMB_DEPTH);
   ctx.sfx('step');
@@ -1110,7 +1127,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
   {
     id: 'hatch',
     name: t('hatch', 'Dachluke'),
-    polygon: [P(775, 4), P(852, 27), P(844, 66), P(767, 46)],
+    polygon: HATCH.map(([x, y]) => P(x, y)),
     walkTo: UNDER_HATCH,
     facing: 'up',
     on: {
@@ -1136,7 +1153,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
     },
     onItem: { use: { pointer: hookHatch } },
   },
-  at('cord', t('cord', 'Schnur'), R(790, 58, 40, 84), UNDER_HATCH, 'up', {
+  at('cord', t('cord', 'Schnur'), R(786, 56, 34, 82), UNDER_HATCH, 'up', {
     visible: (s) => c2(s) && !flag(s, 'hatchOpen'),
     on: {
       lookat: t("A cord with a wooden elephant on it. It opens the hatch. But it's too high for me.", 'Eine Schnur mit einem Holzelefanten dran. Damit geht die Luke auf. Aber sie ist zu hoch für mich.'),
@@ -1145,7 +1162,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
     },
     onItem: { use: CORD_ITEMS },
   }),
-  at('ladder', t('ladder', 'Leiter'), R(780, 60, 60, 292), LADDER_FOOT, 'up', {
+  at('ladder', t('ladder', 'Leiter'), R(776, 56, 64, 296), LADDER_FOOT, 'up', {
     visible: (s) => c2(s) && flag(s, 'hatchOpen'),
     defaultVerb: 'use',
     on: { lookat: t('The ladder to the old attic.', 'Die Leiter zum alten Dachboden.'), use: upTheLadder, open: upTheLadder },
