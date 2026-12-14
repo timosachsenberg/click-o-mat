@@ -489,7 +489,7 @@ async function useBus(ctx: ScriptContext): Promise<void> {
   if (n === 13) {
     bus.hold++;
     try {
-      await ctx.say('drivervoice', t('Bus thirteen to the zoo! Come in!', 'Bus dreizehn zum Zoo! Steig ein!'));
+      await ctx.say('drivervoice', t('Bus thirteen to the zoo! Get on!', 'Bus dreizehn zum Zoo! Steig ein!'));
       peanutOnKit(ctx);
       await ctx.animate('peanutonkit', 'toot');
       await ctx.say('peanutonkit', t('TOOT TOOT!', 'TÖRÖÖ TÖRÖÖ!'));
@@ -503,7 +503,7 @@ async function useBus(ctx: ScriptContext): Promise<void> {
   }
   // Bus 30: Mum.
   bus.boarding = true;
-  await ctx.say('mumvoice', t("Kit?! You're late! Come in!", 'Kit?! Du bist spät dran! Steig ein!'));
+  await ctx.say('mumvoice', t("Kit?! You're late! Get on!", 'Kit?! Du bist spät dran! Steig ein!'));
   // Peanut peeks out of her hair (Kit still faces the bus).
   ctx.face('player', 'right');
   ctx.place('peanutonkit', ctx.player.x, ctx.player.y + 1, 'right');
@@ -533,7 +533,7 @@ const BELLOWS_NODES: Record<string, DialogNode> = {
     choices: [
       { text: t('Hello!', 'Hallo!'), script: bellowsSays('HELLO! PEANUTS! APPLES! BANANAS!', 'HALLO! ERDNÜSSE! ÄPFEL! BANANEN!') },
       {
-        text: t('My elephant is in your peanuts!', 'Mein Elefant ist in deinen Erdnüssen!'),
+        text: t('My elephant is in your peanuts!', 'Mein Elefant ist in Ihren Erdnüssen!'),
         if: escapedNotBought,
         script: bellowsSays('AN ELEPHANT? IN MY PEANUTS? HA HA HA! VERY FUNNY!', 'EIN ELEFANT? IN MEINEN ERDNÜSSEN? HA HA HA! SEHR LUSTIG!'),
       },
@@ -542,7 +542,7 @@ const BELLOWS_NODES: Record<string, DialogNode> = {
         script: bellowsSays('TWENTY! FIFTY! ONE HUNDRED!', 'ZWANZIG! FÜNFZIG! HUNDERT!'),
       },
       {
-        text: t('Why are you so loud?', 'Warum bist du so laut?'),
+        text: t('Why are you so loud?', 'Warum sind Sie so laut?'),
         script: bellowsSays("LOUD? ME? I'M NOT LOUD! I'M HAPPY!", 'LAUT? ICH? ICH BIN NICHT LAUT! ICH BIN FRÖHLICH!'),
       },
       {
@@ -628,6 +628,9 @@ const DIALOGS: Record<string, DialogDef> = {
             },
           },
           { text: t('Are you OK?', 'Alles in Ordnung?'), script: statueWhispers("(whispers) Shhh! I'm a statue. Statues don't talk.", '(flüstert) Pssst! Ich bin eine Statue. Statuen reden nicht.') },
+          // Kit says Sie to grown-ups she doesn't know, but this is the class
+          // phrase, and its German stays the one in the class's word list
+          // (vocabulary.md: „Wie heißt du?“).
           { text: t("What's your name?", 'Wie heißt du?'), script: statueWhispers("(whispers) …Steve. Now go away, please. I'm working.", '(flüstert) … Steve. Und jetzt geh bitte weg. Ich arbeite.') },
           {
             text: t('Bye!', 'Tschüss!'),

@@ -115,6 +115,7 @@ Phaser's own WebGL-first detection.
 | Save slots | **⚙ options menu**: 4 slots showing room + time; Save/Load/✕ per slot, with inline confirmation before overwriting or deleting |
 | Skip a cutscene | **Esc** (fast-forwards to the end; stops at dialog choices) |
 | Options menu | **⚙ button** (top-right): volume sliders, mute, save slots — **Esc** closes |
+| German help (language games) | **DE** button next to ⚙, or **G** (or its row in the options menu) |
 | Mute / unmute audio | **M**, or the 🔊 button (top-right) |
 | Debug overlay | **F1** (draws walk area, obstacles, hotspots) |
 | Jump to a scene (developers) | add **`?dev`** to the URL: a **DEV** button (or **F4**) lists the scenes — see [Developer mode](#developer-mode-jump-to-any-scene) |
@@ -299,13 +300,13 @@ and the classroom.
   sentence line, verbs, dialog choices, toasts and title cards. It is off by
   default and remembered.
 - **Easy mode** (options ⚙): Kit says much more clearly what to do next.
-- The English stays at the level of a first school year: short sentences, the
-  simple present, the words and phrases of the class's vocabulary list
-  (`src/english/vocabulary.md`), and only a handful of new words, all with
-  German help. Every puzzle is also a little language exercise — asking
-  questions, prepositions (*under the bed, behind the door, on your head*),
-  numbers (*fifteen or fifty?*), *"Sorry, I'm late."*, *"Tell us about
-  yourself."*
+- The English stays close to a first school year: short sentences, mostly the
+  simple present and the words and phrases of the class's vocabulary list
+  (`src/english/vocabulary.md`). New words (many from primary school, or shown
+  in the picture) all have German help. Every puzzle is also a little language
+  exercise — asking questions, prepositions (*under the bed, behind the door,
+  on your head*), numbers (*fifteen or fifty?*), *"Sorry, I'm late."*, *"Tell
+  us about yourself."*
 
 <details><summary>Solution</summary>
 
@@ -343,8 +344,8 @@ and the classroom.
 1. Mrs Dollop thinks Peanut is a mouse and stands on the bench in front of the
    classroom door. **Use Peanut with the pencil case**, then tell her: **"It's in
    my pencil case."**
-2. Make friends with **Wanda** ("Are you OK?" — "Let's be friends!") and offer
-   her **peanuts** for her **straw**.
+2. Make friends with **Wanda** ("Hi! My name is Kit…", then "Are you OK?" —
+   "Let's be friends!") and offer her **peanuts** for her **straw**.
 
 **The classroom.**
 1. Say **"Sorry, I'm late."** to Mrs Twigg, then **use your desk** to start the
@@ -621,6 +622,7 @@ hotspots and items, and script reactions.** Everything else in the engine
 | Directional walk / idle / talk character animations | `engine/Actor.ts`, `engine/assetLoader.ts` |
 | **Custom poses** — extra actor animations (dancing, sleeping): state-driven `stance` or scripted `ctx.animate` | `engine/Actor.ts`, `engine/ScriptContext.ts` |
 | **Translatable UI** — every engine string (verbs, sentence line, menus) overridable per game | `engine/strings.ts`, `goa/strings.ts` |
+| **Glosses for language learners** — the player's language under every text (speech, sentence line, verbs, choices, toasts, title cards), switched with a DE button, `G` or the options menu | `engine/UIScene.ts`, `engine/Actor.ts`, `english/lang.ts` |
 | **Several games per page** — title-screen picker, per-game save slots, start inventory | `engine/TitleScene.ts`, `engine/Engine.ts`, `main.ts` |
 | **SVG vector art** — room layers from SVG markup (static or state-driven, cached per variant), procedural SVG characters and icons | `engine/svgTex.ts`, `engine/RoomScene.ts`, `game/art/` |
 | **UI theme** — font, panel/slot art and verb colours for the built-in interface | `engine/types.ts`, `engine/UIScene.ts`, `game/art/ui.ts` |
@@ -1490,7 +1492,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (27 suites in
+The engine ships with an end-to-end Playwright harness (28 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -1498,7 +1500,9 @@ world-coordinate input, ambients/scale-map/zoom, regions + cutscene skip,
 NPC-bound hotspots, ink dialogs (including save/load persistence), audio
 (verified through a WebAudio analyser — mute really silences output), the
 options menu, save slots with overwrite/delete confirmation, the title
-screen's New Game/Continue, and the developer scene picker (`verify-dev`).
+screen's New Game/Continue, the developer scene picker (`verify-dev`), and the
+English game (`verify-english`: the German help, every dev scene and the whole
+chapter — the slowest suite, about 9 minutes).
 
 ```bash
 npm i                                  # playwright is a devDependency
@@ -1511,7 +1515,8 @@ The runner starts its own Vite dev server (suites need the dev-only
 `window.__engine` debug hook) and writes failure screenshots to
 `tests/screenshots/` (git-ignored). The same suite runs in CI on every push
 (`.github/workflows/test.yml`). The suites drive the demo, so their URL
-carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves). To
+carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
+`verify-english` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG

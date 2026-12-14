@@ -1,3 +1,4 @@
+import { ROOM_H } from '../../engine/constants';
 import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
@@ -119,6 +120,9 @@ const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]
 let leg = 3;
 /** Grandma has stopped Kit at the door once on this visit (later checks skip the "Stop!"). */
 let checkedOnce = false;
+/** When the pointer was last seen off Grandma (performance.now(), like the
+ *  pointer's event times) — see pointedAt(). */
+let pointerOffAt = 0;
 
 // ---- shared lines ----------------------------------------------------------------------------
 
@@ -143,6 +147,23 @@ const DAD_UPSTAIRS = t('Dad is upstairs.', 'Papa ist oben.');
 
 /** A scene (not just a walk) is running: Grandma stops skating. */
 const sceneRunning = (ctx: ScriptContext) => ctx.busy && !engine.interruptible;
+
+/** The player points at Grandma (the sentence line names her): she waits,
+ *  so a click can catch her on her skates. Only for a pointer brought onto
+ *  her — one that has moved since it was last seen off her: a pointer resting
+ *  where she skates past doesn't stop her (she would park in front of
+ *  whatever it rests on). Not after a tap: touch has no hover, and its
+ *  pointer stays where the last tap was. */
+function pointedAt(): boolean {
+  const rs = engine.roomScene;
+  const ptr = rs?.input.activePointer;
+  if (ptr && !ptr.wasTouch && rs.input.isOver && ptr.y < ROOM_H && !engine.dialogMode && !engine.menuOpen) {
+    const w = rs.cameras.main.getWorldPoint(ptr.x, ptr.y);
+    if (rs.hotspotAt({ x: w.x, y: w.y })?.id === 'grandma') return ptr.moveTime > pointerOffAt;
+  }
+  pointerOffAt = performance.now();
+  return false;
+}
 
 /** A pause that Esc doesn't cut short (for ambients). */
 const pause = (ctx: ScriptContext, ms: number) => ctx.tween({ v: 0 }, { v: 1 }, ms, { skippable: false });
@@ -508,7 +529,7 @@ async function frontDoor(ctx: ScriptContext): Promise<void> {
   checkedOnce = true;
   // 1. The school bag.
   await grandma(ctx, t('School bag?', 'Schultasche?'));
-  if (!ctx.flag('bagTaken')) return grandma(ctx, t('No school bag, no school!', 'Keine Schultasche, keine Schule!'));
+  if (!ctx.flag('bagTaken')) return grandma(ctx, t("No school bag, no school! It's behind your bedroom door, dear!", 'Keine Schultasche, keine Schule! Sie ist hinter deiner Zimmertür, Schätzchen!'));
   await ctx.playerSay(YES);
   // 2. The tie (put on at once if it's only in the bag).
   await grandma(ctx, t('Tie?', 'Krawatte?'));
@@ -580,7 +601,8 @@ async function intro(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   await ctx.playerSay(t('Oh no!', 'Oh nein!'));
   await grandma(ctx, t('Oops! Sorry, dear. My skates are too fast.', 'Hoppla! Tut mir leid, Schätzchen. Meine Inliner sind zu schnell.'));
-  await grandma(ctx, t("And remember: don't go to school without your school bag, your tie, your scarf and your breakfast! And your money!", 'Und denk dran: Geh nicht ohne Schultasche, Krawatte, Schal und Frühstück zur Schule! Und nicht ohne dein Geld!'));
+  await grandma(ctx, t("And remember: don't go to school without your school bag, your tie and your scarf!", 'Und denk dran: Geh nicht ohne Schultasche, Krawatte und Schal zur Schule!'));
+  await grandma(ctx, t("And don't forget your breakfast! And your money!", 'Und vergiss dein Frühstück nicht! Und dein Geld!'));
   await ctx.playerSay(t('OK, Grandma.', 'OK, Oma.'));
   leg = 0;
 }
@@ -845,15 +867,15 @@ const HOTSPOTS: HotspotDef[] = [
     },
   },
   {
-    id: 'cookiejar',
-    name: t('cookie jar', 'Keksdose'),
+    id: 'biscuitjar',
+    name: t('biscuit jar', 'Keksdose'),
     rect: R(186, 154, 58, 36),
     walkTo: FRIDGE_SPOT,
     facing: 'up',
     on: {
-      lookat: t("Our cookie jar. It's an elephant! Of course.", 'Unsere Keksdose. Sie ist ein Elefant! Natürlich.'),
-      pickup: t("It's too high. And no cookies for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
-      open: t("It's too high. And no cookies for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
+      lookat: t("Our biscuit jar. It's an elephant! Of course.", 'Unsere Keksdose. Sie ist ein Elefant! Natürlich.'),
+      pickup: t("It's too high. And no biscuits for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
+      open: t("It's too high. And no biscuits for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
     },
     onItem: {
       use: {
@@ -862,7 +884,7 @@ const HOTSPOTS: HotspotDef[] = [
           await ctx.playerSay(t('Look, Peanut! A big elephant!', 'Schau mal, Peanut! Ein großer Elefant!'));
           void ctx.animate('peanutonkit', 'toot', 900);
           await ctx.say('peanutonkit', TOOT);
-          await ctx.playerSay(t("It's only a cookie jar, Peanut.", 'Das ist nur eine Keksdose, Peanut.'));
+          await ctx.playerSay(t("It's only a biscuit jar, Peanut.", 'Das ist nur eine Keksdose, Peanut.'));
           peanutAway(ctx);
         },
       },
@@ -1372,6 +1394,7 @@ const room: RoomDef = {
   async onEnter(ctx) {
     leg = 3;
     checkedOnce = false;
+    pointerOffAt = performance.now();
     // The lamp swings round its cord, the minute hand round the clock's centre.
     ctx.layerObj('lamp').setOrigin(0.5, 0).setPosition(KI.lamp.x, 0);
     ctx.layerObj('clockhand').setOrigin(0.5).setPosition(KI.clock.x, KI.clock.y);
@@ -1385,10 +1408,11 @@ const room: RoomDef = {
 
   ambients: [
     {
-      // Grandma skates her loops round the table, knitting as she goes.
+      // Grandma skates her loops round the table, knitting as she goes — and
+      // waits while the player points at her.
       every: [400, 1400],
       run: async (ctx) => {
-        if (sceneRunning(ctx)) return;
+        if (sceneRunning(ctx) || pointedAt()) return;
         const g = ctx.actor('grandma');
         const target = LOOP[leg];
         let over = false;
@@ -1398,7 +1422,7 @@ const room: RoomDef = {
         while (!over) {
           await pause(ctx, 120);
           if (!g.sprite.scene) return; // the room changed under her
-          if (!over && sceneRunning(ctx)) g.stop();
+          if (!over && (sceneRunning(ctx) || pointedAt())) g.stop();
         }
         if (Math.hypot(g.x - target.x, g.y - target.y) < 4) leg = (leg + 1) % LOOP.length;
       },

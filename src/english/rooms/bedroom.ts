@@ -125,6 +125,10 @@ let lastSniff = 0;
  *  an ambient — and whether an ambient voice is talking right now. */
 let lastBusy = 0;
 let ambientTalking = false;
+/** Grandma has called up where the school bag is, on this visit: her first
+ *  call names it (the bag hides behind the open door, so the bedroom gives no
+ *  other clue), and Kit only quotes her once she has heard it. */
+let bagCalled = false;
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -498,8 +502,9 @@ async function bigToot(ctx: ScriptContext): Promise<void> {
     shelfSprite(ctx).play('bedroom-peanutshelf');
     shelfLocked = false;
   }
-  // The bag is already on Kit's back: the frightened mouse scurries over and
-  // vanishes behind her — into the bag. Kit doesn't notice.
+  // Kit has already taken her bag (no picture shows it): the frightened mouse
+  // scurries over to her and vanishes — into the bag. Kit doesn't notice
+  // (the bag wiggles in class).
   if (ctx.flag('bagTaken')) await mouseIntoBag(ctx);
   await ctx.say('dadvoice', t("Who's playing the trumpet up there?", 'Wer spielt denn da oben Trompete?'));
   if (onKit) {
@@ -558,7 +563,8 @@ async function closeDoor(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   ctx.shake(120, 0.003);
   if (!ctx.flag('bagTaken')) {
-    await kit(ctx, 'Grandma says: "Your school bag is behind the door." … There it is!', 'Oma sagt: „Deine Schultasche ist hinter der Tür.“ … Da ist sie!');
+    if (bagCalled) await kit(ctx, 'Grandma says: "Your school bag is behind the door." … There it is!', 'Oma sagt: „Deine Schultasche ist hinter der Tür.“ … Da ist sie!');
+    else await kit(ctx, "Oh! There's my school bag!", 'Oh! Da ist meine Schultasche!');
   } else {
     await ctx.playerSay(DOOR_CLOSED_NOW);
   }
@@ -595,7 +601,7 @@ async function takeBag(ctx: ScriptContext): Promise<void> {
   // While Kit is busy with the bag, the mouse slips out of its hole (it rides
   // along to school in the bag; spec: after tieFound && bagTaken the hole is empty).
   await restMouse(ctx);
-  await kit(ctx, 'My school bag. I put it on my back.', 'Meine Schultasche. Ich nehme sie auf den Rücken.');
+  await kit(ctx, 'My school bag!', 'Meine Schultasche!');
   await kit(ctx, 'My pencil case is in it.', 'Mein Mäppchen ist drin.');
   // Last, so the room is complete even if the item could not be shown:
   // `pencilcase` is the canteen module's item.
@@ -622,7 +628,8 @@ async function lookShelf(ctx: ScriptContext): Promise<void> {
     return;
   }
   await countHint(ctx);
-  await kit(ctx, "My shelf: books, a football and my elephants. One, two, three, four, five… six? I've only got FIVE elephants!", 'Mein Regal: Bücher, ein Fußball und meine Elefanten. Eins, zwei, drei, vier, fünf … sechs? Ich habe nur FÜNF Elefanten!');
+  await kit(ctx, 'My shelf: books, a football and my elephants.', 'Mein Regal: Bücher, ein Fußball und meine Elefanten.');
+  await kit(ctx, "One, two, three, four, five… six? I've only got FIVE elephants!", 'Eins, zwei, drei, vier, fünf … sechs? Ich habe nur FÜNF Elefanten!');
 }
 
 async function lookCarpet(ctx: ScriptContext): Promise<void> {
@@ -671,7 +678,7 @@ function ellipsePoly(cx: number, cy: number, rx: number, ry: number, n = 16): Ve
 const HOTSPOTS: HotspotDef[] = [
   at('window', t('window', 'Fenster'), R(400, 52, 160, 162), P(430, 360), 'up', {
     on: {
-      lookat: t("It's sunny. A pigeon is on the window.", 'Es ist sonnig. Eine Taube sitzt am Fenster.'),
+      lookat: t("It's sunny. Pigeons come to my window.", 'Es ist sonnig. Tauben kommen an mein Fenster.'),
       open: t("Brr! No. It's cold.", 'Brr! Nein. Es ist kalt.'),
     },
   }),
@@ -910,6 +917,7 @@ const room: RoomDef = {
       .setOrigin((LAMP_FOOT.x - LAMP_BOX.x) / LAMP_BOX.w, (LAMP_FOOT.y - LAMP_BOX.y) / LAMP_BOX.h)
       .setPosition(LAMP_FOOT.x, LAMP_FOOT.y);
     shelfLocked = false;
+    bagCalled = false;
     lastBusy = Date.now();
     await restMouse(ctx);
     await upStairs(ctx);
@@ -1027,12 +1035,18 @@ const room: RoomDef = {
       },
     },
     {
-      // Grandma calls from downstairs — whatever is still relevant.
+      // Grandma calls from downstairs — whatever is still relevant; the bag
+      // first (see bagCalled).
       every: [35000, 50000],
       run: async (ctx) => {
         await callOut(ctx, 2500, 15000, async () => {
+          const callBag = () => {
+            bagCalled = true;
+            return ctx.say('grandmavoice', t('Kit! Your school bag is behind the door!', 'Kit! Deine Schultasche ist hinter der Tür!'));
+          };
+          if (!ctx.flag('bagTaken') && !bagCalled) return callBag();
           const calls: Array<() => Promise<void>> = [];
-          if (!ctx.flag('bagTaken')) calls.push(() => ctx.say('grandmavoice', t('Kit! Your school bag is behind the door!', 'Kit! Deine Schultasche ist hinter der Tür!')));
+          if (!ctx.flag('bagTaken')) calls.push(callBag);
           if (!ctx.flag('tieFound')) {
             calls.push(async () => {
               await ctx.say('grandmavoice', t("Kit! Where's your tie? Is it under the bed? Behind the cupboard? On the lamp?", 'Kit! Wo ist deine Krawatte? Ist sie unter dem Bett? Hinter dem Schrank? Auf der Lampe?'));

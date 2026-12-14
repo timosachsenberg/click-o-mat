@@ -4,10 +4,10 @@ import { makeSettle } from './helpers.mjs';
 // "Just Add Water!" — the English adventure for beginners: the title-screen
 // picker (SPIEL · ENGLISH · DEMO), the English UI, the German help (the DE
 // button, the G key, the options row; remembered per game) on speech,
-// sentence line, verbs, choices and toasts, every developer scene, and the
-// whole chapter played through the real UI with the German help on — after
-// which no text the player saw may be missing its German
-// (`engine.glossMisses` stays empty).
+// sentence line, verbs, choices and toasts, every developer scene, a quick
+// load right after a short Peanut scene, and the whole chapter played
+// through the real UI with the German help on — after which no text the
+// player saw may be missing its German (`engine.glossMisses` stays empty).
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const SHOT = process.env.SHOT_DIR ?? '.';
@@ -91,8 +91,39 @@ const de = await deButton();
 await click(de.x, de.y);
 await page.waitForTimeout(300);
 check('the DE button switches the German help on', await ev(() => window.__engine.glossOn === true));
+check('… and says so in a toast, its German under it', await ev(() => {
+  const e = window.__engine, toast = e.uiScene.toastText, [en, de] = toast.text.split('\n');
+  return toast.alpha > 0 && !!de && de === e.glossOf(en);
+}));
 check('the verbs carry their German', await ev(() => window.__engine.glossOf('Look at') === 'Schau an' && window.__engine.glossOf('Pick up') === 'Nimm'));
 check('names carry their German', await ev(() => window.__engine.glossOf('mobile phone') === 'Handy'));
+// The sentence line, with the pointer on a hotspot: "Walk to window", and
+// beside it "Gehe zu · Fenster".
+const win = await ev(() => {
+  const rs = window.__engine.roomScene, h = rs.roomDef.hotspots.find((x) => x.id === 'window');
+  return { x: h.rect.x + h.rect.w / 2, y: h.rect.y + h.rect.h / 2, name: h.name };
+});
+await page.mouse.move(gx(win.x), gy(win.y));
+await page.waitForTimeout(300);
+check('the sentence line carries the German of the hotspot under the pointer', await ev((name) => {
+  const e = window.__engine, ui = e.uiScene;
+  return ui.sentenceText.text.endsWith(` ${name}`) && ui.sentenceGloss.visible && ui.sentenceGloss.text.endsWith(` · ${e.glossOf(name)}`);
+}, win.name));
+// The row in the options panel switches it too (off, and on again).
+const uiPoint = (key) => ev((key) => { const b = window.__engine.uiScene[key].getBounds(); return { x: b.centerX, y: b.centerY }; }, key);
+const gear = await uiPoint('optionsButton');
+await click(gear.x, gear.y);
+await until(() => ev(() => window.__engine.menuOpen), 3000);
+await page.waitForTimeout(300); // (a click right as the panel opens can miss its row)
+const row = await uiPoint('glossToggle');
+const byRow = async (on) => {
+  await click(row.x, row.y);
+  return until(() => ev((on) => window.__engine.glossOn === on, on), 2000, 100);
+};
+const offByRow = await byRow(false);
+check('the row in the options panel switches it off and on', offByRow && (await byRow(true)));
+await click(gear.x, gear.y);
+await until(() => ev(() => !window.__engine.menuOpen), 3000);
 await page.keyboard.press('g');
 await page.waitForTimeout(300);
 check('G switches it off again', await ev(() => window.__engine.glossOn === false));
@@ -414,12 +445,66 @@ const pick = async (text) => {
   await settle();
 };
 const choicesShowing = () => ev(() => window.__engine.choicesShowing);
+/** Every choice on screen has the game's German right under it. */
+const choicesGlossed = () => ev(() => {
+  const e = window.__engine, list = e.uiScene.choiceContainer.list;
+  const shown = list.filter((o) => o.type === 'Text' && o.visible && o.text.startsWith('● '));
+  return shown.length > 0 && shown.every((o) => {
+    const g = list[list.indexOf(o) + 1];
+    return !!g && g.visible && g.style?.fontStyle === 'italic' && g.text === e.glossOf(o.text.slice(2)) && g.y > o.y;
+  });
+});
 /** A chapter check; a failing one tells where Kit is, what she has and the last lines spoken. */
 const step = async (label, ok, extra = '') => {
   if (!ok && !extra) extra = `in the ${await room()} with ${(await inv()).join(',')}; last lines: ${await lastLines()}`;
   check(`chapter: ${label}`, ok, extra);
 };
 const shot = (name) => page.screenshot({ path: `${SHOT}/english-${name}.png` });
+
+// --- a quick load right after a short Peanut scene ----------------------------
+// Peanut's toot pose runs on after the biscuit-jar scene ends; F9 at once
+// rebuilds the room under it, which must not throw (puz-1).
+try {
+  await newPage();
+  await open(withGame('english', { dev: 'kitchen-coin' }));
+  await click(480, 300);
+  await until(() => ev(() => window.__engine.state.currentRoom === 'kitchen' && !!window.__engine.roomScene?.roomDef), 15000);
+  await settleAll();
+  const saved0 = await ev(() => localStorage.getItem('pnc-save-english-0'));
+  await page.keyboard.press('F5');
+  if (!(await until(async () => (await ev(() => localStorage.getItem('pnc-save-english-0'))) !== saved0, 3000))) throw new Error('F5 saved nothing');
+  const before = errors.length;
+  const p0 = await spot('biscuitjar');
+  if (!p0) throw new Error('no biscuit jar in the kitchen');
+  if (!p0.onScreen) await bringOnScreen(p0.x);
+  await takeInHand('use', 'peanut');
+  const p = await spot('biscuitjar');
+  await click(p.sx, p.sy);
+  // Skip the lines as they come; F9 the moment the scene is over. `gap`:
+  // from the last poll that saw it running to the key press, at most.
+  let scene = false, lastBusy = 0, gap = Infinity;
+  for (const end = Date.now() + 30000; Date.now() < end; await wait(30)) {
+    const st = await ev(() => {
+      const e = window.__engine;
+      if (e.busy && !e.interruptible) e.events.emit('skipLine');
+      return { busy: e.busy, scene: e.busy && !e.interruptible };
+    });
+    scene ||= st.scene;
+    if (st.busy) lastBusy = Date.now();
+    else if (scene) {
+      await page.keyboard.press('F9');
+      gap = Date.now() - lastBusy;
+      break;
+    }
+  }
+  if (!scene) throw new Error('Peanut and the biscuit jar: no scene');
+  const loaded = await until(() => ev(() => window.__engine.uiScene.toastText.text.split('\n')[0] === window.__engine.strings.quickLoaded), 10000);
+  await until(async () => (await ev(() => !!window.__engine.roomScene?.roomDef)) && (await room()) === 'kitchen', 10000);
+  await wait(1500); // (past the end of the toot pose)
+  check('F9 right after the biscuit-jar scene loads cleanly', loaded && gap < 200 && errors.length === before, `${gap} ms; ${errors.slice(before).join(' | ')}`);
+} catch (err) {
+  check('F9 right after the biscuit-jar scene loads cleanly', false, err.message);
+}
 
 try {
   // --- a new game: the German help on with the DE button, the opening scene
@@ -445,6 +530,7 @@ try {
   await step('B1 the shelf: Kit counts her elephants', (await said(/elephant/i, m)));
   await doVerb('talkto', 'greyelephant');
   await step('B1 talking to the small grey elephant opens peanutMeet', await choicesShowing());
+  await step('… every choice with its German under it', await choicesGlossed());
   await pick("Hello! What's your name?");
   await pick('Where are you from?');
   await pick('How old are you?');
@@ -467,7 +553,7 @@ try {
   await doVerb('close', 'door');
   await step('B3 the door closed: the bag hangs on its hook', (await flag('doorClosed')) === true && !!(await spot('schoolbag')));
   await doVerb('pickup', 'schoolbag');
-  await step('B3 the school bag on her back (+pencil case)', (await flag('bagTaken')) === true && (await has('pencilcase')));
+  await step('B3 Kit takes the school bag (+pencil case)', (await flag('bagTaken')) === true && (await has('pencilcase')));
   await shot('11-bedroom-done');
   await doVerb('use', 'door');
   await until(async () => (await room()) === 'kitchen', 20000);
