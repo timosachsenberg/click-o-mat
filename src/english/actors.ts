@@ -99,7 +99,20 @@ export const ACTORS: Record<string, ActorDef> = {
     },
     baseScale: 0.88,
   },
-  twigg: { id: 'twigg', name: t('Mrs Twigg', 'Frau Twigg'), talkColor: '#a6ecc6', textureSet: 'twigg', baseScale: 1.0 },
+  /** Mrs Twigg. In chapter 2, down from Peanut's head, she has no pointer
+   *  while Kit has it (`twigg-bare`, loaded by the canal; anywhere it is not
+   *  loaded she keeps her pointer). */
+  twigg: {
+    id: 'twigg',
+    name: t('Mrs Twigg', 'Frau Twigg'),
+    talkColor: '#a6ecc6',
+    get textureSet() {
+      const s = engine.state;
+      const bare = !!s?.getFlag('twiggDown') && s.inventory.includes('pointer');
+      return bare && engine.roomScene?.textures.exists('twigg-bare-front-idle-0') ? 'twigg-bare' : 'twigg';
+    },
+    baseScale: 1.0,
+  },
 
   // ---- voices ----
   peanutvoice: voice('peanutvoice', t('Peanut', 'Peanut'), PEANUT),
