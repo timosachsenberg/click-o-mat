@@ -48,9 +48,12 @@ export const EN_STRINGS: Partial<UIStrings> = {
   // labels, Save/Load and Yes/No sit too close together, and are words kids
   // know anyway).
   options: 'OPTIONS · OPTIONEN',
-  // The text speed's left stop ("text waits for a click"; its toasts below
-  // carry the German like every toast).
-  textSpeedHold: 'Click · Klick',
+  // The text speed's left stop ("text waits for a click"): English only, like
+  // the slider labels around it (the bilingual pair doesn't fit left of the
+  // slider), and saying what waits — a bare "Click · Klick" would read like
+  // the "(click · klick)" of the rows below, an order to click it. Its
+  // toasts below carry the German like every toast.
+  textSpeedHold: 'Text: click',
   glossState: (on) => `German help (Deutsch): ${on ? 'ON' : 'OFF'}  (G)`,
   difficultyState: (easy) => `Hints · Tipps: ${easy ? 'MORE · MEHR' : 'NORMAL'}  (click · klick)`,
   soundState: (muted) => `Sound · Ton: ${muted ? 'OFF' : 'ON'}  (click · klick)`,

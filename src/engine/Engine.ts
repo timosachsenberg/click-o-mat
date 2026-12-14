@@ -355,17 +355,20 @@ export class Engine {
   textSpeed = 0.35;
 
   /** Multiplier applied to speech-line durations (fast → short). At the
-   *  left stop (0) it is the slowest, for the lines the stop doesn't hold. */
+   *  left stop (0) it is that of the slowest timed speed (HOLD_STOP), for the
+   *  lines the stop doesn't hold. */
   get textDurationScale(): number {
-    return 1.75 - 1.5 * this.textSpeed;
+    return 1.75 - 1.5 * Math.max(this.textSpeed, HOLD_STOP);
   }
 
   /** Set the text speed (global, remembered). Below HOLD_STOP it snaps to 0,
    *  the slider's left stop, so the stop is easy to hit with a mouse or a
-   *  finger; entering or leaving it emits 'holdLines' (lines on screen and
-   *  the options panel follow at once). */
+   *  finger. Every change emits 'textSpeed' (the lines on screen re-time at
+   *  once, also while the slider is dragged); entering or leaving the stop
+   *  also emits 'holdLines' (the options panel follows). */
   setTextSpeed(v: number): void {
     const wasHolding = this.holdLines;
+    const was = this.textSpeed;
     const speed = Math.max(0, Math.min(1, v));
     this.textSpeed = speed < HOLD_STOP ? 0 : speed;
     try {
@@ -373,6 +376,7 @@ export class Engine {
     } catch {
       /* ignore */
     }
+    if (this.textSpeed !== was) this.events.emit('textSpeed');
     if (this.holdLines !== wasHolding) this.events.emit('holdLines');
   }
 

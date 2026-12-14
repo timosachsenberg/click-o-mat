@@ -307,7 +307,7 @@ and the classroom.
   games (about five letters a second at the default text speed, three and a
   half at the slowest). Once a character has said a line, a dim **▼** beside
   it shows that a click goes on. With the *Text speed* slider all the way
-  left (options ⚙, its **▼** stop, labelled *Click · Klick*) a scene's lines
+  left (options ⚙, its **▼** stop, labelled *Text: click*) a scene's lines
   wait until the player clicks.
 - The English stays close to a first school year: short sentences, mostly the
   simple present and the words and phrases of the class's vocabulary list
@@ -828,12 +828,16 @@ export const CONTENT: GameContent = {
   a line said while the player can't act — during a scene or a dialog, the
   very times a click skips a line (`engine.canSkipLine`) — stays up until it
   is skipped: a click on the room or the UI band, **.** or Space, or Esc's
-  fast-forward. Once the line is said the speaker stops talking and a small
+  fast-forward (in a scene; in a dialog, Esc doesn't skip, a click or **.** /
+  Space does). Once the line is said the speaker stops talking and a small
   **▼** blinks beside it (or its translation). Lines said while the player
   has control (a line during the walk to a hotspot) and an ambient's lines
-  keep their timer — the slowest one — and a waiting line whose scene ended
-  without it goes at once. Moving the slider off the stop while a line waits
-  gives it its full time from then on.
+  keep their timer — that of the slowest timed speed, the one at 6% — and a
+  waiting line whose scene ended without it goes at once. Moving the slider
+  re-times the lines on screen at once, also while it is dragged: a line
+  still running gets its time at the new speed, less what it has been up; a
+  line waiting at the stop, when the slider leaves it, its full time at the
+  new speed from then on.
 - **Translations for language learners (glosses).** A game written in the
   language to learn can give the player a translation into their own:
   `gloss: { lookup, button: 'DE' }`. The player switches it on with a button

@@ -75,7 +75,7 @@ export class Actor {
   private speechTimer: Phaser.Time.TimerEvent | null = null;
   private speechResolve: (() => void) | null = null;
   private skipHandler: (() => void) | null = null;
-  private holdHandler: (() => void) | null = null;
+  private speedHandler: (() => void) | null = null;
   private sceneLineHandler: (() => void) | null = null;
   /** Ends the talk animation once the line has been said. */
   private talkTimer: Phaser.Time.TimerEvent | null = null;
@@ -88,6 +88,10 @@ export class Actor {
   private speechLingers = false;
   /** The line's time is up and it waits for a click. */
   private speechHeld = false;
+  /** When the line showed (the mouth's time counts from then), and when its
+   *  own time began (shown, translation added, let go from the stop). */
+  private speechShownAt = 0;
+  private speechTimedFrom = 0;
   /** The widths of the last wrapped line of the line and its translation. */
   private speechLastW = 0;
   private glossLastW = 0;
@@ -251,11 +255,9 @@ export class Actor {
 
     return new Promise<void>((resolve) => {
       this.speechResolve = resolve;
+      this.speechShownAt = this.scene.time.now;
       this.startSpeechTimer(text);
-      // The mouth stops once the line is said: at the engine's own pace and
-      // without the translation — a slow reader's extra time (readingPace,
-      // the German) is for reading, not for a flapping mouth.
-      this.talkTimer = this.scene.time.delayedCall(engine.lineTime(text, null, 1), () => this.talkDone());
+      this.startTalkTimer(text);
       this.skipHandler = () => this.dismissSpeech();
       engine.events.on('skipLine', this.skipHandler);
       // Translation switched on or off while the line shows: add or drop it
@@ -269,14 +271,22 @@ export class Actor {
         this.startSpeechTimer(text);
       };
       engine.events.on('gloss', this.glossHandler);
-      // The text speed moved off its left stop while the line waits: it times
-      // out like any line, its full time from now on, so it can still be read.
-      this.holdHandler = () => {
-        if (!this.speechHeld || engine.holdLines) return;
-        this.speechHeld = false;
-        this.startSpeechTimer(text);
+      // The text speed moved while the line shows (the slider, also while it
+      // is dragged): the line follows at once. Still running, its time is
+      // re-timed at the new speed, less what it has been up. Waiting at the
+      // stop when the slider leaves it, it times out like any line, its full
+      // time at the new speed from then on, so it can still be read (further
+      // moves of the slider re-time that the same way: the last one wins).
+      this.speedHandler = () => {
+        if (!this.speech) return;
+        if (this.talkTimer) this.startTalkTimer(text);
+        if (!this.speechHeld) this.startSpeechTimer(text, this.speechTimedFrom);
+        else if (!engine.holdLines) {
+          this.speechHeld = false;
+          this.startSpeechTimer(text);
+        }
       };
-      engine.events.on('holdLines', this.holdHandler);
+      engine.events.on('textSpeed', this.speedHandler);
       if (opts.ambient) {
         this.sceneLineHandler = () => this.dismissSpeech();
         engine.events.on('sceneLine', this.sceneLineHandler);
@@ -284,11 +294,26 @@ export class Actor {
     });
   }
 
-  private startSpeechTimer(text: string): void {
+  /** (Re)start the line's timer: its time at the current text speed, less
+   *  what has passed since that time began (`since`; by default now — a new
+   *  line, the translation added, the stop left while the line waited). */
+  private startSpeechTimer(text: string, since = this.scene.time.now): void {
     this.speechTimer?.remove();
-    const ms = engine.lineTime(text, this.speechGloss?.text ?? null);
+    this.speechTimedFrom = since;
+    const elapsed = this.scene.time.now - since;
+    const ms = Math.max(0, engine.lineTime(text, this.speechGloss?.text ?? null) - elapsed);
     this.speechTimer = this.scene.time.delayedCall(ms, () => this.speechTimeUp());
     if (this.speechSpoken) this.speechLingers = ms > CUE_LINGER_MS;
+  }
+
+  /** (Re)start the mouth's timer: the line is said at the engine's own pace
+   *  and without the translation — a slow reader's extra time (readingPace,
+   *  the German) is for reading, not for a flapping mouth — counted from
+   *  when the line showed. */
+  private startTalkTimer(text: string): void {
+    this.talkTimer?.remove();
+    const ms = Math.max(0, engine.lineTime(text, null, 1) - (this.scene.time.now - this.speechShownAt));
+    this.talkTimer = this.scene.time.delayedCall(ms, () => this.talkDone());
   }
 
   /** The line has been said: the mouth stops, and the cue may show. */
@@ -370,9 +395,9 @@ export class Actor {
       engine.events.off('gloss', this.glossHandler);
       this.glossHandler = null;
     }
-    if (this.holdHandler) {
-      engine.events.off('holdLines', this.holdHandler);
-      this.holdHandler = null;
+    if (this.speedHandler) {
+      engine.events.off('textSpeed', this.speedHandler);
+      this.speedHandler = null;
     }
     if (this.sceneLineHandler) {
       engine.events.off('sceneLine', this.sceneLineHandler);
