@@ -1648,8 +1648,8 @@ const room: RoomDef = {
   get music() {
     return engine.state?.getFlag('c2Started') ? 'school' : engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
   },
-  // Static, chapter 2 included: the handover happens in a classroom loaded
-  // in chapter 1 (a room's assets load once, on its first entry).
+  // Static, chapter 2 included: the handover happens in the classroom Kit is
+  // already in, so no room entry would load a chapter-2-only cast in time.
   assets: withC2Casts({
     svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST],
     svgImages: [...CLASSDOOR_FRAMES, ...WINDOW_EARS_FRAMES],

@@ -225,8 +225,10 @@ export interface RoomDef {
    *  Cancelled automatically when the room changes. */
   ambients?: AmbientDef[];
   /** Assets this room needs, loaded lazily on entry (under the transition
-   *  fade) and cached for re-entry. Anything not declared here must be in the
-   *  global manifest. Omit to rely entirely on the global manifest. */
+   *  fade) and cached for re-entry. Read on every entry: it may be a getter
+   *  that depends on the state, and whatever it lists that is not loaded yet
+   *  loads then. Anything not declared here must be in the global manifest.
+   *  Omit to rely entirely on the global manifest. */
   assets?: AssetManifest;
   /** Walk-on/walk-off triggers, checked against the player's position. */
   regions?: RegionDef[];

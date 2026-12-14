@@ -1444,6 +1444,18 @@ export const galleryRoom: RoomDef = {
 };
 ```
 
+The engine reads a room's `assets` on **every** entry and loads only what is
+missing (anything already loaded, by this room or another, is skipped), so
+re-entering a room costs a few texture lookups. `assets` may therefore be a
+getter that depends on the state: a room that gains a character later in the
+story lists that character's art only from then on, and the next entry loads
+it, even if the room was loaded before in the same session.
+
+```ts
+// the English game's market (src/english/rooms/market.ts), in short: chapter 2 adds Wanda and Kit's phone poses
+get assets() { return engine.state?.getFlag('c2Started') ? withC2Casts(BASE_ASSETS) : BASE_ASSETS; },
+```
+
 Anything a room references (a `background`/layer image, an actor's spritesheet,
 a layer `anim`, room `music`) must be reachable either from the global manifest
 or from that room's `assets`. The demo puts **every** PNG on the room that uses

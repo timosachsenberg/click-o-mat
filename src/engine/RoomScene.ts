@@ -129,12 +129,13 @@ export class RoomScene extends Phaser.Scene {
     this.loadRoom(roomId, entryId, restore);
   }
 
-  /** Load a room's lazy asset bundle (idempotent; cached after first load).
-   *  Shows a brief "Loading…" overlay only if the load takes a moment. */
+  /** Load a room's lazy asset bundle. The manifest is read on every entry (a
+   *  room's `assets` may be a getter that depends on the state) and only what
+   *  is missing is loaded, so re-entering a loaded room costs a few texture
+   *  lookups. Shows a brief "Loading…" overlay only if the load takes a moment. */
   async ensureRoomAssets(roomId: string): Promise<void> {
-    if (engine.loadedRooms.has(roomId)) return;
-    const def = engine.rooms[roomId];
-    const queued = queueManifest(this, def?.assets);
+    const assets = engine.rooms[roomId]?.assets;
+    const queued = queueManifest(this, assets);
     if (queued) {
       // Only flash the indicator if loading is slow (real PNGs on a cold
       // cache); fast/procedural loads never show it.
@@ -158,8 +159,8 @@ export class RoomScene extends Phaser.Scene {
       timer.remove();
       overlay.destroy();
     }
-    await prepareSvgAssets(this, def?.assets);
-    registerManifestAnims(this, def?.assets);
+    await prepareSvgAssets(this, assets);
+    registerManifestAnims(this, assets);
     engine.loadedRooms.add(roomId);
   }
 

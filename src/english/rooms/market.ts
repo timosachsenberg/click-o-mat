@@ -1961,8 +1961,8 @@ const pigeonLayer = (pg: Pigeon) => ({
 });
 
 /** The room's own assets. Chapter 2's frames (the far giant, the crowd on
- *  the steps) are always in: a room's assets load once per page, maybe in
- *  chapter 1, and an anim layer needs its animation even while hidden. */
+ *  the steps) are always in: an anim layer needs its animation even while
+ *  hidden. The `assets` getter adds the chapter-2 casts. */
 const BASE_ASSETS: AssetManifest = {
     svgActors: [BELLOWS_ACTOR],
     svgImages: [...BAG50_FRAMES, ...crowdFrames('L'), ...crowdFrames('R'), ...BUNTING_FRAMES, ...PIGEON_FRAMES, ...GIANT_FRAMES, ...CROWD_STEPS_FRAMES],
@@ -2161,11 +2161,6 @@ const room: RoomDef = {
   hotspots,
   ambients,
   async onEnter(ctx) {
-    // The engine loads a room's assets once per page (`engine.loadedRooms`),
-    // but chapter 2's `assets` getter adds Wanda's and Kit's phone casts. In
-    // chapter 1, forget that the market is loaded, so the first chapter-2
-    // entry loads its chapter-2 manifest (textures already there are skipped).
-    if (!c2(ctx.state)) engine.loadedRooms.delete(room.id);
     // A fresh visit: no bus at the stop, no boat on the canal, pigeons down.
     bus.visit++;
     bus.here = 0;
