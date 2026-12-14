@@ -69,7 +69,10 @@ const room = () => ev(() => window.__engine.state.currentRoom);
 // --- the title: three games, pick the English one -----------------------------
 await open(withGame('goa'));
 check('the launcher lists the adventure, the English game and the demo', await ev(() => window.__engine.launcher.games.map((g) => g.id).join(',') === 'goa,english,demo'));
-await Promise.all([page.waitForURL(/game=english/), click(501, 62)]); // SPIEL · ENGLISH · DEMO
+// SPIEL · ENGLISH · DEMO — click until the reload starts: the title can take
+// longer than open()'s wait to come up on a busy machine.
+for (let i = 0; i < 60 && !page.url().includes('game=english'); i++) { await click(501, 62); await page.waitForTimeout(500); }
+await page.waitForURL(/game=english/);
 await page.waitForTimeout(3000);
 box = await page.locator('canvas').boundingBox();
 check('picking ENGLISH loads the English game', await ev(() => window.__engine.launcher.current === 'english' && window.__engine.startRoom === 'bedroom'));
