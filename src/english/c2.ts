@@ -85,11 +85,17 @@ const ACHOO = t('ACHOO!', 'HATSCHI!');
 const BLESS_YOU = t('Bless you!', 'Gesundheit!');
 
 /**
- * Kit's easy-mode hint lines (spec §4.2, quoted in §4.4), by step. `goalHint`
- * uses them; use the same constants where a step plays "its easy line", so
- * each keeps its one German: `await easy(ctx, EASY.B1)`.
+ * Kit's easy-mode hint lines: every KIT easy line of spec §4.2 and §4.4, by
+ * step. `goalHint` uses the §4.4 ones; use the same constants wherever a step
+ * plays an easy line, so each keeps its one German: `await easy(ctx, EASY.B1)`.
+ * The plain keys are §4.4's rows (`M1` is row M1's line, which step M2 plays
+ * at the crowd); the suffixed ones are the step-only lines.
  */
 export const EASY = {
+  /** CL1's first easy line: the classroom opening's last line (easy only,
+   *  spec §1), then "after any Talk to the class" (§4.2 CL1). */
+  CL1_OPEN: t("The class only listens to Mrs Twigg. Where's her pointer?", 'Die Klasse hört nur auf Frau Twigg. Wo ist ihr Zeigestock?'),
+  /** CL1's easy line "from the second time" (§4.2 CL1), and §4.4 row 1. */
   CL1: t("Mrs Twigg's pointer is under her desk! Let's pick it up.", 'Frau Twiggs Zeigestock liegt unter ihrem Pult! Heben wir ihn auf.'),
   CL2: t(
     `Let's tap the board with the pointer. Then I say Mrs Twigg's words: "Open your books at page seven."`,
@@ -103,6 +109,10 @@ export const EASY = {
     `Steve! A statue can watch a stall! But first he needs a nice word: "You're the best statue in London!"`,
     'Steve! Eine Statue kann auf einen Stand aufpassen! Aber zuerst braucht er ein nettes Wort: „Sie sind die beste Statue in London!“'
   ),
+  /** Step M1: Steve's dialog, the next time it opens after `steveSadTold`. */
+  M1_NICE: t(`Let's say: "You're the best statue in London!"`, 'Sagen wir: „Sie sind die beste Statue in London!“'),
+  /** Step M2: after `bellowsAsked` (the short form of §4.4 row M2's line). */
+  M2_SHORT: t('Steve! A statue can watch a stall!', 'Steve! Eine Statue kann auf einen Stand aufpassen!'),
   M3: t(`Let's ask Mr Bellows: "Can you help me, please?"`, 'Fragen wir Herrn Bellows: „Können Sie mir bitte helfen?“'),
   M4: t(`Let's say to Mr Bellows: "Steve can watch your stall!"`, 'Sagen wir zu Herrn Bellows: „Steve kann auf Ihren Stand aufpassen!“'),
   B1: t("Mrs Twigg's pointer is long! Let's use the pointer with the cord.", 'Frau Twiggs Zeigestock ist lang! Benutzen wir den Zeigestock mit der Schnur.'),
@@ -127,11 +137,15 @@ export const EASY = {
   A3_LOCK: t('Grandpa is eighty. Eight and zero!', 'Opa ist achtzig. Acht und null!'),
   /** A3 easy 3: the tin's password. */
   A3_TIN: t("Grandpa's son is my dad. And his daughter is me! K-I-T!", 'Opas Sohn ist mein Papa. Und seine Tochter bin ich! K-I-T!'),
+  /** A3 easy 4: after the tray. */
+  A3_TRAY: t("Let's follow the footprints!", 'Folgen wir den Fußspuren!'),
   /** A4: a new ball for the mice. */
   A4: t(
     "A new ball for the mice! A gold one! There's a gold ball on the Christmas tree!",
     'Ein neuer Ball für die Mäuse! Ein goldener! Am Weihnachtsbaum hängt eine goldene Kugel!'
   ),
+  /** A4: in `fetch`, before the first choice. */
+  A4_FETCH: t('He needs all three words: small, round, gold!', 'Er braucht alle drei Wörter: klein, rund, golden!'),
   /** §4.4 row 14: the gold ball in hand. */
   A4_GIVE: t("Let's give the gold ball to the mice!", 'Geben wir den Mäusen die goldene Kugel!'),
   C: t("His favourite food? Peanuts, of course! Let's use the capsule with the peanuts.", 'Sein Lieblingsessen? Erdnüsse, natürlich! Benutzen wir die Kapsel mit den Erdnüssen.'),
@@ -347,7 +361,9 @@ export async function talkToWanda(ctx: ScriptContext): Promise<void> {
  * `wanda` actor, visible from `c2Started` until the evening (`peanutSmall`).
  * Look (by room and `mouseOff`), Talk → `wanda2`, and every item of §3.
  * `extra` overrides fields (getters stay getters) and adds to `on` and
- * `onItem` — e.g. `wandaHotspot({ on: { lookat: … } })`.
+ * `onItem` — e.g. `wandaHotspot({ on: { lookat: … } })`. An item under
+ * `onItem.use` replaces the shared reaction for both Give and Use; put it
+ * under `onItem.give` as well only to make Give say something else.
  */
 export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
   const hs: HotspotDef = {
@@ -363,7 +379,10 @@ export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
     if (k !== 'on' && k !== 'onItem') Object.defineProperty(hs, k, d);
   }
   hs.on = { ...hs.on, ...extra.on };
-  hs.onItem = { give: { ...WANDA_ITEMS, ...extra.onItem?.give }, use: { ...extra.onItem?.use } };
+  // The shared reactions sit under `give`; a room's `use` entry must win over
+  // them for Give too (Give looks at `give` first, and falls back to `use`
+  // only for an item `give` lacks).
+  hs.onItem = { give: { ...WANDA_ITEMS, ...extra.onItem?.use, ...extra.onItem?.give }, use: { ...extra.onItem?.use } };
   return hs;
 }
 

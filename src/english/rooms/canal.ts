@@ -115,9 +115,26 @@ const ITEMS: Record<string, ItemDef> = {
 // ---- the phone call to the school (spec §5.11) ----------------------------------------------
 
 const dollop = (line: string) => async (ctx: ScriptContext) => ctx.say('dollopvoice', line);
-/** A choice Kit says into the phone. */
+/** Dollop's opening line of a node (spec §5.11, node `where`). A DialogNode
+ *  has no line of its own, so `ask` says it after the reply of every choice
+ *  that leads into the node: the first entry and each wrong answer looping
+ *  back ask the question again. */
+const NODE_LINE: Record<string, string> = {
+  where: t('Where are you, dear?', 'Wo bist du, Schätzchen?'),
+};
+/** A choice Kit says into the phone: Dollop replies, then says the opening
+ *  line of the node it leads to, if that node has one. */
 const ask = (text: string, reply: string, next?: string, extra: Partial<DialogChoice> = {}): DialogChoice =>
-  phoneChoice({ text, script: dollop(reply), next, ...extra });
+  phoneChoice({
+    text,
+    script: async (ctx) => {
+      await dollop(reply)(ctx);
+      const line = next && NODE_LINE[next];
+      if (line) await dollop(line)(ctx);
+    },
+    next,
+    ...extra,
+  });
 
 /** `school2`: `phoneUse` (c2.ts) says the hello (Dollop's and Kit's) before
  *  it, and runs `afterSchoolCall` and `clubArrives` after it. */
