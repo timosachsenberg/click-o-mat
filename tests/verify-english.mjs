@@ -235,6 +235,11 @@ await page.waitForTimeout(2000);
 await settleAll();
 const scenes = await ev(() => window.__engine.devScenes.map((s) => ({ id: s.id, room: s.room })));
 check('every room has developer scenes', ['bedroom', 'kitchen', 'market', 'canteen', 'classroom'].every((r) => scenes.some((s) => s.room === r)), scenes.map((s) => s.id).join(' '));
+/** The state starts a scene from an ambient: chapter 2's handover, or the sting. */
+const selfStarting = () => ev(() => {
+  const s = window.__engine.state;
+  return (!!s.getFlag('chapterDone') && !s.getFlag('c2Started')) || (!!s.getFlag('peanutSmall') && !s.getFlag('chapter2Done'));
+});
 // Some scenes end in a dialog waiting for a choice (Mrs Twigg's question, the
 // talk): a jump is refused then, so the next scene starts from its link.
 let inDialog = false;
@@ -250,6 +255,14 @@ for (const s of scenes) {
   await until(() => ev((r) => window.__engine.roomScene?.roomDef?.id === r && window.__engine.state.currentRoom === r, s.room), 15000);
   await page.waitForTimeout(400);
   await settle();
+  // Two scenes start a scene of their own from a room ambient, a moment
+  // after the room is in (on a cold load, more than a second): the handover
+  // to chapter 2 (classroom-end) and the evening sting (c2-evening). Until
+  // it has run, the next jump would be refused.
+  if (await selfStarting()) {
+    await until(async () => !(await selfStarting()), 60000);
+    await settle();
+  }
   inDialog = await ev(() => window.__engine.dialogMode);
   check(`dev scene ${s.id}`, ok !== false && (await room()) === s.room && errors.length === before, errors.slice(before).join(' | '));
 }

@@ -1047,7 +1047,9 @@ async function sayWalking(ctx: ScriptContext, id: string, line: string, to: Vec2
 }
 
 /** The class goes skating with Grandma; Wanda puts the fish back and comes
- *  along (spec §5.2, about 40 s). The movement runs under the lines. */
+ *  along (spec §5.2, with shorter lines: at the reading pace it takes about
+ *  90 s at the default text speed). The movement runs under the lines, the
+ *  class's cheer under Grandma's next line. */
 async function classLeaves(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('classQuiet');
   fishStaged = true;
@@ -1062,14 +1064,15 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
   await ctx.say('grandma', t("Kit! You're a teacher!", 'Kit! Du bist ja eine Lehrerin!'));
   await ctx.playerSay(t("No, Grandma. I'm a girl with a very big problem.", 'Nein, Oma. Ich bin ein Mädchen mit einem sehr großen Problem.'));
   ctx.face('grandma', 'up');
-  await ctx.say('grandma', t("OK, children! Mrs Twigg isn't here. So: in-line skating! In the playground!", 'Okay, Kinder! Frau Twigg ist nicht da. Also: Inlineskaten! Auf dem Schulhof!'));
-  await ctx.say('classvoice', t('YAAAAY!', 'JAAAA!'));
+  await ctx.say('grandma', t('OK, children! In-line skating in the playground!', 'Okay, Kinder! Inlineskaten auf dem Schulhof!'));
+  // The class cheers while she turns back to Kit (the cheer at the desks,
+  // her line over her head: side by side).
+  const cheer = ctx.say('classvoice', t('YAAAAY!', 'JAAAA!'));
   faceTo(ctx, 'grandma', 'player');
-  await ctx.say('grandma', t('Kit, you find the capsule. When you need help, phone the school. Mrs Dollop can find me.', 'Kit, du suchst die Kapsel. Wenn du Hilfe brauchst, ruf in der Schule an. Frau Dollop findet mich.'));
+  await ctx.say('grandma', t('Kit, you find the capsule. When you need help, phone the school!', 'Kit, du suchst die Kapsel. Wenn du Hilfe brauchst, ruf in der Schule an!'));
+  await cheer;
   // She skates to the door as she says it; the class follows her out.
   await sayWalking(ctx, 'grandma', t('My club and I can catch an elephant!', 'Mein Klub und ich können einen Elefanten fangen!'), GRANDMA_DOOR);
-  ctx.face('grandma', 'right');
-  await ctx.say('grandma', t('Follow me, children!', 'Mir nach, Kinder!'));
   ctx.sfx('open');
   const g = ctx.actor('grandma').sprite;
   const kids = ctx.layerObj('deskspushed');
@@ -1086,7 +1089,7 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
   await sayWalking(ctx, 'wanda', t('Wait! Fish and Chips!', 'Moment! Fish und Chips!'), P(156, 398));
   ctx.face('wanda', 'up');
   ctx.sfx('pickup');
-  await sayWalking(ctx, 'wanda', t("Flower water. Not great. But it's water!", 'Blumenwasser. Nicht toll. Aber es ist Wasser!'), P(780, 404));
+  await sayWalking(ctx, 'wanda', t("Flower water. But it's water!", 'Blumenwasser. Aber es ist Wasser!'), P(780, 404));
   ctx.face('wanda', 'up');
   ctx.sfx('zap');
   await ctx.wait(300);
@@ -1096,7 +1099,7 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   faceTo(ctx, 'wanda', 'player');
   faceTo(ctx, 'player', 'wanda');
-  await ctx.say('wanda', t('This is my mouse. His name is Number Seven. Seven is my favourite number.', 'Das ist meine Maus. Er heißt Nummer Sieben. Sieben ist meine Lieblingszahl.'));
+  await ctx.say('wanda', t('This is my mouse, Number Seven. Seven is my favourite number.', 'Das ist meine Maus, Nummer Sieben. Sieben ist meine Lieblingszahl.'));
   await sevenSay(ctx);
   await ctx.say('wanda', t('Can I come with you, Kit?', 'Kann ich mitkommen, Kit?'));
   await ctx.playerSay(t('Yes! Of course!', 'Ja! Na klar!'));
@@ -1808,7 +1811,8 @@ export const CLASSROOM: RoomModule = {
     devScene('classroom', 'Classroom · arrival', 'classroom', 'door', { ...ARRIVAL, 'once:classroomIntro': false }, ['phone', 'peanutcase', 'peanuts', 'straw']),
     devScene('classroom-talk', 'Classroom · Peanut too small', 'classroom', 'door', TALK, ['phone', 'peanuts', 'straw']),
     devScene('classroom-big', 'Classroom · the talk', 'classroom', 'door', BIG, ['phone', 'peanuts']),
-    devScene('classroom-finale', 'Classroom · the finale', 'classroom', 'door', { ...BIG, boardFacts: 7, talkDone: true }, ['phone', 'peanuts']),
+    // (the finale runs on into chapter 2, so its intros are all still to come, as in a real game)
+    devScene('classroom-finale', 'Classroom · the finale', 'classroom', 'door', { ...BIG, boardFacts: 7, talkDone: true, ...C2_FRESH }, ['phone', 'peanuts']),
     devScene('classroom-end', 'Classroom · to be continued', 'classroom', 'door', { ...BIG, boardFacts: 7, talkDone: true, chapterDone: true, ...C2_FRESH }, I1),
     devScene('c2-classroom', 'Ch2 · class at the door', 'classroom', 'door', { ...C2, ...C2_FRESH }, I1),
     devScene('c2-classroom-pointer', 'Ch2 · pointer in hand', 'classroom', 'door', { ...C2, pointerTaken: true, ...C2_FRESH }, I2),

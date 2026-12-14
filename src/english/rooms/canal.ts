@@ -393,12 +393,12 @@ async function clubArrives(ctx: ScriptContext): Promise<void> {
   ctx.playMusic('finale');
   await ctx.showTitle(t('Ten minutes later…', 'Zehn Minuten später …'), 1500);
   ctx.place('classvoice', V.classFar.x, V.classFar.y);
-  await ctx.say('classvoice', WHEEE);
-  // The class rolls up along the far bank; Grandma, Mrs Dollop and Mr Bellows come down the steps.
+  // The class rolls up along the far bank, shouting while it comes;
+  // Grandma, Mrs Dollop and Mr Bellows come down the steps.
   const far = ctx.layerObj('classfar');
   far.setAlpha(0);
   await ctx.repaint();
-  const walks: Promise<void>[] = [ctx.tween(far, { alpha: 1 }, 900)];
+  const walks: Promise<void>[] = [ctx.tween(far, { alpha: 1 }, 900), ctx.say('classvoice', WHEEE)];
   for (const [id, spot] of [['grandma', GRANDMA_SPOT], ['dollop', DOLLOP_SPOT], ['bellows', BELLOWS_SPOT]] as Array<[string, Vec2]>) {
     ctx.place(id, STEPS_SPOT.x, STEPS_SPOT.y, 'right');
     const s = ctx.actor(id).sprite;
