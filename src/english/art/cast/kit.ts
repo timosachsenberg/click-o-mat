@@ -1,5 +1,5 @@
 import type { ActorPose, ActorVariant, SvgActorAsset } from '../../../engine/types';
-import { INK, circle, ellipse, group, path, poly, rng, type Pt } from '../../../game/art/toon';
+import { INK, circle, ellipse, group, path, poly, rect, rng, type Pt } from '../../../game/art/toon';
 import { OUT, limb, mix, step } from '../../../game/art/characters';
 
 /**
@@ -90,6 +90,15 @@ export const KIT_POSES = {
   idle: { frames: 8, frameRate: 4 }, // breathing, a glance (3–4), a blink (6)
   walk: { frames: 8, frameRate: 13 }, // quick and bouncy
   talk: { frames: 4, frameRate: 8 },
+};
+
+/** Kit on the phone (Grandpa's call in the finale): listening (`phone`:
+ *  the idle frames 0, 2, 4 and 6 — breathing and a blink) and talking
+ *  (`phonetalk`: the talk frames), the phone at her ear. Only the classroom
+ *  needs them, so they come with it (`KIT_PHONE_CAST`), not at boot. */
+const KIT_PHONE_POSES = {
+  phone: { frames: 4, frameRate: 2 },
+  phonetalk: { frames: 4, frameRate: 8 },
 };
 
 const TAU = Math.PI * 2;
@@ -851,10 +860,38 @@ function scarfSide(r: KitRig): string {
   );
 }
 
+// ---- on the phone ----------------------------------------------------------------------
+
+/** Her pink phone (the inventory's), upright at `c`, turned `deg` degrees. */
+function phoneProp(c: Pt, deg: number, w: number, h: number): string {
+  return group(
+    [
+      rect(-w / 2, -h / 2, w, h, { fill: '#f27aa8', stroke: INK, sw: 1.4 }, 2),
+      path(`M${(-w / 2 + 1.6).toFixed(1)} ${(-h / 2 + 2).toFixed(1)}v${(h * 0.55).toFixed(1)}`, { stroke: '#ffffff', sw: 1, opacity: 0.55 }),
+      circle(0, -h / 2 + 2.6, 0.9, { fill: '#2a3a5a' }),
+    ],
+    `translate(${c[0].toFixed(1)} ${c[1].toFixed(1)}) rotate(${deg})`
+  );
+}
+
+/** The arm that holds the phone to her ear — from the front (and back) her
+ *  screen-right arm, in the side view the near one — and where the phone
+ *  is. The hand follows the head's bob; the sleeve swallows half of it, as
+ *  always, so the phone shows above it. */
+function phoneHold(r: KitRig, side: boolean): { arm: KitRig['arms'][number]; phone: Pt } {
+  const T = r.hipY - 24 - r.breath * 0.7;
+  const hy = T + r.headDy;
+  if (side) {
+    return { arm: { shoulder: [CX + 1, T + 1.5], elbow: [CX + 7.5, T + 7], hand: [CX + 0.5, hy - 6] }, phone: [CX - 2.2, hy - 15.5] };
+  }
+  return { arm: { shoulder: [CX + 12.2, T + 2], elbow: [CX + 21, T + 8], hand: [CX + 17.5, hy - 6] }, phone: [CX + 17, hy - 18] };
+}
+
 // ---- whole figure -----------------------------------------------------------------------
 
-function kitFront(o: KitOpts, r: KitRig, back: boolean): string {
+function kitFront(o: KitOpts, r: KitRig, back: boolean, phone = false): string {
   const s: string[] = [];
+  const hold = phone ? phoneHold(r, false) : null;
   if (o.tie || o.scarf) s.push(`<defs>${stripeDefs()}</defs>`);
   const T = r.hipY - 24 - r.breath * 0.7;
   const hx = CX;
@@ -871,18 +908,25 @@ function kitFront(o: KitOpts, r: KitRig, back: boolean): string {
   s.push(limb([[CX, T - 4], [CX, T + 1]], 7, [back ? C.skin : C.skinShade]));
   s.push(blazerFront(o, r, back));
   if (o.scarf) s.push(scarfFront(r, back));
-  s.push(arm(r.arms[0]), arm(r.arms[1], false, !back && r.arms[1].hand[1] < r.arms[1].elbow[1]));
+  s.push(arm(r.arms[0]));
+  // From behind, the phone and her hand are hidden in her curls (only the
+  // raised elbow shows); from the front they are drawn over her cheek.
+  const held = hold ? phoneProp(hold.phone, 15, 7.4, 15) + arm(hold.arm) : '';
+  if (hold && back) s.push(held);
+  if (!hold) s.push(arm(r.arms[1], false, !back && r.arms[1].hand[1] < r.arms[1].elbow[1]));
   if (o.scarf) s.push(scarfOver(r, back));
   if (back) {
     s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_BACK, true), `rotate(${(-r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
   } else {
     s.push(head(faceFront(r)));
+    if (hold) s.push(held);
   }
   return s.join('');
 }
 
-function kitSide(o: KitOpts, r: KitRig): string {
+function kitSide(o: KitOpts, r: KitRig, phone = false): string {
   const s: string[] = [];
+  const hold = phone ? phoneHold(r, true) : null;
   if (o.tie || o.scarf) s.push(`<defs>${stripeDefs()}</defs>`);
   const T = r.hipY - 24 - r.breath * 0.7;
   const [farArm, nearArm] = r.arms;
@@ -899,15 +943,18 @@ function kitSide(o: KitOpts, r: KitRig): string {
   s.push(blazerSide(o, r));
   if (o.scarf) s.push(scarfSide(r));
   if (o.tie) s.push(tieSide(r));
-  s.push(arm(nearArm, false, nearArm.hand[1] < nearArm.elbow[1]));
+  if (!hold) s.push(arm(nearArm, false, nearArm.hand[1] < nearArm.elbow[1]));
   s.push(group(faceSide(r), `translate(${hx} ${hy.toFixed(1)}) rotate(${r.tilt.toFixed(1)})`));
+  if (hold) s.push(phoneProp(hold.phone, -12, 5.4, 14), arm(hold.arm));
   return s.join('');
 }
 
 function kitDraw(o: KitOpts) {
   return (variant: ActorVariant, pose: string, f: number): string => {
-    const p: ActorPose = pose === 'walk' || pose === 'talk' ? pose : 'idle';
-    return variant === 'side' ? kitSide(o, sideRig(p, f)) : kitFront(o, frontRig(p, f), variant === 'back');
+    const phone = pose in KIT_PHONE_POSES;
+    const p: ActorPose = pose === 'walk' || pose === 'talk' ? pose : pose === 'phonetalk' ? 'talk' : 'idle';
+    const fr = pose === 'phone' ? f * 2 : f;
+    return variant === 'side' ? kitSide(o, sideRig(p, fr), phone) : kitFront(o, frontRig(p, fr), variant === 'back', phone);
   };
 }
 
@@ -921,4 +968,9 @@ export const KIT_CAST: SvgActorAsset[] = [
   kitAsset('kit-scarf', { tie: false, scarf: true }),
   kitAsset('kit-tie-scarf', { tie: true, scarf: true }),
 ];
+
+/** The same four texture sets with the phone poses added, for a room's
+ *  `assets.svgActors`: the loader skips the frames that exist already (her
+ *  idle, walk and talk, from boot) and rasterizes only the new ones. */
+export const KIT_PHONE_CAST: SvgActorAsset[] = KIT_CAST.map((a) => ({ ...a, poses: { ...KIT_POSES, ...KIT_PHONE_POSES } }));
 

@@ -5,6 +5,7 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type Rect, type Ro
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { CANTEEN_DONE, devScene } from '../dev';
+import { KIT_PHONE_CAST } from '../art/cast/kit';
 import { PEANUT_CAT } from '../art/cast/peanut';
 import { TWIGG_ACTOR } from '../art/cast/twigg';
 import {
@@ -566,6 +567,14 @@ async function phoneRings(ctx: ScriptContext): Promise<void> {
   }
 }
 
+/** Kit speaks into her phone (the phone poses come with the room, see
+ *  KIT_PHONE_CAST), then listens again. */
+async function intoPhone(ctx: ScriptContext, line: string): Promise<void> {
+  await ctx.animate('player', 'phonetalk');
+  await ctx.playerSay(line);
+  await ctx.animate('player', 'phone');
+}
+
 async function finale(ctx: ScriptContext): Promise<void> {
   stage = 0;
   ctx.place('peanutcat', PEANUT_SPOT.x, PEANUT_SPOT.y, 'down');
@@ -664,19 +673,23 @@ async function finale(ctx: ScriptContext): Promise<void> {
   ctx.layerObj('ring').setAlpha(0);
   ctx.face('player', 'down');
   ctx.place('grandpavoice', ctx.player.x + 34, ctx.player.y);
-  await ctx.playerSay(t('Hello?', 'Hallo?'));
+  await intoPhone(ctx, t('Hello?', 'Hallo?'));
   await ctx.say('grandpavoice', t("Hello, Kit! It's Grandpa! Do you like my present?", 'Hallo, Kit! Hier ist Opa! Gefällt dir mein Geschenk?'));
   await ctx.say('grandpavoice', t("Remember: only a little bit of water, OK? Don't add MORE water!", 'Denk dran: nur ein bisschen Wasser, ja? Gib nicht MEHR Wasser dazu!'));
+  // (no phone pose walks: she lowers it on the way to the window)
+  await ctx.animate('player', null);
   await ctx.walkTo('player', WINDOW_SPOT.x, WINDOW_SPOT.y);
   ctx.face('player', 'up');
+  await ctx.animate('player', 'phone');
   await show(ctx, ST.WINDOW);
   await ctx.wait(900);
   ctx.place('grandpavoice', ctx.player.x - 34, ctx.player.y);
-  await ctx.playerSay(t("Well… Grandpa? We've got a problem.", 'Tja … Opa? Wir haben ein Problem.'));
+  await intoPhone(ctx, t("Well… Grandpa? We've got a problem.", 'Tja … Opa? Wir haben ein Problem.'));
   await ctx.say('grandpavoice', t("Oh dear. Er… there's a SMALL-AGAIN capsule. In my old box. In your attic.", 'Oje. Äh … es gibt eine WIEDER-KLEIN-Kapsel. In meiner alten Kiste. Auf deinem Dachboden.'));
   await ctx.say('grandpavoice', t('Somewhere! Bye!', 'Irgendwo! Tschüss!'));
   ctx.sfx('deny');
   await ctx.say('grandpavoice', t('Click.', 'Klick.'));
+  await ctx.animate('player', null);
   ctx.place('grandpavoice', AWAY.x, AWAY.y);
   // 10. The board's own exercise: the best title for the phone call.
   ctx.face('player', 'down');
@@ -1120,7 +1133,7 @@ const room: RoomDef = {
   get music() {
     return engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
   },
-  assets: { svgActors: [TWIGG_ACTOR, PEANUT_CAT] },
+  assets: { svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST] },
 
   entries: {
     door: { x: 70, y: 410, facing: 'right' },
