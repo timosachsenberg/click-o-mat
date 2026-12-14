@@ -676,7 +676,7 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await intoPhone(ctx, t('Hello?', 'Hallo?'));
   await ctx.say('grandpavoice', t("Hello, Kit! It's Grandpa! Do you like my present?", 'Hallo, Kit! Hier ist Opa! Gefällt dir mein Geschenk?'));
   await ctx.say('grandpavoice', t("Remember: only a little bit of water, OK? Don't add MORE water!", 'Denk dran: nur ein bisschen Wasser, ja? Gib nicht MEHR Wasser dazu!'));
-  // (no phone pose walks: she lowers it on the way to the window)
+  // There is no walk with the phone: she lowers it on the way to the window.
   await ctx.animate('player', null);
   await ctx.walkTo('player', WINDOW_SPOT.x, WINDOW_SPOT.y);
   ctx.face('player', 'up');
