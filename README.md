@@ -108,7 +108,7 @@ Phaser's own WebGL-first detection.
 | Smart action | **Left-click a hotspot** with no verb selected: performs its default (open the door, pick the thing up, talk) |
 | Perform a specific verb | **Left-click a verb** (or hotkeys **Q W E / A S D / Z X C**), then click the target |
 | Default verb, explicitly | **Right-click** a hotspot |
-| Reveal hotspots | Hold **Tab** — name labels over everything interactive |
+| Reveal hotspots | Hold **Tab** — name labels over everything interactive on screen |
 | Use / combine items | **Click an inventory item** to arm it, then click a hotspot ("Use X with…") or another item (combine); **right-click an item** to look at it; **mouse wheel** pages the inventory |
 | Choose a dialog line | **Click** the line; long menus paginate (**"▾ More choices"** or mouse wheel); click anywhere to **skip** speech |
 | Quick save / load | **F5** / **F9** (the QUICK slot) |
@@ -299,7 +299,8 @@ and the classroom.
   the options panel) shows the German under every English text — speech, the
   sentence line, verbs, dialog choices, toasts and title cards. It is off by
   default and remembered.
-- **Easy mode** (options ⚙): Kit says much more clearly what to do next.
+- **Easy mode** (options ⚙, the row *Hints · Tipps*): Kit says much more clearly
+  what to do next.
 - The English stays close to a first school year: short sentences, mostly the
   simple present and the words and phrases of the class's vocabulary list
   (`src/english/vocabulary.md`). New words (many from primary school, or shown
@@ -726,8 +727,8 @@ src/
     vocabulary.md      The words and phrases the players know (5th grade, year 1)
     module.ts          RoomModule: one module per room (room, items, dialogs, icons)
     actors.ts          Everybody (outfits that change with the story via getters)
-    art/cast.ts        The cast: Kit, Peanut (three sizes), Grandma, Mr Bellows,
-                       Mrs Dollop, Wanda, Mrs Twigg, the mouse (art/cast/*.ts)
+    art/cast.ts        The cast loaded at boot (Kit, Peanut, Grandma, the mouse);
+                       people of one room come with that room (art/cast/*.ts)
     art/<room>.ts      Each room's art and its items' icons
     rooms/<room>.ts    bedroom, kitchen, market, canteen, classroom
     dev.ts             Dev scenes on a BASE of all story flags switched off
@@ -806,7 +807,8 @@ export const CONTENT: GameContent = {
   in a quieter colour, under speech lines (switching mid-line adds it at once
   and gives the line more time), beside the sentence line ("Schau an ·
   Schreibtisch"), under the verbs and the dialog choices, under toasts and
-  title cards, and on the Tab hotspot labels. `lookup` returns `undefined` for
+  title cards, and under the names on the Tab hotspot labels (which move apart
+  so none covers another). `lookup` returns `undefined` for
   a text it doesn't know; such texts are collected in `engine.glossMisses`,
   which a test can check. The English game keeps its translations next to the
   English with a tiny helper, `t(english, german)` in `src/english/lang.ts`.

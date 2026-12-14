@@ -376,7 +376,7 @@ function photos(): string {
 }
 
 /** The tall cream fridge: rounded top, chrome handles, Kit's drawing and a
- *  shopping list on the freezer door, the photos below; an elephant cookie
+ *  shopping list on the freezer door, the photos below; an elephant biscuit
  *  jar and a plant on top. */
 function fridge(): string {
   const { x, y, w } = KI.fridge;
@@ -421,7 +421,7 @@ function fridge(): string {
   );
   s.push(magnet(x + 73, 203, 'lemon'));
   s.push(photos());
-  // On top: an elephant cookie jar (of course) and a trailing plant.
+  // On top: an elephant biscuit jar (of course) and a trailing plant.
   const tx = x + 28;
   // Big flappy ears, pink inside, behind the jar's head.
   s.push(inked(`M${tx - 12} ${y - 22}q-16 -6 -18 6q0 12 12 14z`, '#9aa3ad', 1.8) + path(`M${tx - 13} ${y - 18}q-10 -2 -10 6q1 5 6 7`, { fill: '#f4a6b8' }));
