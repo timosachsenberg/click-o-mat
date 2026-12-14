@@ -48,6 +48,7 @@ const ALL_SUITES = [
   'verify-scroll.mjs',
   'playthrough.mjs',
   'verify-outdoor.mjs',
+  'verify-english.mjs',
 ];
 
 const filter = process.argv.slice(2);
@@ -62,8 +63,18 @@ if (suites.length === 0) {
 const shots = path.join(here, 'screenshots');
 mkdirSync(shots, { recursive: true });
 
+// A server left on the port would answer in place of ours, with whatever
+// tree it serves: refuse rather than test the wrong code.
+const busy = await fetch(BASE).then(() => true, () => false);
+if (busy) {
+  console.error(`Port ${PORT} is already in use: stop that server or set TEST_PORT.`);
+  process.exit(1);
+}
+
 console.log(`Starting dev server on :${PORT} …`);
-const server = spawn('npx', ['vite', '--port', PORT, '--strictPort'], {
+// Vite itself, not through npx: killing an npx wrapper leaves its Vite
+// running (and holding the port) after the run.
+const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', PORT, '--strictPort'], {
   cwd: root,
   stdio: 'ignore',
 });

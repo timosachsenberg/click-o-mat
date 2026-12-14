@@ -37,6 +37,13 @@ interface SvgEntry {
 /** Rasterized variants kept per SVG layer before the oldest are evicted. */
 const SVG_VARIANTS_PER_LAYER = 6;
 
+/** A Tab label's box (world coordinates). */
+type LabelBox = { x: number; y: number; w: number; h: number };
+/** The padding the stroke adds around a label's text, on every side. */
+const LABEL_PAD = 2;
+/** How many rows above and below its hotspot a Tab label may move. */
+const LABEL_ROWS = 6;
+
 /**
  * Hosts the current room: background, walk-behind props, actors, hotspot
  * hit-testing and the verb-interaction state machine.
@@ -666,7 +673,7 @@ export class RoomScene extends Phaser.Scene {
   private showHotspotLabels(): void {
     if (this.hotspotLabels || engine.dialogMode || engine.menuOpen || !this.roomDef) return;
     const container = this.add.container(0, 0).setDepth(45000);
-    const placed: Phaser.Geom.Rectangle[] = [];
+    const placed: LabelBox[] = [];
     for (const hs of this.roomDef.hotspots) {
       if (hs.visible && !hs.visible(engine.state)) continue;
       let cx: number | null = null;
@@ -685,23 +692,74 @@ export class RoomScene extends Phaser.Scene {
         cy = hs.polygon.reduce((s, p) => s + p.y, 0) / hs.polygon.length;
       }
       if (cx === null || cy === null) continue;
-      const label = this.add
-        .text(cx, cy, hs.name, {
+      // A scrolling room's hotspots off screen get none.
+      const view = this.cameras.main.worldView;
+      if (!view.contains(cx, cy)) continue;
+      // With glosses on, the translation goes small under the name.
+      const name = this.add
+        .text(0, 0, hs.name, {
           fontFamily: engine.theme.font,
           fontSize: '13px',
           color: '#ffe066',
           stroke: '#000000',
           strokeThickness: 4,
+          align: 'center',
         })
-        .setOrigin(0.5);
-      // Hotspots that share a centre (a counter and something on it) would
-      // stack their labels: step this one down/up to the nearest free row.
-      const step = label.height - 4;
-      for (let i = 1; i <= 8 && placed.some((b) => Phaser.Geom.Rectangle.Overlaps(b, label.getBounds())); i++) {
-        label.y = cy + Math.ceil(i / 2) * step * (i % 2 ? 1 : -1);
+        .setOrigin(0.5, 0);
+      const glossText = engine.glossOf(hs.name);
+      const gloss = glossText
+        ? this.add
+            .text(0, 0, glossText, {
+              fontFamily: engine.theme.font,
+              fontSize: '11px',
+              fontStyle: 'italic',
+              color: '#f2e3a6',
+              stroke: '#000000',
+              strokeThickness: 3,
+              align: 'center',
+            })
+            .setOrigin(0.5, 0)
+        : null;
+      const w = Math.max(name.width, gloss?.width ?? 0);
+      const h = name.height + (gloss ? gloss.height - LABEL_PAD : 0);
+      name.y = -h / 2;
+      gloss?.setY(-h / 2 + name.height - LABEL_PAD);
+      // Busy spots (a shelf of toys, a counter and what's on it) would stack
+      // their labels: take the nearest free place — up, down or sideways,
+      // inside the view — or, where none is free, the one overlapping least.
+      // Boxes are inset by the text's stroke padding, so neighbours may touch.
+      const box = (x: number, y: number) => ({ x: x - w / 2 + LABEL_PAD, y: y - h / 2 + LABEL_PAD, w: w - 2 * LABEL_PAD, h: h - 2 * LABEL_PAD });
+      const overlap = (r: LabelBox) =>
+        placed.reduce(
+          (sum, b) =>
+            sum + Math.max(0, Math.min(r.x + r.w, b.x + b.w) - Math.max(r.x, b.x)) * Math.max(0, Math.min(r.y + r.h, b.y + b.h) - Math.max(r.y, b.y)),
+          0,
+        );
+      const clampX = (x: number) => Phaser.Math.Clamp(x, view.x + w / 2, view.right - w / 2);
+      const clampY = (y: number) => Phaser.Math.Clamp(y, view.y + h / 2, view.bottom - h / 2);
+      const stepY = h - 2 * LABEL_PAD;
+      const stepX = w / 2 + 6;
+      const candidates: Array<{ x: number; y: number; d: number }> = [];
+      for (let row = -LABEL_ROWS; row <= LABEL_ROWS; row++) {
+        for (const col of [0, -1, 1, -2, 2]) {
+          const x = clampX(cx + col * stepX);
+          const y = clampY(cy + row * stepY);
+          candidates.push({ x, y, d: Math.hypot(x - cx, y - cy) });
+        }
       }
-      placed.push(label.getBounds());
-      container.add(label);
+      candidates.sort((a, b) => a.d - b.d);
+      let best = candidates[0];
+      let bestOverlap = Infinity;
+      for (const c of candidates) {
+        const o = overlap(box(c.x, c.y));
+        if (o < bestOverlap) {
+          best = c;
+          bestOverlap = o;
+          if (o === 0) break;
+        }
+      }
+      placed.push(box(best.x, best.y));
+      container.add(this.add.container(best.x, best.y, gloss ? [name, gloss] : [name]));
     }
     this.hotspotLabels = container;
   }

@@ -22,9 +22,19 @@ nothing but a two-euro coin, need the password for tonight's Goa party from Ali 
 the **Picasso** basement bar (past the Epplehaus and a döner stand), find the way
 into the forest closed for tree felling, and go up into the **Hölderlinturm** — a cut-open doll's house — where a
 Rössler attractor throws the picture between three time layers (hand-painted,
-1987 pixels, a black-and-white 1930s cartoon reel). The
-**title screen picks between the two** (SPIEL · DEMO); `?game=goa` /
-`?game=demo` select one directly, and the last pick is remembered.
+1987 pixels, a black-and-white 1930s cartoon reel).
+
+The third game, **„Just Add Water!“** (`src/english/`), is an adventure **in
+English for beginners** — children in their first year of English (5th grade
+in a German Gymnasium), written with the words they already know. A **DE**
+button (or the G key) shows the German of every line, name, verb and choice
+under the English. Kit Plum has to give a talk at school today, *"My favourite
+animal. Bring a photo."* — and has no photo, but overnight Grandpa's
+Grow-a-Pet capsule turned into a baby elephant the size of a hamster.
+
+The **title screen picks between the three** (SPIEL · ENGLISH · DEMO);
+`?game=goa` / `?game=english` / `?game=demo` select one directly, and the last
+pick is remembered.
 
 ### ▶ [Play the demo in your browser](https://timosachsenberg.github.io/click-o-mat/)
 
@@ -98,13 +108,14 @@ Phaser's own WebGL-first detection.
 | Smart action | **Left-click a hotspot** with no verb selected: performs its default (open the door, pick the thing up, talk) |
 | Perform a specific verb | **Left-click a verb** (or hotkeys **Q W E / A S D / Z X C**), then click the target |
 | Default verb, explicitly | **Right-click** a hotspot |
-| Reveal hotspots | Hold **Tab** — name labels over everything interactive |
+| Reveal hotspots | Hold **Tab** — name labels over everything interactive on screen |
 | Use / combine items | **Click an inventory item** to arm it, then click a hotspot ("Use X with…") or another item (combine); **right-click an item** to look at it; **mouse wheel** pages the inventory |
 | Choose a dialog line | **Click** the line; long menus paginate (**"▾ More choices"** or mouse wheel); click anywhere to **skip** speech |
 | Quick save / load | **F5** / **F9** (the QUICK slot) |
 | Save slots | **⚙ options menu**: 4 slots showing room + time; Save/Load/✕ per slot, with inline confirmation before overwriting or deleting |
 | Skip a cutscene | **Esc** (fast-forwards to the end; stops at dialog choices) |
 | Options menu | **⚙ button** (top-right): volume sliders, mute, save slots — **Esc** closes |
+| German help (language games) | **DE** button next to ⚙, or **G** (or its row in the options menu) |
 | Mute / unmute audio | **M**, or the 🔊 button (top-right) |
 | Debug overlay | **F1** (draws walk area, obstacles, hotspots) |
 | Jump to a scene (developers) | add **`?dev`** to the URL: a **DEV** button (or **F4**) lists the scenes — see [Developer mode](#developer-mode-jump-to-any-scene) |
@@ -272,6 +283,81 @@ neon has a loose contact, an owl watches the forestry barrier, and Hölderlin's
 portrait changes with the tower's time layers. Each outdoor room also carries a
 `light` layer — a flat tint at `Layer.FRONT` — so the figures take on the colour
 of the dusk or the night.
+
+### Playing the English game („Just Add Water!“)
+
+A short adventure in English for children in their first year of English.
+Kit Plum, 11, lives in London and gives her English talk today: *"My favourite
+animal. Talk in class. Bring a photo."* She hasn't got a photo — but last
+night she dropped Grandpa's present, a **Grow-a-Pet** capsule (*"Just add
+water. Don't add MORE water!"*), into her glass of water, and this morning a
+baby elephant as small as a hamster sits among the toy elephants on her
+shelf. Five scenes: Kit's bedroom, the kitchen, the market, the school canteen
+and the classroom.
+
+- **German help:** the **DE** button next to the options gear (or the G key, or
+  the options panel) shows the German under every English text — speech, the
+  sentence line, verbs, dialog choices, toasts and title cards. It is off by
+  default and remembered.
+- **Easy mode** (options ⚙, the row *Hints · Tipps*): Kit says much more clearly
+  what to do next.
+- The English stays close to a first school year: short sentences, mostly the
+  simple present and the words and phrases of the class's vocabulary list
+  (`src/english/vocabulary.md`). New words (many from primary school, or shown
+  in the picture) all have German help. Every puzzle is also a little language
+  exercise — asking questions, prepositions (*under the bed, behind the door,
+  on your head*), numbers (*fifteen or fifty?*), *"Sorry, I'm late."*, *"Tell
+  us about yourself."*
+
+<details><summary>Solution</summary>
+
+**Kit's bedroom.**
+1. Look at the carpet and the shelf: wet footprints, and six elephants where
+   there should be five. **Pick up the small grey elephant** (or talk to it) and
+   ask him some questions — every answer is "Toot." He is **Peanut**.
+2. **Look under the bed** and take the old chocolate. A mouse has dragged
+   Kit's tie into its **mouse hole**: **give it the chocolate** for the tie.
+   (Peanut's huge TOOT shows that he is afraid of mice.) **Use the tie** to put
+   it on.
+3. Grandma calls: "Your school bag is behind the door!" **Close the door** and
+   pick up the school bag (Kit's pencil case is in it).
+
+**The kitchen.**
+1. Grandma's fifty pence rolled **behind the oven**: Kit's hand is too big —
+   **use Peanut** on it, his trunk fetches the coin.
+2. Ask Grandma for your scarf. She can't see — where are her glasses? Tell her
+   **"They're on your head!"**, then put the scarf on.
+3. **Push the toaster**: the toast shoots up to the ceiling. Take a **plate**
+   from the cupboard and **put it on the table**, then **talk to Dad** (he sings
+   in the shower upstairs) and ask for the high note: the toast lands on the
+   plate. Breakfast!
+4. At the **front door** Grandma checks: school bag, tie, scarf, breakfast,
+   money. Off you go.
+
+**The market.**
+1. Peanut smells peanuts and dives into Mr Bellows' **"50" bag**. Ask Mr Bellows
+   for peanuts: **"Fifty, please."** — "FIFTEEN?" — **"No! FIFTY! Five, zero!"**
+2. A crowd around a living statue blocks the way to the bus stop: **use Peanut
+   with the crowd** ("Peanut… look! A MOUSE!") — the TOOT clears the way.
+3. Take **bus thirty** (Mum's bus to school), not bus thirteen (to the zoo).
+
+**The school canteen.**
+1. Mrs Dollop thinks Peanut is a mouse and stands on the bench in front of the
+   classroom door. **Use Peanut with the pencil case**, then tell her: **"It's in
+   my pencil case."**
+2. Make friends with **Wanda** ("Hi! My name is Kit…", then "Are you OK?" —
+   "Let's be friends!") and offer her **peanuts** for her **straw**.
+
+**The classroom.**
+1. Say **"Sorry, I'm late."** to Mrs Twigg, then **use your desk** to start the
+   talk. Peanut is too small for anyone to see.
+2. **Use the straw with the fish tank** (one drop of water!), then **use it on
+   Peanut**: now he is as big as a cat.
+3. The talk: answer the questions about yourself and about Peanut — his name,
+   where he is from, how old he is, what he likes and doesn't like. Then watch
+   what too much water does, and choose the best title for Grandpa's phone call.
+
+</details>
 
 ### Playing the demo
 
@@ -537,6 +623,7 @@ hotspots and items, and script reactions.** Everything else in the engine
 | Directional walk / idle / talk character animations | `engine/Actor.ts`, `engine/assetLoader.ts` |
 | **Custom poses** — extra actor animations (dancing, sleeping): state-driven `stance` or scripted `ctx.animate` | `engine/Actor.ts`, `engine/ScriptContext.ts` |
 | **Translatable UI** — every engine string (verbs, sentence line, menus) overridable per game | `engine/strings.ts`, `goa/strings.ts` |
+| **Glosses for language learners** — the player's language under every text (speech, sentence line, verbs, choices, toasts, title cards), switched with a DE button, `G` or the options menu | `engine/UIScene.ts`, `engine/Actor.ts`, `english/lang.ts` |
 | **Several games per page** — title-screen picker, per-game save slots, start inventory | `engine/TitleScene.ts`, `engine/Engine.ts`, `main.ts` |
 | **SVG vector art** — room layers from SVG markup (static or state-driven, cached per variant), procedural SVG characters and icons | `engine/svgTex.ts`, `engine/RoomScene.ts`, `game/art/` |
 | **UI theme** — font, panel/slot art and verb colours for the built-in interface | `engine/types.ts`, `engine/UIScene.ts`, `game/art/ui.ts` |
@@ -633,6 +720,19 @@ src/
                        not drawn), Otto R.
     rooms/hoelderlinturm.ts  Turmstube and cellar joined by stairs (a side
                        view): switch time layers, free Otto R.
+  english/             The English adventure for beginners ("Just Add Water!")
+    index.ts           its GameContent (German help on the DE button, easy mode)
+    lang.ts            t(english, german): every text with its German, for the help
+    strings.ts         The engine's UI text for learners (verbs, menus, toasts)
+    vocabulary.md      The words and phrases the players know (5th grade, year 1)
+    module.ts          RoomModule: one module per room (room, items, dialogs, icons)
+    actors.ts          Everybody (outfits that change with the story via getters)
+    art/cast.ts        The cast loaded at boot (Kit, Peanut, Grandma, the mouse);
+                       people of one room come with that room (art/cast/*.ts)
+    art/<room>.ts      Each room's art and its items' icons
+    rooms/<room>.ts    bedroom, kitchen, market, canteen, classroom
+    dev.ts             Dev scenes on a BASE of all story flags switched off
+    music.ts           Procedural tracks (home, market, school, finale)
 public/
   img/                 PNG assets (served verbatim, copied into dist/)
 tools/
@@ -698,6 +798,20 @@ export const CONTENT: GameContent = {
   the normal mode (default) and an easy one, remembered per game. Scripts read
   it as `ctx.easyMode` and give more explicit hints when it's on — the adventure
   keeps its normal-mode lines subtle.
+- **Translations for language learners (glosses).** A game written in the
+  language to learn can give the player a translation into their own:
+  `gloss: { lookup, button: 'DE' }`. The player switches it on with a button
+  beside the options gear (labelled `button`), a row in the options panel or
+  the G key (off by default, remembered per game). While it is on, the engine
+  asks `lookup(text)` for every text it shows and puts the answer, smaller and
+  in a quieter colour, under speech lines (switching mid-line adds it at once
+  and gives the line more time), beside the sentence line ("Schau an ·
+  Schreibtisch"), under the verbs and the dialog choices, under toasts and
+  title cards, and under the names on the Tab hotspot labels (which move apart
+  so none covers another). `lookup` returns `undefined` for
+  a text it doesn't know; such texts are collected in `engine.glossMisses`,
+  which a test can check. The English game keeps its translations next to the
+  English with a tiny helper, `t(english, german)` in `src/english/lang.ts`.
 
 #### Developer mode: jump to any scene
 
@@ -1167,7 +1281,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.repaint()` | Redraw paint/svg layers, re-check layer visibility, rebuild walk area (await it to wait for new SVG variants) |
 | `ctx.layerObj(id)` | Live Phaser object of a layer (transient cutscene tweens only) |
 | `ctx.tween(obj, props, ms?, { skippable? })` | Tween any game object and await completion; ambient motion passes `skippable: false` so a fast-forward elsewhere doesn't snap it |
-| `ctx.sfx(name)` | Play a sound effect (loaded key, or a built-in bleep: `pickup`/`open`/`zap`/`deny`/`win`/`step`) |
+| `ctx.sfx(name)` | Play a sound effect (loaded key, or a built-in bleep: `pickup`/`open`/`zap`/`deny`/`win`/`step`/`thunder`/`toot`) |
 | `ctx.playMusic(key)` / `ctx.stopMusic()` | Start/switch or fade out background music |
 | `ctx.flash(color?, ms?)` / `ctx.shake(ms?, intensity?)` | Camera effects |
 | `ctx.zoomCamera(zoom, ms?)` | Tween camera zoom (cutscene-scoped; rooms reset to 1) |
@@ -1175,7 +1289,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
-| `ctx.showTitle(text)` | Big centered title card |
+| `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long (await it to wait for that) |
 
 ## Using PNG assets
 
@@ -1380,7 +1494,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (27 suites in
+The engine ships with an end-to-end Playwright harness (28 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -1388,12 +1502,14 @@ world-coordinate input, ambients/scale-map/zoom, regions + cutscene skip,
 NPC-bound hotspots, ink dialogs (including save/load persistence), audio
 (verified through a WebAudio analyser — mute really silences output), the
 options menu, save slots with overwrite/delete confirmation, the title
-screen's New Game/Continue, and the developer scene picker (`verify-dev`).
+screen's New Game/Continue, the developer scene picker (`verify-dev`), and the
+English game (`verify-english`: the German help, every dev scene and the whole
+chapter — the slowest suite, about 9 minutes).
 
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~15 min)
+npm test                               # all suites (~25 min)
 node tests/run-all.mjs ink title       # just the suites matching those names
 ```
 
@@ -1401,7 +1517,8 @@ The runner starts its own Vite dev server (suites need the dev-only
 `window.__engine` debug hook) and writes failure screenshots to
 `tests/screenshots/` (git-ignored). The same suite runs in CI on every push
 (`.github/workflows/test.yml`). The suites drive the demo, so their URL
-carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves). To
+carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
+`verify-english` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG

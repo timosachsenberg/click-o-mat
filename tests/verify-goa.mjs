@@ -44,12 +44,12 @@ const click = (x, y, opts = {}) => page.mouse.click(gx(x), gy(y), opts);
 const ev = (fn, arg) => page.evaluate(fn, arg);
 
 // --- title: picker + German menu
-check('launcher lists game and demo', await ev(() => window.__engine.launcher?.games.map((g) => g.id).join(',') === 'goa,demo'));
+check('launcher lists the game, the English game and the demo', await ev(() => window.__engine.launcher?.games.map((g) => g.id).join(',') === 'goa,english,demo'));
 check('the adventure is the current game', await ev(() => window.__engine.launcher.current === 'goa'));
 check('UI strings are German', await ev(() => window.__engine.strings.verbs.lookat === 'Schau an' && window.__engine.strings.newGame.includes('NEUES SPIEL')));
 await page.screenshot({ path: `${SHOT}/goa-01-title.png` });
 // Clicking the already-selected entry neither reloads nor starts the game.
-await click(420, 62);
+await click(343, 62); // [SPIEL]
 await page.waitForTimeout(600);
 check('clicking the current game keeps the title up', await ev(() => !window.__engine.roomScene));
 
@@ -550,10 +550,10 @@ await settle();
 check('even with the password, the forest stays closed', (await flag('password')) === 'Chakabunga' && !(await flag('chapterDone')) && (await flag('once:forestClosed')) === true);
 await page.screenshot({ path: `${SHOT}/goa-07-closed.png` });
 
-// --- the picker switches to the demo (reload with ?game=demo)
+// --- the picker switches to the demo (reload with ?game=demo): [SPIEL] ENGLISH DEMO
 await page.goto(withGame('goa'));
 await page.waitForTimeout(3000);
-await Promise.all([page.waitForURL(/game=demo/), click(557, 62)]);
+await Promise.all([page.waitForURL(/game=demo/), click(636, 62)]);
 await page.waitForTimeout(3000);
 check('picking DEMO loads the demo', await ev(() => window.__engine.launcher.current === 'demo' && window.__engine.startRoom === 'lab'));
 check('the demo keeps its English UI', await ev(() => window.__engine.strings.verbs.lookat === 'Look at'));

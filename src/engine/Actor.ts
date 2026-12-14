@@ -16,6 +16,24 @@ const TEXT_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   wordWrap: { width: 420 },
 };
 
+/** The translation under a speech line (GameContent.gloss): smaller and
+ *  quieter than the line itself, the same for every speaker. */
+const GLOSS_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
+  fontSize: '14px',
+  fontStyle: 'italic',
+  align: 'center',
+  color: '#efe9d6',
+  stroke: '#000000',
+  strokeThickness: 4,
+  wordWrap: { width: 420 },
+};
+
+/** How long a line stays up: by length, longer while its translation shows. */
+function lineDuration(text: string, gloss: string | null): number {
+  const len = text.length + (gloss ? gloss.length * 0.8 : 0);
+  return Math.max(600, Math.min(gloss ? 10000 : 7000, Math.max(1400, len * 55)) * engine.textDurationScale);
+}
+
 /**
  * A character in a room: sprite with directional idle/walk/talk animations,
  * pathfollowing movement, perspective scaling, and speech text.
@@ -33,6 +51,9 @@ export class Actor {
   private pathIndex = 0;
   private walkResolve: ((result: WalkResult) => void) | null = null;
   private speech: Phaser.GameObjects.Text | null = null;
+  /** The translation under the line, while glosses are on. */
+  private speechGloss: Phaser.GameObjects.Text | null = null;
+  private glossHandler: (() => void) | null = null;
   private speechTimer: Phaser.Time.TimerEvent | null = null;
   private speechResolve: (() => void) | null = null;
   private skipHandler: (() => void) | null = null;
@@ -175,18 +196,38 @@ export class Actor {
       .text(0, 0, text, { ...TEXT_STYLE, fontFamily: engine.theme.font, color: this.def.talkColor })
       .setOrigin(0.5, 1)
       .setDepth(9000);
+    this.showGloss(text);
     this.positionSpeech();
 
-    const duration = Math.max(
-      600,
-      Math.min(7000, Math.max(1400, text.length * 55)) * engine.textDurationScale
-    );
     return new Promise<void>((resolve) => {
       this.speechResolve = resolve;
-      this.speechTimer = this.scene.time.delayedCall(duration, () => this.dismissSpeech());
+      this.speechTimer = this.scene.time.delayedCall(lineDuration(text, this.speechGloss?.text ?? null), () => this.dismissSpeech());
       this.skipHandler = () => this.dismissSpeech();
       engine.events.on('skipLine', this.skipHandler);
+      // Translation switched on or off while the line shows: add or drop it
+      // at once — and give the reader the time a translated line gets.
+      this.glossHandler = () => {
+        if (!this.speech) return;
+        this.showGloss(text);
+        this.positionSpeech();
+        if (!this.speechGloss) return;
+        this.speechTimer?.remove();
+        this.speechTimer = this.scene.time.delayedCall(lineDuration(text, this.speechGloss.text), () => this.dismissSpeech());
+      };
+      engine.events.on('gloss', this.glossHandler);
     });
+  }
+
+  /** (Re)build the translation under the current line, or drop it. */
+  private showGloss(text: string): void {
+    this.speechGloss?.destroy();
+    this.speechGloss = null;
+    const gloss = engine.glossOf(text);
+    if (!gloss) return;
+    this.speechGloss = this.scene.add
+      .text(0, 0, gloss, { ...GLOSS_STYLE, fontFamily: engine.theme.font })
+      .setOrigin(0.5, 1)
+      .setDepth(9000);
   }
 
   private dismissSpeech(): void {
@@ -194,10 +235,16 @@ export class Actor {
       engine.events.off('skipLine', this.skipHandler);
       this.skipHandler = null;
     }
+    if (this.glossHandler) {
+      engine.events.off('gloss', this.glossHandler);
+      this.glossHandler = null;
+    }
     this.speechTimer?.remove();
     this.speechTimer = null;
     this.speech?.destroy();
     this.speech = null;
+    this.speechGloss?.destroy();
+    this.speechGloss = null;
     if (this.pose === 'talk') this.setPose('idle');
     const resolve = this.speechResolve;
     this.speechResolve = null;
@@ -213,14 +260,18 @@ export class Actor {
     // just centre it.
     const margin = 10;
     const view = this.scene.cameras.main.worldView;
-    const halfW = this.speech.width / 2;
+    const gloss = this.speechGloss;
+    const halfW = Math.max(this.speech.width, gloss?.width ?? 0) / 2;
     const minX = view.x + margin + halfW;
     const maxX = view.right - margin - halfW;
     const x = minX <= maxX ? Phaser.Math.Clamp(this.x, minX, maxX) : view.centerX;
     // Just above the head: the frame's top, less any empty headroom in it.
+    // A translation goes under the line, so the pair moves up as one block.
     const top = this.sprite.displayHeight - (this.def.headroom ?? 0) * this.sprite.scaleY;
-    const y = Math.max(view.y + 30 + this.speech.height, this.y - top - 4);
-    this.speech.setPosition(x, y);
+    const glossH = gloss ? gloss.height + 2 : 0;
+    const bottom = Math.max(view.y + 30 + this.speech.height + glossH, this.y - top - 4);
+    this.speech.setPosition(x, bottom - glossH);
+    gloss?.setPosition(x, bottom);
   }
 
   applyPerspective(scaling: RoomDef['scaling']): void {
