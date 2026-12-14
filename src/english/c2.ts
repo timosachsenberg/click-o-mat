@@ -222,7 +222,7 @@ export function withC2Casts(assets: AssetManifest = {}): AssetManifest {
 const WANDA_SPOTS: Record<string, Record<string, Vec2>> = {
   classroom: { door: P(600, 430) },
   market: { bus: P(1400, 388), home: P(226, 404), steps: P(1060, 404) },
-  kitchen: { stairs: P(214, 410), frontdoor: P(1108, 410) },
+  kitchen: { stairs: P(214, 410), frontdoor: P(1036, 410) },
   bedroom: { door: P(790, 412), ladder: P(650, 414) },
   attic: { hatch: P(392, 404) },
   canal: { steps: P(262, 406) },

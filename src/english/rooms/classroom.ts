@@ -939,7 +939,6 @@ const CLASS_PEANUTS = t('Forty-nine peanuts for twenty-five children? No.', 'Neu
 /** CL1: the pointer under Mrs Twigg's desk. */
 async function takePointer(ctx: ScriptContext): Promise<void> {
   await ctx.animate('player', 'reach', 300);
-  ctx.sfx('pickup');
   ctx.addItem('pointer');
   ctx.setFlag('pointerTaken');
   await ctx.repaint();
@@ -977,12 +976,31 @@ async function tapBoard(ctx: ScriptContext): Promise<void> {
   await classLeaves(ctx);
 }
 
-/** "Don't run!": the crowd at the door runs round in a circle. */
+/** How the crowd at the door runs round in circles ("Don't run!"): laps of
+ *  an ellipse to the left of where it stands (along the front to the left,
+ *  back along the door), with a hop on every stride. */
+const RUN = { laps: 3, halfMs: 340, rx: 24, ry: 9, hop: 6, strides: 3 };
+
+/** "Don't run!": the crowd at the door runs round in circles, shouting. Staging
+ *  only: the layer ends where it stands, so an Esc leaves it clean. */
 async function runInCircles(ctx: ScriptContext): Promise<void> {
   const crowd = ctx.layerObj('classdoor');
-  ctx.sfx('step');
-  await ctx.tween(crowd, { x: CLASSDOOR.x + 12, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' }, 240);
-  crowd.x = CLASSDOOR.x;
+  const anims = 'anims' in crowd ? crowd.anims : null;
+  const lap = { a: 0 };
+  const place = () => {
+    const { rx, ry, hop, strides } = RUN;
+    crowd.setPosition(CLASSDOOR.x - rx + rx * Math.cos(lap.a), CLASSDOOR.y + ry * Math.sin(lap.a) - hop * Math.abs(Math.sin(lap.a * strides)));
+  };
+  // The jumpers jump three times as fast while they run.
+  if (anims) anims.timeScale = 3;
+  const shout = classSay(ctx, t('Wheee!', 'Juhuuu!'), true);
+  for (let half = 1; half <= RUN.laps * 2; half++) {
+    ctx.sfx('step');
+    await ctx.tween(lap, { a: half * Math.PI, onUpdate: place }, RUN.halfMs);
+  }
+  if (anims) anims.timeScale = 1;
+  crowd.setPosition(CLASSDOOR.x, CLASSDOOR.y);
+  await shout;
   await ctx.playerSay(t("Now they're running. Great.", 'Jetzt rennen sie. Super.'));
 }
 
@@ -1021,16 +1039,22 @@ const teacherKit: DialogDef = {
   },
 };
 
+/** Say a line and walk at the same time; the walk starts after the line, so
+ *  the walker keeps walking (not talking) while the line shows. */
+async function sayWalking(ctx: ScriptContext, id: string, line: string, to: Vec2): Promise<void> {
+  const said = ctx.say(id, line);
+  await Promise.all([said, ctx.walkTo(id, to.x, to.y)]);
+}
+
 /** The class goes skating with Grandma; Wanda puts the fish back and comes
- *  along (spec §5.2, about 40 s). */
+ *  along (spec §5.2, about 40 s). The movement runs under the lines. */
 async function classLeaves(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('classQuiet');
   fishStaged = true;
   kidsStaged = true;
-  await classSay(ctx, t('Ohhh… English.', 'Ohhh … Englisch.'));
-  // The crowd at the door goes back to the desks: the door is free.
+  // The crowd at the door goes back to the desks while it groans: the door is free.
   const crowd = ctx.layerObj('classdoor');
-  await ctx.tween(crowd, { alpha: 0 }, 800);
+  await Promise.all([classSay(ctx, t('Ohhh… English.', 'Ohhh … Englisch.')), ctx.tween(crowd, { alpha: 0 }, 800)]);
   await ctx.repaint();
   crowd.setAlpha(1);
   faceTo(ctx, 'grandma', 'player');
@@ -1042,18 +1066,16 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
   await ctx.say('classvoice', t('YAAAAY!', 'JAAAA!'));
   faceTo(ctx, 'grandma', 'player');
   await ctx.say('grandma', t('Kit, you find the capsule. When you need help, phone the school. Mrs Dollop can find me.', 'Kit, du suchst die Kapsel. Wenn du Hilfe brauchst, ruf in der Schule an. Frau Dollop findet mich.'));
-  await ctx.say('grandma', t('My club and I can catch an elephant!', 'Mein Klub und ich können einen Elefanten fangen!'));
-  // She skates to the door; the class follows her out.
-  await ctx.walkTo('grandma', GRANDMA_DOOR.x, GRANDMA_DOOR.y);
+  // She skates to the door as she says it; the class follows her out.
+  await sayWalking(ctx, 'grandma', t('My club and I can catch an elephant!', 'Mein Klub und ich können einen Elefanten fangen!'), GRANDMA_DOOR);
   ctx.face('grandma', 'right');
   await ctx.say('grandma', t('Follow me, children!', 'Mir nach, Kinder!'));
-  await ctx.say('classvoice', t('Wheee!', 'Juhuuu!'));
   ctx.sfx('open');
   const g = ctx.actor('grandma').sprite;
   const kids = ctx.layerObj('deskspushed');
   ctx.layerObj('deskspushedempty').setVisible(true);
   ctx.face('grandma', 'up');
-  await Promise.all([ctx.tween(g, { alpha: 0 }, 700), ctx.tween(kids, { alpha: 0 }, 1000)]);
+  await Promise.all([ctx.say('classvoice', t('Wheee!', 'Juhuuu!')), ctx.tween(g, { alpha: 0 }, 700), ctx.tween(kids, { alpha: 0 }, 1000)]);
   ctx.place('grandma', AWAY.x, AWAY.y);
   g.setAlpha(1);
   kidsStaged = false;
@@ -1061,15 +1083,13 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
   kids.setAlpha(1);
   // Wanda and the fish: the vase's water into the tank, then the fish from the mug.
   faceTo(ctx, 'wanda', 'player');
-  await ctx.say('wanda', t('Wait! Fish and Chips!', 'Moment! Fish und Chips!'));
-  await ctx.walkTo('wanda', 156, 398);
+  await sayWalking(ctx, 'wanda', t('Wait! Fish and Chips!', 'Moment! Fish und Chips!'), P(156, 398));
   ctx.face('wanda', 'up');
   ctx.sfx('pickup');
-  await ctx.wait(400);
-  await ctx.walkTo('wanda', 780, 404);
+  await sayWalking(ctx, 'wanda', t("Flower water. Not great. But it's water!", 'Blumenwasser. Nicht toll. Aber es ist Wasser!'), P(780, 404));
   ctx.face('wanda', 'up');
   ctx.sfx('zap');
-  await ctx.say('wanda', t("Flower water. Not great. But it's water!", 'Blumenwasser. Nicht toll. Aber es ist Wasser!'));
+  await ctx.wait(300);
   ctx.sfx('pickup');
   await ctx.say('wanda', t('Plop! Plop!', 'Plopp! Plopp!'));
   fishStaged = false;
@@ -1111,6 +1131,20 @@ const grandma2: DialogDef = {
   },
 };
 
+const TEACHER_DESK = t("teacher's desk", 'Lehrerpult');
+/** Mrs Twigg's desk, chapter 1's verbs with the chapter-2 lines. */
+const TEACHER_DESK_ON: Partial<Record<VerbId, ScriptOrLine>> = {
+  lookat: async (ctx) =>
+    ctx.playerSay(
+      !ctx.flag('c2Started')
+        ? t("Mrs Twigg's desk. Very tidy.", 'Frau Twiggs Pult. Sehr ordentlich.')
+        : ctx.flag('pointerTaken')
+        ? t("Mrs Twigg's desk. No Mrs Twigg.", 'Frau Twiggs Pult. Keine Frau Twigg.')
+        : t("Mrs Twigg's desk. No Mrs Twigg. But there's something under it!", 'Frau Twiggs Pult. Keine Frau Twigg. Aber darunter liegt etwas!')
+    ),
+  open: t("That's Mrs Twigg's desk!", 'Das ist Frau Twiggs Pult!'),
+};
+
 /** The chapter-2 hotspots, appended to the room's (so they win where they
  *  overlap the chapter-1 ones). */
 const C2_HOTSPOTS: HotspotDef[] = [
@@ -1129,6 +1163,13 @@ const C2_HOTSPOTS: HotspotDef[] = [
     },
     onItem: { use: { pointer: CLASS_POINTER }, give: { peanuts: CLASS_PEANUTS } },
   },
+  // The teacher's desk while the class is at the door: the crowd and Grandma
+  // stand in front of it, so it is its top (the books and the pencil pot,
+  // above their heads) and its right end, after the crowd (it wins there).
+  at('teacherdesk', TEACHER_DESK, R(236, 278, 104, 104), CROWD_EDGE, 'up', {
+    visible: classAtDoor,
+    on: TEACHER_DESK_ON,
+  }),
   at('pointer', t('pointer', 'Zeigestock'), R(312, 356, 88, 34), P(360, 410), 'left', {
     visible: (s) => c2(s) && !on(s, 'pointerTaken'),
     on: { lookat: t("Mrs Twigg's pointer! It's under her desk.", 'Frau Twiggs Zeigestock! Er liegt unter ihrem Pult.'), pickup: takePointer },
@@ -1246,18 +1287,10 @@ const HOTSPOTS: HotspotDef[] = [
       },
     },
   }),
-  at('teacherdesk', t("teacher's desk", 'Lehrerpult'), R(CL.tdesk.x0 - 4, CL.tdesk.top - 10, CL.tdesk.x1 - CL.tdesk.x0 + 8, CL.tdesk.feet - CL.tdesk.top + 12), undefined, undefined, {
-    on: {
-      lookat: async (ctx) =>
-        ctx.playerSay(
-          !ctx.flag('c2Started')
-            ? t("Mrs Twigg's desk. Very tidy.", 'Frau Twiggs Pult. Sehr ordentlich.')
-            : ctx.flag('pointerTaken')
-            ? t("Mrs Twigg's desk. No Mrs Twigg.", 'Frau Twiggs Pult. Keine Frau Twigg.')
-            : t("Mrs Twigg's desk. No Mrs Twigg. But there's something under it!", 'Frau Twiggs Pult. Keine Frau Twigg. Aber darunter liegt etwas!')
-        ),
-      open: t("That's Mrs Twigg's desk!", 'Das ist Frau Twiggs Pult!'),
-    },
+  at('teacherdesk', TEACHER_DESK, R(CL.tdesk.x0 - 4, CL.tdesk.top - 10, CL.tdesk.x1 - CL.tdesk.x0 + 8, CL.tdesk.feet - CL.tdesk.top + 12), undefined, undefined, {
+    // Chapter 2: while the class crowds the door, C2_HOTSPOTS' teacherdesk takes over.
+    visible: (s) => !classAtDoor(s),
+    on: TEACHER_DESK_ON,
   }),
   at('vase', t('vase', 'Vase'), R(CL.vase.x - 22, CL.vase.y - 74, 44, 76), P(156, 398), 'up', {
     on: whenOnly(

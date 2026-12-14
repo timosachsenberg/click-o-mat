@@ -1393,6 +1393,7 @@ const C2_LINES: Record<string, Record<string, ScriptOrLine>> = {
   },
   photos: { lookat: t('My family. Mum, Dad, Grandma, Grandpa and me. … And now Peanut too!', 'Meine Familie. Mama, Papa, Oma, Opa und ich. … Und jetzt auch Peanut!') },
   bucket: { lookat: t("Water from Dad's shower. Keep it away from Peanut!", 'Wasser von Papas Dusche. Bloß nicht in die Nähe von Peanut!') },
+  shoes: { lookat: t("Dad's shoes, Mum's shoes. Grandma's skates aren't here. She's at school!", 'Papas Schuhe, Mamas Schuhe. Omas Inliner sind nicht da. Sie ist in der Schule!') },
   dad: {
     lookat: t("Dad's in the shower. He's ALWAYS in the shower!", 'Papa ist unter der Dusche. Er ist IMMER unter der Dusche!'),
     talkto: talkToDad2,
