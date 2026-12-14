@@ -110,7 +110,7 @@ const norbAt = () => page.evaluate(() => { const a = window.__engine.roomScene.a
 await page.evaluate(() => window.__engine.setTextSpeed(0.06)); // slowest timed: left alone, the line stays for seconds
 const stood = await norbAt();
 await page.evaluate(() => { void window.__engine.runScript('x'.repeat(40), ''); }); // a line, with input locked
-await page.waitForTimeout(300);
+await page.waitForTimeout(500); // (a click in a line's first 0.3 s doesn't skip it: engine.canClickSkip)
 const lineUp = await page.evaluate(() => window.__engine.busy && !window.__engine.interruptible);
 const tClick = Date.now();
 await click(480, 240);
@@ -214,6 +214,45 @@ const afterRepeat = await norbLine();
 check('a held-down Space skips one line, not one per auto-repeat', afterRepeat.text === 'second line', JSON.stringify(afterRepeat));
 await settle();
 
+// A real double-click skips one line, not the next one too: a click within
+// 0.3 s of a line appearing doesn't skip it (it is used up all the same).
+// Two clicks 120 ms apart, and two presses of '.', the same.
+const twoLines = () => page.evaluate(() => { void window.__engine.runScript(async (ctx) => { await ctx.playerSay('first line'); await ctx.playerSay('second line'); }, ''); });
+const stood3 = await norbAt();
+await twoLines();
+await page.waitForTimeout(700);
+await page.mouse.dblclick(gx(480), gy(240));
+await page.waitForTimeout(300);
+const afterDbl = await norbLine();
+const moved3 = await norbAt();
+check('a double-click skips exactly one line', afterDbl.text === 'second line' && afterDbl.busy && Math.hypot(moved3.x - stood3.x, moved3.y - stood3.y) < 2, JSON.stringify(afterDbl));
+await click(480, 240); // a while later, a click skips the second line as well
+check('… a click a moment later skips the next one', await lineGone(800));
+await settle();
+await twoLines();
+await page.waitForTimeout(700);
+await click(480, 240);
+await page.waitForTimeout(120);
+await click(480, 240);
+await page.waitForTimeout(300);
+const afterTwo = await norbLine();
+check('… two clicks 120 ms apart skip one line', afterTwo.text === 'second line', JSON.stringify(afterTwo));
+await page.evaluate(() => window.__engine.events.emit('skipLine'));
+await settle();
+await twoLines();
+await page.waitForTimeout(700);
+await page.keyboard.press('Period');
+await page.waitForTimeout(120);
+await page.keyboard.press('Period');
+await page.waitForTimeout(300);
+const afterKeys = await norbLine();
+check("… '.' pressed twice 120 ms apart skips one line", afterKeys.text === 'second line', JSON.stringify(afterKeys));
+// The engine's own skip (the suites' skipLine event, Esc) skips at once.
+await page.evaluate(() => window.__engine.events.emit('skipLine'));
+await page.waitForTimeout(50);
+check('… the skipLine event skips a line that has just appeared', !(await norbLine()).text);
+await settle();
+
 // A line said while the player has control (an ambient bark) keeps its timer:
 // there a click walks instead, so it would never go.
 const ambientMs = await page.evaluate(async (text) => {
@@ -224,7 +263,7 @@ const ambientMs = await page.evaluate(async (text) => {
 check('an ambient line (player in control) still times out at the stop', ambientMs < timedMs + 800, `(${ambientMs.toFixed(0)}ms)`);
 // '.' clears it at once, though (the keys never walk).
 await page.evaluate((text) => { void window.__engine.makeContext().playerSay(text); }, SHORT);
-await page.waitForTimeout(300);
+await page.waitForTimeout(500);
 const ambientUp = !!(await norbLine()).text;
 await page.keyboard.press('Period');
 check("… and '.' clears such a line at once", ambientUp && (await lineGone(500)));
@@ -283,11 +322,23 @@ await click(894, 25); // close
 await page.waitForTimeout(300);
 await settle();
 
-// The stop is remembered across a reload, like the text speed (it is one).
+// The stop is remembered across a reload, like the text speed (it is one) —
+// under a key of its own, the speed key keeping the slowest timed speed.
 await page.evaluate(() => window.__engine.setTextSpeed(0));
 await page.reload();
 await page.waitForTimeout(3000);
-check('the stop survives a reload', await page.evaluate(() => window.__engine.holdLines === true && window.__engine.textSpeed === 0 && localStorage.getItem('pnc-text-speed') === '0'));
+const storedStop = await page.evaluate(() => ({ hold: window.__engine.holdLines, speed: window.__engine.textSpeed, keys: [localStorage.getItem('pnc-text-hold'), localStorage.getItem('pnc-text-speed')] }));
+check('the stop survives a reload', storedStop.hold && storedStop.speed === 0 && storedStop.keys.join() === '1,0.06', JSON.stringify(storedStop));
+// A speed stored before the stop existed: a 0 (the old slider dragged all
+// the way left) or one below the stop loads as the slowest timed speed, not
+// as the stop; one that isn't a number as the default.
+for (const [stored, want] of [['0', 0.06], ['0.03', 0.06], ['abc', 0.35], ['0.8', 0.8]]) {
+  await page.evaluate((v) => { localStorage.removeItem('pnc-text-hold'); localStorage.setItem('pnc-text-speed', v); }, stored);
+  await page.reload();
+  await page.waitForTimeout(2500);
+  const got = await page.evaluate(() => ({ speed: window.__engine.textSpeed, hold: window.__engine.holdLines }));
+  check(`a stored text speed of '${stored}' loads as ${want}${want === 0.06 ? ' (the slowest timed speed, not the stop)' : ''}`, got.speed === want && !got.hold, JSON.stringify(got));
+}
 await page.evaluate(() => window.__engine.setTextSpeed(0.5));
 
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');

@@ -29,8 +29,14 @@ const GLOSS_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
 };
 
 /** The marker beside a line that a click goes on from: it blinks while the
- *  line waits for that click (the text speed slider's left stop). */
+ *  line waits for that click (the text speed slider's left stop); steady,
+ *  in a duller shade of the speaker's colour (CUE_STEADY_DIM), while the
+ *  line would still go by itself. Always nearly opaque, so it and its
+ *  outline stay visible on light, busy backgrounds. */
 const HOLD_CUE = '▼';
+/** The steady cue's colour: the speaker's, this much darker and greyer. */
+const CUE_STEADY_DIM = 0.3;
+const CUE_STEADY_ALPHA = 0.9;
 const CUE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontSize: '20px',
   stroke: '#000000',
@@ -43,6 +49,18 @@ const CUE_W = 24;
  *  (steady) even while lines don't wait for a click — a game for slow
  *  readers, where the reading time outlasts the talking. */
 const CUE_LINGER_MS = 400;
+
+/** A duller shade of a CSS hex colour (the steady cue's): mixed `by` of the
+ *  way towards a dark grey of its own brightness. Other colour strings stay. */
+function dullColor(css: string, by: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(css);
+  if (!m) return css;
+  const n = parseInt(m[1], 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const grey = (rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11) * 0.6;
+  const out = rgb.map((c) => Math.round(c + (grey - c) * by));
+  return `#${((out[0] << 16) | (out[1] << 8) | out[2]).toString(16).padStart(6, '0')}`;
+}
 
 /** The width of a text's last wrapped line (its right end is where a centred
  *  line's cue goes). */
@@ -63,8 +81,10 @@ export class Actor {
   sprint = false;
 
   private pose: Pose = 'idle';
-  /** A custom pose forced by a script (ctx.animate), over everything else. */
+  /** A custom pose forced by a script (ctx.animate), over everything else —
+   *  and its talking variant, shown instead while the actor talks. */
   private override: string | null = null;
+  private overrideTalk: string | null = null;
   private path: Vec2[] | null = null;
   private pathIndex = 0;
   private walkResolve: ((result: WalkResult) => void) | null = null;
@@ -154,9 +174,15 @@ export class Actor {
   private applyPose(): void {
     const { name, flip } = this.variant();
     this.sprite.setFlipX(flip);
-    // A scripted pose beats everything; a state-driven stance replaces idle.
-    const pose =
-      this.override ?? (this.pose === 'idle' ? (this.def.stance?.(engine.state) ?? 'idle') : this.pose);
+    // A scripted pose beats everything (its talking variant, if it has one,
+    // while the actor talks); a state-driven stance replaces idle.
+    const pose = this.override
+      ? this.pose === 'talk' && this.overrideTalk
+        ? this.overrideTalk
+        : this.override
+      : this.pose === 'idle'
+        ? (this.def.stance?.(engine.state) ?? 'idle')
+        : this.pose;
     const animKey = `${this.def.textureSet}-${pose}-${name}`;
     if (this.scene.anims.exists(animKey)) {
       this.sprite.play(animKey, true);
@@ -166,9 +192,12 @@ export class Actor {
     }
   }
 
-  /** Force a custom pose (null returns to normal posing). */
-  setOverride(pose: string | null): void {
+  /** Force a custom pose (null returns to normal posing). `talk`: its
+   *  talking variant, shown while the actor talks (the engine switches
+   *  between the two as it would between talk and idle). */
+  setOverride(pose: string | null, talk: string | null = null): void {
     this.override = pose;
+    this.overrideTalk = pose === null ? null : talk;
     this.applyPose();
   }
 
@@ -241,6 +270,7 @@ export class Actor {
       .setOrigin(0.5, 1)
       .setDepth(9000);
     this.speechLastW = lastLineWidth(this.speech);
+    engine.lastLineAt = performance.now(); // (a click right now won't skip it)
     this.showGloss(text);
     // Said while a click would skip it (a scene, a dialog), the line may wait
     // for that click. Said while the player has control (an ambient bark, a
@@ -343,8 +373,8 @@ export class Actor {
 
   /** The ▼ beside a line a click goes on from, once it has been said:
    *  blinking while the line waits for that click (from bright), steady and
-   *  dimmer while it would still go by itself. None while a click wouldn't
-   *  skip the line. */
+   *  in a duller colour while it would still go by itself. None while a
+   *  click wouldn't skip the line. */
   private updateCue(): void {
     const show =
       !!this.speech &&
@@ -369,8 +399,9 @@ export class Actor {
     if (blinks !== this.cueBlinks) {
       this.cueBlinks = blinks;
       this.cueSince = now;
+      this.holdCue.setColor(blinks ? this.def.talkColor : dullColor(this.def.talkColor, CUE_STEADY_DIM));
     }
-    this.holdCue.setAlpha(blinks ? (Math.floor((now - this.cueSince) / 450) % 2 ? 0.4 : 1) : 0.6);
+    this.holdCue.setAlpha(blinks ? (Math.floor((now - this.cueSince) / 450) % 2 ? 0.4 : 1) : CUE_STEADY_ALPHA);
   }
 
   /** (Re)build the translation under the current line, or drop it. */

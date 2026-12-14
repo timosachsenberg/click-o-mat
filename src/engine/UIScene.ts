@@ -819,9 +819,10 @@ export class UIScene extends Phaser.Scene {
    *  click on a verb or an inventory slot does then (UIScene's buttons
    *  swallow the click, so the room never sees it). The keys ('.', Space)
    *  skip lines while the player has control too — background chatter — as
-   *  they never walk or act. */
+   *  they never walk or act. Neither skips a line that has only just
+   *  appeared (engine.canClickSkip: a double-click, a key pressed twice). */
   private skipLine(fromKey = false): void {
-    if (!engine.menuOpen && (engine.canSkipLine || fromKey)) engine.events.emit('skipLine');
+    if (!engine.menuOpen && (engine.canSkipLine || fromKey) && engine.canClickSkip) engine.events.emit('skipLine');
   }
 
   private toggleDifficulty(): void {
