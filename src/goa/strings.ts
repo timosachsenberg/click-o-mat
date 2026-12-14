@@ -52,6 +52,8 @@ export const DE_STRINGS: Partial<UIStrings> = {
   commentaryToast: (on) => `Regiekommentar ${on ? 'an' : 'aus'}`,
   difficultyState: (easy) => `Modus: ${easy ? 'EINFACH (mehr Hinweise)' : 'NORMAL'}  (klicken zum Wechseln)`,
   difficultyToast: (easy) => (easy ? 'Einfacher Modus: mehr Hinweise' : 'Normaler Modus'),
+  holdState: (on) => `Text wartet auf Klick: ${on ? 'AN' : 'AUS'}  (H)`,
+  holdToast: (on) => (on ? 'Text wartet auf Klick' : 'Text läuft von selbst weiter'),
   saves: '— SPIELSTÄNDE —',
   devTitle: 'ZUR SZENE SPRINGEN  (F4)',
   close: 'Schließen',

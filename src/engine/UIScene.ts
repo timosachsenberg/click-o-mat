@@ -167,6 +167,11 @@ export class UIScene extends Phaser.Scene {
         this.toggleDevPicker(false);
       } else engine.startSkip(); // fast-forward the current cutscene, if any
     });
+    // Skip just the showing line: '.' (the SCUMM key) or Space.
+    this.input.keyboard?.addCapture('SPACE');
+    this.input.keyboard?.on('keydown-PERIOD', () => this.skipLine());
+    this.input.keyboard?.on('keydown-SPACE', () => this.skipLine());
+    this.input.keyboard?.on('keydown-H', () => this.toggleHold());
 
     this.buildPartyBar();
 
@@ -264,6 +269,7 @@ export class UIScene extends Phaser.Scene {
   private muteToggle!: Phaser.GameObjects.Text;
   private commentaryToggle!: Phaser.GameObjects.Text;
   private difficultyToggle: Phaser.GameObjects.Text | null = null;
+  private holdToggle!: Phaser.GameObjects.Text;
   private sliderDrag: { x0: number; w: number; set: (v: number) => void } | null = null;
   private slotRows: Array<{
     info: Phaser.GameObjects.Text;
@@ -293,10 +299,24 @@ export class UIScene extends Phaser.Scene {
       this.toggleOptions();
     });
 
+    // The layout, top down: title, four sliders, the switches (sound; the
+    // translation and the easy mode for games that offer them; lines wait
+    // for a click; commentary), the save slots, Close. The panel grows
+    // downwards with the switches.
+    const switchRows = (engine.offersGloss ? 1 : 0) + (engine.offersEasyMode ? 1 : 0) + 1;
+    const commentaryY = 258 + switchRows * 24;
+    const savesY = commentaryY + 26;
+    // Slot rows 34 apart while that fits above Close, else 28.
+    const slotH = savesY + 24 + SAVE_SLOTS * 34 <= 502 ? 34 : 28;
+    const slotY = (slot: number) => savesY + 24 + slot * slotH;
+    const closeY = Math.max(500, slotY(SAVE_SLOTS - 1) + 34);
+    const panelTop = 32;
+    const panelBottom = closeY + 32;
+
     // Panel
     this.optionsPanel = this.add.container(0, 0).setDepth(30000).setVisible(false);
     const bg = this.add
-      .rectangle(GAME_W / 2, 282, 400, 500, 0x1a1626, 0.97)
+      .rectangle(GAME_W / 2, (panelTop + panelBottom) / 2, 400, panelBottom - panelTop, 0x1a1626, 0.97)
       .setStrokeStyle(2, 0x8f7fd4);
     // Swallow clicks so the room never sees them through the panel.
     bg.setInteractive();
@@ -328,8 +348,7 @@ export class UIScene extends Phaser.Scene {
     this.muteToggle.on('pointerdown', () => this.toggleMute());
     this.optionsPanel.add(this.muteToggle);
 
-    // Easy/normal mode and translations, for games that offer them; the rows
-    // below move down to make room.
+    // Translations and easy/normal mode, for games that offer them.
     let optY = 258;
     if (engine.offersGloss) {
       this.glossToggle = this.add
@@ -357,10 +376,19 @@ export class UIScene extends Phaser.Scene {
       this.optionsPanel.add(this.difficultyToggle);
       optY += 24;
     }
-    const shift = optY - 258;
+    this.holdToggle = this.add
+      .text(GAME_W / 2, optY, '', {
+        fontFamily: engine.theme.font,
+        fontSize: '16px',
+        color: '#a8e0ff',
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    this.holdToggle.on('pointerdown', () => this.toggleHold());
+    this.optionsPanel.add(this.holdToggle);
 
     this.commentaryToggle = this.add
-      .text(GAME_W / 2, 258 + shift, '', {
+      .text(GAME_W / 2, commentaryY, '', {
         fontFamily: engine.theme.font,
         fontSize: '16px',
         color: '#c9b8ff',
@@ -373,17 +401,17 @@ export class UIScene extends Phaser.Scene {
     // Save slots
     this.optionsPanel.add(
       this.add
-        .text(GAME_W / 2, 284 + shift, str.saves, {
+        .text(GAME_W / 2, savesY, str.saves, {
           fontFamily: engine.theme.font,
           fontSize: '14px',
           color: '#8f7fd4',
         })
         .setOrigin(0.5)
     );
-    for (let slot = 0; slot < SAVE_SLOTS; slot++) this.buildSlotRow(slot, 308 + shift + slot * (shift ? 28 : 34));
+    for (let slot = 0; slot < SAVE_SLOTS; slot++) this.buildSlotRow(slot, slotY(slot));
 
     const close = this.add
-      .text(GAME_W / 2, 500, str.close, {
+      .text(GAME_W / 2, closeY, str.close, {
         fontFamily: engine.theme.font,
         fontSize: '17px',
         fontStyle: 'bold',
@@ -550,6 +578,7 @@ export class UIScene extends Phaser.Scene {
     this.commentaryToggle.setColor(engine.commentary ? '#c9b8ff' : '#6b6488');
     this.difficultyToggle?.setText(str.difficultyState(engine.easyMode));
     this.glossToggle?.setText(str.glossState(engine.glossOn)).setColor(engine.glossOn ? GLOSS_COLOR : '#6b6488');
+    this.holdToggle.setText(str.holdState(engine.holdLines)).setColor(engine.holdLines ? '#a8e0ff' : '#6b6488');
     this.updateMuteButton();
     // Slot listings (a row in confirm mode shows the inline Yes/No instead)
     const saves = engine.listSaves();
@@ -757,6 +786,19 @@ export class UIScene extends Phaser.Scene {
     this.refreshSentence();
   }
 
+  /** Skip the showing line(s), if a click on the room would now: what a
+   *  click on the UI band, '.' and Space do (UIScene's buttons swallow the
+   *  click, so the room never sees it). */
+  private skipLine(): void {
+    if (!engine.menuOpen && engine.canSkipLine) engine.events.emit('skipLine');
+  }
+
+  private toggleHold(): void {
+    engine.setHoldLines(!engine.holdLines);
+    if (engine.menuOpen) this.refreshOptions();
+    this.toast(engine.strings.holdToast(engine.holdLines));
+  }
+
   private toggleDifficulty(): void {
     engine.setEasyMode(!engine.easyMode);
     if (engine.menuOpen) this.refreshOptions();
@@ -808,7 +850,8 @@ export class UIScene extends Phaser.Scene {
       t.on('pointerover', () => this.styleVerb(verb, true));
       t.on('pointerout', () => this.styleVerb(verb, false));
       t.on('pointerdown', () => {
-        if (engine.busy || engine.dialogMode || engine.menuOpen) return;
+        if (engine.menuOpen) return;
+        if (engine.busy || engine.dialogMode) return this.skipLine();
         engine.setVerb(engine.selectedVerb === verb ? null : verb);
       });
       this.verbTexts.set(verb, t);
@@ -907,7 +950,8 @@ export class UIScene extends Phaser.Scene {
   }
 
   private onSlotClick(slotIndex: number, pointer?: Phaser.Input.Pointer): void {
-    if (engine.busy || engine.dialogMode || engine.menuOpen) return;
+    if (engine.menuOpen) return;
+    if (engine.busy || engine.dialogMode) return this.skipLine();
     const itemId = this.invSlots[slotIndex].itemId;
     if (!itemId) return;
     const item = engine.items[itemId];
@@ -1165,11 +1209,13 @@ export class UIScene extends Phaser.Scene {
     this.sentenceGloss.setX(left + this.sentenceText.width + gap);
   }
 
+  /** A short notice above the UI band; it stays up 1.8 s (longer in a game
+   *  for slow readers, GameContent.readingPace), then fades. */
   toast(message: string): void {
     const gloss = engine.glossOf(message);
     this.toastText.setText(gloss ? `${message}\n${gloss}` : message).setAlpha(1);
     this.toastTimer?.remove();
-    this.toastTimer = this.time.delayedCall(1800, () => {
+    this.toastTimer = this.time.delayedCall(engine.readingTime(1800), () => {
       this.tweens.add({ targets: this.toastText, alpha: 0, duration: 400 });
     });
   }

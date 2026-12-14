@@ -48,6 +48,10 @@ export const CONTENT: GameContent = {
   startItems: ['phone'],
   easyMode: true,
   forgivingItems: true,
+  // Beginners decoding a foreign language — and, with the German help on,
+  // reading the German under it — need lines up about three times as long:
+  // ~5 characters a second at the default text speed, ~3.5 at the slowest.
+  readingPace: 3,
   devScenes: MODULES.devScenes,
 };
 

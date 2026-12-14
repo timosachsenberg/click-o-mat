@@ -52,6 +52,9 @@ export interface UIStrings {
   /** The translation switch (only shown when the game offers glosses). */
   glossState: (on: boolean) => string;
   glossToast: (on: boolean) => string;
+  /** The switch "lines wait for a click" (engine.holdLines; key H). */
+  holdState: (on: boolean) => string;
+  holdToast: (on: boolean) => string;
   saves: string;
   /** Developer scene picker (`?dev`): its button and its title. */
   devButton: string;
@@ -136,6 +139,8 @@ export const DEFAULT_STRINGS: UIStrings = {
   difficultyToast: (easy) => (easy ? 'Easy mode: more hints' : 'Normal mode'),
   glossState: (on) => `Translation: ${on ? 'ON' : 'OFF'}  (G)`,
   glossToast: (on) => (on ? 'Translation on' : 'Translation off'),
+  holdState: (on) => `Lines wait for a click: ${on ? 'ON' : 'OFF'}  (H)`,
+  holdToast: (on) => (on ? 'Lines wait for a click' : 'Lines go on by themselves'),
   saves: '— SAVES —',
   devButton: 'DEV',
   devTitle: 'JUMP TO SCENE  (F4)',

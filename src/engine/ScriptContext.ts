@@ -326,13 +326,14 @@ export class ScriptContext {
   }
 
   /** A short notice above the UI band that fades by itself ("Passwort
-   *  erhalten: …") — the same toast item pickups use. */
+   *  erhalten: …") — the same toast item pickups use (UIScene.toast). */
   toast(text: string): void {
     this.eng.uiScene.toast(text);
   }
 
   /** Big centered title card (e.g. "THE END"). Cleared on room change;
-   *  with `ms`, it fades out after that long (await it to wait for that). */
+   *  with `ms`, it fades out after that long (await it to wait for that) —
+   *  `readingPace` times as long in a game for slow readers. */
   async showTitle(text: string, ms?: number): Promise<void> {
     const t = this.eng.roomScene.add
       .text(GAME_W / 2, ROOM_H / 2, text, {
@@ -372,7 +373,7 @@ export class ScriptContext {
         .setScrollFactor(0));
     }
     if (ms === undefined) return;
-    await this.wait(ms);
+    await this.wait(this.eng.readingTime(ms));
     if (!t.active) return; // the room changed meanwhile
     await this.tween(card, { alpha: 0 }, 500);
     for (const o of card) o.destroy();

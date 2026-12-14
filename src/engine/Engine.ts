@@ -78,6 +78,14 @@ export interface GameContent {
     /** Label of the on-screen toggle button, e.g. 'DE'. */
     button: string;
   };
+  /** How slowly this game's players read: a multiplier on how long speech
+   *  lines stay up (default 1, the engine's own timing). It stretches the
+   *  time per character and the length caps fully and the floor for very
+   *  short lines by its square root (so "Hi!" isn't up for ages); the text
+   *  speed slider still applies on top. Toasts and title cards stay up
+   *  `readingPace` times as long, too. A game for beginners in a foreign
+   *  language (the English game: 3) sets it above 1. */
+  readingPace?: number;
 }
 
 /** Several games built into one page: the title screen shows a picker, and
@@ -107,6 +115,7 @@ const TEXT_SPEED_KEY = 'pnc-text-speed';
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
 const GLOSS_KEY = 'pnc-gloss-';
+const HOLD_KEY = 'pnc-hold-';
 
 interface SaveFile {
   v: 1;
@@ -255,6 +264,7 @@ export class Engine {
     this.contentDevScenes = content.devScenes ?? null;
     this.glossLookup = content.gloss?.lookup ?? null;
     this.glossButton = content.gloss?.button ?? '';
+    this.readingPace = content.readingPace && content.readingPace > 0 ? content.readingPace : 1;
     this.gameId = content.id ?? '';
     this.initParty(content.party ?? [content.playerId], content.startItems ?? []);
     // The legacy single-save key predates namespacing: it can only belong to
@@ -351,6 +361,41 @@ export class Engine {
     } catch {
       /* ignore */
     }
+  }
+
+  /** GameContent.readingPace: how much longer than the engine's own timing
+   *  this game's texts stay up to be read (1 = unchanged). */
+  readingPace = 1;
+
+  /** A fixed time a text is shown to be read (a toast, a title card),
+   *  stretched for this game's readers (GameContent.readingPace). */
+  readingTime(ms: number): number {
+    return ms * this.readingPace;
+  }
+
+  /** "Lines wait for a click" (a per-game preference, off by default): a
+   *  line said while the player can't act stays up until it is skipped (a
+   *  click, the skip keys, Esc) instead of timing out. See Actor.say. */
+  holdLines = false;
+
+  setHoldLines(on: boolean): void {
+    this.holdLines = on;
+    try {
+      localStorage.setItem(HOLD_KEY + this.gameId, on ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    this.events.emit('holdLines'); // lines on screen follow at once
+    this.events.emit('ui');
+  }
+
+  /** Whether a click on the game now skips the showing line(s) instead of
+   *  acting: during a dialog, or a scene that isn't the interruptible walk of
+   *  an interaction (RoomScene.onPointerDown). Lines said then may wait for
+   *  a click; lines said while the player has control never do, since there
+   *  a click walks or acts instead. */
+  get canSkipLine(): boolean {
+    return this.dialogMode || (this.busy && !this.interruptible);
   }
 
   /** "Director's commentary": when on, the player narrates each room's
@@ -483,6 +528,7 @@ export class Engine {
       this.commentary = localStorage.getItem(COMMENTARY_KEY) === '1';
       this.easyMode = this.offersEasyMode && localStorage.getItem(EASY_KEY + this.gameId) === '1';
       this.glossOn = this.offersGloss && localStorage.getItem(GLOSS_KEY + this.gameId) === '1';
+      this.holdLines = localStorage.getItem(HOLD_KEY + this.gameId) === '1';
     } catch {
       /* ignore */
     }

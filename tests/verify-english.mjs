@@ -129,10 +129,39 @@ await page.waitForTimeout(300);
 check('G switches it off again', await ev(() => window.__engine.glossOn === false));
 await page.keyboard.press('g');
 await page.waitForTimeout(300);
+
+// --- reading pace: lines stay up three times as long for learners ----------
+// The engine's formula (Actor.ts lineDuration), with GameContent.readingPace.
+const lineMs = (text, gloss, speed, pace) => {
+  const len = text.length + (gloss ? gloss.length * 0.8 : 0);
+  const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * Math.sqrt(pace), len * 55 * pace));
+  return Math.max(600 * Math.sqrt(pace), byLength * (1.75 - 1.5 * speed));
+};
+check('the English game reads at pace 3', await ev(() => window.__engine.readingPace === 3));
+// (Texts the game translates when it loads — a look-at line — so the German is known.)
+for (const [text, glossOn] of [['Ducks.', false], ['A pigeon. Coo, coo!', false], ['A pigeon. Coo, coo!', true]]) {
+  await ev((on) => window.__engine.setGloss(on), glossOn);
+  await wait(400); // (the switch re-renders texts: a long frame would count into the line's first tick)
+  const { speed, gloss } = await ev((text) => ({ speed: window.__engine.textSpeed, gloss: window.__engine.glossOf(text) }), text);
+  const want = lineMs(text, gloss, speed, 3);
+  const got = await ev(async (text) => {
+    const t0 = performance.now();
+    await window.__engine.makeContext().playerSay(text); // Kit, idle: nothing skips it
+    return performance.now() - t0;
+  }, text);
+  check(`"${text}"${gloss ? ' with its German' : ''} stays up as long as pace 3 says`, got >= want - 150 && got < want + 700,
+    `(${Math.round(got)} ms, expected ${Math.round(want)}; pace 1 would be ${Math.round(lineMs(text, gloss, speed, 1))})`);
+}
+check('… the German help is on again', await ev(() => window.__engine.glossOn === true));
+await ev(() => { const e = window.__engine; e.uiScene.toast(e.strings.pickedUp(e.items.phone.name)); });
+await wait(4000);
+check('a toast stays up three times as long, too (still there after 4 s)', await ev(() => window.__engine.uiScene.toastText.alpha === 1));
+
 await open(withGame('english'));
 check('the choice is remembered for the English game', await ev(() => window.__engine.glossOn === true));
 await open(withGame('demo'));
 check('… and only for it: the demo has no German help', await ev(() => window.__engine.offersGloss === false && window.__engine.glossOn === false && !window.__engine.uiScene?.glossButton));
+check('the demo keeps the engine\'s own reading pace (1)', await ev(() => window.__engine.readingPace === 1 && window.__engine.readingTime(1800) === 1800));
 
 // --- every developer scene opens cleanly --------------------------------------
 await open(withGame('english', { dev: '' }));

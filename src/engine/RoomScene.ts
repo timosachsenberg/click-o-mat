@@ -593,7 +593,13 @@ export class RoomScene extends Phaser.Scene {
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     if (engine.menuOpen) return; // options menu captures all input
-    if (pointer.y >= ROOM_H) return; // UI band: handled by UIScene
+    if (pointer.y >= ROOM_H) {
+      // UI band: its buttons are UIScene's. A click on its bare parts (all
+      // of it while a dialog line plays) skips the showing line, like one on
+      // the room — a line waiting for a click must never be stuck.
+      if (engine.canSkipLine) engine.events.emit('skipLine');
+      return;
+    }
     if (engine.dialogMode) {
       engine.events.emit('skipLine');
       return;
