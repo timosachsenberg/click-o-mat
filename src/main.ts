@@ -7,16 +7,19 @@ import { RoomScene } from './engine/RoomScene';
 import { UIScene } from './engine/UIScene';
 import { GAME_W, GAME_H } from './engine/constants';
 import { chooseRendererType, installCanvasTextureUploadFix } from './engine/renderCompat';
-import { CONTENT as DEMO } from './game';
-import { CONTENT as GOA } from './goa';
-import { CONTENT as ENGLISH } from './english';
+import type { GameContent } from './engine/Engine';
 
 // Three games ship in one page: the adventure ("Folge dem Bass"), the
 // English adventure for beginners ("Just Add Water!") and the engine demo.
 // The title screen picks between them; a pick reloads the page with
-// ?game=<id> and is remembered for the next visit.
-const GAMES = { goa: GOA, english: ENGLISH, demo: DEMO };
-type GameId = keyof typeof GAMES;
+// ?game=<id> and is remembered for the next visit. Each game is its own
+// chunk: a page loads only the one it plays.
+const GAMES: Record<string, () => Promise<{ CONTENT: GameContent }>> = {
+  goa: () => import('./goa'),
+  english: () => import('./english'),
+  demo: () => import('./game'),
+};
+type GameId = 'goa' | 'english' | 'demo';
 const GAME_KEY = 'click-o-mat-game';
 const isGame = (id: string | null): id is GameId => !!id && Object.hasOwn(GAMES, id);
 const fromUrl = new URLSearchParams(location.search).get('game');
@@ -33,7 +36,6 @@ try {
   /* ignore */
 }
 
-engine.registerContent(GAMES[current]);
 engine.launcher = {
   current,
   games: [
@@ -72,16 +74,19 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 // WebGL, where canvas uploads are rerouted through ImageData as a hardening.
 installCanvasTextureUploadFix();
 
-new Phaser.Game({
-  type: chooseRendererType(),
-  width: GAME_W,
-  height: GAME_H,
-  parent: 'app',
-  backgroundColor: '#000000',
-  render: { premultipliedAlpha: false },
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-  },
-  scene: [BootScene, TitleScene, RoomScene, UIScene],
+void GAMES[current]().then(({ CONTENT }) => {
+  engine.registerContent(CONTENT);
+  new Phaser.Game({
+    type: chooseRendererType(),
+    width: GAME_W,
+    height: GAME_H,
+    parent: 'app',
+    backgroundColor: '#000000',
+    render: { premultipliedAlpha: false },
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+    },
+    scene: [BootScene, TitleScene, RoomScene, UIScene],
+  });
 });
