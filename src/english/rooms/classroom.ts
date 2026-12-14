@@ -1,10 +1,11 @@
 import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
-import { Layer, type DialogDef, type Facing, type HotspotDef, type Rect, type RoomDef, type Script, type Vec2 } from '../../engine/types';
+import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomActorPlacement, type RoomDef, type Script, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
-import { CANTEEN_DONE, devScene } from '../dev';
+import { C2, C2_FRESH, CANTEEN_DONE, I1, I2, devScene } from '../dev';
+import { EASY, easy, placeWanda, sevenSay, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { KIT_PHONE_CAST } from '../art/cast/kit';
 import { PEANUT_CAT } from '../art/cast/peanut';
 import { TWIGG_ACTOR } from '../art/cast/twigg';
@@ -13,20 +14,27 @@ import {
   BOBBING,
   BUBBLES,
   CL,
+  CLASSDOOR,
+  CLASSDOOR_FRAMES,
+  CLOCK9_BOX,
   FISHJUMP,
   HEAD_BOX,
   MUG_BOX,
   PENCILCASE,
   PIGEON,
+  POINTER_BOX,
   RING_BOX,
   TWIGG_FLY,
   TWIGG_SEAT,
   WANDA_BOX,
+  WINDOW_EARS,
+  WINDOW_EARS_FRAMES,
   WINDOW_ELEPHANT,
   bobbingHead,
   boardChalk,
   bubbles,
   classroomBg,
+  clock9,
   desksPushed,
   dust,
   fishJump,
@@ -39,6 +47,8 @@ import {
   peanutGiant,
   pencilCase,
   pigeon,
+  pointerIcon,
+  pointerUnderDesk,
   popStar,
   ringRing,
   rows,
@@ -128,7 +138,9 @@ function placeActors(ctx: ScriptContext): void {
   const away = (id: string) => ctx.place(id, AWAY.x, AWAY.y);
   if (on(s, 'chapterDone')) {
     away('twigg');
-    ctx.place('grandma', GRANDMA_SPOT.x, GRANDMA_SPOT.y, 'right');
+    // Chapter 2: Grandma keeps the class until it goes skating with her.
+    if (on(s, 'c2Started') && on(s, 'classQuiet')) away('grandma');
+    else ctx.place('grandma', GRANDMA_SPOT.x, GRANDMA_SPOT.y, 'right');
   } else {
     ctx.place('twigg', TWIGG_SPOT.x, TWIGG_SPOT.y, 'down');
     away('grandma');
@@ -141,7 +153,8 @@ function placeActors(ctx: ScriptContext): void {
   away('grandpavoice');
   away('peanutvoice');
   ctx.place('classvoice', CLASS_VOICE.x, CLASS_VOICE.y);
-  ctx.place('wandaclass', WANDA_VOICE.x, WANDA_VOICE.y);
+  if (on(s, 'c2Started')) placeActorsC2(ctx);
+  else ctx.place('wandaclass', WANDA_VOICE.x, WANDA_VOICE.y);
 }
 
 // ---- R1: "Sorry, I'm late." ---------------------------------------------------------------
@@ -720,6 +733,13 @@ const title: DialogDef = {
 // ---- hotspot scripts ---------------------------------------------------------------------
 
 async function useDoor(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('c2Started')) {
+    if (!ctx.flag('classQuiet')) return ctx.playerSay(t('The class is in front of the door!', 'Die Klasse steht vor der Tür!'));
+    if (!ctx.flag('pointerTaken')) return ctx.playerSay(t("Wait! Mrs Twigg's pointer. I can bring it back to her.", 'Warte! Frau Twiggs Zeigestock. Ich kann ihn ihr zurückbringen.'));
+    await ctx.playerSay(EASY.BUS);
+    ctx.sfx('open');
+    return ctx.goToRoom('market', 'bus');
+  }
   if (ctx.flag('chapterDone')) return ctx.playerSay(t("Peanut is out in London now. But that's chapter two!", 'Peanut ist jetzt draußen in London. Aber das ist Kapitel zwei!'));
   if (ctx.flag('peanutBig')) return ctx.playerSay(t('Not now! My talk!', 'Nicht jetzt! Mein Vortrag!'));
   if (!ctx.flag('talkStarted')) {
@@ -803,11 +823,363 @@ async function readBoard(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t(`And my talk: ${facts.map((f) => f[0]).join(', ')}.`, `Und mein Vortrag: ${facts.map((f) => f[1]).join(', ')}.`));
 }
 
+// ---- chapter 2: the class at the door (spec §1.3, §1.4, §2.3, §4.2 CL1–CL2, §5.2, §5.3) --------
+//
+// Once chapter 1 has ended (chapterDone), the starter ambient runs
+// startChapter2: the card, c2Started, the opening. The class crowds the door,
+// and Grandma can't cope. CL1: Mrs Twigg's pointer under her desk
+// (pointerTaken). CL2: the pointer on the board, then Mrs Twigg's words
+// (dialog teacherKit); the right ones start classLeaves (classQuiet): Grandma
+// takes the class skating, Wanda puts the fish back and comes along. Then the
+// door leads to Mum's bus (market, entry bus).
+
+const c2 = (s: GameState) => on(s, 'c2Started');
+/** Chapter 2, while the class still crowds the door. */
+const classAtDoor = (s: GameState) => c2(s) && !on(s, 'classQuiet');
+/** Staging (never saved, false on every entry, like `stage`): classLeaves
+ *  sets it together with classQuiet; the fish stay in the mug until Wanda's
+ *  "Plop! Plop!". */
+let fishStaged = false;
+/** Staging, like `fishStaged`: in classLeaves the class along the back wall
+ *  stays until it has followed Grandma out. */
+let kidsStaged = false;
+/** Fish and Chips are back in their tank (chapter 2, after classLeaves). */
+const fishHome = (s: GameState) => c2(s) && on(s, 'classQuiet') && !fishStaged;
+/** The class along the back wall has gone skating. */
+const classGone = (s: GameState) => c2(s) && on(s, 'classQuiet') && !kidsStaged;
+const C2_CLASS_FIRST = t('Not now. The class first!', 'Nicht jetzt. Zuerst die Klasse!');
+const C2_POOR_FISH = t('Poor Fish and Chips. First the class. Then the fish.', 'Arme Fish und Chips. Zuerst die Klasse. Dann die Fische.');
+/** The class's shouts take turns (staging). */
+let shoutWant = true;
+/** Talks to the class this visit (staging): the easy hint grows with them. */
+let classTalks = 0;
+
+/** Kit at the crowd's edge (the door is behind the class), beside Grandma. */
+const CROWD_EDGE = P(326, 412);
+/** The class's voice from the crowd at the door. */
+const DOOR_VOICE = P(118, 352);
+/** Where Grandma skates out of the room. */
+const GRANDMA_DOOR = P(62, 330);
+
+/** Hotspot entries (verbs, items) that exist only while `when` holds (a
+ *  chapter-2 state): otherwise there is no such key, so chapter 1 keeps its
+ *  default replies exactly. */
+function whenOnly(rec: Record<string, ScriptOrLine>, when: (s: GameState) => boolean, extra: Record<string, ScriptOrLine>): Record<string, ScriptOrLine> {
+  for (const [k, v] of Object.entries(extra)) {
+    Object.defineProperty(rec, k, { get: () => (engine.state && when(engine.state) ? v : undefined), enumerable: true, configurable: true });
+  }
+  return rec;
+}
+
+/** Turn `id` towards `other`. */
+function faceTo(ctx: ScriptContext, id: string, other: string): void {
+  ctx.face(id, ctx.actor(other).x < ctx.actor(id).x ? 'left' : 'right');
+}
+
+/** placeActors, chapter 2: Wanda is up (the `wanda` actor, no longer the
+ *  seated `wandaclass`), and Kit is never inside the crowd at the door. */
+function placeActorsC2(ctx: ScriptContext): void {
+  ctx.place('wandaclass', AWAY.x, AWAY.y);
+  if (classAtDoor(ctx.state) && ctx.player.x < CROWD_EDGE.x - 10) ctx.place('player', CROWD_EDGE.x, CROWD_EDGE.y, 'right');
+  placeWanda(ctx, 'door');
+}
+
+/** The class shouts: from the middle of the room, or from the crowd at the door. */
+async function classSay(ctx: ScriptContext, line: string, atDoor = false): Promise<void> {
+  if (atDoor) ctx.place('classvoice', DOOR_VOICE.x, DOOR_VOICE.y);
+  await ctx.say('classvoice', line);
+  if (atDoor) ctx.place('classvoice', CLASS_VOICE.x, CLASS_VOICE.y);
+}
+
+/** The handover to chapter 2 (spec §1.3): run by the starter ambient, in its
+ *  own cutscene, once nothing else runs. */
+export async function startChapter2(ctx: ScriptContext): Promise<void> {
+  // A save from the end of chapter 1 may sit here: everything is re-derived.
+  await ctx.showTitle(t('JUST ADD WATER!\nChapter 2: A Very Big Problem', 'Kapitel 2: Ein sehr großes Problem'), 3500);
+  ctx.setFlag('c2Started');
+  if (!ctx.hasItem('peanuts')) ctx.addItem('peanuts');
+  placeActors(ctx);
+  ctx.playMusic('school');
+  await ctx.repaint();
+  await opening(ctx);
+}
+
+/** The opening (spec §1.4, about 20 s): it sets no flags. */
+async function opening(ctx: ScriptContext): Promise<void> {
+  await classSay(ctx, t('ELEPHANT! ELEPHANT! ELEPHANT!', 'ELEFANT! ELEFANT! ELEFANT!'));
+  faceTo(ctx, 'player', 'grandma');
+  faceTo(ctx, 'grandma', 'player');
+  await ctx.say('grandma', t('Twenty-five children and no teacher! Kit, help me!', 'Fünfundzwanzig Kinder und keine Lehrerin! Kit, hilf mir!'));
+  await ctx.playerSay(t("Grandpa's capsule is in our attic. But my room IS the attic!", 'Opas Kapsel ist auf unserem Dachboden. Aber mein Zimmer IST der Dachboden!'));
+  faceTo(ctx, 'wanda', 'player');
+  await ctx.say('wanda', t('Is there an attic over your attic?', 'Gibt es einen Dachboden über deinem Dachboden?'));
+  faceTo(ctx, 'player', 'wanda');
+  await ctx.playerSay(t("Yes! There's a little door in my ceiling. Grandpa's old things are up there!", 'Ja! In meiner Zimmerdecke ist eine kleine Tür. Da oben sind Opas alte Sachen!'));
+  ctx.face('player', 'left');
+  await ctx.playerSay(t('But the class is in front of the door.', 'Aber die Klasse steht vor der Tür.'));
+  await easy(ctx, EASY.CL1_OPEN);
+}
+
+/** Talk to the class (at the door or along the back wall). */
+async function talkToClass(ctx: ScriptContext, atDoor: boolean): Promise<void> {
+  await ctx.playerSay(t('Excuse me…', 'Entschuldigung …'));
+  await classSay(ctx, t('ELEPHANT! ELEPHANT!', 'ELEFANT! ELEFANT!'), atDoor);
+  if (ctx.flag('pointerTaken')) await easy(ctx, EASY.CL2);
+  else await easy(ctx, classTalks++ === 0 ? EASY.CL1_OPEN : EASY.CL1);
+}
+
+/** What the class says to the wrong tries (the door crowd and the back wall alike). */
+const CLASS_ON = (atDoor: boolean): Partial<Record<VerbId, ScriptOrLine>> => ({
+  talkto: (ctx) => talkToClass(ctx, atDoor),
+  push: t("Twenty-five children? I can't push them.", 'Fünfundzwanzig Kinder? Die kann ich nicht schieben.'),
+});
+const CLASS_POINTER = t("Poke them? No. That isn't nice.", 'Sie pieksen? Nein. Das ist nicht nett.');
+const CLASS_PEANUTS = t('Forty-nine peanuts for twenty-five children? No.', 'Neunundvierzig Erdnüsse für fünfundzwanzig Kinder? Nein.');
+
+/** CL1: the pointer under Mrs Twigg's desk. */
+async function takePointer(ctx: ScriptContext): Promise<void> {
+  await ctx.animate('player', 'reach', 300);
+  ctx.sfx('pickup');
+  ctx.addItem('pointer');
+  ctx.setFlag('pointerTaken');
+  await ctx.repaint();
+  await ctx.playerSay(t("Mrs Twigg's pointer! TAP TAP, and everybody listens.", 'Frau Twiggs Zeigestock! TAPP TAPP, und alle hören zu.'));
+  await wordGag(ctx, 'wordPointer', t('Kit, what\'s "Zeigestock" in English?', 'Kit, was heißt „Zeigestock“ auf Englisch?'), t('"Pointer"! A teacher\'s pointer.', '„Pointer“! Ein Zeigestock.'));
+}
+
+/** Set by teacherKit's right choice; classLeaves runs once the dialog has closed. */
+let teacherDone = false;
+
+/** CL2: TAP TAP on the board, then Mrs Twigg's words. */
+async function tapBoard(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('classQuiet')) return ctx.playerSay(t("Tap tap. Nobody's here.", 'Tapp tapp. Niemand ist da.'));
+  await ctx.walkTo('player', 330, 400);
+  ctx.face('player', 'up');
+  const board = ctx.layerObj('board');
+  for (let k = 0; k < 3; k++) {
+    ctx.sfx('open');
+    await Promise.all([
+      ctx.animate('player', 'reach', 300),
+      (async () => {
+        await ctx.tween(board, { x: CL.board.x + 2, yoyo: true }, 50);
+        await ctx.tween(board, { x: CL.board.x - 2, yoyo: true }, 50);
+        board.x = CL.board.x;
+      })(),
+    ]);
+  }
+  await ctx.playerSay(t('TAP! TAP! TAP!', 'TAPP! TAPP! TAPP!'));
+  await ctx.wait(900);
+  await ctx.playerSay(t('Now… what does Mrs Twigg say?', 'Und jetzt … was sagt Frau Twigg?'));
+  teacherDone = false;
+  await ctx.dialog('teacherKit');
+  if (!teacherDone) return;
+  teacherDone = false;
+  await classLeaves(ctx);
+}
+
+/** "Don't run!": the crowd at the door runs round in a circle. */
+async function runInCircles(ctx: ScriptContext): Promise<void> {
+  const crowd = ctx.layerObj('classdoor');
+  ctx.sfx('step');
+  await ctx.tween(crowd, { x: CLASSDOOR.x + 12, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' }, 240);
+  crowd.x = CLASSDOOR.x;
+  await ctx.playerSay(t("Now they're running. Great.", 'Jetzt rennen sie. Super.'));
+}
+
+const teacherKit: DialogDef = {
+  id: 'teacherKit',
+  start: 'main',
+  nodes: {
+    main: {
+      choices: [
+        {
+          text: t("Let's go and see the elephant!", 'Lasst uns den Elefanten anschauen gehen!'),
+          end: true,
+          script: async (ctx) => {
+            await classSay(ctx, t('YAAAAY! ELEPHANT!', 'JAAAA! ELEFANT!'));
+            await ctx.playerSay(t('Oops. Wrong words.', 'Ups. Falsche Wörter.'));
+          },
+        },
+        { text: t("Don't run!", 'Nicht rennen!'), end: true, script: runInCircles },
+        {
+          text: t('Be quiet, please!', 'Seid bitte leise!'),
+          end: true,
+          script: async (ctx) => {
+            await classSay(ctx, t('WE ARE QUIET!', 'WIR SIND LEISE!'));
+            await ctx.playerSay(t('Hmm. Not really.', 'Hm. Nicht wirklich.'));
+          },
+        },
+        {
+          text: t('Open your books at page seven.', 'Schlagt eure Bücher auf Seite sieben auf.'),
+          end: true,
+          script: async () => {
+            teacherDone = true;
+          },
+        },
+      ],
+    },
+  },
+};
+
+/** The class goes skating with Grandma; Wanda puts the fish back and comes
+ *  along (spec §5.2, about 40 s). */
+async function classLeaves(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('classQuiet');
+  fishStaged = true;
+  kidsStaged = true;
+  await classSay(ctx, t('Ohhh… English.', 'Ohhh … Englisch.'));
+  // The crowd at the door goes back to the desks: the door is free.
+  const crowd = ctx.layerObj('classdoor');
+  await ctx.tween(crowd, { alpha: 0 }, 800);
+  await ctx.repaint();
+  crowd.setAlpha(1);
+  faceTo(ctx, 'grandma', 'player');
+  faceTo(ctx, 'player', 'grandma');
+  await ctx.say('grandma', t("Kit! You're a teacher!", 'Kit! Du bist ja eine Lehrerin!'));
+  await ctx.playerSay(t("No, Grandma. I'm a girl with a very big problem.", 'Nein, Oma. Ich bin ein Mädchen mit einem sehr großen Problem.'));
+  ctx.face('grandma', 'up');
+  await ctx.say('grandma', t("OK, children! Mrs Twigg isn't here. So: in-line skating! In the playground!", 'Okay, Kinder! Frau Twigg ist nicht da. Also: Inlineskaten! Auf dem Schulhof!'));
+  await ctx.say('classvoice', t('YAAAAY!', 'JAAAA!'));
+  faceTo(ctx, 'grandma', 'player');
+  await ctx.say('grandma', t('Kit, you find the capsule. When you need help, phone the school. Mrs Dollop can find me.', 'Kit, du suchst die Kapsel. Wenn du Hilfe brauchst, ruf in der Schule an. Frau Dollop findet mich.'));
+  await ctx.say('grandma', t('My club and I can catch an elephant!', 'Mein Klub und ich können einen Elefanten fangen!'));
+  // She skates to the door; the class follows her out.
+  await ctx.walkTo('grandma', GRANDMA_DOOR.x, GRANDMA_DOOR.y);
+  ctx.face('grandma', 'right');
+  await ctx.say('grandma', t('Follow me, children!', 'Mir nach, Kinder!'));
+  await ctx.say('classvoice', t('Wheee!', 'Juhuuu!'));
+  ctx.sfx('open');
+  const g = ctx.actor('grandma').sprite;
+  const kids = ctx.layerObj('deskspushed');
+  ctx.layerObj('deskspushedempty').setVisible(true);
+  ctx.face('grandma', 'up');
+  await Promise.all([ctx.tween(g, { alpha: 0 }, 700), ctx.tween(kids, { alpha: 0 }, 1000)]);
+  ctx.place('grandma', AWAY.x, AWAY.y);
+  g.setAlpha(1);
+  kidsStaged = false;
+  await ctx.repaint();
+  kids.setAlpha(1);
+  // Wanda and the fish: the vase's water into the tank, then the fish from the mug.
+  faceTo(ctx, 'wanda', 'player');
+  await ctx.say('wanda', t('Wait! Fish and Chips!', 'Moment! Fish und Chips!'));
+  await ctx.walkTo('wanda', 156, 398);
+  ctx.face('wanda', 'up');
+  ctx.sfx('pickup');
+  await ctx.wait(400);
+  await ctx.walkTo('wanda', 780, 404);
+  ctx.face('wanda', 'up');
+  ctx.sfx('zap');
+  await ctx.say('wanda', t("Flower water. Not great. But it's water!", 'Blumenwasser. Nicht toll. Aber es ist Wasser!'));
+  ctx.sfx('pickup');
+  await ctx.say('wanda', t('Plop! Plop!', 'Plopp! Plopp!'));
+  fishStaged = false;
+  await ctx.repaint();
+  faceTo(ctx, 'wanda', 'player');
+  faceTo(ctx, 'player', 'wanda');
+  await ctx.say('wanda', t('This is my mouse. His name is Number Seven. Seven is my favourite number.', 'Das ist meine Maus. Er heißt Nummer Sieben. Sieben ist meine Lieblingszahl.'));
+  await sevenSay(ctx);
+  await ctx.say('wanda', t('Can I come with you, Kit?', 'Kann ich mitkommen, Kit?'));
+  await ctx.playerSay(t('Yes! Of course!', 'Ja! Na klar!'));
+}
+
+const grandmaSays =
+  (line: string): Script =>
+  async (ctx) =>
+    ctx.say('grandma', line);
+
+const grandma2: DialogDef = {
+  id: 'grandma2',
+  start: 'main',
+  nodes: {
+    main: {
+      choices: [
+        {
+          text: t('What can I do, Grandma?', 'Was kann ich tun, Oma?'),
+          script: async (ctx) => {
+            await ctx.say('grandma', t("They don't listen to me. They only listen to Mrs Twigg.", 'Auf mich hören sie nicht. Sie hören nur auf Frau Twigg.'));
+            await easy(ctx, ctx.flag('pointerTaken') ? EASY.CL2 : EASY.CL1);
+          },
+        },
+        { text: t("Where's Mrs Twigg?", 'Wo ist Frau Twigg?'), script: grandmaSays(t('On your elephant, dear! In the canal, I think.', 'Auf deinem Elefanten, Schätzchen! Im Kanal, glaube ich.')) },
+        {
+          text: t('Can you take the class, please?', 'Kannst du bitte die Klasse nehmen?'),
+          script: grandmaSays(t("Twenty-five children? Only when they're quiet, dear!", 'Fünfundzwanzig Kinder? Nur wenn sie still sind, Schätzchen!')),
+        },
+        { text: t('Bye!', 'Tschüss!'), end: true, script: grandmaSays(t('Bye, dear!', 'Tschüss, Schätzchen!')) },
+      ],
+    },
+  },
+};
+
+/** The chapter-2 hotspots, appended to the room's (so they win where they
+ *  overlap the chapter-1 ones). */
+const C2_HOTSPOTS: HotspotDef[] = [
+  {
+    // The crowd's outline: the door corner, and the floor in front of the
+    // teacher's desk below its top (the mug and the vase stay clickable).
+    id: 'classdoor',
+    name: t('classmates', 'Klassenkameraden'),
+    polygon: [P(0, 228), P(122, 228), P(122, 316), P(236, 316), P(236, 426), P(0, 426)],
+    walkTo: CROWD_EDGE,
+    facing: 'left',
+    visible: classAtDoor,
+    on: {
+      lookat: t("My classmates. They want to see the elephant. And they're in front of the door!", 'Meine Klassenkameraden. Sie wollen den Elefanten sehen. Und sie stehen vor der Tür!'),
+      ...CLASS_ON(true),
+    },
+    onItem: { use: { pointer: CLASS_POINTER }, give: { peanuts: CLASS_PEANUTS } },
+  },
+  at('pointer', t('pointer', 'Zeigestock'), R(312, 356, 88, 34), P(360, 410), 'left', {
+    visible: (s) => c2(s) && !on(s, 'pointerTaken'),
+    on: { lookat: t("Mrs Twigg's pointer! It's under her desk.", 'Frau Twiggs Zeigestock! Er liegt unter ihrem Pult.'), pickup: takePointer },
+  }),
+  at('wandachair', t('chair', 'Stuhl'), R(CL.wandaDesk - 40, 316, 80, 108), P(712, 432), 'left', {
+    visible: c2,
+    on: {
+      lookat: t("Wanda's chair. Empty. She's with me now!", 'Wandas Stuhl. Leer. Sie ist jetzt bei mir!'),
+      use: t('No time to sit down. Peanut first!', 'Keine Zeit zum Hinsetzen. Zuerst Peanut!'),
+    },
+  }),
+  {
+    id: 'grandmaclass',
+    name: t('Grandma', 'Oma'),
+    actor: 'grandma',
+    visible: classAtDoor,
+    defaultVerb: 'talkto',
+    on: {
+      lookat: t('Grandma. Twenty-five children are too many for her.', 'Oma. Fünfundzwanzig Kinder sind zu viele für sie.'),
+      talkto: async (ctx) => {
+        await ctx.say('grandma', t('Kit! Help!', 'Kit! Hilfe!'));
+        await ctx.dialog('grandma2');
+      },
+    },
+    onItem: {
+      give: {
+        peanuts: grandmaSays(t('Peanuts? Not now, dear!', 'Erdnüsse? Jetzt nicht, Schätzchen!')),
+        pointer: grandmaSays(t('No, dear. YOU tap the board!', 'Nein, Schätzchen. DU klopfst an die Tafel!')),
+      },
+    },
+  },
+  wandaHotspot(),
+];
+
+/** The pointer (spec §3): Mrs Twigg's, from under her desk. */
+const ITEMS: Record<string, ItemDef> = {
+  pointer: {
+    id: 'pointer',
+    name: t('pointer', 'Zeigestock'),
+    icon: 'icon-pointer',
+    lookAt: t("Mrs Twigg's pointer. Long and thin. TAP TAP, and everybody listens!", 'Frau Twiggs Zeigestock. Lang und dünn. TAPP TAPP, und alle hören zu!'),
+    use: t('Tap tap. Nothing.', 'Tapp tapp. Nichts.'),
+  },
+};
+
 // ---- hotspots ----------------------------------------------------------------------------
 
 const HOTSPOTS: HotspotDef[] = [
   at('board', t('board', 'Tafel'), R(CL.board.x, CL.board.y, CL.board.w, CL.board.h), undefined, undefined, {
     on: { lookat: readBoard, use: t("That's Mrs Twigg's board.", 'Das ist Frau Twiggs Tafel.') },
+    onItem: { use: { pointer: tapBoard } },
   }),
   at('drawings', t('drawings', 'Bilder'), R(112, 42, 132, 158), undefined, undefined, {
     on: {
@@ -825,13 +1197,23 @@ const HOTSPOTS: HotspotDef[] = [
     },
   }),
   at('clock', t('clock', 'Uhr'), R(CL.clock.x - 24, CL.clock.y - 24, 48, 48), undefined, undefined, {
-    on: { lookat: t("Eight fifty. I'm very late.", 'Acht Uhr fünfzig. Ich bin sehr spät dran.'), pickup: t("It's on the wall. Up high.", 'Die hängt an der Wand. Ganz oben.') },
+    on: {
+      lookat: async (ctx) =>
+        ctx.playerSay(
+          ctx.flag('c2Started')
+            ? t("Nine o'clock. And I'm not late! … There's no teacher.", 'Neun Uhr. Und ich bin nicht spät dran! … Es ist keine Lehrerin da.')
+            : t("Eight fifty. I'm very late.", 'Acht Uhr fünfzig. Ich bin sehr spät dran.')
+        ),
+      pickup: t("It's on the wall. Up high.", 'Die hängt an der Wand. Ganz oben.'),
+    },
   }),
   at('window', t('window', 'Fenster'), R(CL.window.x - 10, CL.window.y - 10, CL.window.w + 20, CL.window.h + 14), undefined, undefined, {
     on: {
       lookat: async (ctx) =>
         ctx.playerSay(
-          ctx.flag('chapterDone')
+          ctx.flag('c2Started')
+            ? t('Peanut is in the canal now. I can see his ears from here!', 'Peanut ist jetzt im Kanal. Von hier sehe ich seine Ohren!')
+            : ctx.flag('chapterDone')
             ? t("There's Peanut! And Mrs Twigg! They're going to the canal.", 'Da ist Peanut! Und Frau Twigg! Sie gehen zum Kanal.')
             : t('The roofs of London. And a pigeon.', 'Die Dächer von London. Und eine Taube.')
         ),
@@ -845,7 +1227,9 @@ const HOTSPOTS: HotspotDef[] = [
     on: {
       lookat: async (ctx) =>
         ctx.playerSay(
-          st(ctx.state) >= ST.DRUNK
+          fishHome(ctx.state)
+            ? t('Fish and Chips are home again.', 'Fish und Chips sind wieder zu Hause.')
+            : st(ctx.state) >= ST.DRUNK
             ? t("The fish tank is empty. Fish and Chips are in Mrs Twigg's mug!", 'Das Aquarium ist leer. Fish und Chips sind in Frau Twiggs Becher!')
             : t('The class fish tank. Two goldfish. Their names are Fish and Chips.', 'Das Aquarium der Klasse. Zwei Goldfische. Sie heißen Fish und Chips.')
         ),
@@ -858,43 +1242,108 @@ const HOTSPOTS: HotspotDef[] = [
         peanutcase: L.tooMuch(),
         peanut: L.tooMuch(),
         peanuts: t('Peanuts for goldfish? No.', 'Erdnüsse für Goldfische? Nein.'),
+        pointer: t('Tap tap. Hello, fish tank.', 'Tapp tapp. Hallo, Aquarium.'),
       },
     },
   }),
   at('teacherdesk', t("teacher's desk", 'Lehrerpult'), R(CL.tdesk.x0 - 4, CL.tdesk.top - 10, CL.tdesk.x1 - CL.tdesk.x0 + 8, CL.tdesk.feet - CL.tdesk.top + 12), undefined, undefined, {
-    on: { lookat: t("Mrs Twigg's desk. Very tidy.", 'Frau Twiggs Pult. Sehr ordentlich.'), open: t("That's Mrs Twigg's desk!", 'Das ist Frau Twiggs Pult!') },
+    on: {
+      lookat: async (ctx) =>
+        ctx.playerSay(
+          !ctx.flag('c2Started')
+            ? t("Mrs Twigg's desk. Very tidy.", 'Frau Twiggs Pult. Sehr ordentlich.')
+            : ctx.flag('pointerTaken')
+            ? t("Mrs Twigg's desk. No Mrs Twigg.", 'Frau Twiggs Pult. Keine Frau Twigg.')
+            : t("Mrs Twigg's desk. No Mrs Twigg. But there's something under it!", 'Frau Twiggs Pult. Keine Frau Twigg. Aber darunter liegt etwas!')
+        ),
+      open: t("That's Mrs Twigg's desk!", 'Das ist Frau Twiggs Pult!'),
+    },
   }),
   at('vase', t('vase', 'Vase'), R(CL.vase.x - 22, CL.vase.y - 74, 44, 76), P(156, 398), 'up', {
-    on: { lookat: t('Flowers in water.', 'Blumen im Wasser.'), pickup: L.twiggs() },
+    on: whenOnly(
+      {
+        lookat: async (ctx) =>
+          ctx.playerSay(fishHome(ctx.state) ? t('Flowers. Their water is in the fish tank now.', 'Blumen. Ihr Wasser ist jetzt im Aquarium.') : t('Flowers in water.', 'Blumen im Wasser.')),
+        pickup: async (ctx) => ctx.playerSay(classAtDoor(ctx.state) ? C2_CLASS_FIRST : L.twiggs()),
+      },
+      classAtDoor,
+      { use: C2_CLASS_FIRST }
+    ),
     onItem: { use: { straw: fillStraw, peanutcase: L.tooMuch(), peanut: L.tooMuch() } },
   }),
   at('mug', t('mug', 'Becher'), R(CL.mug.x - 16, CL.mug.y - 34, 40, 36), P(214, 398), 'up', {
-    on: {
-      lookat: async (ctx) =>
-        ctx.playerSay(
-          st(ctx.state) >= ST.MUG
-            ? t("Mrs Twigg's mug. Fish and Chips are in it now!", 'Frau Twiggs Becher. Jetzt sind Fish und Chips darin!')
-            : t("Mrs Twigg's mug. There's an elephant on it! Hmm!", 'Frau Twiggs Becher. Da ist ein Elefant drauf! Hm!')
-        ),
-      pickup: L.twiggs(),
-    },
+    on: whenOnly(
+      whenOnly(
+        {
+          lookat: async (ctx) =>
+            ctx.playerSay(
+              fishHome(ctx.state)
+                ? t("Mrs Twigg's mug. Empty.", 'Frau Twiggs Becher. Leer.')
+                : st(ctx.state) >= ST.MUG
+                ? t("Mrs Twigg's mug. Fish and Chips are in it now!", 'Frau Twiggs Becher. Jetzt sind Fish und Chips darin!')
+                : t("Mrs Twigg's mug. There's an elephant on it! Hmm!", 'Frau Twiggs Becher. Da ist ein Elefant drauf! Hm!')
+            ),
+          pickup: async (ctx) => ctx.playerSay(classAtDoor(ctx.state) ? C2_POOR_FISH : L.twiggs()),
+        },
+        classAtDoor,
+        { use: C2_POOR_FISH }
+      ),
+      // Chapter 2, while the fish are in it.
+      (s) => c2(s) && !fishHome(s),
+      {
+        talkto: async (ctx) => {
+          await ctx.playerSay(t('Hello, Fish! Hello, Chips!', 'Hallo, Fish! Hallo, Chips!'));
+          await ctx.wait(500);
+          await ctx.playerSay(t('… Blub.', '… Blubb.'));
+        },
+      }
+    ),
     onItem: { use: { straw: t("That's Mrs Twigg's tea!", 'Das ist Frau Twiggs Tee!') } },
   }),
-  at('door', t('door', 'Tür'), R(0, 104, 110, 210), P(62, 322), 'up', {
+  {
+    id: 'door',
+    name: t('door', 'Tür'),
+    rect: R(0, 104, 110, 210),
+    // Chapter 2: while the class crowds the door, Kit gets to the crowd's edge.
+    get walkTo() {
+      return classAtDoor(engine.state) ? CROWD_EDGE : P(62, 322);
+    },
+    get facing(): Facing {
+      return classAtDoor(engine.state) ? 'left' : 'up';
+    },
     defaultVerb: 'use',
-    on: { lookat: t('The door. The canteen is down there.', 'Die Tür. Da unten ist die Mensa.'), use: useDoor, open: useDoor, close: t('The door is closed.', 'Die Tür ist zu.') },
-  }),
-  at('classmates', t('classmates', 'Klassenkameraden'), R(350, 236, 420, 134), undefined, undefined, {
     on: {
       lookat: async (ctx) =>
-        ctx.playerSay(
-          st(ctx.state) >= ST.GIANT ? t('My classmates. They are very excited!', 'Meine Klassenkameraden. Sie sind sehr aufgeregt!') : t('My classmates. Twenty-five children.', 'Meine Klassenkameraden. Fünfundzwanzig Kinder.')
-        ),
-      talkto: async (ctx) => {
-        await ctx.playerSay(t('Hi!', 'Hallo!'));
-        await ctx.say('classvoice', t("Shhh! Don't talk in class!", 'Pssst! Rede nicht im Unterricht!'));
-      },
+        ctx.playerSay(ctx.flag('c2Started') ? t("The door. Mum's bus stops behind the school.", 'Die Tür. Hinter der Schule hält Mamas Bus.') : t('The door. The canteen is down there.', 'Die Tür. Da unten ist die Mensa.')),
+      use: useDoor,
+      open: useDoor,
+      close: t('The door is closed.', 'Die Tür ist zu.'),
     },
+    onItem: { use: { pointer: useDoor } },
+  },
+  at('classmates', t('classmates', 'Klassenkameraden'), R(350, 236, 420, 134), undefined, undefined, {
+    // Chapter 2: gone skating from classQuiet on.
+    visible: (s) => !(c2(s) && on(s, 'classQuiet')),
+    on: whenOnly(
+      {
+        lookat: async (ctx) =>
+          ctx.playerSay(
+            ctx.flag('c2Started')
+              ? t("My class. They're very excited. And VERY loud.", 'Meine Klasse. Alle sind sehr aufgeregt. Und SEHR laut.')
+              : st(ctx.state) >= ST.GIANT
+              ? t('My classmates. They are very excited!', 'Meine Klassenkameraden. Sie sind sehr aufgeregt!')
+              : t('My classmates. Twenty-five children.', 'Meine Klassenkameraden. Fünfundzwanzig Kinder.')
+          ),
+        talkto: async (ctx) => {
+          if (ctx.flag('c2Started')) return talkToClass(ctx, false);
+          await ctx.playerSay(t('Hi!', 'Hallo!'));
+          await ctx.say('classvoice', t("Shhh! Don't talk in class!", 'Pssst! Rede nicht im Unterricht!'));
+        },
+      },
+      c2,
+      { push: CLASS_ON(false).push! }
+    ),
+    onItem: { use: whenOnly({}, c2, { pointer: CLASS_POINTER }), give: whenOnly({}, c2, { peanuts: CLASS_PEANUTS }) },
   }),
   at('mydesk', t('my desk', 'mein Tisch'), R(CL.kitDesk - 44, 350, 88, 62), KIT_SPOT, 'right', {
     visible: (s) => st(s) < ST.GIANT,
@@ -948,7 +1397,8 @@ const HOTSPOTS: HotspotDef[] = [
     get facing(): Facing {
       return engine.state.getFlag('chapterDone') ? 'right' : 'up';
     },
-    visible: (s) => on(s, 'strawTaken'),
+    // Chapter 2: Wanda is up (the `wanda` actor); her empty chair is `wandachair`.
+    visible: (s) => on(s, 'strawTaken') && !c2(s),
     on: {
       lookat: async (ctx) =>
         ctx.playerSay(st(ctx.state) >= ST.WANDA ? t("Wanda and the mouse. She's very happy.", 'Wanda und die Maus. Sie ist sehr glücklich.') : t('Wanda. My new friend.', 'Wanda. Meine neue Freundin.')),
@@ -1048,7 +1498,8 @@ const HOTSPOTS: HotspotDef[] = [
     id: 'grandma',
     name: t('Grandma', 'Oma'),
     actor: 'grandma',
-    visible: (s) => on(s, 'chapterDone'),
+    // Chapter 2 has its own Grandma: `grandmaclass`.
+    visible: (s) => on(s, 'chapterDone') && !c2(s),
     defaultVerb: 'talkto',
     on: {
       lookat: t('Grandma! In my classroom!', 'Oma! In meinem Klassenzimmer!'),
@@ -1058,6 +1509,7 @@ const HOTSPOTS: HotspotDef[] = [
       },
     },
   },
+  ...C2_HOTSPOTS,
 ];
 
 // The straw with its drop belongs to Peanut: everywhere else, "Not now."
@@ -1076,21 +1528,44 @@ const WANDASEAT_BOX = { x: CL.wandaDesk - 32, y: 318, w: 64, h: 80 };
 const CHAIRS_BOX = { x: CL.kitDesk - 40, y: 370, w: CL.wandaDesk - CL.kitDesk + 70, h: 46 };
 const POP_BOX = { x: CL.peanut.x - 40, y: CL.peanut.y - 90, w: 80, h: 80 };
 
+/** The room's chapter-1 actors, plus (all off-screen until then) chapter 2's
+ *  shared ones: a static list, not a getter on c2Started, because the
+ *  handover runs in a classroom loaded in chapter 1 (actors are spawned when
+ *  a room loads). */
+const ACTORS: RoomActorPlacement[] = withC2Actors([
+  { id: 'twigg', x: TWIGG_SPOT.x, y: TWIGG_SPOT.y, facing: 'down' },
+  { id: 'peanut', x: AWAY.x, y: AWAY.y },
+  { id: 'peanutcat', x: AWAY.x, y: AWAY.y },
+  { id: 'mouse', x: AWAY.x, y: AWAY.y },
+  { id: 'grandma', x: AWAY.x, y: AWAY.y },
+  { id: 'classvoice', x: CLASS_VOICE.x, y: CLASS_VOICE.y },
+  { id: 'wandaclass', x: WANDA_VOICE.x, y: WANDA_VOICE.y },
+  { id: 'grandpavoice', x: AWAY.x, y: AWAY.y },
+  { id: 'peanutvoice', x: AWAY.x, y: AWAY.y },
+]);
+
 const room: RoomDef = {
   id: 'classroom',
   name: t("Mrs Twigg's classroom", 'Frau Twiggs Klassenzimmer'),
   size: { w: CL.w, h: CL.h },
   layers: [
     { id: 'bg', depth: Layer.BEHIND, svg: classroomBg() },
+    // Chapter 2: nine o'clock.
+    { id: 'clock9', depth: Layer.BEHIND, ...box(CLOCK9_BOX), svg: clock9(), visible: c2 },
     { id: 'board', depth: Layer.BEHIND, ...box(CL.board), svg: (s) => boardChalk(factsOf(s)) },
-    { id: 'tankwater', depth: Layer.BEHIND, ...box(CL.tank), svg: tankWater(), visible: (s) => st(s) < ST.DRUNK },
-    { id: 'bubbles', depth: Layer.BEHIND, ...box(BUBBLES), svg: bubbles(), alpha: 0, visible: (s) => st(s) < ST.DRUNK },
-    { id: 'mug', depth: Layer.BEHIND, ...box(MUG_BOX), svg: (s) => mug(st(s) >= ST.MUG) },
-    { id: 'windowelephant', depth: Layer.BEHIND, ...box(WINDOW_ELEPHANT), svg: windowElephant(), visible: (s) => st(s) >= ST.WINDOW },
+    // Chapter 2 puts the fish back (classLeaves).
+    { id: 'tankwater', depth: Layer.BEHIND, ...box(CL.tank), svg: tankWater(), visible: (s) => st(s) < ST.DRUNK || fishHome(s) },
+    { id: 'bubbles', depth: Layer.BEHIND, ...box(BUBBLES), svg: bubbles(), alpha: 0, visible: (s) => st(s) < ST.DRUNK || fishHome(s) },
+    { id: 'mug', depth: Layer.BEHIND, ...box(MUG_BOX), svg: (s) => mug(st(s) >= ST.MUG && !fishHome(s)) },
+    { id: 'windowelephant', depth: Layer.BEHIND, ...box(WINDOW_ELEPHANT), svg: windowElephant(), visible: (s) => st(s) >= ST.WINDOW && !c2(s) },
+    // Chapter 2: far away over the roofs, Peanut's ears (he sits in the canal).
+    { id: 'windowears', depth: Layer.BEHIND, ...box(WINDOW_EARS), anim: 'classroom-windowears', visible: c2 },
     { id: 'pigeon', depth: Layer.BEHIND, ...box(PIGEON), svg: pigeon(), alpha: 0 },
     { id: 'rows', depth: Layer.BEHIND, svg: rows(), visible: (s) => st(s) < ST.GIANT },
     ...BOBBING.map((b) => ({ id: b.id, depth: Layer.BEHIND, ...HEAD_BOX(b), svg: bobbingHead(b), visible: (s: GameState) => st(s) < ST.GIANT })),
-    { id: 'deskspushed', depth: Layer.BEHIND, svg: desksPushed(), visible: (s) => st(s) >= ST.GIANT },
+    { id: 'deskspushed', depth: Layer.BEHIND, svg: desksPushed(), visible: (s) => st(s) >= ST.GIANT && !classGone(s) },
+    // Chapter 2, once the class has gone skating: the heap of desks alone.
+    { id: 'deskspushedempty', depth: Layer.BEHIND, svg: desksPushed(false), visible: classGone },
     { id: 'paperball', depth: Layer.BEHIND, x: 0, y: 0, w: 16, h: 16, svg: paperBall(), alpha: 0 },
     // Kit's desk sits lower in the depth order than the front row, so tiny
     // Peanut (feet on its top, y 371) stands on it.
@@ -1104,8 +1579,13 @@ const room: RoomDef = {
     { id: 'wandaseat', depth: 410, ...WANDASEAT_BOX, svg: local(WANDASEAT_BOX.x, WANDASEAT_BOX.y, wandaSeat()), visible: (s) => on(s, 'strawTaken') && st(s) < ST.GIANT },
     { id: 'frontchairs', depth: 410, ...CHAIRS_BOX, svg: local(CHAIRS_BOX.x, CHAIRS_BOX.y, frontChairs()), visible: (s) => st(s) < ST.GIANT },
     // Wanda keeps her seat when the desks fly; then she picks up the mouse.
-    { id: 'wandaroom', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom(false), visible: (s) => on(s, 'strawTaken') && st(s) >= ST.GIANT && st(s) < ST.WANDA },
-    { id: 'wandamouse', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom(true), visible: (s) => on(s, 'strawTaken') && st(s) >= ST.WANDA },
+    { id: 'wandaroom', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('wanda'), visible: (s) => on(s, 'strawTaken') && st(s) >= ST.GIANT && st(s) < ST.WANDA && !c2(s) },
+    { id: 'wandamouse', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('mouse'), visible: (s) => on(s, 'strawTaken') && st(s) >= ST.WANDA && !c2(s) },
+    // Chapter 2: Wanda is up and about (the `wanda` actor); her chair stays.
+    { id: 'wandachair', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('none'), visible: c2 },
+    // Chapter 2: the class crowds the door (CL1–CL2), and Mrs Twigg's pointer under her desk.
+    { id: 'classdoor', depth: 330, ...box(CLASSDOOR), anim: 'classroom-classdoor', visible: classAtDoor },
+    { id: 'pointer', depth: 384, ...box(POINTER_BOX), svg: pointerUnderDesk(), visible: (s) => c2(s) && !on(s, 'pointerTaken') },
     { id: 'bagbydesk', depth: 413, ...box(BAG_BOX), svg: (s) => schoolBag(st(s) >= ST.MOUSE), visible: (s) => on(s, 'talkStarted') },
     { id: 'peanutgiant', depth: 415, ...box(CL.giant), svg: (s) => peanutGiant(false, st(s) >= ST.MOUSE), visible: (s) => st(s) >= ST.GIANT && st(s) < ST.LIFT },
     { id: 'peanutgianttwigg', depth: 415, ...box(CL.giant), svg: peanutGiant(true), visible: (s) => st(s) >= ST.LIFT && st(s) < ST.OUT },
@@ -1123,7 +1603,9 @@ const room: RoomDef = {
   // desk, and the corner by the fish tank; after the finale the middle of the
   // room is free.
   walkArea: (s) =>
-    on(s, 'chapterDone')
+    classAtDoor(s)
+      ? [P(240, 386), P(338, 386), P(350, 362), P(770, 362), P(950, 362), P(952, 446), P(240, 446)]
+      : on(s, 'chapterDone')
       ? [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(350, 362), P(770, 362), P(950, 362), P(952, 446), P(8, 446)]
       : [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(348, 418), P(712, 418), P(770, 362), P(950, 362), P(952, 446), P(8, 446)],
   // After the chapter Wanda keeps her chair in the middle of the floor.
@@ -1131,28 +1613,30 @@ const room: RoomDef = {
   scaling: { yTop: 320, scaleTop: 0.94, yBottom: 445, scaleBottom: 1.1 },
 
   get music() {
-    return engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
+    return engine.state?.getFlag('c2Started') ? 'school' : engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
   },
-  assets: { svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST] },
+  // Static, chapter 2 included: the handover happens in a classroom loaded
+  // in chapter 1 (a room's assets load once, on its first entry).
+  assets: withC2Casts({
+    svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST],
+    svgImages: [...CLASSDOOR_FRAMES, ...WINDOW_EARS_FRAMES],
+    anims: [
+      { key: 'classroom-classdoor', textures: CLASSDOOR_FRAMES.map((f) => f.key), frameRate: 4 },
+      { key: 'classroom-windowears', textures: WINDOW_EARS_FRAMES.map((f) => f.key), frameRate: 2 },
+    ],
+  }),
 
   entries: {
     door: { x: 70, y: 410, facing: 'right' },
   },
 
-  actors: [
-    { id: 'twigg', x: TWIGG_SPOT.x, y: TWIGG_SPOT.y, facing: 'down' },
-    { id: 'peanut', x: AWAY.x, y: AWAY.y },
-    { id: 'peanutcat', x: AWAY.x, y: AWAY.y },
-    { id: 'mouse', x: AWAY.x, y: AWAY.y },
-    { id: 'grandma', x: AWAY.x, y: AWAY.y },
-    { id: 'classvoice', x: CLASS_VOICE.x, y: CLASS_VOICE.y },
-    { id: 'wandaclass', x: WANDA_VOICE.x, y: WANDA_VOICE.y },
-    { id: 'grandpavoice', x: AWAY.x, y: AWAY.y },
-    { id: 'peanutvoice', x: AWAY.x, y: AWAY.y },
-  ],
+  actors: ACTORS,
 
   async onEnter(ctx) {
     stage = 0;
+    fishStaged = false;
+    kidsStaged = false;
+    classTalks = 0;
     placeActors(ctx);
     await ctx.repaint();
     const s = ctx.state;
@@ -1165,13 +1649,31 @@ const room: RoomDef = {
       if (ctx.easyMode) await dropHint(ctx);
     }
   },
-
   ambients: [
+    {
+      // The chapter-2 starter (spec §1.3): once chapter 1 has ended and
+      // nothing else runs, the handover in a cutscene of its own (so an Esc
+      // in the finale never reaches it). It covers the end of the finale,
+      // every save made after it, and the dev scene classroom-end.
+      every: [200, 200],
+      run: async (ctx) => {
+        if (!ctx.busy && ctx.flag('chapterDone') && !ctx.flag('c2Started')) await ctx.cutscene((c) => startChapter2(c));
+      },
+    },
+    {
+      // Chapter 2: the class at the door shouts for the elephant.
+      every: [6000, 9000],
+      run: async (ctx) => {
+        if (ctx.busy || !classAtDoor(ctx.state)) return;
+        shoutWant = !shoutWant;
+        await classSay(ctx, shoutWant ? t('We want the elephant!', 'Wir wollen den Elefanten!') : t('ELEPHANT!', 'ELEFANT!'));
+      },
+    },
     {
       // Bubbles rise in the fish tank.
       every: [900, 1800],
       run: async (ctx) => {
-        if (st(ctx.state) >= ST.DRUNK) return;
+        if (st(ctx.state) >= ST.DRUNK && !fishHome(ctx.state)) return;
         const b = ctx.layerObj('bubbles');
         b.setPosition(BUBBLES.x, BUBBLES.y + 12).setAlpha(0);
         await ctx.tween(b, { y: BUBBLES.y - 6, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
@@ -1266,12 +1768,16 @@ const BIG = { ...TALK, peanutBig: true };
 
 export const CLASSROOM: RoomModule = {
   room,
-  dialogs: { twiggLate, talk, title },
+  items: ITEMS,
+  icons: [{ key: 'icon-pointer', width: 64, height: 48, svg: pointerIcon() }],
+  dialogs: { twiggLate, talk, title, teacherKit, grandma2 },
   devScenes: [
     devScene('classroom', 'Classroom · arrival', 'classroom', 'door', { ...ARRIVAL, 'once:classroomIntro': false }, ['phone', 'peanutcase', 'peanuts', 'straw']),
     devScene('classroom-talk', 'Classroom · Peanut too small', 'classroom', 'door', TALK, ['phone', 'peanuts', 'straw']),
     devScene('classroom-big', 'Classroom · the talk', 'classroom', 'door', BIG, ['phone', 'peanuts']),
     devScene('classroom-finale', 'Classroom · the finale', 'classroom', 'door', { ...BIG, boardFacts: 7, talkDone: true }, ['phone', 'peanuts']),
-    devScene('classroom-end', 'Classroom · to be continued', 'classroom', 'door', { ...BIG, boardFacts: 7, talkDone: true, chapterDone: true }, ['phone', 'peanuts']),
+    devScene('classroom-end', 'Classroom · to be continued', 'classroom', 'door', { ...BIG, boardFacts: 7, talkDone: true, chapterDone: true, ...C2_FRESH }, I1),
+    devScene('c2-classroom', 'Ch2 · class at the door', 'classroom', 'door', { ...C2, ...C2_FRESH }, I1),
+    devScene('c2-classroom-pointer', 'Ch2 · pointer in hand', 'classroom', 'door', { ...C2, pointerTaken: true, ...C2_FRESH }, I2),
   ],
 };
