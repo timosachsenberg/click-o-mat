@@ -125,7 +125,8 @@ const TEXT_HOLD_KEY = 'pnc-text-hold';
 export const HOLD_STOP = 0.06;
 /** A click (or a skip key) this soon after a line appeared doesn't skip it:
  *  the second click of a double-click, or one meant for the line before,
- *  would skip a line nobody has read (Engine.canClickSkip). */
+ *  would skip a line nobody has read (Engine.canClickSkip). Nor does a click
+ *  this soon after one that skipped a line act (Engine.clickMayAct). */
 const CLICK_SKIP_GRACE_MS = 300;
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
@@ -446,6 +447,30 @@ export class Engine {
    *  and Esc's fast-forward skip at once. */
   get canClickSkip(): boolean {
     return performance.now() - this.lastLineAt >= CLICK_SKIP_GRACE_MS;
+  }
+
+  /** When a click or a skip key last dismissed a scene's or a dialog's line
+   *  (or a title card): performance.now(); clickSkipLine. */
+  private lastClickSkipAt = -Infinity;
+
+  /** What a click (or '.' / Space) does to the showing line(s): skip them,
+   *  unless the newest has only just appeared (canClickSkip). One that
+   *  dismisses something while a click would skip lines (canSkipLine: a
+   *  scene, a dialog) is noted for clickMayAct. */
+  clickSkipLine(): void {
+    if (!this.canClickSkip) return;
+    if (this.canSkipLine && this.events.listenerCount('skipLine') > 0) this.lastClickSkipAt = performance.now();
+    this.events.emit('skipLine');
+  }
+
+  /** Whether a click may act — pick a dialog choice, select a verb or an
+   *  item, walk, use a hotspot: not within CLICK_SKIP_GRACE_MS of a click or
+   *  key that skipped a scene's or a dialog's line. The second of two quick
+   *  clicks would act on what the skip just brought up (a dialog's next
+   *  choices, the room a scene's end hands back) before anyone has seen it;
+   *  such a click is used up. */
+  get clickMayAct(): boolean {
+    return performance.now() - this.lastClickSkipAt >= CLICK_SKIP_GRACE_MS;
   }
 
   /** "Director's commentary": when on, the player narrates each room's

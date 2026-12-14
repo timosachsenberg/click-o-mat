@@ -253,6 +253,118 @@ await page.waitForTimeout(50);
 check('… the skipLine event skips a line that has just appeared', !(await norbLine()).text);
 await settle();
 
+// Nor does a click right after one that skipped a line act (engine.clickMayAct):
+// the second of two quick clicks would pick a choice, select a verb or an
+// item, or walk off in what the skip just brought up — unseen. First a
+// dialog: two clicks 120 ms apart on the UI band, where the next choices
+// will appear, while the last line of a choice's answer waits.
+const choiceState = () => page.evaluate(() => {
+  const e = window.__engine;
+  return {
+    showing: e.choicesShowing,
+    used: e.state.usedChoices.filter((k) => k.startsWith('qol-quick:')),
+    line: e.roomScene.actors.get('norb').speech?.text ?? null,
+    choices: e.uiScene.choiceContainer.list.filter((o) => o.type === 'Text' && o.visible && o.text.startsWith('● '))
+      .map((o) => { const b = o.getBounds(); return { text: o.text.slice(2), x: b.centerX, y: b.centerY }; }),
+  };
+});
+const waitChoices = async () => {
+  for (const end = Date.now() + 5000; Date.now() < end; await page.waitForTimeout(50)) if ((await choiceState()).choices.length) return true;
+  return false;
+};
+const waitLine = async (text) => {
+  for (const end = Date.now() + 5000; Date.now() < end; await page.waitForTimeout(50)) if ((await norbLine()).text === text) return true;
+  return false;
+};
+/** A real click on the dialog choice `text` (a while after its choices appeared). */
+const clickChoice = async (text) => {
+  await page.waitForTimeout(400);
+  const c = (await choiceState()).choices.find((o) => o.text === text);
+  if (!c) return false;
+  await click(c.x, c.y);
+  return true;
+};
+await page.evaluate(() => {
+  const e = window.__engine;
+  e.dialogs['qol-quick'] = {
+    id: 'qol-quick',
+    start: 'root',
+    nodes: {
+      root: {
+        choices: [
+          { text: 'A first question', say: false, once: true, next: 'more', script: async (ctx) => { await ctx.playerSay('one line'); await ctx.playerSay('the last line'); } },
+          { text: 'Bye', say: false, end: true },
+        ],
+      },
+      more: {
+        choices: [
+          { text: 'A second question', say: false, once: true, script: async (ctx) => { await ctx.playerSay('an answer'); } },
+          { text: 'Bye', say: false, end: true },
+        ],
+      },
+    },
+  };
+  void e.runScript(async (ctx) => { await ctx.dialog('qol-quick'); }, '');
+});
+const firstUp = (await waitChoices()) && (await clickChoice('A first question'));
+await waitLine('one line');
+await page.evaluate(() => window.__engine.events.emit('skipLine'));
+const lastUp = await waitLine('the last line');
+await page.waitForTimeout(700);
+const band0 = (await choiceState()).choices;
+await click(87, 469); // where the first of the next choices will be
+await page.waitForTimeout(120);
+await click(87, 469);
+await page.waitForTimeout(400);
+const afterBand = await choiceState();
+check('two clicks 120 ms apart on a dialog\'s last line: the line goes, the next choices wait unpicked',
+  firstUp && lastUp && band0.length === 0 && afterBand.showing && afterBand.choices[0]?.text === 'A second question' && afterBand.choices[0].y < 480
+    && afterBand.used.join() === 'qol-quick:root:0' && afterBand.line === null,
+  JSON.stringify({ firstUp, lastUp, band0, afterBand }));
+await page.screenshot({ path: `${SHOT}/qol-04-choices-wait.png` });
+const pickedLater = await clickChoice('A second question');
+const answered = await waitLine('an answer');
+check('… a click a moment later picks one', pickedLater && answered && (await choiceState()).used.includes('qol-quick:more:0'));
+await page.evaluate(() => window.__engine.events.emit('skipLine'));
+await waitChoices();
+await clickChoice('Bye');
+await settle();
+check('… and the dialog goes on to its end', !(await page.evaluate(() => window.__engine.dialogMode || window.__engine.busy)));
+
+// A scene's last line waiting: two clicks 120 ms apart on a verb, on an
+// inventory slot (the battery), on the room's floor — the first skips the
+// line and ends the scene, the second is used up as well.
+const quickTwice = async (x, y) => {
+  await sayLocked();
+  await page.waitForTimeout(timedMs + 600);
+  const was = (await norbLine()).text === SHORT;
+  await click(x, y);
+  await page.waitForTimeout(120);
+  await click(x, y);
+  await page.waitForTimeout(400);
+  return was && !(await norbLine()).text && !(await page.evaluate(() => window.__engine.busy));
+};
+const selection = () => page.evaluate(() => ({ verb: window.__engine.selectedVerb, item: window.__engine.pendingItem }));
+const verbEnded = await quickTwice(45, 486); // "Give"
+const afterVerb = await selection();
+check('two clicks 120 ms apart on a verb at a scene\'s last line: the scene ends, no verb is selected', verbEnded && afterVerb.verb === null, JSON.stringify(afterVerb));
+await page.waitForTimeout(400);
+await click(45, 486);
+await page.waitForTimeout(200);
+check('… a click a moment later selects it', (await selection()).verb === 'give');
+await page.evaluate(() => window.__engine.setVerb(null));
+const slotEnded = await quickTwice(522, 505); // the battery's slot
+const afterSlot = await selection();
+check('… two clicks on an inventory slot: no item in hand', slotEnded && afterSlot.item === null && afterSlot.verb === null, JSON.stringify(afterSlot));
+const stood4 = await norbAt();
+const floorX = stood4.x > 400 ? 200 : 580; // bare floor, away from Norb
+const roomEnded = await quickTwice(floorX, 420);
+await page.waitForTimeout(400);
+const moved4 = await norbAt();
+check('… two clicks on the room\'s floor: Norb stays put', roomEnded && Math.hypot(moved4.x - stood4.x, moved4.y - stood4.y) < 2,
+  `(${stood4.x.toFixed(0)},${stood4.y.toFixed(0)} -> ${moved4.x.toFixed(0)},${moved4.y.toFixed(0)}, clicked x ${floorX})`);
+await settle();
+
 // A line said while the player has control (an ambient bark) keeps its timer:
 // there a click walks instead, so it would never go.
 const ambientMs = await page.evaluate(async (text) => {

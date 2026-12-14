@@ -517,14 +517,51 @@ const takeInHand = async (verbId, id) => {
   }
   throw new Error(`could not take ${id} in hand (${verbId})`);
 };
+/** Why spot(id) finds no point: the hotspot missing or hidden, or what the
+ *  room's hit test finds over it instead (and where the characters are). */
+const whyNoSpot = (id) => ev((id) => {
+  const e = window.__engine, rs = e.roomScene;
+  const hs = rs.roomDef.hotspots.find((h) => h.id === id);
+  if (!hs) return 'not in this room';
+  if (hs.visible && !hs.visible(e.state)) return 'hidden (its visible() is false)';
+  let box;
+  if (hs.actor) {
+    const a = rs.actors.get(hs.actor);
+    if (!a) return `its actor ${hs.actor} isn't here`;
+    const b = a.sprite.getBounds();
+    box = { x: b.x, y: b.y, w: b.width, h: b.height };
+  } else if (hs.rect) box = hs.rect;
+  else if (hs.polygon) {
+    const xs = hs.polygon.map((p) => p.x), ys = hs.polygon.map((p) => p.y);
+    box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  } else return 'it has no shape';
+  const hits = {};
+  for (let y = box.y + 1; y < box.y + box.h; y += 3) {
+    for (let x = box.x + 1; x < box.x + box.w; x += 3) {
+      const k = rs.hotspotAt({ x, y })?.id ?? 'nothing';
+      hits[k] = (hits[k] ?? 0) + 1;
+    }
+  }
+  const actors = [...rs.actors.values()].filter((a) => a.sprite.visible && a.x > -100).map((a) => `${a.def.id}@${Math.round(a.x)},${Math.round(a.y)}`);
+  return `the hit test over its box finds ${JSON.stringify(hits)}; characters: ${actors.join(' ')}`;
+}, id);
+/** spot(id), waiting up to 5 s for it (and, with `onScreen`, for it on
+ *  screen): a character skating past can stand in front of a small hotspot
+ *  for a moment — longer when a scene stops her there (Grandma's loop past
+ *  the oven's slit after the kitchen's intro). */
+const spotSoon = async (id, onScreen = false) => {
+  let p = null;
+  await until(async () => { p = await spot(id); return !!p && (!onScreen || p.onScreen); }, 5000, 150);
+  return p;
+};
 /** A verb, an item in hand or nothing, then a click on a hotspot. */
 const onHotspot = async (id, before, label) => {
-  const p0 = await spot(id);
-  if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label})`);
+  const p0 = await spotSoon(id);
+  if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label}): ${await whyNoSpot(id)}`);
   if (!p0.onScreen) await bringOnScreen(p0.x);
   await clickRoom(async () => {
-    const p = await spot(id);
-    if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label})`);
+    const p = await spotSoon(id, true);
+    if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label}): ${p ? `its best point is at ${Math.round(p.x)},${Math.round(p.y)}` : await whyNoSpot(id)}`);
     return p;
   }, label, before);
 };

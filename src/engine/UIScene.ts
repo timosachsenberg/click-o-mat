@@ -225,7 +225,7 @@ export class UIScene extends Phaser.Scene {
         .setStrokeStyle(2, 0x4a4370)
         .setInteractive({ useHandCursor: true });
       frame.on('pointerdown', () => {
-        if (engine.busy || engine.dialogMode || engine.menuOpen) return;
+        if (engine.busy || engine.dialogMode || engine.menuOpen || !engine.clickMayAct) return;
         void engine.switchTo(id);
       });
       this.partyBar.add(frame);
@@ -820,9 +820,11 @@ export class UIScene extends Phaser.Scene {
    *  swallow the click, so the room never sees it). The keys ('.', Space)
    *  skip lines while the player has control too — background chatter — as
    *  they never walk or act. Neither skips a line that has only just
-   *  appeared (engine.canClickSkip: a double-click, a key pressed twice). */
+   *  appeared (engine.clickSkipLine: a double-click, a key pressed twice);
+   *  and a click right after one that skipped a line doesn't act
+   *  (engine.clickMayAct: the verbs, the slots, the choices). */
   private skipLine(fromKey = false): void {
-    if (!engine.menuOpen && (engine.canSkipLine || fromKey) && engine.canClickSkip) engine.events.emit('skipLine');
+    if (!engine.menuOpen && (engine.canSkipLine || fromKey)) engine.clickSkipLine();
   }
 
   private toggleDifficulty(): void {
@@ -878,6 +880,7 @@ export class UIScene extends Phaser.Scene {
       t.on('pointerdown', () => {
         if (engine.menuOpen) return;
         if (engine.busy || engine.dialogMode) return this.skipLine();
+        if (!engine.clickMayAct) return;
         engine.setVerb(engine.selectedVerb === verb ? null : verb);
       });
       this.verbTexts.set(verb, t);
@@ -978,6 +981,7 @@ export class UIScene extends Phaser.Scene {
   private onSlotClick(slotIndex: number, pointer?: Phaser.Input.Pointer): void {
     if (engine.menuOpen) return;
     if (engine.busy || engine.dialogMode) return this.skipLine();
+    if (!engine.clickMayAct) return;
     const itemId = this.invSlots[slotIndex].itemId;
     if (!itemId) return;
     const item = engine.items[itemId];
@@ -1060,8 +1064,10 @@ export class UIScene extends Phaser.Scene {
     return new Promise<number>((resolve) => {
       this.choiceResolve = resolve;
 
+      // (Not right after a click that skipped the line before them: the
+      // second of two quick clicks would pick a choice nobody has read.)
       const pick = (index: number) => {
-        if (!this.choiceResolve || engine.menuOpen) return;
+        if (!this.choiceResolve || engine.menuOpen || !engine.clickMayAct) return;
         const r = this.choiceResolve;
         this.choiceResolve = null;
         engine.choicesShowing = false;

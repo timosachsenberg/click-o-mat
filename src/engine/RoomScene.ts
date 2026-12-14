@@ -597,12 +597,12 @@ export class RoomScene extends Phaser.Scene {
       // UI band: its buttons are UIScene's. A click on its bare parts (all
       // of it while a dialog line plays) skips the showing line, like one on
       // the room — a line waiting for a click must never be stuck. (Not one
-      // that has only just appeared: engine.canClickSkip.)
-      if (engine.canSkipLine && engine.canClickSkip) engine.events.emit('skipLine');
+      // that has only just appeared: engine.clickSkipLine.)
+      if (engine.canSkipLine) engine.clickSkipLine();
       return;
     }
     if (engine.dialogMode) {
-      if (engine.canClickSkip) engine.events.emit('skipLine');
+      engine.clickSkipLine();
       return;
     }
     // Double-click while the player is auto-walking: break into a run
@@ -619,17 +619,20 @@ export class RoomScene extends Phaser.Scene {
       return;
     }
 
+    if (engine.busy && !engine.interruptible) {
+      // Skip the showing line — unless it has only just appeared (the
+      // second click of a double-click): the click is used up either way.
+      engine.clickSkipLine();
+      return;
+    }
+    // The second of two quick clicks whose first skipped a scene's last line
+    // is used up too: it would walk off or act in the room the scene's end
+    // has only just handed back (engine.clickMayAct).
+    if (!engine.clickMayAct) return;
     if (engine.busy) {
-      if (engine.interruptible) {
-        // Cancel the auto-walk phase of the current interaction...
-        this.player?.stop();
-        engine.interruptible = false;
-      } else {
-        // Skip the showing line — unless it has only just appeared (the
-        // second click of a double-click): the click is used up either way.
-        if (engine.canClickSkip) engine.events.emit('skipLine');
-        return;
-      }
+      // Cancel the auto-walk phase of the current interaction...
+      this.player?.stop();
+      engine.interruptible = false;
     }
 
     // Screen → world: in scrolling rooms the camera offsets everything.

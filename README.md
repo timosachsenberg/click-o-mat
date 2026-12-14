@@ -111,7 +111,7 @@ Phaser's own WebGL-first detection.
 | Reveal hotspots | Hold **Tab** — name labels over everything interactive on screen |
 | Use / combine items | **Click an inventory item** to arm it, then click a hotspot ("Use X with…") or another item (combine); **right-click an item** to look at it; **mouse wheel** pages the inventory |
 | Choose a dialog line | **Click** the line; long menus paginate (**"▾ More choices"** or mouse wheel) |
-| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line, and a click or key in a line's first 0.3 s doesn't skip it, so a double-click skips one line) |
+| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line, and a click or key in a line's first 0.3 s doesn't skip it, so a double-click skips one line — and a click within 0.3 s of one that skipped a line doesn't act, so it can't pick a choice or walk off unseen) |
 | Text waits for a click | Drag the **text speed** slider all the way left, onto its **▼** stop: a scene's lines stay up until skipped, a **▼** blinks beside them |
 | Quick save / load | **F5** / **F9** (the QUICK slot) |
 | Save slots | **⚙ options menu**: 4 slots showing room + time; Save/Load/✕ per slot, with inline confirmation before overwriting or deleting |
@@ -838,7 +838,12 @@ export const CONTENT: GameContent = {
   dialog, Esc doesn't skip, a click or **.** / Space does). A click or key
   within 0.3 s of a line appearing doesn't skip it, but is used up
   (`engine.canClickSkip`): the second click of a double-click would skip a
-  line nobody has read. Once the line is said the speaker stops talking and
+  line nobody has read. Nor does a click within 0.3 s of one (or of **.** /
+  Space) that skipped a scene's or a dialog's line act — pick a choice,
+  select a verb or an item, walk, use a hotspot (`engine.clickMayAct`): it
+  would act on what the skip just brought up, a dialog's next choices or
+  the room a scene's end hands back, before anyone has seen it; it is used
+  up too. Once the line is said the speaker stops talking and
   a small **▼** blinks beside it (or its translation). Lines said while the player
   has control (a line during the walk to a hotspot) and an ambient's lines
   keep their timer — that of the slowest timed speed, the one at 6% — and a
