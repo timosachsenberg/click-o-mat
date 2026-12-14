@@ -109,9 +109,11 @@ export const KIT_POSES = {
   idle: { frames: 8, frameRate: 4 }, // breathing, a glance (3–4), a blink (6)
   walk: { frames: 8, frameRate: 13 }, // quick and bouncy
   talk: { frames: 4, frameRate: 8 },
-  // On tiptoe, both arms stretched up: the hands open (0), then closed,
-  // holding on (1). Always played with a duration (`animate(..., 300)`).
-  reach: { frames: 2, frameRate: 4 },
+  // On tiptoe, her right arm stretched up above her curls: the hand open
+  // (0), then closed, holding on (1); nothing else changes, so a held loop
+  // (F3) only opens and closes the hand. 6 fps: `animate(..., 300)` shows
+  // open, then closed. Always played with a duration but for F3.
+  reach: { frames: 2, frameRate: 6 },
 };
 
 /** Kit on the phone (Grandpa's call in the finale): listening (`phone`:
@@ -195,8 +197,8 @@ function sideRig(pose: KitPose, f: number): KitRig {
   };
 }
 
-function frontRig(pose: KitPose, f: number): KitRig {
-  if (pose === 'reach') return reachFrontRig(f);
+function frontRig(pose: KitPose, f: number, back = false): KitRig {
+  if (pose === 'reach') return reachFrontRig(f, back);
   const walking = pose === 'walk';
   const ph = (f / 8) * TAU;
   const hipY = ANK - THIGH - SHIN + 0.6 - (walking ? 2.4 * Math.abs(Math.sin(ph)) : 0);
@@ -237,27 +239,36 @@ function frontRig(pose: KitPose, f: number): KitRig {
   };
 }
 
-// ---- reach: on tiptoe, both arms up ------------------------------------------------------
+// ---- reach: on tiptoe, her right arm up ---------------------------------------------------
 
 /** Heels off the floor on tiptoe (px). */
 const TIPTOE = 3.4;
 /** Raised high, the too-big sleeve slides back: the blazer's forearm is
- *  this much shorter, and shirt cuff and bare wrist show beyond it. */
+ *  this much shorter, and shirt cuff and bare forearm show beyond it — a
+ *  cartoon stretch, long enough to put the hand above her curls. */
 const REACH_SLEEVE = 8.6;
-const REACH_WRIST = 12;
+const REACH_WRIST = 27;
 
 /** The arm from the shoulder at angles from straight down (`step`): upper
  *  arm `a`, forearm `b`; the sleeve ends REACH_SLEEVE along the forearm, the
- *  bare wrist goes on to REACH_WRIST beyond it. */
-function raisedArm(shoulder: Pt, a: number, b: number, grip: 'open' | 'fist', wrist = REACH_WRIST): KitArm {
+ *  bare forearm goes on REACH_WRIST beyond it. */
+function raisedArm(shoulder: Pt, a: number, b: number, grip: 'open' | 'fist'): KitArm {
   const elbow = step(shoulder, UARM, a);
   const hand = step(elbow, REACH_SLEEVE, b);
-  return { shoulder, elbow, hand, wrist: step(hand, wrist, b), grip };
+  return { shoulder, elbow, hand, wrist: step(hand, REACH_WRIST, b), grip };
 }
 
-/** From the front (and back): stretched up on tiptoe, the arms up in a V
- *  past her curls, the hands open, then closing on what they reach. */
-function reachFrontRig(f: number): KitRig {
+/** The other arm, hanging at her side, a little out for balance. */
+function balanceArm(shoulder: Pt, side: number): KitArm {
+  const elbow: Pt = [shoulder[0] + side * 3, shoulder[1] + 10.4];
+  return { shoulder, elbow, hand: [elbow[0] + side * 1.4, elbow[1] + 9.7] };
+}
+
+/** From the front (and back): stretched up on tiptoe, looking up, her right
+ *  arm (screen left from the front, screen right from behind) up past her
+ *  curls — the elbow out to clear her face, the forearm straight up, the
+ *  hand open, then closed on what it reaches. The left arm hangs. */
+function reachFrontRig(f: number, back: boolean): KitRig {
   const hipY = ANK - TIPTOE - THIGH - SHIN + 0.3;
   const legs = [-1, 1].map((side) => {
     const hip: Pt = [CX + side * 4.3, hipY];
@@ -265,16 +276,21 @@ function reachFrontRig(f: number): KitRig {
     const knee: Pt = [(hip[0] + ankle[0]) / 2 + side * 0.2, (hip[1] + ankle[1]) / 2];
     return { hip, knee, ankle, footRot: 0, lift: 0 };
   });
-  // Shoulders hunched up to the ears; the hands climb a little on frame 1.
   const sy = hipY - 24;
+  const up = back ? 1 : -1; // the raised arm's screen side
   const grip = f ? 'fist' : 'open';
-  const arms = [-1, 1].map((side) => raisedArm([CX + side * 11.8, sy - 0.4], Math.PI - side * 0.36, Math.PI - side * 0.24, grip, REACH_WRIST + f * 0.8));
-  return { hipY, legs, arms, headDy: 0.6, tilt: 0, breath: 0, mouth: f ? 'ee' : 'o', blink: false, look: 0, lookUp: 1, tiptoe: TIPTOE, hairDy: f ? -0.4 : 0, sway: 0 };
+  const arms = [-1, 1].map((side) =>
+    side === up
+      ? // The shoulder hunched up towards the ear.
+        raisedArm([CX + side * 11.8, sy - 2.6], Math.PI - side * 0.5, Math.PI - side * 0.1, grip)
+      : balanceArm([CX + side * 12.2, sy + 2], side)
+  );
+  return { hipY, legs, arms, headDy: 0.6, tilt: -up * 2, breath: 0, mouth: 'o', blink: false, look: 0, lookUp: 1, tiptoe: TIPTOE, hairDy: 0, sway: 0 };
 }
 
-/** In profile: on tiptoe, craning her neck and looking up; the far arm up
- *  and forward (its hand shows above her forehead), the near one up past her
- *  ear, behind her eye. */
+/** In profile: on tiptoe, craning her neck and looking up; the near arm
+ *  straight up past her ear (behind her eye) and a little forward, the hand
+ *  above her curls; the far arm hangs behind her. */
 function reachSideRig(f: number): KitRig {
   const lift = TIPTOE;
   const hipY = ANK - lift - THIGH - SHIN + 0.4;
@@ -289,18 +305,20 @@ function reachSideRig(f: number): KitRig {
   });
   const sy = hipY - 24;
   const grip = f ? 'fist' : 'open';
-  const arms = [
-    raisedArm([CX, sy - 2.6], Math.PI - 0.66, Math.PI - 0.56, grip, REACH_WRIST + f * 0.8),
-    raisedArm([CX + 1, sy - 1.6], Math.PI + 0.1, Math.PI - 0.2, grip, REACH_WRIST + 2.4 + f * 0.8),
+  const far: Pt = [CX - 1, sy + 1.5];
+  const farElbow = step(far, UARM, 0.08);
+  const arms: KitArm[] = [
+    { shoulder: far, elbow: farElbow, hand: step(farElbow, FARM, 0.22) },
+    raisedArm([CX + 1, sy - 2.6], Math.PI - 0.06, Math.PI - 0.16, grip),
   ];
-  return { hipY, legs, arms, headDy: 0.6, headDx: 2, tilt: -8, breath: 0, mouth: f ? 'ee' : 'o', blink: false, look: 0, lookUp: 1, tiptoe: lift, hairDy: f ? -0.4 : 0, sway: 0 };
+  return { hipY, legs, arms, headDy: 0.6, headDx: 2, tilt: -8, breath: 0, mouth: 'o', blink: false, look: 0, lookUp: 1, tiptoe: lift, hairDy: 0, sway: 0 };
 }
 
 /** Where something held up in `reach` sits (the top of the closed hand,
  *  frame 1): px from her feet (the frame's bottom centre) at scale 1, per
- *  variant — from the front and back the screen-right hand, in profile the
- *  forward one. Multiply by the sprite's scale, and mirror x when she faces
- *  left (e.g. Number Seven on her hand in F3). */
+ *  variant — the raised hand: screen left from the front, screen right from
+ *  behind, in profile the near one. Multiply by the sprite's scale, and
+ *  mirror x when she faces left (e.g. Number Seven on her hand in F3). */
 export const KIT_REACH_HAND: Record<ActorVariant, Pt> = (() => {
   const top = (a: KitArm): Pt => {
     const w = a.wrist ?? a.hand;
@@ -308,8 +326,8 @@ export const KIT_REACH_HAND: Record<ActorVariant, Pt> = (() => {
     const k = 2.6 + 4.6;
     return [Math.round((w[0] + ((w[0] - a.hand[0]) / l) * k - KIT_W / 2) * 10) / 10, Math.round((w[1] + ((w[1] - a.hand[1]) / l) * k - KIT_H) * 10) / 10];
   };
-  const fr = reachFrontRig(1);
-  return { front: top(fr.arms[1]), back: top(fr.arms[1]), side: top(reachSideRig(1).arms[0]) };
+  const raised = (r: KitRig) => r.arms.find((a) => a.wrist)!;
+  return { front: top(raised(reachFrontRig(1, false))), back: top(raised(reachFrontRig(1, true))), side: top(raised(reachSideRig(1))) };
 })();
 
 // ---- the hair cloud ---------------------------------------------------------------------
@@ -1067,13 +1085,14 @@ function kitFront(o: KitOpts, r: KitRig, back: boolean, phone = false): string {
   s.push(limb([[CX, T - 4], [CX, T + 1]], 7, [back ? C.skin : C.skinShade]));
   s.push(blazerFront(o, r, back));
   if (o.scarf) s.push(scarfFront(r, back));
-  // Arms raised high (`reach`) go up past her curls: from behind they are
-  // drawn over the hair, so the hands show.
-  const raised = !!r.arms[0].wrist;
+  // An arm raised high (`reach`) goes up past her curls: from behind it is
+  // drawn over the hair, so the hand shows; the hanging one goes under it.
+  const raised = r.arms.find((a) => a.wrist);
   if (raised && back) {
+    for (const a of r.arms) if (a !== raised) s.push(arm(a));
     if (o.scarf) s.push(scarfOver(r, back));
     s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_BACK, true), `rotate(${(-r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
-    s.push(arm(r.arms[0]), arm(r.arms[1]));
+    s.push(arm(raised));
     return s.join('');
   }
   s.push(arm(r.arms[0]));
@@ -1125,7 +1144,7 @@ function kitDraw(o: KitOpts) {
     const phone = pose in KIT_PHONE_POSES;
     const p: KitPose = pose === 'walk' || pose === 'talk' || pose === 'reach' ? pose : pose === 'phonetalk' ? 'talk' : 'idle';
     const fr = pose === 'phone' ? f * 2 : f;
-    return variant === 'side' ? kitSide(o, sideRig(p, fr), phone) : kitFront(o, frontRig(p, fr), variant === 'back', phone);
+    return variant === 'side' ? kitSide(o, sideRig(p, fr), phone) : kitFront(o, frontRig(p, fr, variant === 'back'), variant === 'back', phone);
   };
 }
 

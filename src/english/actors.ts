@@ -1,6 +1,7 @@
 import { engine } from '../engine/Engine';
 import type { ActorDef } from '../engine/types';
 import { KIT_BASE_SCALE } from './art/cast/kit';
+import { MOUSE_ROOM } from './art/cast/wanda';
 import { t } from './lang';
 
 /**
@@ -91,10 +92,10 @@ export const ACTORS: Record<string, ActorDef> = {
       if (s?.getFlag('c2Started')) return s.getFlag('mouseOff') ? 'wanda' : 'wanda-mouse';
       return s?.getFlag('strawTaken') ? 'wanda' : 'wanda-sit';   // chapter 1, unchanged
     },
-    /** `wanda-mouse` is 16 px taller (MOUSE_ROOM in art/cast/wanda.ts: the
-     *  mouse on her head), so her lines start where they always do. */
+    /** `wanda-mouse` is MOUSE_ROOM (16) px taller (the mouse on her head),
+     *  so her lines start where they always do. */
     get headroom() {
-      return this.textureSet === 'wanda-mouse' ? 16 : 0;
+      return this.textureSet === 'wanda-mouse' ? MOUSE_ROOM : 0;
     },
     baseScale: 0.88,
   },

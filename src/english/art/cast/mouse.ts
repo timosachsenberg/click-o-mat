@@ -45,7 +45,10 @@ const M = {
 };
 
 const K = 0.5;
-const LW = 1.15;
+/** The ink line width factor of every stroke. `mouseRider()` thickens it
+ *  while it draws (he is drawn smaller on Wanda's head), then resets it. */
+const LW_BASE = 1.15;
+let LW = LW_BASE;
 const W = 64;
 const H = 34;
 const GY = 32;
@@ -751,8 +754,10 @@ function riderBack(fr: MouseFrame, turn: Turn, w: number): string {
  *  idle (8 frames) — his tail swings, he sniffs, flicks an ear, blinks;
  *  walk (8) — he bobs a beat behind her steps, ears flapping; talk (4) —
  *  he looks about, ahead and to both sides. The markup is in his own design
- *  units with his seat at 0 0 (scale and place it on her head); no ids. */
-export function mouseRider(variant: ActorVariant, pose: string, f: number): string {
+ *  units with his seat at 0 0 (scale and place it on her head); no ids.
+ *  `lw` multiplies his ink lines: drawn smaller than the `mouse` actor, he
+ *  needs bolder lines to match it (and Wanda's) on screen. */
+export function mouseRider(variant: ActorVariant, pose: string, f: number, lw = 1): string {
   const fr = base();
   let turn: Turn = 'ahead';
   let w = 0;
@@ -785,7 +790,12 @@ export function mouseRider(variant: ActorVariant, pose: string, f: number): stri
     w = Math.sin((f / 8) * Math.PI * 2);
   }
   const v = viewOf(variant);
-  return v === 'side' ? riderSide(fr, turn, w) : v === 'back' ? riderBack(fr, turn, w) : riderFront(fr, turn, w);
+  LW = LW_BASE * lw;
+  try {
+    return v === 'side' ? riderSide(fr, turn, w) : v === 'back' ? riderBack(fr, turn, w) : riderFront(fr, turn, w);
+  } finally {
+    LW = LW_BASE;
+  }
 }
 
 // ---- the asset --------------------------------------------------------------------------

@@ -47,8 +47,12 @@ const torsoLen = (p: WPose): number => TORSO * (p.sit ? SIT_SLUMP : 1);
 /** `wanda-mouse`: the extra frame height above her head for the mouse. */
 export const MOUSE_ROOM = 16;
 /** Number Seven's size on her head: frame px per mouse design unit (his ears
- *  span about a third of her head's width). */
-const MOUSE_K = 0.36;
+ *  span a little less than half her head's width). Chapter 1 draws him at
+ *  about 0.56 of her frame units (the `mouse` actor, the lap mouse in the
+ *  classroom); a bit smaller here, so he sits on her head, not over it. */
+const MOUSE_K = 0.42;
+/** His ink lines, thickened to match the `mouse` actor's at this size. */
+const MOUSE_LW = 1.3;
 /** Where he sits, in head units (before HEAD_K), per view: on top of her
  *  head, between the plaits. */
 const MOUSE_SEAT: Record<View, Pt> = { front: [0, -19.4], side: [-2.2, -19], back: [0, -20.4] };
@@ -733,7 +737,7 @@ function legsFront(p: WPose, back: boolean): string {
  *  carries him along with every bob and tilt). */
 function rider(view: View, pose: string, f: number): string {
   const [x, y] = MOUSE_SEAT[view];
-  return group(mouseRider(view, pose, f), `translate(${x} ${y}) scale(${r1((MOUSE_K / HEAD_K) * 1000) / 1000})`);
+  return group(mouseRider(view, pose, f, MOUSE_LW), `translate(${x} ${y}) scale(${r1((MOUSE_K / HEAD_K) * 1000) / 1000})`);
 }
 
 function drawFront(p: WPose, back: boolean, id: (n: string) => string, mouse = ''): string {
@@ -815,6 +819,8 @@ function render(key: string, sit: boolean, withMouse = false) {
 
 const STAND_POSES = { idle: { frames: 8, frameRate: 5 }, walk: { frames: 8, frameRate: 10 }, talk: { frames: 4, frameRate: 7 } };
 
+/** Keep the order: art/classroom.ts draws seated Wanda (`wandaInRoom`) from
+ *  `WANDA_CAST[1]`, so `wanda-sit` stays second and new sets go at the end. */
 export const WANDA_CAST: SvgActorAsset[] = [
   {
     key: 'wanda',
@@ -824,17 +830,17 @@ export const WANDA_CAST: SvgActorAsset[] = [
     draw: render('wanda', false),
   },
   {
-    key: 'wanda-mouse',
-    width: W,
-    height: H + MOUSE_ROOM,
-    poses: STAND_POSES,
-    draw: render('wanda-mouse', false, true),
-  },
-  {
     key: 'wanda-sit',
     width: W,
     height: H_SIT,
     poses: { idle: { frames: 8, frameRate: 7 }, walk: { frames: 8, frameRate: 7 }, talk: { frames: 4, frameRate: 7 }, sip: { frames: 2, frameRate: 3 } },
     draw: render('wanda-sit', true),
+  },
+  {
+    key: 'wanda-mouse',
+    width: W,
+    height: H + MOUSE_ROOM,
+    poses: STAND_POSES,
+    draw: render('wanda-mouse', false, true),
   },
 ];
