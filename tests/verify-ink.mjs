@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle, skipLine } from './helpers.mjs';
+import { makeSettle, skipLine, untilClickMayAct } from './helpers.mjs';
 
 // The engine-demo suites run the demo (the page's other game is the adventure).
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173/?game=demo';
@@ -43,6 +43,7 @@ const pick = async (substr) => {
   if (!list) throw new Error(`no choices appeared for "${substr}"`);
   const target = list.find((c) => c.text.includes(substr));
   if (!target) throw new Error(`choice "${substr}" not offered; got: ${list.map((c) => c.text).join(' | ')}`);
+  await untilClickMayAct(page); // (choices take no click in their first 0.3 s)
   await click(target.x, target.y);
   await page.waitForTimeout(300);
   return list.map((c) => c.text);

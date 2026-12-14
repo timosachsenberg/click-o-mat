@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle } from './helpers.mjs';
+import { makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!" — the English adventure for beginners: the title-screen
 // picker (SPIEL · ENGLISH · DEMO), the English UI, the German help (the DE
@@ -619,6 +619,7 @@ const pick = async (text) => {
   await ev(() => window.__engine.uiScene.choiceContainer.list.forEach((o) => (o.__picked = true)));
   const gone = () => ev(() => !window.__engine.choicesShowing || !window.__engine.uiScene.choiceContainer.list.some((o) => o.__picked && o.visible));
   for (let k = 0; k < 3 && !(await gone()); k++) {
+    await untilClickMayAct(page); // (choices take no click in their first 0.3 s)
     await click(c.x, c.y);
     await until(gone, 2500, 100);
   }

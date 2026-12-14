@@ -224,8 +224,12 @@ export class UIScene extends Phaser.Scene {
         .setOrigin(0)
         .setStrokeStyle(2, 0x4a4370)
         .setInteractive({ useHandCursor: true });
+      // In the room's corner: during a scene or a dialog a click on it skips
+      // the showing line, like one on the room around it.
       frame.on('pointerdown', () => {
-        if (engine.busy || engine.dialogMode || engine.menuOpen || !engine.clickMayAct) return;
+        if (engine.menuOpen) return;
+        if (engine.busy || engine.dialogMode) return this.skipLine();
+        if (!engine.clickMayAct) return;
         void engine.switchTo(id);
       });
       this.partyBar.add(frame);
@@ -821,8 +825,8 @@ export class UIScene extends Phaser.Scene {
    *  skip lines while the player has control too — background chatter — as
    *  they never walk or act. Neither skips a line that has only just
    *  appeared (engine.clickSkipLine: a double-click, a key pressed twice);
-   *  and a click right after one that skipped a line doesn't act
-   *  (engine.clickMayAct: the verbs, the slots, the choices). */
+   *  and a click right after a line went doesn't act (engine.clickMayAct:
+   *  the verbs, the slots, the portraits, the choices). */
   private skipLine(fromKey = false): void {
     if (!engine.menuOpen && (engine.canSkipLine || fromKey)) engine.clickSkipLine();
   }
@@ -1052,6 +1056,10 @@ export class UIScene extends Phaser.Scene {
     this.choiceContainer.setVisible(true);
     engine.choicesShowing = true;
     engine.skipping = false; // a fast-forward always stops at a choice
+    // Not picked by a click this soon, however they came up (a line skipped
+    // or timed out, a choice without a line): it was meant for what was
+    // there before, or is the second of a double-click (engine.clickMayAct).
+    engine.guardClicks();
 
     const GAP = 5;
     /** How far a choice's translation tucks up under it (into the line's
@@ -1064,10 +1072,20 @@ export class UIScene extends Phaser.Scene {
     return new Promise<number>((resolve) => {
       this.choiceResolve = resolve;
 
-      // (Not right after a click that skipped the line before them: the
-      // second of two quick clicks would pick a choice nobody has read.)
       const pick = (index: number) => {
-        if (!this.choiceResolve || engine.menuOpen || !engine.clickMayAct) return;
+        if (!this.choiceResolve || engine.menuOpen) return;
+        // Not within 0.3 s of the choices coming up (engine.clickMayAct): a
+        // click then would pick one nobody has read. Such a click starts
+        // that wait anew, so a burst of clicks (skipping the lines before)
+        // picks nothing until it pauses.
+        if (!engine.clickMayAct) {
+          engine.guardClicks();
+          return;
+        }
+        // Nor does a second click right after the pick act on what comes
+        // up under the pointer (the verbs, once a choice ends the dialog
+        // without a line).
+        engine.guardClicks();
         const r = this.choiceResolve;
         this.choiceResolve = null;
         engine.choicesShowing = false;

@@ -126,7 +126,8 @@ export const HOLD_STOP = 0.06;
 /** A click (or a skip key) this soon after a line appeared doesn't skip it:
  *  the second click of a double-click, or one meant for the line before,
  *  would skip a line nobody has read (Engine.canClickSkip). Nor does a click
- *  this soon after one that skipped a line act (Engine.clickMayAct). */
+ *  this soon after what it would act on has only just come up act
+ *  (Engine.clickMayAct). */
 const CLICK_SKIP_GRACE_MS = 300;
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
@@ -449,28 +450,40 @@ export class Engine {
     return performance.now() - this.lastLineAt >= CLICK_SKIP_GRACE_MS;
   }
 
-  /** When a click or a skip key last dismissed a scene's or a dialog's line
-   *  (or a title card): performance.now(); clickSkipLine. */
-  private lastClickSkipAt = -Infinity;
+  /** When what a click would act on last came up: performance.now();
+   *  guardClicks. */
+  private clickGuardAt = -Infinity;
+
+  /** Note that what a click would act on has only just come up, so a click
+   *  in the next CLICK_SKIP_GRACE_MS doesn't act (clickMayAct): a scene's or
+   *  a dialog's line (or a title card) went — skipped by a click or a key
+   *  (clickSkipLine) or by itself (Actor), handing the click on to what
+   *  comes next, the next choices or the room a scene's end hands back —;
+   *  dialog choices came up, or one was picked; or a click on choices was
+   *  refused for this (UIScene.presentChoices: a burst of clicks picks
+   *  nothing until it pauses). */
+  guardClicks(): void {
+    this.clickGuardAt = performance.now();
+  }
 
   /** What a click (or '.' / Space) does to the showing line(s): skip them,
    *  unless the newest has only just appeared (canClickSkip). One that
    *  dismisses something while a click would skip lines (canSkipLine: a
-   *  scene, a dialog) is noted for clickMayAct. */
+   *  scene, a dialog) guards the clicks after it (guardClicks). */
   clickSkipLine(): void {
     if (!this.canClickSkip) return;
-    if (this.canSkipLine && this.events.listenerCount('skipLine') > 0) this.lastClickSkipAt = performance.now();
+    if (this.canSkipLine && this.events.listenerCount('skipLine') > 0) this.guardClicks();
     this.events.emit('skipLine');
   }
 
   /** Whether a click may act — pick a dialog choice, select a verb or an
-   *  item, walk, use a hotspot: not within CLICK_SKIP_GRACE_MS of a click or
-   *  key that skipped a scene's or a dialog's line. The second of two quick
-   *  clicks would act on what the skip just brought up (a dialog's next
-   *  choices, the room a scene's end hands back) before anyone has seen it;
+   *  item, switch characters, walk, use a hotspot: not within
+   *  CLICK_SKIP_GRACE_MS of what it would act on coming up (guardClicks).
+   *  A click meant for the line before (a moment after it timed out) or the
+   *  second of two quick clicks would act on it before anyone has seen it;
    *  such a click is used up. */
   get clickMayAct(): boolean {
-    return performance.now() - this.lastClickSkipAt >= CLICK_SKIP_GRACE_MS;
+    return performance.now() - this.clickGuardAt >= CLICK_SKIP_GRACE_MS;
   }
 
   /** "Director's commentary": when on, the player narrates each room's

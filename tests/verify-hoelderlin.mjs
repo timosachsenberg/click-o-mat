@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle } from './helpers.mjs';
+import { makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // "Folge dem Bass" — inside the Hölderlinturm: out of the Picasso, past the
 // Epplehaus onto the Neckarbrücke, along the promenade to the tower and in
@@ -83,6 +83,7 @@ const pick = async (prefix) => {
     c = more.find((l) => l.text.startsWith(prefix));
   }
   if (!c) throw new Error(`no choice "${prefix}" in: ${list.map((l) => l.text).join(' | ')}`);
+  await untilClickMayAct(page); // (choices take no click in their first 0.3 s)
   await click(c.x, c.y);
   await page.waitForTimeout(200);
   if (await ev(() => window.__engine.choicesShowing)) {

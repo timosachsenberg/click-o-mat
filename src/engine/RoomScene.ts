@@ -625,7 +625,8 @@ export class RoomScene extends Phaser.Scene {
       engine.clickSkipLine();
       return;
     }
-    // The second of two quick clicks whose first skipped a scene's last line
+    // A click right after a scene's last line went (skipped by the first of
+    // two quick clicks, or by itself a moment before a click meant for it)
     // is used up too: it would walk off or act in the room the scene's end
     // has only just handed back (engine.clickMayAct).
     if (!engine.clickMayAct) return;

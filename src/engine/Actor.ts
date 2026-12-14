@@ -362,6 +362,11 @@ export class Actor {
   private speechTimeUp(): void {
     this.speechTimer = null;
     if (!(engine.holdLines && this.speechHoldable && engine.canSkipLine)) {
+      // A scene's or a dialog's line going by itself hands the click on to
+      // what comes next (the next choices, the room a scene's end hands
+      // back): a click meant for the line, a moment late, mustn't act on
+      // that unseen (engine.clickMayAct).
+      if (this.speechHoldable && engine.canSkipLine) engine.guardClicks();
       this.dismissSpeech();
       return;
     }
@@ -546,7 +551,9 @@ export class Actor {
     if (this.speechHeld && !engine.canSkipLine) {
       // The player got control back (a line nobody waited for, outliving its
       // scene): a click wouldn't skip it any more, so it goes — its time was
-      // up already.
+      // up already. A click meant for it, a moment late, mustn't act in the
+      // room handed back (engine.clickMayAct).
+      engine.guardClicks();
       this.dismissSpeech();
       return;
     }

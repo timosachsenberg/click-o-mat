@@ -111,7 +111,7 @@ Phaser's own WebGL-first detection.
 | Reveal hotspots | Hold **Tab** — name labels over everything interactive on screen |
 | Use / combine items | **Click an inventory item** to arm it, then click a hotspot ("Use X with…") or another item (combine); **right-click an item** to look at it; **mouse wheel** pages the inventory |
 | Choose a dialog line | **Click** the line; long menus paginate (**"▾ More choices"** or mouse wheel) |
-| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line, and a click or key in a line's first 0.3 s doesn't skip it, so a double-click skips one line — and a click within 0.3 s of one that skipped a line doesn't act, so it can't pick a choice or walk off unseen) |
+| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line, and a click or key in a line's first 0.3 s doesn't skip it, so a double-click skips one line — and a click within 0.3 s of a line going, skipped or timed out, doesn't act, nor does one in dialog choices' first 0.3 s or right after a pick, so it can't pick a choice or walk off unseen) |
 | Text waits for a click | Drag the **text speed** slider all the way left, onto its **▼** stop: a scene's lines stay up until skipped, a **▼** blinks beside them |
 | Quick save / load | **F5** / **F9** (the QUICK slot) |
 | Save slots | **⚙ options menu**: 4 slots showing room + time; Save/Load/✕ per slot, with inline confirmation before overwriting or deleting |
@@ -831,27 +831,32 @@ export const CONTENT: GameContent = {
   or one below 6% loads as the slowest timed speed). A **▼** marks the stop
   left of the track and blinks while it is set, the slider's label changes
   (`UIStrings.textSpeedHold`), and entering or leaving it shows a toast
-  (`UIStrings.holdToast`). At the stop, a line said while the player can't
-  act — during a scene or a dialog, the very times a click skips a line
+  (`UIStrings.holdToast`). At the stop, a line said while the player can't act
+  — during a scene or a dialog, the very times a click skips a line
   (`engine.canSkipLine`) — stays up until it is skipped: a click on the room
-  or the UI band, **.** or Space, or Esc's fast-forward (in a scene; in a
-  dialog, Esc doesn't skip, a click or **.** / Space does). A click or key
-  within 0.3 s of a line appearing doesn't skip it, but is used up
-  (`engine.canClickSkip`): the second click of a double-click would skip a
-  line nobody has read. Nor does a click within 0.3 s of one (or of **.** /
-  Space) that skipped a scene's or a dialog's line act — pick a choice,
-  select a verb or an item, walk, use a hotspot (`engine.clickMayAct`): it
-  would act on what the skip just brought up, a dialog's next choices or
-  the room a scene's end hands back, before anyone has seen it; it is used
-  up too. Once the line is said the speaker stops talking and
-  a small **▼** blinks beside it (or its translation). Lines said while the player
-  has control (a line during the walk to a hotspot) and an ambient's lines
-  keep their timer — that of the slowest timed speed, the one at 6% — and a
-  waiting line whose scene ended without it goes at once. Moving the slider
-  re-times the lines on screen at once, also while it is dragged: a line
-  still running gets its time at the new speed, less what it has been up; a
-  line waiting at the stop, when the slider leaves it, its full time at the
-  new speed from then on.
+  (the party portraits in its corner too) or the UI band, **.** or Space, or
+  Esc's fast-forward (in a scene; in a dialog, Esc doesn't skip, a click or
+  **.** / Space does). A click or key within 0.3 s of a line appearing doesn't
+  skip it, but is used up (`engine.canClickSkip`): the second click of a
+  double-click would skip a line nobody has read. Nor does a click act — pick
+  a choice, select a verb or an item, switch characters, walk, use a hotspot
+  (`engine.clickMayAct`) — within 0.3 s of what it would act on coming up
+  (`engine.guardClicks`): a scene's or a dialog's line going, skipped by a
+  click or **.** / Space or timed out (a click meant for it, a moment late,
+  would act on the next choices or the room a scene's end hands back), dialog
+  choices appearing however they came (a choice without a line brings the next
+  ones at once), or a choice being picked (the second click of a double-click
+  would hit the verb under it once the dialog ends without a line). Such a
+  click is used up too; one refused on dialog choices starts the wait anew, so
+  a burst of clicks picks nothing until it pauses. Once the line is said the
+  speaker stops talking and a small **▼** blinks beside it (or its
+  translation). Lines said while the player has control (a line during the
+  walk to a hotspot) and an ambient's lines keep their timer — that of the
+  slowest timed speed, the one at 6% — and a waiting line whose scene ended
+  without it goes at once. Moving the slider re-times the lines on screen at
+  once, also while it is dragged: a line still running gets its time at the
+  new speed, less what it has been up; a line waiting at the stop, when the
+  slider leaves it, its full time at the new speed from then on.
 - **Translations for language learners (glosses).** A game written in the
   language to learn can give the player a translation into their own:
   `gloss: { lookup, button: 'DE' }`. The player switches it on with a button

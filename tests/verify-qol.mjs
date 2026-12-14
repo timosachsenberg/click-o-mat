@@ -365,6 +365,121 @@ check('… two clicks on the room\'s floor: Norb stays put', roomEnded && Math.h
   `(${stood4.x.toFixed(0)},${stood4.y.toFixed(0)} -> ${moved4.x.toFixed(0)},${moved4.y.toFixed(0)}, clicked x ${floorX})`);
 await settle();
 
+// A line that goes by itself hands the click on just the same: a click meant
+// for it that lands a moment after it timed out (a reader about as fast as
+// the timer) doesn't pick one of the choices that came up after it, nor walk
+// off in the room a scene's end hands back. Dialog choices take no click in
+// their first 0.3 s however they came up (a choice without a line brings the
+// next ones at once); a click refused so starts that wait anew, so a burst
+// of clicks picks nothing until it pauses; and the second click of a
+// double-click on a choice that ends the dialog without a line doesn't act
+// on the verb under it.
+await page.evaluate(() => {
+  window.addEventListener('pointerdown', () => { window.__downAt = performance.now(); }, true);
+  window.__engine.setTextSpeed(1); // the fastest: lines time out quickly
+});
+/** Wait (in the page) until Norb's line goes: the moment, performance.now(). */
+const lineWent = () => page.evaluate(() => new Promise((res) => {
+  const a = window.__engine.roomScene.actors.get('norb');
+  const tick = () => (a.speech ? requestAnimationFrame(tick) : res(performance.now()));
+  tick();
+}));
+/** How long after `t` the last real click came down (ms). */
+const downAfter = (t) => page.evaluate((t) => Math.round(window.__downAt - t), t);
+const spot = async (text) => (await choiceState()).choices.find((o) => o.text === text) ?? null;
+const TIMED = 'a line that times out';
+await page.evaluate((line) => {
+  const e = window.__engine;
+  e.dialogs['qol-timed'] = {
+    id: 'qol-timed',
+    start: 'root',
+    nodes: {
+      root: {
+        choices: [
+          { text: 'Tell me', say: false, script: async (ctx) => { await ctx.playerSay(line); } },
+          { text: 'Bye', say: false, end: true },
+          { text: 'More', say: false, next: 'more' },
+        ],
+      },
+      more: {
+        choices: [
+          { text: 'Back', say: false, next: 'root' },
+          { text: 'Nothing', say: false, next: 'more' },
+          { text: 'Bye', say: false, end: true },
+        ],
+      },
+    },
+  };
+  void e.runScript(async (ctx) => { await ctx.dialog('qol-timed'); }, '');
+}, TIMED);
+await waitChoices();
+await page.waitForTimeout(400);
+const tell = await spot('Tell me');
+if (tell) await click(tell.x, tell.y);
+const timedSaid = await waitLine(TIMED);
+const went1 = await lineWent();
+await page.waitForTimeout(80);
+if (tell) await click(tell.x, tell.y); // where "Tell me" is again
+await page.waitForTimeout(400);
+const gap1 = await downAfter(went1);
+const afterTimed = await choiceState();
+check('a click 80 ms after a dialog\'s line timed out doesn\'t pick one of the choices that came up', timedSaid && gap1 < 300 && afterTimed.showing && afterTimed.line === null,
+  JSON.stringify({ timedSaid, gap1, showing: afterTimed.showing, line: afterTimed.line }));
+await page.waitForTimeout(400);
+const more = await spot('More');
+if (more) await click(more.x, more.y);
+await page.waitForTimeout(120);
+if (more) await click(more.x, more.y); // where "Bye" ends the dialog among the next choices
+await page.waitForTimeout(400);
+const afterMore = await choiceState();
+check('a double-click on a choice without a line: the next choices wait unpicked', afterMore.showing && afterMore.choices.map((o) => o.text).join() === 'Back,Nothing,Bye',
+  JSON.stringify(afterMore.choices.map((o) => o.text)));
+await clickChoice('Back');
+await waitChoices();
+await page.waitForTimeout(400);
+const tell2 = await spot('Tell me');
+await page.evaluate(() => { window.__lines = 0; window.__countLine = () => { window.__lines++; }; window.__engine.events.on('sceneLine', window.__countLine); });
+for (const end = Date.now() + 2400; Date.now() < end; await page.waitForTimeout(150)) if (tell2) await click(tell2.x, tell2.y);
+await page.waitForTimeout(500);
+const burstLines = await page.evaluate(() => { window.__engine.events.off('sceneLine', window.__countLine); return window.__lines; });
+const afterBurst = await choiceState();
+check('a burst of clicks every 150 ms on a choice picks it once, then nothing while the burst goes on', burstLines === 1 && afterBurst.showing && afterBurst.line === null,
+  JSON.stringify({ burstLines, showing: afterBurst.showing, line: afterBurst.line }));
+await page.waitForTimeout(400);
+const bye = await spot('Bye');
+const verbUnder = bye && (await page.evaluate(({ x, y }) => {
+  for (const [verb, t] of window.__engine.uiScene.verbTexts) if (t.getBounds().contains(x, y)) return verb;
+  return null;
+}, bye));
+if (bye) await click(bye.x, bye.y);
+await page.waitForTimeout(120);
+if (bye) await click(bye.x, bye.y);
+await page.waitForTimeout(400);
+const afterBye = await page.evaluate(() => ({ dialog: window.__engine.dialogMode, verb: window.__engine.selectedVerb }));
+check('a double-click on a choice that ends the dialog without a line: the verb under it isn\'t selected', !!verbUnder && !afterBye.dialog && afterBye.verb === null,
+  JSON.stringify({ verbUnder, ...afterBye }));
+await page.evaluate(() => window.__engine.setVerb(null));
+await settle();
+const stood5 = await norbAt();
+const floorX5 = stood5.x > 400 ? 200 : 580; // bare floor, away from Norb
+await page.evaluate((line) => { void window.__engine.runScript(line, ''); }, TIMED); // a scene's last line
+const sceneSaid = await waitLine(TIMED);
+const went2 = await lineWent();
+await page.waitForTimeout(80);
+await click(floorX5, 420);
+await page.waitForTimeout(500);
+const gap2 = await downAfter(went2);
+const moved5 = await norbAt();
+check('a click 80 ms after a scene\'s last line timed out doesn\'t walk off', sceneSaid && gap2 < 300 && Math.hypot(moved5.x - stood5.x, moved5.y - stood5.y) < 2,
+  `(${JSON.stringify({ sceneSaid, gap2 })}, ${stood5.x.toFixed(0)},${stood5.y.toFixed(0)} -> ${moved5.x.toFixed(0)},${moved5.y.toFixed(0)})`);
+await page.waitForTimeout(300);
+await click(floorX5, 420);
+await page.waitForTimeout(500);
+const moved6 = await norbAt();
+check('… a click a moment later walks', Math.hypot(moved6.x - moved5.x, moved6.y - moved5.y) > 2);
+await settle();
+await page.evaluate(() => window.__engine.setTextSpeed(0)); // back to the stop
+
 // A line said while the player has control (an ambient bark) keeps its timer:
 // there a click walks instead, so it would never go.
 const ambientMs = await page.evaluate(async (text) => {
