@@ -580,7 +580,8 @@ async function intro(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   await ctx.playerSay(t('Oh no!', 'Oh nein!'));
   await grandma(ctx, t('Oops! Sorry, dear. My skates are too fast.', 'Hoppla! Tut mir leid, Schätzchen. Meine Inliner sind zu schnell.'));
-  await grandma(ctx, t("And remember: don't go to school without your school bag, your tie, your scarf and your breakfast! And your money!", 'Und denk dran: Geh nicht ohne Schultasche, Krawatte, Schal und Frühstück zur Schule! Und nicht ohne dein Geld!'));
+  await grandma(ctx, t("And remember: don't go to school without your school bag, your tie and your scarf!", 'Und denk dran: Geh nicht ohne Schultasche, Krawatte und Schal zur Schule!'));
+  await grandma(ctx, t("And don't forget your breakfast! And your money!", 'Und vergiss dein Frühstück nicht! Und dein Geld!'));
   await ctx.playerSay(t('OK, Grandma.', 'OK, Oma.'));
   leg = 0;
 }
@@ -845,15 +846,15 @@ const HOTSPOTS: HotspotDef[] = [
     },
   },
   {
-    id: 'cookiejar',
-    name: t('cookie jar', 'Keksdose'),
+    id: 'biscuitjar',
+    name: t('biscuit jar', 'Keksdose'),
     rect: R(186, 154, 58, 36),
     walkTo: FRIDGE_SPOT,
     facing: 'up',
     on: {
-      lookat: t("Our cookie jar. It's an elephant! Of course.", 'Unsere Keksdose. Sie ist ein Elefant! Natürlich.'),
-      pickup: t("It's too high. And no cookies for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
-      open: t("It's too high. And no cookies for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
+      lookat: t("Our biscuit jar. It's an elephant! Of course.", 'Unsere Keksdose. Sie ist ein Elefant! Natürlich.'),
+      pickup: t("It's too high. And no biscuits for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
+      open: t("It's too high. And no biscuits for breakfast!", 'Sie ist zu hoch. Und keine Kekse zum Frühstück!'),
     },
     onItem: {
       use: {
@@ -862,7 +863,7 @@ const HOTSPOTS: HotspotDef[] = [
           await ctx.playerSay(t('Look, Peanut! A big elephant!', 'Schau mal, Peanut! Ein großer Elefant!'));
           void ctx.animate('peanutonkit', 'toot', 900);
           await ctx.say('peanutonkit', TOOT);
-          await ctx.playerSay(t("It's only a cookie jar, Peanut.", 'Das ist nur eine Keksdose, Peanut.'));
+          await ctx.playerSay(t("It's only a biscuit jar, Peanut.", 'Das ist nur eine Keksdose, Peanut.'));
           peanutAway(ctx);
         },
       },

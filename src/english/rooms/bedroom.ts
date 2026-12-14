@@ -628,7 +628,8 @@ async function lookShelf(ctx: ScriptContext): Promise<void> {
     return;
   }
   await countHint(ctx);
-  await kit(ctx, "My shelf: books, a football and my elephants. One, two, three, four, five… six? I've only got FIVE elephants!", 'Mein Regal: Bücher, ein Fußball und meine Elefanten. Eins, zwei, drei, vier, fünf … sechs? Ich habe nur FÜNF Elefanten!');
+  await kit(ctx, 'My shelf: books, a football and my elephants.', 'Mein Regal: Bücher, ein Fußball und meine Elefanten.');
+  await kit(ctx, "One, two, three, four, five… six? I've only got FIVE elephants!", 'Eins, zwei, drei, vier, fünf … sechs? Ich habe nur FÜNF Elefanten!');
 }
 
 async function lookCarpet(ctx: ScriptContext): Promise<void> {
@@ -677,7 +678,7 @@ function ellipsePoly(cx: number, cy: number, rx: number, ry: number, n = 16): Ve
 const HOTSPOTS: HotspotDef[] = [
   at('window', t('window', 'Fenster'), R(400, 52, 160, 162), P(430, 360), 'up', {
     on: {
-      lookat: t("It's sunny. A pigeon is on the window.", 'Es ist sonnig. Eine Taube sitzt am Fenster.'),
+      lookat: t("It's sunny. Pigeons come to my window.", 'Es ist sonnig. Tauben kommen an mein Fenster.'),
       open: t("Brr! No. It's cold.", 'Brr! Nein. Es ist kalt.'),
     },
   }),
