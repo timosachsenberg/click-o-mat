@@ -294,8 +294,20 @@ animal. Talk in class. Bring a photo."* She hasn't got a photo — but last
 night she dropped Grandpa's present, a **Grow-a-Pet** capsule (*"Just add
 water. Don't add MORE water!"*), into her glass of water, and this morning a
 baby elephant as small as a hamster sits among the toy elephants on her
-shelf. Five scenes: Kit's bedroom, the kitchen, the market, the school canteen
-and the classroom.
+shelf. Chapter 1, *"A Very Small Problem"*, has five scenes: Kit's bedroom,
+the kitchen, the market, the school canteen and the classroom.
+
+Chapter 2, *"A Very Big Problem"*, follows straight on (a save from the end of
+chapter 1 continues into it): one drop of water too much, and Peanut is as big
+as a bus. He sits in the canal lock behind the Underground station, Mrs Twigg
+on his head, and drinks the canal. Grandpa's **SMALL-AGAIN** capsule is "in
+my old box, in your attic" — but Kit's bedroom *is* the attic; behind a hatch
+in its ceiling lies the family's old attic. Kit and Wanda, the new girl (her
+mouse **Number Seven** on her head), go back through the classroom, the
+market, the kitchen and Kit's bedroom, up into **the old attic** and down to
+**the canal**: seven rooms in all. **Talk to Wanda** and ask *"What now,
+Wanda?"* to hear the next step; Kit's **phone** now calls Grandpa, Mum, Dad
+and, once Kit has seen the canal, the school.
 
 - **German help:** the **DE** button next to the options gear (or the G key, or
   the options panel) shows the German under every English text — speech, the
@@ -364,6 +376,70 @@ and the classroom.
 3. The talk: answer the questions about yourself and about Peanut — his name,
    where he is from, how old he is, what he likes and doesn't like. Then watch
    what too much water does, and choose the best title for Grandpa's phone call.
+
+**Chapter 2 — the classroom.** The class crowds in front of the door, and it
+only listens to Mrs Twigg.
+1. **Pick up Mrs Twigg's pointer** from under her desk.
+2. **Use the pointer with the board** (TAP TAP!) and say her words: **"Open
+   your books at page seven."** The class sits down; Grandma skates off with
+   it, and her plan: "When you need help, phone the school." Wanda puts the
+   fish back in their tank and comes along. Take the **door**: bus thirty to
+   the market.
+
+**The market** (before or after the house; the canal needs both).
+1. People crowd the towpath steps down to the canal. **Ask Mr Bellows** —
+   today very quiet — **"Can you help me, please?"** But who watches his
+   stall?
+2. Steve, the silver man, sits sadly on the pavement. **Talk to him**: "Are
+   you OK?", then **"You're the best statue in London!"** He climbs back on his
+   box.
+3. Tell Mr Bellows **"Steve can watch your stall!"** — MAKE WAY! The steps are
+   free.
+
+**Home: the kitchen and Kit's bedroom.** The front door, the kitchen, the
+stairs.
+1. The hatch to the old attic is in the ceiling, its cord far too high. **Use
+   the pointer with the cord**: the hatch opens a crack and sticks, the pointer
+   stuck in its ring.
+2. Dad's high note shakes the house: **talk to the door** ("DAD!") or **phone
+   Dad** and ask **"Dad, can you sing the high note, please?"** The hatch drops
+   open and the pointer falls out. **Use the ladder.**
+
+**The old attic.**
+1. The right half is dark. **Open the CHRISTMAS box**: fairy lights in one big
+   knot. **Give them to Wanda** (four hands and a mouse untangle them), then
+   **use the long fairy lights with the socket** by the hatch.
+2. How old is Grandpa? **Open the PHOTOS box** and show Wanda the photos:
+   Grandpa's birthday cake says 8 and 0. (Or phone Grandpa: "How old are you,
+   Grandpa?" — "Sorry? Again, please!")
+3. Mum's note in the OLD BOXES box: Grandpa's box is *between the Christmas
+   tree and the rocking horse*. **Pull that sheet**, **open the box** —
+   **"Eighty."** — and **open the capsule tin**: "the daughter of my son" is
+   **K-I-T**. The SMALL-AGAIN slot is empty; tiny footprints lead to the
+   corner, where the mice play football with the capsule.
+4. The mice need a new ball. A small, round, gold one hangs at the top of the
+   Christmas tree: **pick up the tree** (or ask Wanda "Can Number Seven get the
+   ball, please?") and tell Number Seven exactly which thing: **"Can you bring
+   the small, round, gold thing, please?"** **Give the gold ball to the mice**:
+   the SMALL-AGAIN capsule.
+5. Grandpa's card: put the capsule into your pet's favourite food. **Use the
+   capsule with the peanuts** (anywhere).
+
+**The canal.** Back down through the house, and at the market **down the
+towpath steps**. Steps 1 and 2 in either order.
+1. Mrs Twigg won't come down. **Talk to her**: "Look at the clock, Mrs Twigg!"
+   — **"It's twelve o'clock."** Her English lesson! But it's very high. **Pull
+   the rope of BETTY**, the narrowboat: its cushion glides under Peanut's trunk,
+   and Mrs Twigg slides down.
+2. **Phone the school**: "Can I speak to Grandma Plum, please?" — where? **"At
+   the canal, next to the Underground station."** — why? **"There's an
+   elephant in the canal."** Grandma's skating club arrives, with the class.
+3. **Ask Wanda "Can I have your mouse, please?"** and **show Number Seven to
+   Peanut**: TOOOOOT! He jumps out of the water onto a crate, and the club
+   makes a ring round him.
+4. **Use the capsule peanut on Peanut.** EAT THE PEANUT! … POP! POP! POP!
+   That evening, in the attic, one of Grandpa's other capsules finds the drip
+   bucket… The evening attic stays playable.
 
 </details>
 
