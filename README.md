@@ -304,9 +304,9 @@ and the classroom.
 - **Easy mode** (options ⚙, the row *Hints · Tipps*): Kit says much more clearly
   what to do next.
 - **Time to read:** lines stay up about three times as long as in the other
-  games (about five letters a second at the default text speed, three and a
-  half at the slowest; the German under a line gets less extra time, it is
-  the children's own language). Once a character has said a line, a steady
+  games (about five letters a second at the default text speed, a bit over
+  three and a half at the slowest; the German under a line gets less extra
+  time, it is the children's own language). Once a character has said a line, a steady
   **▼** beside it shows that a click goes on (a timed title card shows a
   blinking one once its scripted time is over). With the *Text speed* slider
   all the way left (options ⚙, its **▼** stop, labelled *Text: click*) a
@@ -822,7 +822,7 @@ export const CONTENT: GameContent = {
   (`ctx.showTitle(text, ms)`) at least as long as its text takes to read,
   with a blinking **▼** under it once its scripted `ms` is over. The
   English game sets 3 (about 5 letters a second at the default text speed,
-  3.5 at the slowest timed one); the demo and the adventure keep 1.
+  3.65 at the slowest timed one); the demo and the adventure keep 1.
 - **Text waits for a click.** The text speed slider's left stop, in every
   game: a speed below 6% of its track snaps to 0, which means "text waits for
   a click" (`engine.holdLines`; global and remembered under a key of its own,

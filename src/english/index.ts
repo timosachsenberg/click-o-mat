@@ -49,9 +49,9 @@ export const CONTENT: GameContent = {
   easyMode: true,
   forgivingItems: true,
   // Beginners decoding a foreign language need lines up about three times as
-  // long: ~5 characters a second at the default text speed, ~3.5 at the
-  // slowest. The German help under a line (their own language) gets less
-  // extra time: the engine stretches it by the pace's square root.
+  // long: ~5 characters a second at the default text speed, ~3.65 at the
+  // slowest timed one. The German help under a line (their own language)
+  // gets less extra time: the engine stretches it by the pace's square root.
   readingPace: 3,
   devScenes: MODULES.devScenes,
 };
