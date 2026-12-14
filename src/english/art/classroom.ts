@@ -22,6 +22,7 @@ import {
   wobble,
   type Pt,
 } from '../../game/art/toon';
+import type { SvgImageAsset } from '../../engine/types';
 import { MOUSE_ACTOR } from './cast/mouse';
 import { TWIGG_ACTOR } from './cast/twigg';
 import { WANDA_CAST } from './cast/wanda';
@@ -297,9 +298,15 @@ function rulesPoster(): string {
 
 /** The school clock: ten to nine. */
 function clockFace(): string {
+  return clockDial(8, 50, true);
+}
+
+/** The clock's face at `hour`:`minute` (with its shadow on the wall, or
+ *  without: chapter 2's `clock9` is drawn over the clock of the backdrop). */
+function clockDial(hour: number, minute: number, shadow: boolean): string {
   const { x, y, r } = CL.clock;
   const s: string[] = [];
-  s.push(circle(x + 2, y + 3, r + 3, { fill: '#000000', opacity: 0.12 }));
+  if (shadow) s.push(circle(x + 2, y + 3, r + 3, { fill: '#000000', opacity: 0.12 }));
   s.push(circle(x, y, r + 3, { fill: '#2a2a34', stroke: INK, sw: 2 }));
   s.push(circle(x, y, r, { fill: '#fffdf4', stroke: INK, sw: 1.4 }));
   for (let k = 0; k < 12; k++) {
@@ -310,8 +317,8 @@ function clockFace(): string {
     const a = frac * Math.PI * 2;
     return line([x, y], [x + Math.sin(a) * len, y - Math.cos(a) * len], col, sw);
   };
-  s.push(hand((8 + 50 / 60) / 12, r * 0.5, 3, INK));
-  s.push(hand(50 / 60, r * 0.8, 2, INK));
+  s.push(hand((hour + minute / 60) / 12, r * 0.5, 3, INK));
+  s.push(hand(minute / 60, r * 0.8, 2, INK));
   s.push(circle(x, y, 2, { fill: '#d8322a' }));
   return s.join('');
 }
@@ -996,8 +1003,9 @@ function tippedChair(rot: number, upside: boolean): string {
 }
 
 /** The desks shoved to the walls by a growing elephant, the class standing
- *  behind them, staring. */
-export function desksPushed(): string {
+ *  behind them, staring (chapter 2, once the class has gone: the heap alone,
+ *  `withKids` false). */
+export function desksPushed(withKids = true): string {
   const s: string[] = [];
   // The class along the back wall.
   const kids: Array<[number, number, number, 'up' | 'cheeks' | 'point']> = [
@@ -1011,7 +1019,7 @@ export function desksPushed(): string {
     [688, 8, 7, 'up'],
     [732, 6, 8, 'cheeks'],
   ];
-  for (const [x, li, k, arms] of kids) s.push(group(standingKid(LOOKS[li], 200 + k, arms), `translate(${x} ${CL.base + 2}) scale(0.78)`));
+  if (withKids) for (const [x, li, k, arms] of kids) s.push(group(standingKid(LOOKS[li], 200 + k, arms), `translate(${x} ${CL.base + 2}) scale(0.78)`));
   // The desks and chairs in a heap in front of them.
   const heap: Array<[number, number, string]> = [
     [360, 336, tippedDesk(-8)],
@@ -1244,7 +1252,8 @@ export function peanutGiant(withTwigg: boolean, scared = withTwigg, opts: { outd
 
 /** Wanda, sitting calmly on her chair in the middle of it all — holding the
  *  mouse, once she has it (front view). Her chair stands a little in front of
- *  her desk's old place (chair feet at `WANDA_SIT.y`). */
+ *  her desk's old place (chair feet at `WANDA_SIT.y`). `who`: Wanda alone,
+ *  Wanda with the mouse, or (chapter 2, she is up and about) the empty chair. */
 export const WANDA_BOX = { x: CL.wandaDesk - 40, y: CL.front.y - 104, w: 80, h: 120 };
 /** Seated Wanda from the cast (`wanda-sit`, front view: 64×114, her seat 30 px
  *  above the frame bottom, which is about her whole leg: a high bench). On a
@@ -1253,7 +1262,7 @@ export const WANDA_BOX = { x: CL.wandaDesk - 40, y: CL.front.y - 104, w: 80, h: 
  *  nearly as tall as her standing one, so she is drawn a little smaller than
  *  her room scale (0.8, not 0.92): sitting, her head is below standing Kit's. */
 const WANDA_SIT = { cx: 32, h: 114, seat: 30, s: 0.8, drop: 10, y: CL.front.y + 4 };
-export function wandaInRoom(withMouse: boolean): string {
+export function wandaInRoom(who: 'wanda' | 'mouse' | 'none'): string {
   const s: string[] = [];
   const k = WANDA_SIT.s;
   const c = (CL.front.s + 0.1) * (k / 0.92);
@@ -1267,8 +1276,8 @@ export function wandaInRoom(withMouse: boolean): string {
   chair.push(inked('M-24 -40H24V-26H-24Z', '#c8863e', 1.8));
   chair.push(inked('M-24 -30H24L22 -22H-22Z', '#b8763a', 1.6));
   s.push(group(chair, `translate(0 ${n1(dy)}) scale(${n1(c)})`));
-  s.push(group(WANDA_SIT_ASSET.draw('front', 'idle', 0), `translate(${n1(-WANDA_SIT.cx * k)} ${n1(-WANDA_SIT.h * k + dy)}) scale(${k})`));
-  if (withMouse) {
+  if (who !== 'none') s.push(group(WANDA_SIT_ASSET.draw('front', 'idle', 0), `translate(${n1(-WANDA_SIT.cx * k)} ${n1(-WANDA_SIT.h * k + dy)}) scale(${k})`));
+  if (who === 'mouse') {
     // The mouse (the cast's, 64×34 with its feet at (32, 32)) sitting in her
     // lap, between her hands.
     const m = 0.9;
@@ -1349,3 +1358,94 @@ export function dust(): string {
 export function popStar(): string {
   return path('M40 4l8 22l22 -6l-14 18l18 14l-24 2l2 24l-14 -18l-14 18l2 -24l-24 -2l18 -14l-14 -18l22 6z', { fill: '#fff6a8', stroke: INK, sw: 2.4 }) + text(40, 50, 'POP!', { size: 15, fill: '#d8322a', stroke: '#ffffff', sw: 3 });
 }
+
+// ---- chapter 2: the class at the door (spec §2.3) -------------------------------------------
+
+/** The `classdoor` anim layer's box: the class crowds the door corner and the
+ *  floor in front of Mrs Twigg's desk. */
+export const CLASSDOOR = { x: 0, y: 196, w: 236, h: 230 };
+/** The crowd, back to front: [x, feet y, scale, look, arms]. The back rows
+ *  stand in the door corner (the door is hidden from its handle down), the
+ *  front row in front of the teacher's desk, below its top. */
+const CROWD: Array<[number, number, number, number, 'up' | 'cheeks' | 'point']> = [
+  [28, 322, 0.98, 5, 'up'],
+  [66, 320, 0.98, 10, 'up'],
+  [102, 324, 0.98, 1, 'up'],
+  [40, 364, 1.06, 11, 'up'],
+  [86, 362, 1.06, 2, 'up'],
+  [124, 414, 1.14, 3, 'up'],
+  [168, 412, 1.14, 7, 'up'],
+  [208, 416, 1.14, 4, 'up'],
+];
+/** Who jumps on which frame (indexes into CROWD). */
+const JUMPERS = [1, 4];
+/** One frame of the crowd: on frame `f` one of the two jumpers is in the air. */
+function classDoor(f: number): string {
+  const s: string[] = [];
+  CROWD.forEach(([x, y, k, li, arms], i) => {
+    const up = JUMPERS[f] === i ? 9 : 0;
+    s.push(ellipse(x, y + 1, 15 * k, 3.4 * k, { fill: '#3a2414', opacity: up ? 0.16 : 0.26 }));
+    s.push(group(standingKid(LOOKS[li], 300 + i, arms), `translate(${x} ${y - up}) scale(${k})`));
+  });
+  return local(CLASSDOOR.x, CLASSDOOR.y, s.join(''));
+}
+/** The two frames of `classdoor` (2 frames at 4 fps). */
+export const CLASSDOOR_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `classroom-classdoor-${f}`, width: CLASSDOOR.w, height: CLASSDOOR.h, svg: classDoor(f) }));
+
+/** Mrs Twigg's pointer on the floor, poking out from under the right end of
+ *  her desk: a thin wooden stick with a red rubber tip (two thirds of it are
+ *  under the desk, out of sight). */
+export const POINTER_BOX = { x: 318, y: 366, w: 76, h: 24 };
+export function pointerUnderDesk(): string {
+  const { x1, feet } = CL.tdesk;
+  const s: string[] = [];
+  const a: Pt = [x1 - 1, feet - 2];
+  const b: Pt = [x1 + 46, feet + 4];
+  s.push(path(`M${a[0] + 2} ${a[1] + 3}L${b[0] + 2} ${b[1] + 3}`, { stroke: '#3a2414', sw: 3, opacity: 0.25 }));
+  s.push(path(`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, { stroke: INK, sw: 4.6 }));
+  s.push(path(`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, { stroke: '#c08a50', sw: 2.6 }));
+  s.push(path(`M${a[0] + 4} ${a[1] - 0.2}L${b[0] - 6} ${b[1] - 1}`, { stroke: '#e8b878', sw: 0.9, opacity: 0.9 }));
+  s.push(group(inked('M0 -2.6h7q3 0 3 2.6q0 2.6 -3 2.6h-7z', '#d8322a', 1.2), `translate(${b[0]} ${b[1]}) rotate(7.3)`));
+  return local(POINTER_BOX.x, POINTER_BOX.y, s.join(''));
+}
+
+/** The pointer's inventory icon (64×48): diagonal, the red tip up. */
+export function pointerIcon(): string {
+  const d = 'M8 40L54 10';
+  return (
+    ellipse(32, 42, 24, 3.2, { fill: '#000000', opacity: 0.28 }) +
+    path(d, { stroke: INK, sw: 6.4 }) +
+    path(d, { stroke: '#c08a50', sw: 4 }) +
+    path('M12 36L48 12', { stroke: '#e8b878', sw: 1.2, opacity: 0.9 }) +
+    group(inked('M0 -3.6h8q4 0 4 3.6q0 3.6 -4 3.6h-8z', '#d8322a', 1.4), 'translate(52 11.3) rotate(-33)')
+  );
+}
+
+/** The clock at nine o'clock, drawn over the backdrop's (layer `clock9`). */
+export const CLOCK9_BOX = { x: CL.clock.x - 23, y: CL.clock.y - 23, w: 46, h: 46 };
+export function clock9(): string {
+  return local(CLOCK9_BOX.x, CLOCK9_BOX.y, clockDial(9, 0, false));
+}
+
+/** Far away over the roofs, in the window's upper pane: Peanut's head with
+ *  his two ears (they flap: 2 frames) and Mrs Twigg's red umbrella on top,
+ *  the window's sash bar hiding the rest of him. */
+export const WINDOW_EARS = { x: 834, y: 118, w: 48, h: 34 };
+function windowEars(f: number): string {
+  const bar = CL.window.y + 90;
+  const cx = 858;
+  const s: string[] = [];
+  for (const side of [-1, 1]) {
+    const ear = inked('M0 -8q8 0 8 8q0 8 -8 8q-4 -1 -4 -8q0 -7 4 -8z', GREY, 1.1) + path('M1 -4q4 0 4 4q0 4 -4 4', { stroke: EAR, sw: 2.2 });
+    s.push(group(ear, `translate(${cx + side * (11 + (f ? 3 : 0))} ${bar - 10}) scale(${side} 1) rotate(${side * (f ? -14 : 6)})`));
+  }
+  s.push(inked(`M${cx - 10} ${bar}q0 -15 10 -15q10 0 10 15z`, GREY, 1.2));
+  s.push(path(`M${cx - 6} ${bar - 11}q6 -4 12 0`, { stroke: GREY_LIGHT, sw: 1.2, opacity: 0.9 }));
+  s.push(circle(cx - 4, bar - 6, 1.3, { fill: INK }) + circle(cx + 4, bar - 6, 1.3, { fill: INK }));
+  // The umbrella: a red dot on a stick.
+  s.push(path(`M${cx + 2} ${bar - 15}v-7`, { stroke: INK, sw: 1.1 }));
+  s.push(inked(`M${cx - 5} ${bar - 21}q7 -10 14 0z`, '#d8322a', 1.1));
+  return local(WINDOW_EARS.x, WINDOW_EARS.y, s.join(''));
+}
+/** The two frames of `windowears` (2 fps). */
+export const WINDOW_EARS_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `classroom-windowears-${f}`, width: WINDOW_EARS.w, height: WINDOW_EARS.h, svg: windowEars(f) }));

@@ -2,11 +2,12 @@ import { ROOM_H } from '../../engine/constants';
 import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
-import { Layer, type DialogDef, type HotspotDef, type LayerDef, type Rect, type RoomDef, type Vec2 } from '../../engine/types';
+import { Layer, type AssetManifest, type DialogDef, type HotspotDef, type LayerDef, type Rect, type RoomActorPlacement, type RoomDef, type ScriptOrLine, type Vec2 } from '../../engine/types';
 import { group } from '../../game/art/toon';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
-import { BEDROOM_DONE, devScene } from '../dev';
+import { BEDROOM_DONE, C2_SCHOOL, I2, devScene } from '../dev';
+import { placeWanda, talkToDad as talkToDad2, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
 import {
   BASKET_BOX,
   FISH,
@@ -15,6 +16,7 @@ import {
   HAND_BOX,
   KI,
   KITCHEN_ICONS,
+  KNIT_BOX,
   LAMP_BOX,
   TOAST_BOX,
   banister,
@@ -29,6 +31,7 @@ import {
   fridgeOpen,
   garden,
   kitchenBg,
+  knitting,
   lamp,
   minuteHand,
   ovenSlice,
@@ -816,6 +819,48 @@ async function talkToDad(ctx: ScriptContext): Promise<void> {
   await ctx.dialog('dad');
 }
 
+// ---- chapter 2: the transit (spec §2.5) --------------------------------------------------------
+// About 9:40: Kit and Wanda pass through on their way to the attic (or back
+// to the market). Grandma is at school with Kit's class, Dad still sings in
+// the shower. No puzzle; a few hotspots get a chapter-2 line.
+
+const c2 = (s: GameState) => !!s.getFlag('c2Started');
+const inC2 = () => !!engine.state && c2(engine.state);
+
+/** Chapter 2's reactions over chapter 1's: each key of `ch2` reads its value
+ *  once `c2Started` is set, and chapter 1's own (or none) before. */
+function withC2Lines(rec: Record<string, ScriptOrLine>, ch2: Record<string, ScriptOrLine>): Record<string, ScriptOrLine> {
+  for (const [k, v] of Object.entries(ch2)) {
+    const ch1 = rec[k];
+    Object.defineProperty(rec, k, { get: () => (inC2() ? v : ch1), enumerable: true, configurable: true });
+  }
+  return rec;
+}
+
+const PEANUT_FIRST_TOAST = t('No time for toast. Peanut first!', 'Keine Zeit für Toast. Zuerst Peanut!');
+
+async function knockC2(ctx: ScriptContext): Promise<void> {
+  ctx.sfx('step');
+  await ctx.playerSay(t('Knock, knock! Dad!', 'Klopf, klopf! Papa!'));
+  await talkToDad2(ctx);
+}
+
+/** The first chapter-2 entry (`once:c2Kitchen`): Dad from the pipe, Wanda. */
+async function c2Arrival(ctx: ScriptContext, byFrontDoor: boolean): Promise<void> {
+  void houseShakes(ctx, 4, true);
+  await ctx.say('dadvoice', t("La la la… Kit? Is that you? Why aren't you at school?", 'La la la … Kit? Bist du das? Warum bist du nicht in der Schule?'));
+  await ctx.playerSay(t('Elephant problem, Dad!', 'Elefantenproblem, Papa!'));
+  await ctx.say('dadvoice', t('An elephant? Ha ha! Very funny, Kit!', 'Ein Elefant? Ha ha! Sehr lustig, Kit!'));
+  const toWanda = ctx.actor('wanda').x < ctx.player.x;
+  ctx.face('player', toWanda ? 'left' : 'right');
+  ctx.face('wanda', toWanda ? 'right' : 'left');
+  await ctx.say('wanda', t('Your dad sings in the shower?', 'Dein Papa singt unter der Dusche?'));
+  await ctx.playerSay(t('Every day. For hours.', 'Jeden Tag. Stundenlang.'));
+  if (!byFrontDoor) return;
+  await ctx.say('wanda', t('Your room? Up the stairs?', 'Dein Zimmer? Die Treppe hoch?'));
+  await ctx.playerSay(t('Yes. Up the stairs.', 'Ja. Die Treppe hoch.'));
+}
+
 const HOTSPOTS: HotspotDef[] = [
   {
     id: 'window',
@@ -1257,7 +1302,8 @@ const HOTSPOTS: HotspotDef[] = [
     get walkTo() {
       return grandmaApproach();
     },
-    visible: () => {
+    visible: (s) => {
+      if (c2(s)) return false;
       const g = engine.roomScene?.actors.get('grandma');
       return !g || !behindTable(g.x, g.y);
     },
@@ -1322,12 +1368,63 @@ const HOTSPOTS: HotspotDef[] = [
       },
     },
   },
+  wandaHotspot(),
 ];
+
+const BISCUITS_C2 = t('Biscuits! … No. Peanut first!', 'Kekse! … Nein. Zuerst Peanut!');
+/** Chapter 2's reactions (spec §2.5) by hotspot id, over chapter 1's verbs. */
+const C2_LINES: Record<string, Record<string, ScriptOrLine>> = {
+  clock: { lookat: t('Tick, tock. No school for me today. Only a very big elephant!', 'Tick, tack. Heute keine Schule für mich. Nur ein sehr großer Elefant!') },
+  calendar: { lookat: t('Monday. My talk is today… and my elephant is in the canal!', 'Montag. Heute ist mein Vortrag … und mein Elefant ist im Kanal!') },
+  grandmachair: {
+    lookat: t("Grandma's chair. Empty. She's at school with my class!", 'Omas Sessel. Leer. Sie ist mit meiner Klasse in der Schule!'),
+    use: t('No time to sit down. Peanut first!', 'Keine Zeit zum Hinsetzen. Zuerst Peanut!'),
+  },
+  biscuitjar: { pickup: BISCUITS_C2, open: BISCUITS_C2 },
+  toaster: { use: PEANUT_FIRST_TOAST },
+  toast: { use: PEANUT_FIRST_TOAST },
+  table: { use: PEANUT_FIRST_TOAST },
+  plate: { use: PEANUT_FIRST_TOAST },
+  goldfish: {
+    talkto: async (ctx) => {
+      await ctx.playerSay(t('Hi, Bubbles.', 'Hallo, Bubbles.'));
+      await ctx.say('wanda', t('A goldfish! Like Fish and Chips!', 'Ein Goldfisch! Wie Fish und Chips!'));
+    },
+  },
+  photos: { lookat: t('My family. Mum, Dad, Grandma, Grandpa and me. … And now Peanut too!', 'Meine Familie. Mama, Papa, Oma, Opa und ich. … Und jetzt auch Peanut!') },
+  bucket: { lookat: t("Water from Dad's shower. Keep it away from Peanut!", 'Wasser von Papas Dusche. Bloß nicht in die Nähe von Peanut!') },
+  shoes: { lookat: t("Dad's shoes, Mum's shoes. Grandma's skates aren't here. She's at school!", 'Papas Schuhe, Mamas Schuhe. Omas Inliner sind nicht da. Sie ist in der Schule!') },
+  dad: {
+    lookat: t("Dad's in the shower. He's ALWAYS in the shower!", 'Papa ist unter der Dusche. Er ist IMMER unter der Dusche!'),
+    talkto: talkToDad2,
+    push: knockC2,
+    use: knockC2,
+  },
+  stairdoor: { open: t('A mop and an old ball. Nothing for Peanut.', 'Ein Wischmopp und ein alter Ball. Nichts für Peanut.') },
+};
+for (const h of HOTSPOTS) {
+  const lines = C2_LINES[h.id];
+  if (lines) h.on = withC2Lines(h.on ?? {}, lines);
+}
 
 // ---- the room ----------------------------------------------------------------------------------
 
 const toastIn = (s: GameState) => !s.getFlag('toastUp') && !s.getFlag('breakfastDone');
 const WIN = KI.window;
+
+const ASSETS: AssetManifest = {
+  svgImages: FISH_FRAMES,
+  anims: [{ key: 'kitchen-bubbles', textures: FISH_FRAMES.map((f) => f.key), frameRate: 3 }],
+};
+
+const ACTORS: RoomActorPlacement[] = [
+  { id: 'grandma', x: LOOP[2].x, y: LOOP[2].y, facing: 'left' },
+  // Dad's voice comes from the pipe, up at the ceiling.
+  { id: 'dadvoice', x: KI.pipe.x, y: 150 },
+  { id: 'peanut', x: -300, y: 400 },
+  { id: 'peanutonkit', x: -300, y: 400 },
+];
+
 const FISH_X = KI.bowl.x - FISH.w / 2;
 const FISH_Y = KI.bowl.y - 4;
 
@@ -1353,6 +1450,8 @@ const room: RoomDef = {
     { id: 'lamp', depth: Layer.BEHIND, x: KI.lamp.x - LAMP_BOX.w / 2, y: 0, w: LAMP_BOX.w, h: LAMP_BOX.h, svg: lamp() },
     roomLayer('toastceiling', Layer.BEHIND, R(TOAST_BOX.x, TOAST_BOX.y, TOAST_BOX.w, TOAST_BOX.h), toastOnCeiling(), { visible: (s) => !!s.getFlag('toastUp') }),
     roomLayer('basket', Layer.BEHIND, R(BASKET_BOX.x, BASKET_BOX.y, BASKET_BOX.w, BASKET_BOX.h), (s) => basket(!!s.getFlag('scarfTaken'))),
+    // Chapter 2: Grandma is at school; her knitting waits on her chair.
+    roomLayer('knitting', Layer.BEHIND, R(KNIT_BOX.x, KNIT_BOX.y, KNIT_BOX.w, KNIT_BOX.h), knitting(), { visible: c2 }),
     { id: 'rollcoin', depth: Layer.BEHIND, x: 0, y: 0, w: 14, h: 14, svg: rollingCoin(), visible: () => false },
     // Occluders: the oven's front corner (Peanut goes behind it into the
     // slit), the banister (Kit climbs behind it), the table and its chairs.
@@ -1373,9 +1472,9 @@ const room: RoomDef = {
 
   music: 'home',
 
-  assets: {
-    svgImages: FISH_FRAMES,
-    anims: [{ key: 'kitchen-bubbles', textures: FISH_FRAMES.map((f) => f.key), frameRate: 3 }],
+  // Chapter 2 adds Wanda's casts and Kit's phone poses, and its actors.
+  get assets() {
+    return inC2() ? withC2Casts(ASSETS) : ASSETS;
   },
 
   entries: {
@@ -1383,13 +1482,9 @@ const room: RoomDef = {
     frontdoor: { x: 1180, y: 410, facing: 'left' },
   },
 
-  actors: [
-    { id: 'grandma', x: LOOP[2].x, y: LOOP[2].y, facing: 'left' },
-    // Dad's voice comes from the pipe, up at the ceiling.
-    { id: 'dadvoice', x: KI.pipe.x, y: 150 },
-    { id: 'peanut', x: -300, y: 400 },
-    { id: 'peanutonkit', x: -300, y: 400 },
-  ],
+  get actors() {
+    return inC2() ? withC2Actors(ACTORS) : ACTORS;
+  },
 
   async onEnter(ctx) {
     leg = 3;
@@ -1399,11 +1494,20 @@ const room: RoomDef = {
     ctx.layerObj('lamp').setOrigin(0.5, 0).setPosition(KI.lamp.x, 0);
     ctx.layerObj('clockhand').setOrigin(0.5).setPosition(KI.clock.x, KI.clock.y);
     ctx.layerObj('dust').setOrigin(0.5).setPosition(DUST.x, DUST.y);
+    // Chapter 2: Grandma is at school, Wanda came in with Kit (placed while
+    // Kit still stands at the entry she came in by).
+    const ch2 = ctx.flag('c2Started');
+    const byFrontDoor = Math.hypot(ctx.player.x - room.entries.frontdoor.x, ctx.player.y - room.entries.frontdoor.y) < 4;
+    if (ch2) {
+      ctx.place('grandma', -300, 410);
+      placeWanda(ctx);
+    }
     await downStairs(ctx);
     // The intro loses the coin: without it there is no K1 (and the dev
     // scenes of the bedroom mark every intro as seen).
     if (!ctx.flag('coinLost')) ctx.setFlag('once:kitchenIntro', false);
     await ctx.once('kitchenIntro', intro);
+    if (ch2) await ctx.once('c2Kitchen', (c) => c2Arrival(c, byFrontDoor));
   },
 
   ambients: [
@@ -1412,7 +1516,7 @@ const room: RoomDef = {
       // waits while the player points at her.
       every: [400, 1400],
       run: async (ctx) => {
-        if (sceneRunning(ctx) || pointedAt()) return;
+        if (inC2() || sceneRunning(ctx) || pointedAt()) return;
         const g = ctx.actor('grandma');
         const target = LOOP[leg];
         let over = false;
@@ -1431,7 +1535,7 @@ const room: RoomDef = {
       // Now and then she enjoys it out loud.
       every: [18000, 32000],
       run: async (ctx) => {
-        if (ctx.busy) return;
+        if (ctx.busy || inC2()) return;
         await ctx.say('grandma', pick([t('Wheee!', 'Juhuuu!'), t('Click, click, click…', 'Klick, klick, klick …')]));
       },
     },
@@ -1545,5 +1649,6 @@ export const KITCHEN: RoomModule = {
       { ...BEDROOM_DONE, coinLost: true, moneyFound: true, grandmaGlasses: true, scarfTaken: true, scarfOn: true, breakfastDone: true, plateOnTable: true },
       ['phone', 'peanut', 'pencilcase', 'fiftypence']
     ),
+    devScene('c2-kitchen', 'Ch2 · kitchen (Dad in the shower)', 'kitchen', 'frontdoor', { ...C2_SCHOOL, 'once:c2Kitchen': false }, I2),
   ],
 };
