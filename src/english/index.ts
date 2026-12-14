@@ -1,8 +1,10 @@
 import type { GameContent } from '../engine/Engine';
+import type { ItemDef, SvgImageAsset } from '../engine/types';
 import { UI_IMAGES, UI_THEME } from '../game/art/ui';
 import { ACTORS } from './actors';
 import { EN_CAST } from './art/cast';
-import { german } from './lang';
+import { C2_DIALOGS } from './c2';
+import { german, t } from './lang';
 import { mergeModules } from './module';
 import { EN_MUSIC } from './music';
 import { EN_STRINGS } from './strings';
@@ -11,6 +13,8 @@ import { KITCHEN } from './rooms/kitchen';
 import { MARKET } from './rooms/market';
 import { CANTEEN } from './rooms/canteen';
 import { CLASSROOM } from './rooms/classroom';
+import { ATTIC } from './rooms/attic';
+import { CANAL } from './rooms/canal';
 // The UI font, bundled (OFL) rather than fetched from a font CDN.
 import '@fontsource/fredoka/500.css';
 import '@fontsource/fredoka/700.css';
@@ -22,17 +26,43 @@ import '@fontsource/fredoka/700.css';
  * that hatched from Grandpa's Grow-a-Pet capsule overnight to her English
  * talk — "My favourite animal. Bring a photo." Five rooms: Kit's bedroom, the
  * kitchen, the market, the school canteen and the classroom. Each room is one
- * module (`rooms/*.ts`), merged here.
+ * module (`rooms/*.ts`), merged here. Chapter 2, "A Very Big Problem",
+ * revisits four of them and adds the attic and the canal; what its rooms
+ * share (Wanda, the phone, "What now?") lives in `c2.ts`.
  */
-const MODULES = mergeModules([BEDROOM, KITCHEN, MARKET, CANTEEN, CLASSROOM]);
+const MODULES = mergeModules([BEDROOM, KITCHEN, MARKET, CANTEEN, CLASSROOM, ATTIC, CANAL]);
+
+for (const id of Object.keys(C2_DIALOGS)) {
+  if (id in MODULES.dialogs) throw new Error(`english: dialog "${id}" is defined twice`);
+}
+
+/**
+ * PLACEHOLDER, to be removed at the chapter-2 integration: the classroom
+ * module owns the item `pointer` (spec §3), but the chapter-2 dev scenes of
+ * every room carry it, and an unknown item in the inventory breaks the UI.
+ * This stand-in fills the gap until the classroom defines it; a module's own
+ * `pointer` and `icon-pointer` win over it.
+ */
+const STAND_IN_ITEMS: Record<string, ItemDef> = {
+  pointer: {
+    id: 'pointer',
+    name: t('pointer', 'Zeigestock'),
+    icon: 'icon-pointer',
+    lookAt: t("Mrs Twigg's pointer. Long and thin. TAP TAP, and everybody listens!", 'Frau Twiggs Zeigestock. Lang und dünn. TAPP TAPP, und alle hören zu!'),
+    use: t('Tap tap. Nothing.', 'Tapp tapp. Nichts.'),
+  },
+};
+const STAND_IN_ICONS: SvgImageAsset[] = [
+  { key: 'icon-pointer', width: 64, height: 48, svg: '<path d="M10 40L54 8" stroke="#2a1a10" stroke-width="7" stroke-linecap="round"/><path d="M10 40L54 8" stroke="#c08a50" stroke-width="4" stroke-linecap="round"/><circle cx="54" cy="8" r="4" fill="#d03030"/>' },
+].filter((i) => !MODULES.icons.some((m) => m.key === i.key));
 
 export const CONTENT: GameContent = {
   id: 'english',
   rooms: MODULES.rooms,
-  items: MODULES.items,
+  items: { ...STAND_IN_ITEMS, ...MODULES.items },
   actors: { ...ACTORS, ...MODULES.actors },
-  dialogs: MODULES.dialogs,
-  assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...UI_IMAGES] },
+  dialogs: { ...MODULES.dialogs, ...C2_DIALOGS },
+  assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...STAND_IN_ICONS, ...UI_IMAGES] },
   theme: UI_THEME,
   strings: {
     ...EN_STRINGS,

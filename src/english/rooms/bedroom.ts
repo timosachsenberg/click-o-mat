@@ -1,6 +1,8 @@
 import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomDef, type ScriptOrLine, type Vec2 } from '../../engine/types';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import type { GameState } from '../../engine/GameState';
+import { engine } from '../../engine/Engine';
+import { phoneUse } from '../c2';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { BEDROOM_DONE, devScene } from '../dev';
@@ -1094,13 +1096,23 @@ async function wearTie(ctx: ScriptContext): Promise<void> {
   await kit(ctx, 'I put on my tie.', 'Ich ziehe meine Krawatte an.');
 }
 
+
+/** The phone's lines in chapter 1, and its Look in chapter 2. */
+const PHONE_LOOK = t('My mobile phone. No calls. No messages.', 'Mein Handy. Keine Anrufe. Keine Nachrichten.');
+const PHONE_USE = t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.');
+const PHONE_LOOK_C2 = t('My mobile phone. I can phone Grandpa, Mum, Dad and the school.', 'Mein Handy. Ich kann Opa, Mama, Papa und die Schule anrufen.');
+
 const ITEMS: Record<string, ItemDef> = {
   phone: {
     id: 'phone',
     name: t('mobile phone', 'Handy'),
     icon: 'icon-phone',
-    lookAt: t('My mobile phone. No calls. No messages.', 'Mein Handy. Keine Anrufe. Keine Nachrichten.'),
-    use: t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.'),
+    // Chapter 2 (`c2Started`, spec §1.7): Kit can phone, and "Use" calls at once.
+    get useNow() {
+      return !!engine.state?.getFlag('c2Started');
+    },
+    lookAt: async (ctx) => ctx.playerSay(ctx.state.getFlag('c2Started') ? PHONE_LOOK_C2 : PHONE_LOOK),
+    use: async (ctx) => (ctx.state.getFlag('c2Started') ? phoneUse(ctx) : ctx.playerSay(PHONE_USE)),
   },
   peanut: {
     id: 'peanut',
