@@ -1,3 +1,4 @@
+import { ROOM_H } from '../../engine/constants';
 import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
@@ -143,6 +144,17 @@ const DAD_UPSTAIRS = t('Dad is upstairs.', 'Papa ist oben.');
 
 /** A scene (not just a walk) is running: Grandma stops skating. */
 const sceneRunning = (ctx: ScriptContext) => ctx.busy && !engine.interruptible;
+
+/** The pointer rests on Grandma (the sentence line names her): she waits
+ *  there, so a click can catch her on her skates. Not after a tap: touch has
+ *  no hover, and its pointer stays where the last tap was. */
+function pointerOnGrandma(): boolean {
+  const rs = engine.roomScene;
+  const ptr = rs?.input.activePointer;
+  if (!ptr || ptr.wasTouch || !rs.input.isOver || ptr.y >= ROOM_H || engine.dialogMode || engine.menuOpen) return false;
+  const w = rs.cameras.main.getWorldPoint(ptr.x, ptr.y);
+  return rs.hotspotAt({ x: w.x, y: w.y })?.id === 'grandma';
+}
 
 /** A pause that Esc doesn't cut short (for ambients). */
 const pause = (ctx: ScriptContext, ms: number) => ctx.tween({ v: 0 }, { v: 1 }, ms, { skippable: false });
@@ -1386,10 +1398,11 @@ const room: RoomDef = {
 
   ambients: [
     {
-      // Grandma skates her loops round the table, knitting as she goes.
+      // Grandma skates her loops round the table, knitting as she goes — and
+      // waits while the pointer is on her.
       every: [400, 1400],
       run: async (ctx) => {
-        if (sceneRunning(ctx)) return;
+        if (sceneRunning(ctx) || pointerOnGrandma()) return;
         const g = ctx.actor('grandma');
         const target = LOOP[leg];
         let over = false;
@@ -1399,7 +1412,7 @@ const room: RoomDef = {
         while (!over) {
           await pause(ctx, 120);
           if (!g.sprite.scene) return; // the room changed under her
-          if (!over && sceneRunning(ctx)) g.stop();
+          if (!over && (sceneRunning(ctx) || pointerOnGrandma())) g.stop();
         }
         if (Math.hypot(g.x - target.x, g.y - target.y) < 4) leg = (leg + 1) % LOOP.length;
       },
