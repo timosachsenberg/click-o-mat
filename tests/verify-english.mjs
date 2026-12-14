@@ -69,7 +69,10 @@ const room = () => ev(() => window.__engine.state.currentRoom);
 // --- the title: three games, pick the English one -----------------------------
 await open(withGame('goa'));
 check('the launcher lists the adventure, the English game and the demo', await ev(() => window.__engine.launcher.games.map((g) => g.id).join(',') === 'goa,english,demo'));
-await Promise.all([page.waitForURL(/game=english/), click(501, 62)]); // SPIEL · ENGLISH · DEMO
+// SPIEL · ENGLISH · DEMO — click until the reload starts: the title can take
+// longer than open()'s wait to come up on a busy machine.
+for (let i = 0; i < 60 && !page.url().includes('game=english'); i++) { await click(501, 62); await page.waitForTimeout(500); }
+await page.waitForURL(/game=english/);
 await page.waitForTimeout(3000);
 box = await page.locator('canvas').boundingBox();
 check('picking ENGLISH loads the English game', await ev(() => window.__engine.launcher.current === 'english' && window.__engine.startRoom === 'bedroom'));
@@ -129,10 +132,101 @@ await page.waitForTimeout(300);
 check('G switches it off again', await ev(() => window.__engine.glossOn === false));
 await page.keyboard.press('g');
 await page.waitForTimeout(300);
+
+// --- reading pace: lines stay up three times as long for learners ----------
+// The engine's formula (Engine.lineTime), with GameContent.readingPace. The
+// times are read off the line's own timers: the game clock that runs them
+// smooths its frame times, so a stopwatch on a loaded machine is off by more
+// than the margins here.
+const lineMs = (text, gloss, speed, pace) => {
+  const len = text.length + (gloss ? gloss.length * 0.8 : 0);
+  const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * Math.sqrt(pace), len * 55 * pace));
+  return Math.max(600 * Math.sqrt(pace), byLength * (1.75 - 1.5 * speed));
+};
+check('the English game reads at pace 3', await ev(() => window.__engine.readingPace === 3));
+const kitLine = () => ev(() => {
+  const a = window.__engine.roomScene.actors.get(window.__engine.state.activeChar);
+  return { text: a.speech?.text ?? null, pose: a.pose, cue: a.holdCue ? +a.holdCue.alpha.toFixed(2) : null, line: a.speechTimer?.delay ?? null, talk: a.talkTimer?.delay ?? null };
+});
+// (Texts the game translates when it loads — look-at lines — so the German is known.)
+for (const [text, glossOn] of [['Ducks.', false], ['A pigeon. Coo, coo!', false], ['A pigeon. Coo, coo!', true]]) {
+  await ev((on) => window.__engine.setGloss(on), glossOn);
+  const { speed, gloss } = await ev((text) => ({ speed: window.__engine.textSpeed, gloss: window.__engine.glossOf(text) }), text);
+  await ev((text) => { void window.__engine.runScript(text, ''); }, text); // a scene line
+  await wait(100);
+  const got = await kitLine();
+  const want = lineMs(text, gloss, speed, 3);
+  check(`"${text}"${gloss ? ' with its German' : ''} stays up as long as pace 3 says`, got.text === text && Math.abs(got.line - want) < 1,
+    `(${Math.round(got.line)} ms, expected ${Math.round(want)}; pace 1 would be ${Math.round(lineMs(text, gloss, speed, 1))})`);
+  check('… while the mouth moves only as long as at pace 1, without the German', Math.abs(got.talk - lineMs(text, null, speed, 1)) < 1, `(${Math.round(got.talk)} ms)`);
+  if (glossOn) {
+    // Once said, the speaker is quiet and a steady ▼ says a click goes on.
+    await wait(got.talk + 400);
+    const said = await kitLine();
+    check('… after it, Kit is idle, the line still up, a still ▼ beside it', said.text === text && said.pose === 'idle' && said.cue === 0.6, JSON.stringify(said));
+    await page.screenshot({ path: `${SHOT}/english-pace-cue.png` });
+  }
+  await ev(() => window.__engine.events.emit('skipLine'));
+  await settleAll();
+}
+// One by the stopwatch, with a wide margin: the line really stays up long.
+const stopwatch = await ev(async () => {
+  const t0 = performance.now();
+  await window.__engine.makeContext().playerSay('A pigeon. Coo, coo!');
+  return performance.now() - t0;
+});
+const pigeon = await ev(() => ({ speed: window.__engine.textSpeed, gloss: window.__engine.glossOf('A pigeon. Coo, coo!') }));
+const pigeonMs = lineMs('A pigeon. Coo, coo!', pigeon.gloss, pigeon.speed, 3);
+check('… and by the stopwatch, too', stopwatch > 0.85 * pigeonMs && stopwatch < pigeonMs + 2000, `(${Math.round(stopwatch)} ms, expected ${Math.round(pigeonMs)})`);
+await ev(() => window.__engine.setGloss(true));
+check('… the German help is on again', await ev(() => window.__engine.glossOn === true));
+await ev(() => { const e = window.__engine; e.uiScene.toast(e.strings.pickedUp(e.items.phone.name)); });
+await wait(2500);
+check('a toast stays up three times as long, too', await ev(() => {
+  const ui = window.__engine.uiScene;
+  return ui.toastTimer.delay === 5400 && ui.toastText.alpha === 1;
+}));
+
+// Background chatter (an ambient's line) makes way for a scene's line, and is
+// never held for a click — not even when it starts during a scene.
+const voice = await ev(() => [...window.__engine.roomScene.actors.keys()].find((id) => id !== window.__engine.state.activeChar));
+const voiceText = (id) => ev((id) => window.__engine.roomScene.actors.get(id).speech?.text ?? null, id);
+await ev((id) => { void window.__engine.makeContext({ ambient: true }).say(id, 'Ducks.'); }, voice);
+await wait(200);
+const chatterUp = (await voiceText(voice)) === 'Ducks.';
+await ev(() => { void window.__engine.runScript('A pigeon. Coo, coo!', ''); });
+await wait(150);
+check('an ambient line goes when a scene line starts', chatterUp && (await voiceText(voice)) === null, `(${voice})`);
+await ev(() => window.__engine.setTextSpeed(0)); // the click stop
+await wait(100);
+const chatterMs = await ev(async (id) => {
+  const e = window.__engine, t0 = e.roomScene.time.now;
+  // (held for a click by mistake, it would never end: give up after 15 s)
+  await Promise.race([e.makeContext({ ambient: true }).say(id, 'Ducks.'), new Promise((r) => setTimeout(r, 15000))]);
+  return { up: Math.round(e.roomScene.time.now - t0), sceneLine: e.roomScene.actors.get(e.state.activeChar).speech?.text ?? null };
+}, voice);
+check('… and one said during a scene times out even at the click stop, while the scene\'s line waits', chatterMs.up < 15000 && chatterMs.sceneLine === 'A pigeon. Coo, coo!', JSON.stringify(chatterMs));
+await ev(() => window.__engine.setTextSpeed(0.35));
+await settleAll();
+
+// A timed title card stays at least as long as its text takes to read, and a
+// click ends it early (not in its first half second, though).
+const cardUp = () => ev(() => window.__engine.roomScene.children.list.some((o) => o.type === 'Text' && o.style?.fontSize === '52px' && o.active));
+await ev(() => { void window.__engine.runScript(async (ctx) => { await ctx.showTitle('Ducks.', 8000); }, ''); });
+await wait(150);
+await click(480, 200); // too early: a click meant for the line before the card
+await wait(900);
+const keptEarly = await cardUp();
+await click(480, 200);
+const cardGone = await until(async () => !(await cardUp()) && !(await ev(() => window.__engine.busy)), 2500, 100);
+check('a click ends a timed title card early (but not in its first half second)', keptEarly && cardGone);
+check('a title card stays at least as long as its text takes to read', await ev(() => window.__engine.lineTime('JUST ADD WATER!\nChapter 1: A Very Small Problem', 'Kapitel 1: Ein sehr kleines Problem') > 3400 * 3));
+
 await open(withGame('english'));
 check('the choice is remembered for the English game', await ev(() => window.__engine.glossOn === true));
 await open(withGame('demo'));
 check('… and only for it: the demo has no German help', await ev(() => window.__engine.offersGloss === false && window.__engine.glossOn === false && !window.__engine.uiScene?.glossButton));
+check('the demo keeps the engine\'s own reading pace (1)', await ev(() => window.__engine.readingPace === 1 && window.__engine.readingTime(1800) === 1800));
 
 // --- every developer scene opens cleanly --------------------------------------
 await open(withGame('english', { dev: '' }));

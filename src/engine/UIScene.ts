@@ -11,6 +11,10 @@ const INV_SLOTS_X = 4;
 const INV_SLOTS_Y = 2;
 /** Translations (GameContent.gloss): quieter than the text they translate. */
 const GLOSS_COLOR = '#f2e3a6';
+/** The options panel's sliders start here (their labels left of it). */
+const SLIDER_X = 440;
+/** Where a toast shows while the options panel is open: under the panel. */
+const MENU_TOAST_Y = 556;
 
 /**
  * Persistent overlay scene: sentence line, verb grid, inventory grid,
@@ -167,6 +171,14 @@ export class UIScene extends Phaser.Scene {
         this.toggleDevPicker(false);
       } else engine.startSkip(); // fast-forward the current cutscene, if any
     });
+    // Skip just the showing line(s): '.' (the SCUMM key) or Space — not on
+    // the key's auto-repeat, so a key held a little too long skips one line.
+    this.input.keyboard?.addCapture('SPACE');
+    for (const key of ['PERIOD', 'SPACE']) {
+      this.input.keyboard?.on(`keydown-${key}`, (e: KeyboardEvent) => {
+        if (!e.repeat) this.skipLine(true);
+      });
+    }
 
     this.buildPartyBar();
 
@@ -264,6 +276,10 @@ export class UIScene extends Phaser.Scene {
   private muteToggle!: Phaser.GameObjects.Text;
   private commentaryToggle!: Phaser.GameObjects.Text;
   private difficultyToggle: Phaser.GameObjects.Text | null = null;
+  /** The text speed slider's label, and the ▼ at its left stop ("text waits
+   *  for a click", engine.holdLines) — blinking while the stop is set. */
+  private speedLabel!: Phaser.GameObjects.Text;
+  private holdStop!: Phaser.GameObjects.Text;
   private sliderDrag: { x0: number; w: number; set: (v: number) => void } | null = null;
   private slotRows: Array<{
     info: Phaser.GameObjects.Text;
@@ -315,7 +331,27 @@ export class UIScene extends Phaser.Scene {
     this.makeSlider(str.master, 100, () => audio.settings.master, (v) => audio.setMasterVolume(v));
     this.makeSlider(str.music, 134, () => audio.settings.music, (v) => audio.setMusicVolume(v));
     this.makeSlider(str.soundFx, 168, () => audio.settings.sfx, (v) => audio.setSfxVolume(v));
-    this.makeSlider(str.textSpeed, 202, () => engine.textSpeed, (v) => engine.setTextSpeed(v));
+    // Text speed, with its left stop: "text waits for a click". The ▼ sits
+    // just left of the track, and the slider's hit zone reaches over it, so
+    // a click on the ▼ (or on the track's first 6%, which snaps to 0 —
+    // engine.setTextSpeed) sets the stop.
+    this.holdStop = this.add
+      .text(SLIDER_X - 4, 202, '▼', {
+        fontFamily: engine.theme.font,
+        fontSize: '16px',
+        color: '#ffe066',
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(1, 0.5);
+    this.optionsPanel.add(this.holdStop);
+    this.speedLabel = this.makeSlider(str.textSpeed, 202, () => engine.textSpeed, (v) => engine.setTextSpeed(v), 24);
+    this.time.addEvent({ delay: 450, loop: true, callback: () => this.blinkHoldStop() });
+    engine.events.on('holdLines', () => {
+      this.holdStopSince = this.time.now; // blink from bright
+      if (engine.menuOpen) this.refreshOptions();
+      this.toast(engine.strings.holdToast(engine.holdLines));
+    });
 
     this.muteToggle = this.add
       .text(GAME_W / 2, 232, '', {
@@ -501,8 +537,10 @@ export class UIScene extends Phaser.Scene {
     for (const obj of [label, info, save, load, del, yes, no]) this.optionsPanel.add(obj);
   }
 
-  private makeSlider(label: string, y: number, get: () => number, set: (v: number) => void): void {
-    const trackX = 440;
+  /** A slider row; `reachLeft` widens its hit zone left of the track (that
+   *  part sets 0). Returns the label. */
+  private makeSlider(label: string, y: number, get: () => number, set: (v: number) => void, reachLeft = 0): Phaser.GameObjects.Text {
+    const trackX = SLIDER_X;
     const trackW = 180;
     const text = this.add
       .text(320, y, label, {
@@ -517,7 +555,7 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(0, 0.5);
     // Wider invisible hit zone for comfortable clicking/dragging.
     const hit = this.add
-      .rectangle(trackX, y, trackW, 28, 0x000000, 0.001)
+      .rectangle(trackX - reachLeft, y, trackW + reachLeft, 28, 0x000000, 0.001)
       .setOrigin(0, 0.5)
       .setInteractive({ useHandCursor: true });
     hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -531,6 +569,21 @@ export class UIScene extends Phaser.Scene {
     this.optionsPanel.add(fill);
     this.optionsPanel.add(hit);
     this.sliderFills.push({ fill, get });
+    return text;
+  }
+
+  /** When the ▼ of the text speed's left stop started blinking. */
+  private holdStopSince = 0;
+
+  /** The ▼ at the text speed's left stop: blinking (from bright) while the
+   *  stop is set, like the ▼ beside a line that waits for a click; dim and
+   *  still otherwise. */
+  private blinkHoldStop(): void {
+    if (!engine.holdLines) {
+      this.holdStop.setAlpha(0.35);
+      return;
+    }
+    this.holdStop.setAlpha(Math.floor((this.time.now - this.holdStopSince) / 450) % 2 ? 0.4 : 1);
   }
 
   toggleOptions(open?: boolean): void {
@@ -539,6 +592,7 @@ export class UIScene extends Phaser.Scene {
     engine.menuOpen = next;
     this.pendingConfirm = null; // stale confirms never survive open/close
     this.optionsPanel.setVisible(next);
+    this.placeToast(); // a toast still showing moves with the panel
     if (next) this.refreshOptions();
   }
 
@@ -550,6 +604,10 @@ export class UIScene extends Phaser.Scene {
     this.commentaryToggle.setColor(engine.commentary ? '#c9b8ff' : '#6b6488');
     this.difficultyToggle?.setText(str.difficultyState(engine.easyMode));
     this.glossToggle?.setText(str.glossState(engine.glossOn)).setColor(engine.glossOn ? GLOSS_COLOR : '#6b6488');
+    this.speedLabel
+      .setText(engine.holdLines ? str.textSpeedHold : str.textSpeed)
+      .setColor(engine.holdLines ? '#ffe066' : '#c9f0ff');
+    this.blinkHoldStop();
     this.updateMuteButton();
     // Slot listings (a row in confirm mode shows the inline Yes/No instead)
     const saves = engine.listSaves();
@@ -757,6 +815,15 @@ export class UIScene extends Phaser.Scene {
     this.refreshSentence();
   }
 
+  /** Skip the showing line(s), if a click on the room would now: what a
+   *  click on a verb or an inventory slot does then (UIScene's buttons
+   *  swallow the click, so the room never sees it). The keys ('.', Space)
+   *  skip lines while the player has control too — background chatter — as
+   *  they never walk or act. */
+  private skipLine(fromKey = false): void {
+    if (!engine.menuOpen && (engine.canSkipLine || fromKey)) engine.events.emit('skipLine');
+  }
+
   private toggleDifficulty(): void {
     engine.setEasyMode(!engine.easyMode);
     if (engine.menuOpen) this.refreshOptions();
@@ -808,7 +875,8 @@ export class UIScene extends Phaser.Scene {
       t.on('pointerover', () => this.styleVerb(verb, true));
       t.on('pointerout', () => this.styleVerb(verb, false));
       t.on('pointerdown', () => {
-        if (engine.busy || engine.dialogMode || engine.menuOpen) return;
+        if (engine.menuOpen) return;
+        if (engine.busy || engine.dialogMode) return this.skipLine();
         engine.setVerb(engine.selectedVerb === verb ? null : verb);
       });
       this.verbTexts.set(verb, t);
@@ -907,7 +975,8 @@ export class UIScene extends Phaser.Scene {
   }
 
   private onSlotClick(slotIndex: number, pointer?: Phaser.Input.Pointer): void {
-    if (engine.busy || engine.dialogMode || engine.menuOpen) return;
+    if (engine.menuOpen) return;
+    if (engine.busy || engine.dialogMode) return this.skipLine();
     const itemId = this.invSlots[slotIndex].itemId;
     if (!itemId) return;
     const item = engine.items[itemId];
@@ -1165,11 +1234,21 @@ export class UIScene extends Phaser.Scene {
     this.sentenceGloss.setX(left + this.sentenceText.width + gap);
   }
 
+  /** A toast shows above the UI band — or, while the options panel is open
+   *  (which would hide it), just under the panel, over it. */
+  private placeToast(): void {
+    if (engine.menuOpen) this.toastText.setY(MENU_TOAST_Y).setDepth(30001);
+    else this.toastText.setY(ROOM_H - 24).setDepth(0);
+  }
+
+  /** A short notice above the UI band; it stays up 1.8 s (longer in a game
+   *  for slow readers, GameContent.readingPace), then fades. */
   toast(message: string): void {
     const gloss = engine.glossOf(message);
     this.toastText.setText(gloss ? `${message}\n${gloss}` : message).setAlpha(1);
+    this.placeToast();
     this.toastTimer?.remove();
-    this.toastTimer = this.time.delayedCall(1800, () => {
+    this.toastTimer = this.time.delayedCall(engine.readingTime(1800), () => {
       this.tweens.add({ targets: this.toastText, alpha: 0, duration: 400 });
     });
   }

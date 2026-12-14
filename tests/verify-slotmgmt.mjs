@@ -20,7 +20,7 @@ const gx = (x) => box.x + (x / 960) * box.width;
 const gy = (y) => box.y + (y / 600) * box.height;
 const click = (x, y, opts = {}) => page.mouse.click(gx(x), gy(y), opts);
 const settle = makeSettle(page);
-const Y0 = 308; // quick-slot row
+let Y0; // the quick-slot row's y, read from the options panel once the game runs
 const savedWhen = () => page.evaluate(() => {
   const raw = localStorage.getItem('pnc-save-0');
   return raw ? JSON.parse(raw).when : null;
@@ -29,6 +29,7 @@ const savedWhen = () => page.evaluate(() => {
 await click(480, 300); // title -> new game
 await page.waitForTimeout(1200);
 await settle();
+Y0 = await page.evaluate(() => window.__engine.uiScene.slotRows[0].save.y);
 await page.keyboard.press('F5'); // occupy the quick slot
 await page.waitForTimeout(400);
 const t0 = await savedWhen();
@@ -39,7 +40,7 @@ await click(894, 25); // gear
 await page.waitForTimeout(300);
 await click(578, Y0); // Save on occupied QUICK -> confirm mode
 await page.waitForTimeout(250);
-await page.screenshot({ path: `${SHOT}/mgmt-01-confirm.png`, clip: { x: gx(285), y: gy(262), width: (box.width * 400) / 960, height: (box.height * 44) / 600 } });
+await page.screenshot({ path: `${SHOT}/mgmt-01-confirm.png`, clip: { x: gx(285), y: gy(Y0 - 46), width: (box.width * 400) / 960, height: (box.height * 44) / 600 } });
 check('no overwrite before confirming', (await savedWhen()) === t0);
 await click(640, Y0); // No
 await page.waitForTimeout(250);

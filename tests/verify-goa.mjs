@@ -552,8 +552,11 @@ await page.screenshot({ path: `${SHOT}/goa-07-closed.png` });
 
 // --- the picker switches to the demo (reload with ?game=demo): [SPIEL] ENGLISH DEMO
 await page.goto(withGame('goa'));
-await page.waitForTimeout(3000);
-await Promise.all([page.waitForURL(/game=demo/), click(636, 62)]);
+// The title takes about 3 s to come up, longer on a busy machine: a single
+// click after a fixed wait can land before it. Click DEMO until the reload
+// starts (a click before the title is up, or on the demo's own title, does nothing).
+for (let i = 0; i < 60 && !page.url().includes('game=demo'); i++) { await click(636, 62); await page.waitForTimeout(500); }
+await page.waitForURL(/game=demo/);
 await page.waitForTimeout(3000);
 check('picking DEMO loads the demo', await ev(() => window.__engine.launcher.current === 'demo' && window.__engine.startRoom === 'lab'));
 check('the demo keeps its English UI', await ev(() => window.__engine.strings.verbs.lookat === 'Look at'));
