@@ -125,6 +125,10 @@ let lastSniff = 0;
  *  an ambient — and whether an ambient voice is talking right now. */
 let lastBusy = 0;
 let ambientTalking = false;
+/** Grandma has called up where the school bag is, on this visit: her first
+ *  call names it (the bag hides behind the open door, so the bedroom gives no
+ *  other clue), and Kit only quotes her once she has heard it. */
+let bagCalled = false;
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -558,7 +562,8 @@ async function closeDoor(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   ctx.shake(120, 0.003);
   if (!ctx.flag('bagTaken')) {
-    await kit(ctx, 'Grandma says: "Your school bag is behind the door." … There it is!', 'Oma sagt: „Deine Schultasche ist hinter der Tür.“ … Da ist sie!');
+    if (bagCalled) await kit(ctx, 'Grandma says: "Your school bag is behind the door." … There it is!', 'Oma sagt: „Deine Schultasche ist hinter der Tür.“ … Da ist sie!');
+    else await kit(ctx, "Oh! There's my school bag!", 'Oh! Da ist meine Schultasche!');
   } else {
     await ctx.playerSay(DOOR_CLOSED_NOW);
   }
@@ -910,6 +915,7 @@ const room: RoomDef = {
       .setOrigin((LAMP_FOOT.x - LAMP_BOX.x) / LAMP_BOX.w, (LAMP_FOOT.y - LAMP_BOX.y) / LAMP_BOX.h)
       .setPosition(LAMP_FOOT.x, LAMP_FOOT.y);
     shelfLocked = false;
+    bagCalled = false;
     lastBusy = Date.now();
     await restMouse(ctx);
     await upStairs(ctx);
@@ -1027,12 +1033,18 @@ const room: RoomDef = {
       },
     },
     {
-      // Grandma calls from downstairs — whatever is still relevant.
+      // Grandma calls from downstairs — whatever is still relevant; the bag
+      // first (see bagCalled).
       every: [35000, 50000],
       run: async (ctx) => {
         await callOut(ctx, 2500, 15000, async () => {
+          const callBag = () => {
+            bagCalled = true;
+            return ctx.say('grandmavoice', t('Kit! Your school bag is behind the door!', 'Kit! Deine Schultasche ist hinter der Tür!'));
+          };
+          if (!ctx.flag('bagTaken') && !bagCalled) return callBag();
           const calls: Array<() => Promise<void>> = [];
-          if (!ctx.flag('bagTaken')) calls.push(() => ctx.say('grandmavoice', t('Kit! Your school bag is behind the door!', 'Kit! Deine Schultasche ist hinter der Tür!')));
+          if (!ctx.flag('bagTaken')) calls.push(callBag);
           if (!ctx.flag('tieFound')) {
             calls.push(async () => {
               await ctx.say('grandmavoice', t("Kit! Where's your tie? Is it under the bed? Behind the cupboard? On the lamp?", 'Kit! Wo ist deine Krawatte? Ist sie unter dem Bett? Hinter dem Schrank? Auf der Lampe?'));

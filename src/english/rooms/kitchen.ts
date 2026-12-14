@@ -508,7 +508,7 @@ async function frontDoor(ctx: ScriptContext): Promise<void> {
   checkedOnce = true;
   // 1. The school bag.
   await grandma(ctx, t('School bag?', 'Schultasche?'));
-  if (!ctx.flag('bagTaken')) return grandma(ctx, t('No school bag, no school!', 'Keine Schultasche, keine Schule!'));
+  if (!ctx.flag('bagTaken')) return grandma(ctx, t("No school bag, no school! It's behind your bedroom door, dear!", 'Keine Schultasche, keine Schule! Sie ist hinter deiner Zimmertür, Schätzchen!'));
   await ctx.playerSay(YES);
   // 2. The tie (put on at once if it's only in the bag).
   await grandma(ctx, t('Tie?', 'Krawatte?'));
