@@ -4,7 +4,7 @@ import type { GameState } from '../engine/GameState';
 import type { ScriptContext } from '../engine/ScriptContext';
 import type { AssetManifest, DialogChoice, DialogDef, DialogNode, HotspotDef, RoomActorPlacement, Script, ScriptOrLine, Vec2 } from '../engine/types';
 import { KIT_PHONE_CAST } from './art/cast/kit';
-import { WANDA_CAST } from './art/cast/wanda';
+import { WANDA_CAST, WANDA_MOUSE_CAST } from './art/cast/wanda';
 import { t } from './lang';
 
 /**
@@ -205,13 +205,13 @@ export const withC2Actors = (own: RoomActorPlacement[]): RoomActorPlacement[] =>
   ...C2_ACTORS.filter((a) => !own.some((o) => o.id === a.id)),
 ];
 
-/** A room's assets plus Wanda's cast and Kit's phone poses (spec §1.6
+/** A room's assets plus Wanda's casts (chapter 1's and `wanda-mouse`) and Kit's phone poses (spec §1.6
  *  "Assets"). Static in the attic and the canal; the market, kitchen and
  *  bedroom add them only in chapter 2, in an `assets` getter:
  *  `get assets() { return engine.state?.getFlag('c2Started') ? withC2Casts(BASE_ASSETS) : BASE_ASSETS; }` */
 export function withC2Casts(assets: AssetManifest = {}): AssetManifest {
   const own = assets.svgActors ?? [];
-  const add = [...WANDA_CAST, ...KIT_PHONE_CAST].filter((a) => !own.includes(a));
+  const add = [...WANDA_CAST, ...WANDA_MOUSE_CAST, ...KIT_PHONE_CAST].filter((a) => !own.includes(a));
   return { ...assets, svgActors: [...own, ...add] };
 }
 

@@ -819,8 +819,7 @@ function render(key: string, sit: boolean, withMouse = false) {
 
 const STAND_POSES = { idle: { frames: 8, frameRate: 5 }, walk: { frames: 8, frameRate: 10 }, talk: { frames: 4, frameRate: 7 } };
 
-/** Keep the order: art/classroom.ts draws seated Wanda (`wandaInRoom`) from
- *  `WANDA_CAST[1]`, so `wanda-sit` stays second and new sets go at the end. */
+/** Chapter 1's Wanda: standing and seated (the canteen and the classroom). */
 export const WANDA_CAST: SvgActorAsset[] = [
   {
     key: 'wanda',
@@ -836,6 +835,12 @@ export const WANDA_CAST: SvgActorAsset[] = [
     poses: { idle: { frames: 8, frameRate: 7 }, walk: { frames: 8, frameRate: 7 }, talk: { frames: 4, frameRate: 7 }, sip: { frames: 2, frameRate: 3 } },
     draw: render('wanda-sit', true),
   },
+];
+
+/** Chapter 2's Wanda with Number Seven on her head. Kept out of WANDA_CAST so
+ *  the chapter-1 canteen does not rasterize frames it never shows; the
+ *  chapter-2 rooms get it through `withC2Casts` (c2.ts). */
+export const WANDA_MOUSE_CAST: SvgActorAsset[] = [
   {
     key: 'wanda-mouse',
     width: W,

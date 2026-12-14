@@ -26,6 +26,9 @@ import { MOUSE_ACTOR } from './cast/mouse';
 import { TWIGG_ACTOR } from './cast/twigg';
 import { WANDA_CAST } from './cast/wanda';
 
+/** Seated Wanda's sprite set, drawn into the room for `wandaInRoom`. */
+const WANDA_SIT_ASSET = WANDA_CAST.find((a) => a.key === 'wanda-sit')!;
+
 /**
  * Mrs Twigg's classroom at Hilltop School, 8:50 on a sunny Monday — seen from
  * behind the class, so the pupils show the backs of their heads. Left to
@@ -1251,7 +1254,7 @@ export function wandaInRoom(withMouse: boolean): string {
   chair.push(inked('M-24 -40H24V-26H-24Z', '#c8863e', 1.8));
   chair.push(inked('M-24 -30H24L22 -22H-22Z', '#b8763a', 1.6));
   s.push(group(chair, `translate(0 ${n1(dy)}) scale(${n1(c)})`));
-  s.push(group(WANDA_CAST[1].draw('front', 'idle', 0), `translate(${n1(-WANDA_SIT.cx * k)} ${n1(-WANDA_SIT.h * k + dy)}) scale(${k})`));
+  s.push(group(WANDA_SIT_ASSET.draw('front', 'idle', 0), `translate(${n1(-WANDA_SIT.cx * k)} ${n1(-WANDA_SIT.h * k + dy)}) scale(${k})`));
   if (withMouse) {
     // The mouse (the cast's, 64×34 with its feet at (32, 32)) sitting in her
     // lap, between her hands.
