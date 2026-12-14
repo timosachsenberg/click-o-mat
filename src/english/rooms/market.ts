@@ -601,8 +601,9 @@ async function useBus(ctx: ScriptContext): Promise<void> {
 /** Mr Bellows behind his counter (chapter 1's placement). */
 const BELLOWS_STALL = { x: 520, y: 346 };
 /** Where Wanda waits when she comes up the steps with Kit while Mr Bellows
- *  stands at the top (her steps spot is his). */
-const WANDA_BY_BELLOWS = { x: 1172, y: 390 };
+ *  stands at the top (her steps spot is his): right of the steps, so she
+ *  hides neither their hotspot nor the TOWPATH post. */
+const WANDA_BY_BELLOWS = { x: 1230, y: 390 };
 
 /** Set in a `bellows2` choice; the scene runs after the dialog has closed. */
 let makeWayNext = false;
@@ -718,6 +719,13 @@ async function talkToSteve(ctx: ScriptContext): Promise<void> {
   await ctx.dialog('steve2');
 }
 
+/** Talk to Steve the statue again (on his box, or at the stall): he only nods
+ *  or shakes his head, so Kit asks yes/no questions. */
+async function talkToStatue(ctx: ScriptContext): Promise<void> {
+  await ctx.playerSay(t('Yes or no, Steve?', 'Ja oder nein, Steve?'));
+  await ctx.dialog('steveNod');
+}
+
 /** Talk to Mr Bellows (M2): his opening, `bellows2`, then `makeWay` once
  *  the dialog has closed with "Steve can watch your stall!". */
 async function talkToBellows(ctx: ScriptContext): Promise<void> {
@@ -742,22 +750,30 @@ async function makeWay(ctx: ScriptContext): Promise<void> {
   placeVoices(ctx);
   await ctx.say('statue', t("(whispers) I can stand here and watch. All day. I'm good at that.", '(flüstert) Ich kann hier stehen und aufpassen. Den ganzen Tag. Darin bin ich gut.'));
   await ctx.say('bellows', t('(quietly) A statue at my stall? … A STATUE AT MY STALL! FANTASTIC!', '(leise) Eine Statue an meinem Stand? … EINE STATUE AN MEINEM STAND! FANTASTISCH!'));
-  // Out from behind the counter, and off to the steps.
+  // Out from behind the counter, and off to the steps. Kit follows him there
+  // while he walks and shouts (awaited before she answers him).
   const b = ctx.actor('bellows');
   ctx.face('bellows', 'right');
   void ctx.animate('bellows', 'walk');
-  await ctx.tween(b.sprite, { x: MK.stall.x1 + 28 }, 1100);
+  const kitFollows = (async () => {
+    await ctx.wait(500);
+    await ctx.walkTo(kitId, BELLOWS_STEPS_SPOT.x, BELLOWS_STEPS_SPOT.y);
+  })();
+  await ctx.tween(b.sprite, { x: MK.stall.x1 + 28 }, 800);
   await ctx.animate('bellows', null);
   ctx.place('bellows', MK.stall.x1 + 28, 354, 'right');
-  await Promise.all([ctx.walkTo('bellows', BELLOWS_STEPS.x, BELLOWS_STEPS.y), ctx.panCamera(800, undefined, 1400)]);
+  await Promise.all([ctx.walkTo('bellows', BELLOWS_STEPS.x, BELLOWS_STEPS.y), ctx.panCamera(800, undefined, 1000)]);
   ctx.face('bellows', 'right');
   await ctx.say('bellows', t('MAKE WAY! MAKE WAY FOR THE ELEPHANT GIRL!', 'PLATZ DA! PLATZ DA FÜR DAS ELEFANTENMÄDCHEN!'));
-  await ctx.say('crowdvoice', t('Aaah!', 'Aaah!'));
-  await ctx.tween(crowd, { x: CROWD_STEPS.x - 200, alpha: 0, ease: 'Quad.easeIn' }, 900);
+  // The people scream as they run.
+  await Promise.all([
+    ctx.say('crowdvoice', t('Aaah!', 'Aaah!')),
+    ctx.tween(crowd, { x: CROWD_STEPS.x - 200, alpha: 0, ease: 'Quad.easeIn' }, 900),
+  ]);
+  await kitFollows;
+  ctx.face(kitId, 'right');
   ctx.face('bellows', 'left');
   await ctx.say('bellows', t('THE STEPS ARE FREE, KIT!', 'DIE TREPPE IST FREI, KIT!'));
-  await ctx.walkTo(kitId, BELLOWS_STEPS_SPOT.x, BELLOWS_STEPS_SPOT.y);
-  ctx.face(kitId, 'right');
   await ctx.playerSay(t('Thank you, Mr Bellows!', 'Danke, Herr Bellows!'));
   if (!ctx.flag('capsuleTraded')) {
     await ctx.playerSay(t('But first: the capsule. Our house is over there!', 'Aber zuerst: die Kapsel. Unser Haus ist da drüben!'));
@@ -1233,7 +1249,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
     visible: (s) => c2(s) && on(s, 'stepsFree'),
     on: {
       lookat: t("Steve is watching the stall. He's very good at it.", 'Steve passt auf den Stand auf. Darin ist er sehr gut.'),
-      talkto: async (ctx) => ctx.dialog('steveNod'),
+      talkto: talkToStatue,
       pickup: t("No. He's a man, not a toy!", 'Nein. Er ist ein Mann, kein Spielzeug!'),
       push: NOT_NICE(),
     },
@@ -1334,7 +1350,7 @@ const hotspots: HotspotDef[] = [
       lookat: kitSays((s) =>
         on(s, 'stepsFree')
           ? t('Steve is watching the stall. Nobody takes an apple!', 'Steve passt auf den Stand auf. Keiner nimmt einen Apfel!')
-          : t(`Mr Bellows' stall. No peanuts. "SOLD OUT!"`, 'Herr Bellows\' Stand. Keine Erdnüsse. „AUSVERKAUFT!“')
+          : t(`Mr Bellows' stall. No peanuts. "SOLD OUT!"`, 'Der Stand von Herrn Bellows. Keine Erdnüsse. „AUSVERKAUFT!“')
       ),
       pickup: NO_TIME_CANAL(),
     },
@@ -1583,7 +1599,7 @@ const hotspots: HotspotDef[] = [
   }, {
     on: {
       lookat: t('Steve is a statue again. A very happy statue.', 'Steve ist wieder eine Statue. Eine sehr glückliche Statue.'),
-      talkto: async (ctx) => ctx.dialog('steveNod'),
+      talkto: talkToStatue,
       push: NOT_NICE(),
     },
   }),
@@ -1785,7 +1801,8 @@ const hotspots: HotspotDef[] = [
 
 async function lookBusStop(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t('The bus stop. "Bus thirteen: zoo. Bus thirty: Hilltop School."', 'Die Bushaltestelle. „Bus dreizehn: Zoo. Bus dreißig: Hilltop School.“'));
-  if (ctx.easyMode) {
+  // Chapter 1's bus puzzle only: in chapter 2 Kit has just come off the 30.
+  if (ctx.easyMode && !c2(ctx.state)) {
     await ctx.playerSay(t("Thirty: Hilltop School. Thirty is Mum's bus. Not thirteen!", 'Dreißig: Hilltop School. Die Dreißig ist Mamas Bus. Nicht die Dreizehn!'));
   }
 }
@@ -1804,7 +1821,8 @@ async function goHome(ctx: ScriptContext): Promise<void> {
 async function bellowsMutters(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('stepsFree') || !idle(ctx) || !onScreen(ctx, BELLOWS_STALL.x)) return;
   const lines = [
-    () => t('(quietly) Apples… twenty p… nobody\'s buying…', '(leise) Äpfel … zwanzig Pence … keiner kauft …'),
+    // Fifty, as on the apples' tag (the spec's "twenty p" is the bananas' price).
+    () => t('(quietly) Apples… fifty p… nobody\'s buying…', '(leise) Äpfel … fünfzig Pence … keiner kauft …'),
     () => t('(quietly) No peanuts. Not one.', '(leise) Keine Erdnüsse. Keine einzige.'),
   ];
   await ctx.say('bellows', lines[shout++ % lines.length]());
@@ -2143,6 +2161,11 @@ const room: RoomDef = {
   hotspots,
   ambients,
   async onEnter(ctx) {
+    // The engine loads a room's assets once per page (`engine.loadedRooms`),
+    // but chapter 2's `assets` getter adds Wanda's and Kit's phone casts. In
+    // chapter 1, forget that the market is loaded, so the first chapter-2
+    // entry loads its chapter-2 manifest (textures already there are skipped).
+    if (!c2(ctx.state)) engine.loadedRooms.delete(room.id);
     // A fresh visit: no bus at the stop, no boat on the canal, pigeons down.
     bus.visit++;
     bus.here = 0;

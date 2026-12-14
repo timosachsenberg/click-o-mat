@@ -1867,7 +1867,7 @@ export function giantArt(f: number): string {
 export const GIANT_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `market-giant-${f}`, width: GIANT.w, height: GIANT.h, svg: cut(GIANT.x, GIANT.y, giantArt(f)) }));
 
 /** Huge round elephant footprints on the cobbles, from the stall to the steps. */
-export const FOOTPRINTS = { x: 500, y: 350, w: 620, h: 90 };
+export const FOOTPRINTS = { x: 500, y: 350, w: 640, h: 90 };
 export function footprintsArt(): string {
   const s: string[] = [];
   const prints: Pt[] = [[532, 380], [598, 406], [664, 382], [730, 408], [796, 384], [862, 410], [930, 388], [996, 408], [1056, 384], [1104, 364]];
