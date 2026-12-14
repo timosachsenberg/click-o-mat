@@ -5,6 +5,9 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type Rect, type Ro
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { CANTEEN_DONE, devScene } from '../dev';
+import { KIT_PHONE_CAST } from '../art/cast/kit';
+import { PEANUT_CAT } from '../art/cast/peanut';
+import { TWIGG_ACTOR } from '../art/cast/twigg';
 import {
   BAG_BOX,
   BOBBING,
@@ -100,6 +103,9 @@ const WANDA_VOICE = P(CL.wandaDesk, 440);
  *  and to the left of the drawn figure, so the line sits beside her. */
 const TWIGG_ON_HEAD = P(690, 236);
 const GIANT_VOICE = P(800, 250);
+/** How long the closing card stays before it fades: the game goes on under
+ *  it (Kit's chapterDone lines), so it must not stay for good. */
+const END_CARD_MS = 6000;
 
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
@@ -197,10 +203,10 @@ async function dropHint(ctx: ScriptContext): Promise<void> {
   if (ctx.hasItem('strawwater')) {
     await ctx.playerSay(t('My straw has got one drop of water in it. For Peanut!', 'In meinem Strohhalm ist ein Tropfen Wasser. Für Peanut!'));
   } else if (ctx.hasItem('straw')) {
-    if (ctx.easyMode) await ctx.playerSay(t("One drop! A straw can carry one drop. Let's use the straw with the fish tank!", 'Ein Tropfen! Ein Strohhalm kann einen Tropfen tragen. Los, ich benutze den Strohhalm mit dem Aquarium!'));
+    if (ctx.easyMode) await ctx.playerSay(t("One drop! A straw can carry one drop. Let's use the straw with the fish tank!", 'Ein Tropfen! Ein Strohhalm kann einen Tropfen tragen. Benutzen wir den Strohhalm mit dem Aquarium!'));
     else await ctx.playerSay(t('One drop… but how?', 'Ein Tropfen … aber wie?'));
   } else if (ctx.easyMode) {
-    await ctx.playerSay(t("Wanda's straw! A straw can carry one drop. Wanda is in the canteen.", 'Wandas Strohhalm! Ein Strohhalm kann einen Tropfen tragen. Wanda ist in der Kantine.'));
+    await ctx.playerSay(t("Wanda's straw! A straw can carry one drop. Wanda is in the canteen.", 'Wandas Strohhalm! Ein Strohhalm kann einen Tropfen tragen. Wanda ist in der Mensa.'));
   } else {
     await ctx.playerSay(t('One drop… but how? I need something small and thin.', 'Ein Tropfen … aber wie? Ich brauche etwas Kleines und Dünnes.'));
   }
@@ -249,7 +255,7 @@ const fillStraw: Script = async (ctx) => {
   await ctx.playerSay(t('I put the straw in the water. My finger is on top. One drop!', 'Ich stecke den Strohhalm ins Wasser. Mein Finger ist obendrauf. Ein Tropfen!'));
   ctx.removeItem('straw');
   ctx.addItem('strawwater');
-  if (ctx.flag('talkStarted') && ctx.easyMode) await ctx.playerSay(t("Now let's use the straw with Peanut!", 'Jetzt benutze ich den Strohhalm mit Peanut!'));
+  if (ctx.flag('talkStarted') && ctx.easyMode) await ctx.playerSay(t("Now let's use the straw with Peanut!", 'Jetzt benutzen wir den Strohhalm mit Peanut!'));
 };
 
 /** The drop lands on Peanut: plip… POP! As big as a cat. */
@@ -561,6 +567,14 @@ async function phoneRings(ctx: ScriptContext): Promise<void> {
   }
 }
 
+/** Kit speaks into her phone (the phone poses come with the room, see
+ *  KIT_PHONE_CAST), then listens again. */
+async function intoPhone(ctx: ScriptContext, line: string): Promise<void> {
+  await ctx.animate('player', 'phonetalk');
+  await ctx.playerSay(line);
+  await ctx.animate('player', 'phone');
+}
+
 async function finale(ctx: ScriptContext): Promise<void> {
   stage = 0;
   ctx.place('peanutcat', PEANUT_SPOT.x, PEANUT_SPOT.y, 'down');
@@ -650,7 +664,7 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo('grandma', GRANDMA_SPOT.x, GRANDMA_SPOT.y);
   ctx.face('grandma', 'right');
   ctx.face('player', 'left');
-  await ctx.say('grandma', t("Kit! Your lunch! You haven't got a banana!", 'Kit! Dein Pausenbrot! Du hast keine Banane!'));
+  await ctx.say('grandma', t("Kit! Your lunch! You haven't got a banana!", 'Kit! Dein Mittagessen! Du hast keine Banane!'));
   await ctx.say('grandma', t('…Was that an elephant?', '… War das ein Elefant?'));
   await ctx.playerSay(t('Er… yes, Grandma.', 'Äh … ja, Oma.'));
   // 9. Kit's phone rings: Grandpa.
@@ -659,19 +673,23 @@ async function finale(ctx: ScriptContext): Promise<void> {
   ctx.layerObj('ring').setAlpha(0);
   ctx.face('player', 'down');
   ctx.place('grandpavoice', ctx.player.x + 34, ctx.player.y);
-  await ctx.playerSay(t('Hello?', 'Hallo?'));
+  await intoPhone(ctx, t('Hello?', 'Hallo?'));
   await ctx.say('grandpavoice', t("Hello, Kit! It's Grandpa! Do you like my present?", 'Hallo, Kit! Hier ist Opa! Gefällt dir mein Geschenk?'));
   await ctx.say('grandpavoice', t("Remember: only a little bit of water, OK? Don't add MORE water!", 'Denk dran: nur ein bisschen Wasser, ja? Gib nicht MEHR Wasser dazu!'));
+  // There is no walk with the phone: she lowers it on the way to the window.
+  await ctx.animate('player', null);
   await ctx.walkTo('player', WINDOW_SPOT.x, WINDOW_SPOT.y);
   ctx.face('player', 'up');
+  await ctx.animate('player', 'phone');
   await show(ctx, ST.WINDOW);
   await ctx.wait(900);
   ctx.place('grandpavoice', ctx.player.x - 34, ctx.player.y);
-  await ctx.playerSay(t("Well… Grandpa? We've got a problem.", 'Tja … Opa? Wir haben ein Problem.'));
+  await intoPhone(ctx, t("Well… Grandpa? We've got a problem.", 'Tja … Opa? Wir haben ein Problem.'));
   await ctx.say('grandpavoice', t("Oh dear. Er… there's a SMALL-AGAIN capsule. In my old box. In your attic.", 'Oje. Äh … es gibt eine WIEDER-KLEIN-Kapsel. In meiner alten Kiste. Auf deinem Dachboden.'));
   await ctx.say('grandpavoice', t('Somewhere! Bye!', 'Irgendwo! Tschüss!'));
   ctx.sfx('deny');
   await ctx.say('grandpavoice', t('Click.', 'Klick.'));
+  await ctx.animate('player', null);
   ctx.place('grandpavoice', AWAY.x, AWAY.y);
   // 10. The board's own exercise: the best title for the phone call.
   ctx.face('player', 'down');
@@ -682,7 +700,7 @@ async function finale(ctx: ScriptContext): Promise<void> {
   stage = 0;
   await ctx.repaint();
   ctx.sfx('win');
-  ctx.showTitle(t('TO BE CONTINUED…', 'FORTSETZUNG FOLGT …'));
+  await ctx.showTitle(t('TO BE CONTINUED…', 'FORTSETZUNG FOLGT …'), END_CARD_MS);
 }
 
 const title: DialogDef = {
@@ -708,7 +726,7 @@ async function useDoor(ctx: ScriptContext): Promise<void> {
     ctx.face('twigg', 'left');
     return ctx.say('twigg', L.sitDown());
   }
-  await ctx.playerSay(t('Can I go to the canteen, please?', 'Darf ich bitte in die Kantine gehen?'));
+  await ctx.playerSay(t('Can I go to the canteen, please?', 'Darf ich bitte in die Mensa gehen?'));
   ctx.face('twigg', 'left');
   await ctx.say('twigg', t("Quickly! And DON'T RUN!", 'Schnell! Und NICHT RENNEN!'));
   ctx.sfx('open');
@@ -774,7 +792,8 @@ const FACTS: Array<[string, string]> = [
 ];
 
 async function readBoard(ctx: ScriptContext): Promise<void> {
-  await ctx.playerSay(t('"Monday. English. Open your books at page seven. Exercise two: Choose the best title for the phone call."', '„Montag. Englisch. Schlagt eure Bücher auf Seite sieben auf. Übung zwei: Wähle den besten Titel für das Telefonat.“'));
+  await ctx.playerSay(t('"Monday. English. Open your books at page seven."', '„Montag. Englisch. Schlagt eure Bücher auf Seite sieben auf.“'));
+  await ctx.playerSay(t('"Exercise two: Choose the best title for the phone call."', '„Übung zwei: Wähle den besten Titel für das Telefonat.“'));
   const n = factsOf(ctx.state);
   if (n === 0) {
     await ctx.playerSay(t("\"Then: Kit's talk. My favourite animal.\" That's me!", '„Dann: Kits Vortrag. Mein Lieblingstier.“ Das bin ich!'));
@@ -799,7 +818,8 @@ const HOTSPOTS: HotspotDef[] = [
   at('rules', t('rules', 'Regeln'), R(CL.rules.x, CL.rules.y, CL.rules.w, CL.rules.h), undefined, undefined, {
     on: {
       lookat: async (ctx) => {
-        await ctx.playerSay(t("CLASS RULES. One: don't talk in class. Two: don't eat in class. Three: don't run. Four: don't bring animals to school.", 'KLASSENREGELN. Eins: Rede nicht im Unterricht. Zwei: Iss nicht im Unterricht. Drei: Renne nicht. Vier: Bring keine Tiere mit in die Schule.'));
+        await ctx.playerSay(t("CLASS RULES. One: don't talk in class. Two: don't eat in class.", 'KLASSENREGELN. Eins: Rede nicht im Unterricht. Zwei: Iss nicht im Unterricht.'));
+        await ctx.playerSay(t("Three: don't run. Four: don't bring animals to school.", 'Drei: Nicht rennen. Vier: Bring keine Tiere mit in die Schule.'));
         await ctx.playerSay(t('Rule number four. Oops.', 'Regel Nummer vier. Ups.'));
       },
     },
@@ -862,7 +882,7 @@ const HOTSPOTS: HotspotDef[] = [
   }),
   at('door', t('door', 'Tür'), R(0, 104, 110, 210), P(62, 322), 'up', {
     defaultVerb: 'use',
-    on: { lookat: t('The door. The canteen is down there.', 'Die Tür. Da unten ist die Kantine.'), use: useDoor, open: useDoor, close: t('The door is closed.', 'Die Tür ist zu.') },
+    on: { lookat: t('The door. The canteen is down there.', 'Die Tür. Da unten ist die Mensa.'), use: useDoor, open: useDoor, close: t('The door is closed.', 'Die Tür ist zu.') },
   }),
   at('classmates', t('classmates', 'Klassenkameraden'), R(350, 236, 420, 134), undefined, undefined, {
     on: {
@@ -898,6 +918,9 @@ const HOTSPOTS: HotspotDef[] = [
           if (!ctx.flag('lateSaid')) return ctx.dialog('twiggLate');
           if (!ctx.flag('talkStarted')) return startTalk(ctx);
         },
+        // Peanut sits on the desk and covers only a third of it: the drop
+        // aimed at the desk is aimed at him.
+        strawwater: (ctx) => (ctx.flag('talkStarted') && !ctx.flag('peanutBig') ? growPeanut(ctx) : ctx.playerSay(L.notNow())),
       },
     },
   }),
@@ -907,7 +930,7 @@ const HOTSPOTS: HotspotDef[] = [
     on: {
       lookat: async (ctx) => {
         await ctx.playerSay(t("Wanda's desk. Wanda isn't here.", 'Wandas Tisch. Wanda ist nicht da.'));
-        if (ctx.easyMode) await ctx.playerSay(t("She's in the canteen.", 'Sie ist in der Kantine.'));
+        if (ctx.easyMode) await ctx.playerSay(t("She's in the canteen.", 'Sie ist in der Mensa.'));
       },
       pickup: t("It's Wanda's desk.", 'Das ist Wandas Tisch.'),
     },
@@ -1030,7 +1053,7 @@ const HOTSPOTS: HotspotDef[] = [
     on: {
       lookat: t('Grandma! In my classroom!', 'Oma! In meinem Klassenzimmer!'),
       talkto: async (ctx) => {
-        await ctx.say('grandma', t('A giant elephant, dear! Grandpa sends crazy things.', 'Ein Riesenelefant, Schatz! Opa schickt verrückte Sachen.'));
+        await ctx.say('grandma', t('A giant elephant, dear! Grandpa sends crazy things.', 'Ein Riesenelefant, Schätzchen! Opa schickt verrückte Sachen.'));
         await ctx.playerSay(t('Yes, Grandma. Very crazy things.', 'Ja, Oma. Sehr verrückte Sachen.'));
       },
     },
@@ -1110,6 +1133,7 @@ const room: RoomDef = {
   get music() {
     return engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
   },
+  assets: { svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST] },
 
   entries: {
     door: { x: 70, y: 410, facing: 'right' },

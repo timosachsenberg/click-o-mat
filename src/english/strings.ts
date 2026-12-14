@@ -41,12 +41,27 @@ export const EN_STRINGS: Partial<UIStrings> = {
   pickedUp: (item) => t(`Picked up: ${item}`, `Genommen: ${de(item)}`),
   gaveTo: (item, char) => t(`Gave ${item} to ${char}.`, `${de(item)} an ${de(char)} gegeben.`),
 
-  // The options row is bilingual, so a beginner finds the switch.
+  // The engine never shows German for the options panel and the choice
+  // pager, so these carry it themselves — always, so a beginner finds the
+  // German help and the easy mode before switching anything on. Only the
+  // centred rows: they fit the 400 px panel with both languages (the slider
+  // labels, Save/Load and Yes/No sit too close together, and are words kids
+  // know anyway).
+  options: 'OPTIONS · OPTIONEN',
   glossState: (on) => `German help (Deutsch): ${on ? 'ON' : 'OFF'}  (G)`,
+  difficultyState: (easy) => `Hints · Tipps: ${easy ? 'MORE · MEHR' : 'NORMAL'}  (click · klick)`,
+  soundState: (muted) => `Sound · Ton: ${muted ? 'OFF' : 'ON'}  (click · klick)`,
+  commentaryState: (on) => `Commentary · Kommentar: ${on ? 'ON' : 'OFF'}  (F2)`,
+  saves: '— SAVES · SPIELSTÄNDE —',
+  emptySlot: '— empty · leer —',
+  confirmOverwrite: 'Overwrite? · Überschreiben?',
+  confirmDelete: 'Delete? · Löschen?',
+  close: 'Close · Schließen',
+  moreChoices: (page, pages) => `▾ More choices · Mehr Antworten  (${page}/${pages})`,
   glossToast: (on) => (on ? t('German help: ON', 'Deutsche Hilfe: AN') : t('German help: OFF', 'Deutsche Hilfe: AUS')),
   difficultyToast: (easy) => (easy ? t('Easy mode: more hints', 'Einfacher Modus: mehr Tipps') : t('Normal mode', 'Normaler Modus')),
   soundToast: (muted) => (muted ? t('Sound off', 'Ton aus') : t('Sound on', 'Ton an')),
-  commentaryToast: (on) => (on ? t("Director's commentary on", 'Regiekommentar an') : t("Director's commentary off", 'Regiekommentar aus')),
+  commentaryToast: (on) => (on ? t('Commentary on', 'Kommentar an') : t('Commentary off', 'Kommentar aus')),
   notNow: t('Not now. Wait for the scene to end.', 'Nicht jetzt. Warte, bis die Szene vorbei ist.'),
   quickSaved: t('Saved.', 'Gespeichert.'),
   quickLoaded: t('Loaded.', 'Geladen.'),

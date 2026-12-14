@@ -2,7 +2,7 @@ import type { GameContent } from '../engine/Engine';
 import { UI_IMAGES, UI_THEME } from '../game/art/ui';
 import { ACTORS } from './actors';
 import { EN_CAST } from './art/cast';
-import { german, t } from './lang';
+import { german } from './lang';
 import { mergeModules } from './module';
 import { EN_MUSIC } from './music';
 import { EN_STRINGS } from './strings';
@@ -36,9 +36,9 @@ export const CONTENT: GameContent = {
   theme: UI_THEME,
   strings: {
     ...EN_STRINGS,
-    newGame: t('> NEW GAME <', '> NEUES SPIEL <'),
-    continueGame: t('CONTINUE', 'WEITERSPIELEN'),
-    tagline: t('Just Add Water! – an adventure in English', 'Just Add Water! – ein Abenteuer auf Englisch'),
+    // The title screen shows no German help (and the help starts off), so
+    // the tagline itself tells where to find it.
+    tagline: 'Just Add Water! – an adventure in English · Deutsche Hilfe: DE-Knopf oder Taste G',
   },
   gloss: { lookup: german, button: 'DE' },
   music: EN_MUSIC,

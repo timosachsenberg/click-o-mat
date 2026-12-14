@@ -750,11 +750,14 @@ try {
   m = await mark();
   await pick('A small problem.');
   await step('a small problem? Look out of the window!', !(await flag('chapterDone')) && (await choicesShowing()) && (await said('Small? Look out of the window!', m)));
+  m = await mark();
   await pick('A VERY BIG problem.');
   await settleAll();
-  const card = await ev(() => window.__engine.roomScene.children.list.filter((o) => o.type === 'Text' && o.visible && o.alpha > 0).map((o) => o.text));
-  const cardDe = await ev(() => window.__engine.glossOf('TO BE CONTINUED…'));
-  await step('the chapter is done: TO BE CONTINUED… (and its German)', (await flag('chapterDone')) === true && card.includes('TO BE CONTINUED…') && !!cardDe && card.includes(cardDe), card.join(' | '));
+  // The closing card fades after a few seconds (the pick waits for the scene
+  // to end): it was heard, with its German under it, and it is gone now.
+  await step('the chapter is done: TO BE CONTINUED… (and its German)', (await flag('chapterDone')) === true && (await said('TO BE CONTINUED…', m)) && (await glossedAs('TO BE CONTINUED…')));
+  const roomTexts = () => ev(() => window.__engine.roomScene.children.list.filter((o) => o.type === 'Text' && o.visible && o.alpha > 0).map((o) => o.text));
+  await step('… and the card fades, so it never covers the game', !(await roomTexts()).includes('TO BE CONTINUED…'));
   const glossRooms = new Set((await glossedLines()).map((g) => g.room));
   const chapterRooms = ['bedroom', 'kitchen', 'market', 'canteen', 'classroom'];
   await step('the German help stayed on all the way: German under the lines in every room', (await ev(() => window.__engine.glossOn)) && chapterRooms.every((r) => glossRooms.has(r)), `German under lines in: ${[...glossRooms].join(', ')}`);

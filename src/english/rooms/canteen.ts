@@ -15,6 +15,8 @@ import {
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { CANTEEN_DONE, MARKET_DONE, devScene } from '../dev';
+import { DOLLOP_CAST } from '../art/cast/dollop';
+import { WANDA_CAST } from '../art/cast/wanda';
 import {
   BUS,
   CANTEEN_ICONS,
@@ -198,7 +200,7 @@ async function intro(ctx: ScriptContext): Promise<void> {
   ctx.shake(260, 0.008);
   ctx.face('dollop', 'down');
   await ctx.say('dollop', t("I'm NOT coming down! Rule number three: don't bring animals to school!", 'Ich komme NICHT runter! Regel Nummer drei: Bring keine Tiere mit in die Schule!'));
-  await ctx.say('dollop', t("And rule number five: DON'T BRING MICE TO MY CANTEEN!", 'Und Regel Nummer fünf: BRING KEINE MÄUSE IN MEINE KANTINE!'));
+  await ctx.say('dollop', t("And rule number five: DON'T BRING MICE TO MY CANTEEN!", 'Und Regel Nummer fünf: BRING KEINE MÄUSE IN MEINE MENSA!'));
   peanutAway(ctx);
   await ctx.playerSay(t("There's no rule number five.", 'Es gibt keine Regel Nummer fünf.'));
   await ctx.say('dollop', t('There is NOW!', 'JETZT schon!'));
@@ -402,14 +404,14 @@ const HOTSPOTS: HotspotDef[] = [
   }),
   at('window', t('window', 'Fenster'), R(4, 32, 122, 116), P(96, 392), 'up', {
     on: {
-      lookat: t("The schoolyard. Mum's bus is gone.", 'Der Schulhof. Mamas Bus ist weg.'),
+      lookat: t("The playground. Mum's bus is gone.", 'Der Schulhof. Mamas Bus ist weg.'),
       open: t("No. It doesn't open.", 'Nein. Das geht nicht auf.'),
     },
   }),
   at('yarddoor', t('door', 'Tür'), R(14, 158, 98, 184), P(66, 400), 'left', {
     defaultVerb: 'use',
     on: {
-      lookat: t('The schoolyard. The bus stop is out there.', 'Der Schulhof. Da draußen ist die Bushaltestelle.'),
+      lookat: t('The playground. The bus stop is out there.', 'Der Schulhof. Da draußen ist die Bushaltestelle.'),
       use: t('The bus is gone. School now!', 'Der Bus ist weg. Jetzt ist Schule!'),
       open: t('The bus is gone. School now!', 'Der Bus ist weg. Jetzt ist Schule!'),
       push: t('The bus is gone. School now!', 'Der Bus ist weg. Jetzt ist Schule!'),
@@ -449,7 +451,7 @@ const HOTSPOTS: HotspotDef[] = [
       lookat: async (ctx) => {
         await ctx.playerSay(t("SCHOOL RULES. One: don't run. Two: don't shout.", 'SCHULREGELN. Eins: Nicht rennen. Zwei: Nicht schreien.'));
         await ctx.playerSay(t("Three: don't bring animals to school. Four: don't be late.", 'Drei: Bring keine Tiere mit in die Schule. Vier: Komm nicht zu spät.'));
-        if (ctx.flag('dollopDown')) await ctx.playerSay(t("Five: don't bring mice to the canteen!", 'Fünf: Bring keine Mäuse in die Kantine!'));
+        if (ctx.flag('dollopDown')) await ctx.playerSay(t("Five: don't bring mice to the canteen!", 'Fünf: Bring keine Mäuse in die Mensa!'));
         await ctx.playerSay(t('Oops. Number three and number four.', 'Hoppla. Nummer drei und Nummer vier.'));
       },
     },
@@ -481,6 +483,16 @@ const HOTSPOTS: HotspotDef[] = [
       lookat: t('Lost things: one shoe, three scarves and a ruler.', 'Verlorene Sachen: ein Schuh, drei Schals und ein Lineal.'),
       pickup: t("They aren't mine.", 'Die gehören mir nicht.'),
       open: t('Lost things: one shoe, three scarves and a ruler.', 'Verlorene Sachen: ein Schuh, drei Schals und ein Lineal.'),
+    },
+    // The box beside Mrs Dollop is what a child tries first after "In a box!":
+    // it gets an answer, and in easy mode a nudge towards Kit's own things.
+    onItem: {
+      use: {
+        peanut: async (ctx) => {
+          await ctx.playerSay(t("No! Peanut isn't lost property. He's MINE!", 'Nein! Peanut ist doch keine Fundsache. Er gehört MIR!'));
+          if (ctx.easyMode && onBench(ctx.state)) await ctx.playerSay(t('Something small… something of MY things?', 'Etwas Kleines … etwas von MEINEN Sachen?'));
+        },
+      },
     },
   }),
   at('clock', t('clock', 'Uhr'), R(766, 42, 56, 56), undefined, undefined, {
@@ -561,7 +573,7 @@ const HOTSPOTS: HotspotDef[] = [
     on: {
       lookat: async (ctx) => {
         if (onBench(ctx.state)) {
-          await ctx.playerSay(t("Mrs Dollop, the dinner lady. She's very big and very strong.", 'Frau Dollop, die Kantinenfrau. Sie ist sehr groß und sehr stark.'));
+          await ctx.playerSay(t("Mrs Dollop, the dinner lady. She's very big and very strong.", 'Frau Dollop, die Mensafrau. Sie ist sehr groß und sehr stark.'));
           await ctx.playerSay(t("But she doesn't like mice. Not at all!", 'Aber sie mag keine Mäuse. Überhaupt nicht!'));
         } else {
           await ctx.playerSay(t("Mrs Dollop. She was in a circus! She's very strong.", 'Frau Dollop. Sie war im Zirkus! Sie ist sehr stark.'));
@@ -837,7 +849,7 @@ const ITEMS: Record<string, ItemDef> = {
   },
   strawwater: {
     id: 'strawwater',
-    name: t('straw with water', 'Strohhalm mit Wasser'),
+    name: t('water straw', 'Wasser-Strohhalm'),
     icon: 'icon-strawwater',
     lookAt: t('My straw with a little bit of water. One drop! My finger is on top.', 'Mein Strohhalm mit ein bisschen Wasser. Ein Tropfen! Mein Finger ist obendrauf.'),
     use: L.forPeanut(),
@@ -849,7 +861,7 @@ const ITEMS: Record<string, ItemDef> = {
 
 const room: RoomDef = {
   id: 'canteen',
-  name: t('the school canteen', 'die Schulkantine'),
+  name: t('the school canteen', 'die Schulmensa'),
   size: { w: CT.w, h: CT.h },
 
   layers: [
@@ -881,6 +893,7 @@ const room: RoomDef = {
   scaling: { yTop: 350, scaleTop: 0.92, yBottom: 445, scaleBottom: 1.12 },
 
   music: 'school',
+  assets: { svgActors: [...DOLLOP_CAST, ...WANDA_CAST] },
 
   entries: {
     yard: { x: 90, y: 405, facing: 'right' },

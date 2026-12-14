@@ -22,7 +22,6 @@ export type { Pt };
 export const r1 = (v: number): number => Math.round(v * 10) / 10;
 /** "x y" of a point, rounded. */
 export const P = (p: Pt): string => `${r1(p[0])} ${r1(p[1])}`;
-export const add = (a: Pt, b: Pt): Pt => [a[0] + b[0], a[1] + b[1]];
 export const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 export const deg = (rad: number): number => (rad * 180) / Math.PI;
 /** Direction angle (radians, screen space) from a to b. */
@@ -208,14 +207,6 @@ export function rot(markup: string, angle: number, about: Pt): string {
   return group(markup, `rotate(${r1(angle)} ${r1(about[0])} ${r1(about[1])})`);
 }
 
-/** Rotate a point about another (degrees). */
-export function rotPt(p: Pt, angle: number, about: Pt): Pt {
-  const a = (angle * Math.PI) / 180;
-  const dx = p[0] - about[0];
-  const dy = p[1] - about[1];
-  return [about[0] + dx * Math.cos(a) - dy * Math.sin(a), about[1] + dx * Math.sin(a) + dy * Math.cos(a)];
-}
-
 export function translate(markup: string, dx: number, dy: number): string {
   if (!dx && !dy) return markup;
   return group(markup, `translate(${r1(dx)} ${r1(dy)})`);
@@ -237,13 +228,6 @@ export function eye(x: number, y: number, rx: number, ry: number, blink: boolean
 
 /** Darken for the far side of a side view. */
 export const far = (c: string): string => mix(c, '#1e1424', 0.22);
-
-/** A soft drop shadow ellipse on the ground. */
-export function groundShadow(cx: number, y: number, rx: number): string {
-  return ellipse(cx, y, rx, rx * 0.18, { fill: '#1e1424', opacity: 0.18 });
-}
-
-export const VARIANT_VIEWS: Record<ActorVariant, 'front' | 'back' | 'side'> = { front: 'front', back: 'back', side: 'side' };
 
 /** An open hand with spread fingers (a wave, a shout, "STOP!"): the palm
  *  at `p`, fingers fanning out along `ang`. */
