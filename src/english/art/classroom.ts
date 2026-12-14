@@ -1076,7 +1076,7 @@ export function ringRing(): string {
 
 /** A tapering tube (a trunk) through centre points [x, y, width]: its
  *  outline as one smooth closed path. */
-function tube(pts: Array<[number, number, number]>): string {
+export function tube(pts: Array<[number, number, number]>): string {
   const left: Pt[] = [];
   const right: Pt[] = [];
   pts.forEach(([x, y, w], i) => {
@@ -1092,7 +1092,7 @@ function tube(pts: Array<[number, number, number]>): string {
 }
 
 /** The wrinkle rings across a tube, at its inner centre points. */
-function tubeRings(pts: Array<[number, number, number]>, opacity = 0.5): string {
+export function tubeRings(pts: Array<[number, number, number]>, opacity = 0.5): string {
   const s: string[] = [];
   for (let i = 1; i < pts.length - 1; i++) {
     const [x, y, w] = pts[i];
@@ -1134,8 +1134,14 @@ function giantLeg(x: number, top: number, w: number, foot: number, col: string, 
  *  Twigg, his trunk out of the open window. With her on his head the trunk
  *  is up in a big curl (he has just put her there), and nothing of the
  *  window is drawn: that layer gallops out mirrored. Drawn in the giant
- *  layer's box (CL.giant). */
-export function peanutGiant(withTwigg: boolean, scared = withTwigg): string {
+ *  layer's box (CL.giant).
+ *
+ *  `outdoor` (chapter 2's canal, sitting in a lock): no floor shadow, no
+ *  ceiling cracks, no window — without Mrs Twigg the trunk's end curls up
+ *  in the open air. `rider: false` leaves Mrs Twigg off the curled-trunk
+ *  pose (the canal draws her in a layer of her own). */
+export function peanutGiant(withTwigg: boolean, scared = withTwigg, opts: { outdoor?: boolean; rider?: boolean } = {}): string {
+  const outdoor = !!opts.outdoor;
   const s: string[] = [];
   const W = CL.window;
   s.push(defs(
@@ -1144,9 +1150,14 @@ export function peanutGiant(withTwigg: boolean, scared = withTwigg): string {
     radial('gpEar', 680, 230, 110, [[0, '#f9c0cc'], [0.75, EAR], [1, EAR_SHADE]])
   ));
   // Floor shadow.
-  s.push(ellipse(690, 440, 240, 12, { fill: '#2a1406', opacity: 0.35 }));
+  if (!outdoor) s.push(ellipse(690, 440, 240, 12, { fill: '#2a1406', opacity: 0.35 }));
 
-  if (!withTwigg) {
+  if (!withTwigg && outdoor) {
+    // In the open air: the trunk's end curls up, nothing in front of it.
+    const out: Array<[number, number, number]> = [[916, 252, 30], [920, 222, 27], [926, 186, 24], [930, 150, 21], [924, 118, 19], [906, 104, 17], [896, 118, 16]];
+    s.push(inked(tube(out), GREY, 2.6) + path('M934 196Q938 160 930 132', { stroke: GREY_LIGHT, sw: 4, opacity: 0.6 }) + tubeRings(out, 0.45) +
+      ellipse(897, 122, 6, 4, { fill: '#3a3040', stroke: INK, sw: 1 }));
+  } else if (!withTwigg) {
     // Outside, behind the glass: the end of the trunk out of the open
     // window, curling up over the street.
     const out: Array<[number, number, number]> = [[916, 252, 30], [920, 222, 27], [926, 186, 24], [930, 150, 21], [924, 118, 19], [906, 104, 17], [896, 118, 16]];
@@ -1180,9 +1191,11 @@ export function peanutGiant(withTwigg: boolean, scared = withTwigg): string {
   s.push(path('M506 210q14 4 14 18M512 244q12 4 12 16M560 280q10 8 26 6M610 292q12 6 26 2', { stroke: INK, sw: 2, opacity: 0.45 }));
   for (const [fx, fy] of [[600, 160], [640, 210], [690, 140], [560, 200], [720, 230]] as Pt[]) s.push(circle(fx, fy, 2.2, { fill: GREY_SHADE, opacity: 0.5 }));
   // The ceiling gives: cracks and falling plaster where his back presses.
-  s.push(path('M560 0l8 10l-4 8l6 6M640 0l-4 9l7 6M700 0l6 12l-3 6M600 0l-2 7', { stroke: INK, sw: 1.6, opacity: 0.8 }));
-  for (const [px, py, r] of [[574, 30, 3], [628, 48, 2.4], [708, 36, 3.2], [662, 70, 2]] as Array<[number, number, number]>) {
-    s.push(path(puff(px, py, r, r, 4, px), { fill: '#f6f0e0', stroke: INK, sw: 0.8 }));
+  if (!outdoor) {
+    s.push(path('M560 0l8 10l-4 8l6 6M640 0l-4 9l7 6M700 0l6 12l-3 6M600 0l-2 7', { stroke: INK, sw: 1.6, opacity: 0.8 }));
+    for (const [px, py, r] of [[574, 30, 3], [628, 48, 2.4], [708, 36, 3.2], [662, 70, 2]] as Array<[number, number, number]>) {
+      s.push(path(puff(px, py, r, r, 4, px), { fill: '#f6f0e0', stroke: INK, sw: 0.8 }));
+    }
   }
   // The near hind leg.
   s.push(giantLeg(528, 276, 72, 436, GREY, GREY_SHADE));
@@ -1225,7 +1238,7 @@ export function peanutGiant(withTwigg: boolean, scared = withTwigg): string {
     // A drop of fish-tank water, still on his trunk.
     s.push(path('M900 368q-4 6 0 9q4 -3 0 -9z', { fill: '#8ad8f0', stroke: INK, sw: 1 }));
   }
-  if (withTwigg) s.push(twiggRiding(TWIGG_SEAT.x, TWIGG_SEAT.y));
+  if (withTwigg && opts.rider !== false) s.push(twiggRiding(TWIGG_SEAT.x, TWIGG_SEAT.y));
   return local(CL.giant.x, CL.giant.y, s.join(''));
 }
 
