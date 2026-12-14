@@ -111,12 +111,12 @@ Phaser's own WebGL-first detection.
 | Reveal hotspots | Hold **Tab** — name labels over everything interactive on screen |
 | Use / combine items | **Click an inventory item** to arm it, then click a hotspot ("Use X with…") or another item (combine); **right-click an item** to look at it; **mouse wheel** pages the inventory |
 | Choose a dialog line | **Click** the line; long menus paginate (**"▾ More choices"** or mouse wheel) |
-| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** |
-| Lines wait for a click | **H**, or its row in the options menu: a scene's lines stay up until skipped, a **▼** blinks beside them (off by default) |
+| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line) |
+| Text waits for a click | Drag the **text speed** slider all the way left, onto its **▼** stop: a scene's lines stay up until skipped, a **▼** blinks beside them |
 | Quick save / load | **F5** / **F9** (the QUICK slot) |
 | Save slots | **⚙ options menu**: 4 slots showing room + time; Save/Load/✕ per slot, with inline confirmation before overwriting or deleting |
 | Skip a cutscene | **Esc** (fast-forwards to the end; stops at dialog choices) |
-| Options menu | **⚙ button** (top-right): volume and text speed sliders, mute, lines wait for a click, save slots — **Esc** closes |
+| Options menu | **⚙ button** (top-right): volume and text speed sliders (the text speed's left stop: text waits for a click), mute, save slots — **Esc** closes |
 | German help (language games) | **DE** button next to ⚙, or **G** (or its row in the options menu) |
 | Mute / unmute audio | **M**, or the 🔊 button (top-right) |
 | Debug overlay | **F1** (draws walk area, obstacles, hotspots) |
@@ -305,8 +305,10 @@ and the classroom.
   what to do next.
 - **Time to read:** lines stay up about three times as long as in the other
   games (about five letters a second at the default text speed, three and a
-  half at the slowest). With *Text waits for a click* (options ⚙, or the H
-  key) a scene's lines stay until the player clicks.
+  half at the slowest). Once a character has said a line, a dim **▼** beside
+  it shows that a click goes on. With the *Text speed* slider all the way
+  left (options ⚙, its **▼** stop, labelled *Click · Klick*) a scene's lines
+  wait until the player clicks.
 - The English stays close to a first school year: short sentences, mostly the
   simple present and the words and phrases of the class's vocabulary list
   (`src/english/vocabulary.md`). New words (many from primary school, or shown
@@ -808,22 +810,30 @@ export const CONTENT: GameContent = {
   longer for players who read slowly: speech lines `readingPace` times as long
   per character, with the caps for long lines stretched alike and the floor
   for very short ones by its square root (a "Hi!" needs to be found more than
-  read); the text speed slider still works on top. Toasts and title cards
-  (`ctx.showTitle(text, ms)`) stay up `readingPace` times as long as well —
-  `engine.readingTime(ms)` gives that for a script's own reading pauses. The
+  read); the text speed slider still works on top (`engine.lineTime(text,
+  gloss)` gives a line's time). The speaker's mouth keeps the engine's own
+  timing (pace 1, without the translation), and once the line is said a dim
+  **▼** beside it shows that a click goes on. Toasts stay up `readingPace`
+  times as long (`engine.readingTime(ms)`); a timed title card
+  (`ctx.showTitle(text, ms)`) at least as long as its text takes to read. The
   English game sets 3 (about 5 letters a second at the default text speed,
-  3.5 at the slowest); the demo and the adventure keep 1.
-- **Lines wait for a click.** Every game's options panel has this switch
-  (also the H key; off by default, remembered per game, `engine.holdLines`).
-  When on, a line said while the player can't act — during a scene or a
-  dialog, the very times a click skips a line (`engine.canSkipLine`) — stays
-  up after its time until it is skipped: a click on the room or the UI band,
-  **.** or Space, or Esc's fast-forward. The speaker stops talking after the
-  line's normal time, and a small **▼** blinks beside the line (or its
-  translation). Lines said while the player has control (ambient barks, a line
-  during the walk to a hotspot) keep their timer — a click walks there — and
-  a waiting line whose scene ended without it goes at once. Switching the
-  option off while a line waits gives it its full time from then on.
+  3.5 at the slowest timed one); the demo and the adventure keep 1.
+- **Text waits for a click.** The text speed slider's left stop, in every
+  game: a speed below 6% of its track snaps to 0, which means "text waits for
+  a click" (`engine.holdLines`; global and remembered, like the text speed —
+  a text speed of 0 saved before, the slider dragged all the way left, now
+  means this stop). A **▼** marks the stop left of the track and blinks while
+  it is set, the slider's label changes (`UIStrings.textSpeedHold`), and
+  entering or leaving it shows a toast (`UIStrings.holdToast`). At the stop,
+  a line said while the player can't act — during a scene or a dialog, the
+  very times a click skips a line (`engine.canSkipLine`) — stays up until it
+  is skipped: a click on the room or the UI band, **.** or Space, or Esc's
+  fast-forward. Once the line is said the speaker stops talking and a small
+  **▼** blinks beside it (or its translation). Lines said while the player
+  has control (a line during the walk to a hotspot) and an ambient's lines
+  keep their timer — the slowest one — and a waiting line whose scene ended
+  without it goes at once. Moving the slider off the stop while a line waits
+  gives it its full time from then on.
 - **Translations for language learners (glosses).** A game written in the
   language to learn can give the player a translation into their own:
   `gloss: { lookup, button: 'DE' }`. The player switches it on with a button
@@ -930,7 +940,10 @@ ambients: [
 
 Ambient scripts must be pure staging: tween layers, play sounds — but don't
 set flags or talk to the player. They're cancelled automatically on room
-change. **Weather** is just ambients: the demo's forest (through the
+change. A line an ambient says is background chatter: it keeps its timer
+even at the text speed's click stop, and the next line of a scene or dialog
+clears it (inside the ambient's own `ctx.cutscene`, lines are a scene's).
+**Weather** is just ambients: the demo's forest (through the
 mountain's woodland path) runs lightning as `ctx.flash()` + a lagging
 `ctx.sfx('thunder')`, two scrolling rain layers (see
 [scrolling tiled layers](#scrolling-tiled-layers-rain-water-fog)), and wind
@@ -1292,7 +1305,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 
 | Call | Does |
 | --- | --- |
-| `ctx.playerSay(text)` / `ctx.say(actorId, text)` | Show a speech line (await to block until dismissed); it stays up by its length × `readingPace`, adjusted by the text speed — or, in a scene with *lines wait for a click* on, until skipped |
+| `ctx.playerSay(text)` / `ctx.say(actorId, text)` | Show a speech line (await to block until dismissed); it stays up by its length × `readingPace`, adjusted by the text speed — or, in a scene at the text speed's click stop, until skipped |
 | `ctx.walkTo(actorId, x, y)` | Walk an actor along the floor to a point |
 | `ctx.face(actorId, dir)` | Turn an actor (`'up'`/`'down'`/`'left'`/`'right'`) |
 | `ctx.animate(actorId, pose, ms?)` | Play a custom pose (a dance, …); with `ms`, hold it that long, then back to normal |
@@ -1315,7 +1328,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself (after 1.8 s × `readingPace`) |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
-| `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long × `readingPace` (await it to wait for that) |
+| `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long, or after the time its text takes to read if that is longer (await it to wait for that); a click ends it early |
 
 ## Using PNG assets
 

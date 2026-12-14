@@ -28,20 +28,28 @@ const GLOSS_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   wordWrap: { width: 420 },
 };
 
-/** The marker that blinks at the end of a line waiting for a click. */
+/** The marker beside a line that a click goes on from: it blinks while the
+ *  line waits for that click (the text speed slider's left stop). */
 const HOLD_CUE = '▼';
+const CUE_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
+  fontSize: '20px',
+  stroke: '#000000',
+  strokeThickness: 4,
+};
+/** The cue's gap to the line's end, and the room kept for it (its width). */
+const CUE_GAP = 1;
+const CUE_W = 24;
+/** A said line that stays at least this much longer by itself shows the cue
+ *  (steady) even while lines don't wait for a click — a game for slow
+ *  readers, where the reading time outlasts the talking. */
+const CUE_LINGER_MS = 400;
 
-/** How long a line stays up: by length, longer while its translation shows,
- *  and longer in a game for slow readers (GameContent.readingPace). The pace
- *  stretches the time per character and the caps fully, the two floors only
- *  by its square root: a very short line ("Hi!") needs time to be found more
- *  than to be read. At pace 1 this is the engine's classic timing. */
-function lineDuration(text: string, gloss: string | null): number {
-  const pace = engine.readingPace;
-  const floorPace = Math.sqrt(pace);
-  const len = text.length + (gloss ? gloss.length * 0.8 : 0);
-  const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * floorPace, len * 55 * pace));
-  return Math.max(600 * floorPace, byLength * engine.textDurationScale);
+/** The width of a text's last wrapped line (its right end is where a centred
+ *  line's cue goes). */
+function lastLineWidth(t: Phaser.GameObjects.Text): number {
+  const lines = t.getWrappedText(); // (also puts the text's font on its context)
+  const line = (lines[lines.length - 1] ?? '').trimEnd();
+  return Math.min(t.width, t.context.measureText(line).width + t.style.strokeThickness);
 }
 
 /**
@@ -68,12 +76,25 @@ export class Actor {
   private speechResolve: (() => void) | null = null;
   private skipHandler: (() => void) | null = null;
   private holdHandler: (() => void) | null = null;
-  /** The line was said while the player couldn't act, so it may wait for a
-   *  click ("lines wait for a click", engine.holdLines). */
+  private sceneLineHandler: (() => void) | null = null;
+  /** Ends the talk animation once the line has been said. */
+  private talkTimer: Phaser.Time.TimerEvent | null = null;
+  /** The line was said while a click would skip it (a scene, a dialog) and
+   *  not by an ambient: it may wait for that click (engine.holdLines). */
   private speechHoldable = false;
-  /** The line's time is up and it waits for a click (the cue blinks). */
+  /** The speaker has finished saying the line (the mouth stopped). */
+  private speechSpoken = false;
+  /** Said, the line still stays a while by itself (CUE_LINGER_MS). */
+  private speechLingers = false;
+  /** The line's time is up and it waits for a click. */
   private speechHeld = false;
-  /** The blinking marker beside a held line — public so tests can see it. */
+  /** The widths of the last wrapped line of the line and its translation. */
+  private speechLastW = 0;
+  private glossLastW = 0;
+  /** Whether the cue blinks, and since when (so it starts bright). */
+  private cueBlinks = false;
+  private cueSince = 0;
+  /** The ▼ beside a said line a click goes on from — public so tests can see it. */
   holdCue: Phaser.GameObjects.Text | null = null;
 
   constructor(
@@ -205,8 +226,9 @@ export class Actor {
     }
   }
 
-  /** Show a speech line above the actor's head; click or timeout dismisses it. */
-  say(text: string): Promise<void> {
+  /** Show a speech line above the actor's head; click or timeout dismisses it.
+   *  `ambient`: background chatter (a room ambient's line, ctx.say passes it). */
+  say(text: string, opts: { ambient?: boolean } = {}): Promise<void> {
     if (engine.skipping) return Promise.resolve(); // cutscene fast-forward
     this.dismissSpeech();
     this.setPose('talk');
@@ -214,18 +236,26 @@ export class Actor {
       .text(0, 0, text, { ...TEXT_STYLE, fontFamily: engine.theme.font, color: this.def.talkColor })
       .setOrigin(0.5, 1)
       .setDepth(9000);
+    this.speechLastW = lastLineWidth(this.speech);
     this.showGloss(text);
-    this.positionSpeech();
-
     // Said while a click would skip it (a scene, a dialog), the line may wait
     // for that click. Said while the player has control (an ambient bark, a
     // line during the interruptible walk to a hotspot), it keeps its timer:
-    // there a click walks or acts instead, and the line would never go.
-    this.speechHoldable = engine.canSkipLine;
+    // there a click walks or acts instead, and the line would never go. An
+    // ambient's line keeps it even when it starts during a scene.
+    this.speechHoldable = !opts.ambient && engine.canSkipLine;
+    this.positionSpeech();
+    // A scene's or a dialog's line clears the background chatter, so the
+    // player reads one speaker at a time (as a click would a moment later).
+    if (this.speechHoldable) engine.events.emit('sceneLine');
 
     return new Promise<void>((resolve) => {
       this.speechResolve = resolve;
       this.startSpeechTimer(text);
+      // The mouth stops once the line is said: at the engine's own pace and
+      // without the translation — a slow reader's extra time (readingPace,
+      // the German) is for reading, not for a flapping mouth.
+      this.talkTimer = this.scene.time.delayedCall(engine.lineTime(text, null, 1), () => this.talkDone());
       this.skipHandler = () => this.dismissSpeech();
       engine.events.on('skipLine', this.skipHandler);
       // Translation switched on or off while the line shows: add or drop it
@@ -239,25 +269,41 @@ export class Actor {
         this.startSpeechTimer(text);
       };
       engine.events.on('gloss', this.glossHandler);
-      // The option switched off while the line waits: it times out like any
-      // line, its full time from now on, so it can still be read.
+      // The text speed moved off its left stop while the line waits: it times
+      // out like any line, its full time from now on, so it can still be read.
       this.holdHandler = () => {
         if (!this.speechHeld || engine.holdLines) return;
-        this.releaseHold();
+        this.speechHeld = false;
         this.startSpeechTimer(text);
       };
       engine.events.on('holdLines', this.holdHandler);
+      if (opts.ambient) {
+        this.sceneLineHandler = () => this.dismissSpeech();
+        engine.events.on('sceneLine', this.sceneLineHandler);
+      }
     });
   }
 
   private startSpeechTimer(text: string): void {
     this.speechTimer?.remove();
-    this.speechTimer = this.scene.time.delayedCall(lineDuration(text, this.speechGloss?.text ?? null), () => this.speechTimeUp());
+    const ms = engine.lineTime(text, this.speechGloss?.text ?? null);
+    this.speechTimer = this.scene.time.delayedCall(ms, () => this.speechTimeUp());
+    if (this.speechSpoken) this.speechLingers = ms > CUE_LINGER_MS;
   }
 
-  /** The line's time is up: it goes — or, with "lines wait for a click" on,
-   *  stays until skipped, as long as a click would skip it. The mouth stops
-   *  now either way, and a blinking marker says that a click goes on. */
+  /** The line has been said: the mouth stops, and the cue may show. */
+  private talkDone(): void {
+    this.talkTimer?.remove();
+    this.talkTimer = null;
+    if (this.speechSpoken) return;
+    this.speechSpoken = true;
+    if (this.pose === 'talk') this.setPose('idle');
+    this.speechLingers = (this.speechTimer?.getRemaining() ?? 0) > CUE_LINGER_MS;
+    this.updateCue();
+  }
+
+  /** The line's time is up: it goes — or, at the text speed's left stop,
+   *  stays until skipped, as long as a click would skip it. */
   private speechTimeUp(): void {
     this.speechTimer = null;
     if (!(engine.holdLines && this.speechHoldable && engine.canSkipLine)) {
@@ -265,24 +311,41 @@ export class Actor {
       return;
     }
     this.speechHeld = true;
-    if (this.pose === 'talk') this.setPose('idle');
-    this.holdCue = this.scene.add
-      .text(0, 0, HOLD_CUE, {
-        fontFamily: engine.theme.font,
-        fontSize: '17px',
-        color: this.def.talkColor,
-        stroke: '#000000',
-        strokeThickness: 4,
-      })
-      .setOrigin(0, 1)
-      .setDepth(9000);
+    this.talkDone(); // (at the engine's own pace, talking ends just now too)
+    this.updateCue();
     this.positionSpeech();
   }
 
-  private releaseHold(): void {
-    this.speechHeld = false;
-    this.holdCue?.destroy();
-    this.holdCue = null;
+  /** The ▼ beside a line a click goes on from, once it has been said:
+   *  blinking while the line waits for that click (from bright), steady and
+   *  dimmer while it would still go by itself. None while a click wouldn't
+   *  skip the line. */
+  private updateCue(): void {
+    const show =
+      !!this.speech &&
+      this.speechSpoken &&
+      this.speechHoldable &&
+      engine.canSkipLine &&
+      (engine.holdLines || this.speechHeld || this.speechLingers);
+    if (!show) {
+      this.holdCue?.destroy();
+      this.holdCue = null;
+      return;
+    }
+    const now = this.scene.time.now;
+    const blinks = engine.holdLines || this.speechHeld;
+    if (!this.holdCue) {
+      this.holdCue = this.scene.add
+        .text(0, 0, HOLD_CUE, { ...CUE_STYLE, fontFamily: engine.theme.font, color: this.def.talkColor })
+        .setOrigin(0, 1)
+        .setDepth(9000);
+      this.cueBlinks = !blinks; // (starts its phase below)
+    }
+    if (blinks !== this.cueBlinks) {
+      this.cueBlinks = blinks;
+      this.cueSince = now;
+    }
+    this.holdCue.setAlpha(blinks ? (Math.floor((now - this.cueSince) / 450) % 2 ? 0.4 : 1) : 0.6);
   }
 
   /** (Re)build the translation under the current line, or drop it. */
@@ -295,6 +358,7 @@ export class Actor {
       .text(0, 0, gloss, { ...GLOSS_STYLE, fontFamily: engine.theme.font })
       .setOrigin(0.5, 1)
       .setDepth(9000);
+    this.glossLastW = lastLineWidth(this.speechGloss);
   }
 
   private dismissSpeech(): void {
@@ -310,10 +374,20 @@ export class Actor {
       engine.events.off('holdLines', this.holdHandler);
       this.holdHandler = null;
     }
-    this.releaseHold();
+    if (this.sceneLineHandler) {
+      engine.events.off('sceneLine', this.sceneLineHandler);
+      this.sceneLineHandler = null;
+    }
+    this.holdCue?.destroy();
+    this.holdCue = null;
     this.speechHoldable = false;
+    this.speechSpoken = false;
+    this.speechLingers = false;
+    this.speechHeld = false;
     this.speechTimer?.remove();
     this.speechTimer = null;
+    this.talkTimer?.remove();
+    this.talkTimer = null;
     this.speech?.destroy();
     this.speech = null;
     this.speechGloss?.destroy();
@@ -335,11 +409,13 @@ export class Actor {
     const view = this.scene.cameras.main.worldView;
     const gloss = this.speechGloss;
     const halfW = Math.max(this.speech.width, gloss?.width ?? 0) / 2;
-    // A held line's marker sits right of the block's last text (the
-    // translation, if it shows), and has to stay on screen too.
-    const last = gloss ?? this.speech;
+    // The cue sits right after the block's last line (the translation's, if
+    // it shows) and has to stay on screen too: a line that may get one keeps
+    // room for it from the start, so the text doesn't jump when it appears.
+    const lastW = gloss ? this.glossLastW : this.speechLastW;
     const cue = this.holdCue;
-    const rightW = cue ? Math.max(halfW, last.width / 2 + 2 + cue.width) : halfW;
+    const mayCue = !!cue || (this.speechHoldable && (engine.holdLines || engine.readingPace > 1));
+    const rightW = mayCue ? Math.max(halfW, lastW / 2 + CUE_GAP + CUE_W) : halfW;
     const minX = view.x + margin + halfW;
     const maxX = view.right - margin - rightW;
     const x = minX <= maxX ? Phaser.Math.Clamp(this.x, minX, maxX) : view.centerX;
@@ -350,7 +426,7 @@ export class Actor {
     const bottom = Math.max(view.y + 30 + this.speech.height + glossH, this.y - top - 4);
     this.speech.setPosition(x, bottom - glossH);
     gloss?.setPosition(x, bottom);
-    cue?.setPosition(x + last.width / 2 + 2, bottom - 3);
+    cue?.setPosition(x + lastW / 2 + CUE_GAP, bottom - 2);
   }
 
   applyPerspective(scaling: RoomDef['scaling']): void {
@@ -411,16 +487,14 @@ export class Actor {
       }
     }
     this.applyPerspective(scaling);
-    if (this.speechHeld) {
+    if (this.speechHeld && !engine.canSkipLine) {
       // The player got control back (a line nobody waited for, outliving its
       // scene): a click wouldn't skip it any more, so it goes — its time was
       // up already.
-      if (!engine.canSkipLine) {
-        this.dismissSpeech();
-        return;
-      }
-      this.holdCue?.setAlpha(Math.floor(this.scene.time.now / 450) % 2 ? 0.2 : 1);
+      this.dismissSpeech();
+      return;
     }
+    if (this.speech) this.updateCue();
     this.positionSpeech();
   }
 

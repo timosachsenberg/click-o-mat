@@ -97,7 +97,7 @@ const timeSay = async () => page.evaluate(async () => {
 });
 await page.evaluate(() => window.__engine.setTextSpeed(1)); // fastest
 const fast = await timeSay();
-await page.evaluate(() => window.__engine.setTextSpeed(0)); // slowest
+await page.evaluate(() => window.__engine.setTextSpeed(0.06)); // slowest timed (0 is the click stop)
 const slow = await timeSay();
 await page.evaluate(() => window.__engine.setTextSpeed(0.5));
 check('text speed: fast is fast, slow is slow', fast < 1100 && slow > 2800, `(fast=${fast.toFixed(0)}ms, slow=${slow.toFixed(0)}ms)`);
@@ -107,7 +107,7 @@ check('text speed persisted', (await page.evaluate(() => localStorage.getItem('p
 // through the engine event instead — see helpers.mjs — so this is the place
 // where the click itself is checked.)
 const norbAt = () => page.evaluate(() => { const a = window.__engine.roomScene.actors.get('norb'); return { x: a.x, y: a.y }; });
-await page.evaluate(() => window.__engine.setTextSpeed(0)); // slowest: left alone, the line stays for seconds
+await page.evaluate(() => window.__engine.setTextSpeed(0.06)); // slowest timed: left alone, the line stays for seconds
 const stood = await norbAt();
 await page.evaluate(() => { void window.__engine.runScript('x'.repeat(40), ''); }); // a line, with input locked
 await page.waitForTimeout(300);
@@ -125,12 +125,12 @@ check('a click on the room skips the showing line', lineUp && gone !== null && g
 check('the skipping click is used up: the player stays put', Math.hypot(moved.x - stood.x, moved.y - stood.y) < 2 && !(await page.evaluate(() => window.__engine.busy)), `(${stood.x.toFixed(0)},${stood.y.toFixed(0)} -> ${moved.x.toFixed(0)},${moved.y.toFixed(0)})`);
 await page.evaluate(() => window.__engine.setTextSpeed(0.5));
 
-// --- "lines wait for a click": a line said while the player can't act stays
-// up until it is skipped; lines said while they have control keep their timer.
-// At the fastest text speed a line's own time is short (0.6 s), so "well past
-// it" is quick to see.
-await page.evaluate(() => window.__engine.setTextSpeed(1));
-const timedMs = 600; // max(600, max(1400, 40 * 55) * 0.25): readingPace 1, fastest
+// --- "text waits for a click": the text speed slider's left stop. A line said
+// while the player can't act stays up until it is skipped; lines said while
+// they have control keep their timer. (The demo reads at pace 1; at the stop
+// the timing is the slowest: a short line's own time is 1400 * 1.75 ms.)
+const SHORT = 'x'.repeat(10);
+const timedMs = 2450;
 const norbLine = () => page.evaluate(() => {
   const a = window.__engine.roomScene.actors.get('norb');
   return {
@@ -140,30 +140,42 @@ const norbLine = () => page.evaluate(() => {
     busy: window.__engine.busy,
   };
 });
-const sayLocked = () => page.evaluate(() => { void window.__engine.runScript('x'.repeat(40), ''); }); // input locked, like a scene
+const sayLocked = (text = SHORT) => page.evaluate((text) => { void window.__engine.runScript(text, ''); }, text); // input locked, like a scene
 const lineGone = async (ms) => {
   for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(50)) if (!(await norbLine()).text) return true;
   return !(await norbLine()).text;
 };
-check('lines time out by default (the option is off)', (await page.evaluate(() => window.__engine.holdLines)) === false);
-// Switched on by its row in the options panel.
+const speedState = () => page.evaluate(() => {
+  const e = window.__engine, ui = e.uiScene;
+  return { speed: e.textSpeed, hold: e.holdLines, toast: ui.toastText.alpha > 0.5 ? ui.toastText.text : null, label: ui.speedLabel.text };
+});
+const TRACK = { x: 440, w: 180, y: 202 }; // the text speed slider's track in the options panel
+check('lines time out by default (the slider is off its left stop)', (await speedState()).hold === false);
 await click(894, 25); // gear
 await page.waitForTimeout(300);
-const holdRow = await page.evaluate(() => { const b = window.__engine.uiScene.holdToggle.getBounds(); return { x: b.centerX, y: b.centerY }; });
-await click(holdRow.x, holdRow.y);
+// A click at 12% of the track is a slow speed, not the stop.
+await click(TRACK.x + 0.12 * TRACK.w, TRACK.y);
 await page.waitForTimeout(200);
-const rowText = await page.evaluate(() => window.__engine.uiScene.holdToggle.text);
+const at12 = await speedState();
+check('a click at 12% of the text speed track sets a slow speed, not the stop', !at12.hold && Math.abs(at12.speed - 0.12) < 0.02, JSON.stringify(at12));
+// A click at 3% snaps to the stop: 0, "text waits for a click".
+await click(TRACK.x + 0.03 * TRACK.w, TRACK.y);
+await page.waitForTimeout(200);
+const at3 = await speedState();
+const strs = await page.evaluate(() => { const s = window.__engine.strings; return { on: s.holdToast(true), off: s.holdToast(false), label: s.textSpeedHold }; });
+check('a click at 3% of the track snaps to its left stop (0): text waits for a click', at3.hold && at3.speed === 0, JSON.stringify(at3));
+check('… a toast says so, and the slider\'s label shows the stop', at3.toast === strs.on && at3.label === strs.label, JSON.stringify(at3));
+await page.screenshot({ path: `${SHOT}/qol-02-stop.png` });
 await click(894, 25); // close again
 await page.waitForTimeout(300);
-check('the options row switches "lines wait for a click" on', (await page.evaluate(() => window.__engine.holdLines)) === true && rowText.includes('ON'), `(${rowText})`);
 
 await sayLocked();
-await page.waitForTimeout(timedMs + 1900);
+await page.waitForTimeout(timedMs + 1500);
 let held = await norbLine();
-check('with it on, a scene line stays up well past its time', held.text === 'x'.repeat(40) && held.busy, JSON.stringify(held));
+check('at the stop, a scene line stays up well past its time', held.text === SHORT && held.busy, JSON.stringify(held));
 check('… the talker is back to idle (no flapping mouth)', /-idle-/.test(held.pose), `(${held.pose})`);
 check('… and a marker blinks beside it', held.cue);
-await page.screenshot({ path: `${SHOT}/qol-02-held.png` });
+await page.screenshot({ path: `${SHOT}/qol-03-held.png` });
 const stood2 = await norbAt();
 await click(480, 240);
 const goneByClick = await lineGone(800);
@@ -188,34 +200,52 @@ for (const key of ['Period', 'Space']) {
   check(`the ${key === 'Period' ? "'.'" : 'Space'} key skips a held line`, was && (await lineGone(800)));
 }
 await settle();
+// A key held down skips one line, not its auto-repeats too.
+await page.evaluate(() => { void window.__engine.runScript(async (ctx) => { await ctx.playerSay('first line'); await ctx.playerSay('second line'); }, ''); });
+await page.waitForTimeout(400);
+await page.keyboard.down('Space');
+await page.waitForTimeout(150);
+await page.keyboard.down('Space'); // (an auto-repeat: Playwright sends repeat: true)
+await page.keyboard.down('Space');
+await page.waitForTimeout(300);
+await page.keyboard.up('Space');
+const afterRepeat = await norbLine();
+check('a held-down Space skips one line, not one per auto-repeat', afterRepeat.text === 'second line', JSON.stringify(afterRepeat));
+await settle();
 
 // A line said while the player has control (an ambient bark) keeps its timer:
 // there a click walks instead, so it would never go.
-const ambientMs = await page.evaluate(async () => {
+const ambientMs = await page.evaluate(async (text) => {
   const t0 = performance.now();
-  await window.__engine.makeContext().playerSay('x'.repeat(40));
+  await window.__engine.makeContext().playerSay(text);
   return performance.now() - t0;
-});
-check('an ambient line (player in control) still times out', ambientMs < timedMs + 500, `(${ambientMs.toFixed(0)}ms)`);
+}, SHORT);
+check('an ambient line (player in control) still times out at the stop', ambientMs < timedMs + 800, `(${ambientMs.toFixed(0)}ms)`);
+// '.' clears it at once, though (the keys never walk).
+await page.evaluate((text) => { void window.__engine.makeContext().playerSay(text); }, SHORT);
+await page.waitForTimeout(300);
+const ambientUp = !!(await norbLine()).text;
+await page.keyboard.press('Period');
+check("… and '.' clears such a line at once", ambientUp && (await lineGone(500)));
 
-// Switched off while a line waits: it times out, its full time from then on.
+// Off the stop while a line waits (the slider moved): it times out, its full
+// time from then on.
 await sayLocked();
 await page.waitForTimeout(timedMs + 1200);
 const waiting = (await norbLine()).cue;
-await page.keyboard.press('h'); // the shortcut
+await page.evaluate(() => window.__engine.setTextSpeed(0.5)); // a 10-letter line: 1400 ms
 const offAt = Date.now();
-const goneAfterOff = await lineGone(timedMs + 1500);
-check('switching it off mid-line lets the line time out', waiting && goneAfterOff && (await page.evaluate(() => window.__engine.holdLines)) === false, `(gone ${Date.now() - offAt}ms after switching off)`);
+const goneAfterOff = await lineGone(1400 + 1500);
+check('leaving the stop mid-line lets the line time out', waiting && goneAfterOff && (await speedState()).hold === false, `(gone ${Date.now() - offAt}ms after leaving it)`);
+check('… with a toast that lines go on by themselves again', (await speedState()).toast === strs.off);
 await settle();
 
-// The choice is remembered (per game) across a reload.
-await page.keyboard.press('h');
-await page.waitForTimeout(200);
-check('H switches it on again', await page.evaluate(() => window.__engine.holdLines === true));
+// The stop is remembered across a reload, like the text speed (it is one).
+await page.evaluate(() => window.__engine.setTextSpeed(0));
 await page.reload();
 await page.waitForTimeout(3000);
-check('the choice survives a reload', await page.evaluate(() => window.__engine.holdLines === true && localStorage.getItem('pnc-hold-') === '1'));
-await page.evaluate(() => { window.__engine.setHoldLines(false); window.__engine.setTextSpeed(0.5); });
+check('the stop survives a reload', await page.evaluate(() => window.__engine.holdLines === true && window.__engine.textSpeed === 0 && localStorage.getItem('pnc-text-speed') === '0'));
+await page.evaluate(() => window.__engine.setTextSpeed(0.5));
 
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');
 if (errors.length) process.exitCode = 1;

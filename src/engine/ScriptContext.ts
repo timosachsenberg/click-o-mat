@@ -14,7 +14,20 @@ import { ROOM_H, GAME_W } from './constants';
 const TWEEN_CONFIG_KEYS = new Set(['ease', 'easeParams', 'delay', 'duration', 'hold', 'repeat', 'repeatDelay', 'yoyo', 'flipX', 'flipY', 'paused', 'persist', 'props', 'onStart', 'onUpdate', 'onComplete', 'onRepeat', 'onYoyo', 'callbackScope', 'completeDelay', 'loop', 'loopDelay', 'interpolation']);
 
 export class ScriptContext {
-  constructor(private eng: Engine) {}
+  /** `ambient`: a room ambient's context (Engine.makeContext). */
+  constructor(
+    private eng: Engine,
+    private readonly ambient = false
+  ) {}
+
+  /** ctx.cutscene calls running on this context: their lines are a scene's. */
+  private cutsceneDepth = 0;
+
+  /** How Actor.say treats this context's lines: an ambient's are background
+   *  chatter, except inside its own cutscene. */
+  private get lineOpts(): { ambient: boolean } {
+    return { ambient: this.ambient && this.cutsceneDepth === 0 };
+  }
 
   get state(): GameState {
     return this.eng.state;
@@ -114,11 +127,11 @@ export class ScriptContext {
   // ---- staging -----------------------------------------------------------
 
   async say(actorId: string, text: string): Promise<void> {
-    await this.actor(actorId).say(text);
+    await this.actor(actorId).say(text, this.lineOpts);
   }
 
   async playerSay(text: string): Promise<void> {
-    await this.player.say(text);
+    await this.player.say(text, this.lineOpts);
   }
 
   async walkTo(actorId: string, x: number, y: number): Promise<void> {
@@ -173,9 +186,11 @@ export class ScriptContext {
    *  Esc can fast-forward) until it finishes. */
   async cutscene(script: Script): Promise<void> {
     this.eng.beginBusy();
+    this.cutsceneDepth++;
     try {
       await script(this);
     } finally {
+      this.cutsceneDepth--;
       this.eng.endBusy();
     }
   }
@@ -333,7 +348,9 @@ export class ScriptContext {
 
   /** Big centered title card (e.g. "THE END"). Cleared on room change;
    *  with `ms`, it fades out after that long (await it to wait for that) —
-   *  `readingPace` times as long in a game for slow readers. */
+   *  or after the time its text (and translation) takes to read, if that is
+   *  longer (Engine.lineTime: slow readers, the text speed). A click (or
+   *  '.', Space) ends such a card early, once it has popped up. */
   async showTitle(text: string, ms?: number): Promise<void> {
     const t = this.eng.roomScene.add
       .text(GAME_W / 2, ROOM_H / 2, text, {
@@ -373,9 +390,31 @@ export class ScriptContext {
         .setScrollFactor(0));
     }
     if (ms === undefined) return;
-    await this.wait(this.eng.readingTime(ms));
+    await this.titleWait(Math.max(ms, this.eng.lineTime(text, gloss)));
     if (!t.active) return; // the room changed meanwhile
     await this.tween(card, { alpha: 0 }, 500);
     for (const o of card) o.destroy();
+  }
+
+  /** A timed title card's wait: `ms`, or until a click skips it — what skips
+   *  a line (the skipLine event; Esc's fast-forward too), but not in the
+   *  card's first half second, so a click meant for the line before it
+   *  doesn't skip the card unseen. */
+  private titleWait(ms: number): Promise<void> {
+    const shownAt = this.scene.time.now;
+    return new Promise<void>((done) => {
+      let over = false;
+      const onSkip = () => {
+        if (this.scene.time.now - shownAt >= 500) end();
+      };
+      const end = () => {
+        if (over) return;
+        over = true;
+        this.eng.events.off('skipLine', onSkip);
+        done();
+      };
+      this.eng.events.on('skipLine', onSkip);
+      void this.wait(ms).then(end);
+    });
   }
 }

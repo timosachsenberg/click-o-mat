@@ -305,7 +305,7 @@ export class RoomScene extends Phaser.Scene {
     const timer = this.time.delayedCall(min + Math.random() * (max - min), () => {
       void (async () => {
         try {
-          await ambient.run(engine.makeContext());
+          await ambient.run(engine.makeContext({ ambient: true }));
         } catch {
           // staging only — a room change mid-run is not an error
         }
