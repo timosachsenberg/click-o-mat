@@ -1026,7 +1026,8 @@ export const PEANUT_CAT: SvgActorAsset = {
   },
 };
 
-/** Peanut the baby elephant: tiny (`peanut`), riding on Kit's hair
- *  (`peanutonkit`: a frame as tall as Kit, Peanut at the very top) and as big
- *  as a cat (`peanutcat`). */
-export const PEANUT_CAST: SvgActorAsset[] = [PEANUT_TINY, PEANUT_ON_KIT, PEANUT_CAT];
+/** Peanut the baby elephant as he travels with Kit: tiny (`peanut`) and
+ *  riding on her hair (`peanutonkit`: a frame as tall as Kit, Peanut at the
+ *  very top). As big as a cat (`PEANUT_CAT`) he is only seen in the
+ *  classroom, which loads him. */
+export const PEANUT_CAST: SvgActorAsset[] = [PEANUT_TINY, PEANUT_ON_KIT];

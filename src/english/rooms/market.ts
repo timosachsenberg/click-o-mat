@@ -5,6 +5,7 @@ import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { KITCHEN_DONE, devScene } from '../dev';
 import { KIT_HAIR_TOP } from '../art/cast/kit';
+import { BELLOWS_ACTOR } from '../art/cast/bellows';
 import {
   BAG50,
   BAG50_FRAMES,
@@ -1270,6 +1271,7 @@ const room: RoomDef = {
   size: { w: W, h: 450 },
   music: 'market',
   assets: {
+    svgActors: [BELLOWS_ACTOR],
     svgImages: [...BAG50_FRAMES, ...crowdFrames('L'), ...crowdFrames('R'), ...BUNTING_FRAMES, ...PIGEON_FRAMES],
     anims: [
       // Peanut rummages in the bag: still, wiggle, still, wiggle the other way…

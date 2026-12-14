@@ -15,6 +15,8 @@ import {
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { CANTEEN_DONE, MARKET_DONE, devScene } from '../dev';
+import { DOLLOP_CAST } from '../art/cast/dollop';
+import { WANDA_CAST } from '../art/cast/wanda';
 import {
   BUS,
   CANTEEN_ICONS,
@@ -891,6 +893,7 @@ const room: RoomDef = {
   scaling: { yTop: 350, scaleTop: 0.92, yBottom: 445, scaleBottom: 1.12 },
 
   music: 'school',
+  assets: { svgActors: [...DOLLOP_CAST, ...WANDA_CAST] },
 
   entries: {
     yard: { x: 90, y: 405, facing: 'right' },

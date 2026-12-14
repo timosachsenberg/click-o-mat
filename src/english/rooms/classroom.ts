@@ -5,6 +5,8 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type Rect, type Ro
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { CANTEEN_DONE, devScene } from '../dev';
+import { PEANUT_CAT } from '../art/cast/peanut';
+import { TWIGG_ACTOR } from '../art/cast/twigg';
 import {
   BAG_BOX,
   BOBBING,
@@ -1118,6 +1120,7 @@ const room: RoomDef = {
   get music() {
     return engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
   },
+  assets: { svgActors: [TWIGG_ACTOR, PEANUT_CAT] },
 
   entries: {
     door: { x: 70, y: 410, facing: 'right' },
