@@ -1,9 +1,10 @@
 import { engine } from '../../engine/Engine';
 import type { ScriptContext } from '../../engine/ScriptContext';
-import { Layer, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type RoomDef } from '../../engine/types';
+import { Layer, type AssetManifest, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type LayerDef, type RoomActorPlacement, type RoomDef } from '../../engine/types';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
-import { KITCHEN_DONE, devScene } from '../dev';
+import { C2_CAPSULE, C2_SCHOOL, C2_STEPS, I2, I3, KITCHEN_DONE, devScene } from '../dev';
+import { AWAY, EASY, easy, goalLines, placeWanda, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
 import { KIT_HAIR_TOP } from '../art/cast/kit';
 import { BELLOWS_ACTOR } from '../art/cast/bellows';
 import {
@@ -15,33 +16,50 @@ import {
   BRIDGE_PEOPLE,
   BUNTING,
   BUNTING_FRAMES,
+  CLOCK_FACE,
   COUNTER,
+  CROWD_STEPS,
+  CROWD_STEPS_FRAMES,
   CROWD_L,
   CROWD_R,
   DUCKS,
+  FOOTPRINTS,
+  GIANT,
+  GIANT_FRAMES,
   MARKET_ICONS,
   MK,
   PIGEON,
   PIGEON_FRAMES,
   SIT_FEET,
+  SOLDOUT,
   STATUE,
   STATUE_BOX,
   STATUE_SIT,
+  STEPS,
+  STEVE_STALL,
+  STEVE_STALL_FEET,
+  TOY_WINDOW,
   bag50Art,
   blinkArt,
   boatArt,
   busArt,
+  clockFaceArt,
   counterArt,
   crowdBridgeArt,
   crowdFrames,
   cut,
   ducksArt,
   farLayer,
+  footprintsArt,
   lightArt,
+  soldoutArt,
   statueBox,
   statueSitting,
   statueStanding,
+  stepsArt,
+  steveStallArt,
   streetLayer,
+  toyEmptyArt,
 } from '../art/market';
 
 /**
@@ -58,6 +76,18 @@ import {
  *   look for the elephant, and the walk area opens to the bus stop).
  * - M3: buses 13 and 30 take turns at the stop (an ambient loop, module
  *   state, not flags); bus 30 takes Kit to school (`busTaken` → canteen).
+ *
+ * Chapter 2 (spec 2.4; steps M1–M2), the same market at 9:30: Peanut, as big
+ * as a house, sits in the canal behind the Underground station with Mrs
+ * Twigg on his head; the peanuts are sold out, and eight people with phones
+ * block the towpath steps. M1: Steve is sad, Kit cheers him up (`steve2`:
+ * `steveSadTold`, `steveHappy`). M2: quiet Mr Bellows can move the crowd, but
+ * who watches his stall? Steve can (`bellows2`: `bellowsAsked`, then
+ * `makeWay`: `stepsFree`). The steps lead to the canal once Kit has the
+ * capsule (`capsuleTraded`). Every chapter-2 change is gated by `c2Started`:
+ * the chapter-2 scenes, dialogs, hotspots, layers and verbs are grouped below
+ * (`enterC2`, `firstArrival`, `makeWay`, `C2_DIALOGS_MARKET`, `C2_HOTSPOTS`,
+ * `C2_STREET_LAYERS`, `withC2Verbs`).
  *
  * Peanut jumping from Kit's hair into the bag and back is the tiny `peanut`
  * actor. Its feet give its depth and size, so in the air it keeps them low
@@ -111,6 +141,16 @@ function vy(bottom: number): number {
   return y <= 445 ? y : bottom + 136;
 }
 
+type FlagState = { getFlag: (k: string) => unknown };
+/** Chapter 2 has started (every chapter-2 change hangs on it). */
+const c2 = (s: FlagState | undefined = engine.state): boolean => !!s?.getFlag('c2Started');
+const on = (s: FlagState, k: string): boolean => !!s.getFlag(k);
+/** Chapter 2: Steve stands proudly on his box (M1 done, the steps not free yet). */
+const steveOnBox = (s: FlagState): boolean => c2(s) && on(s, 'steveHappy') && !on(s, 'stepsFree');
+/** Chapter 2: where Mr Bellows is: his stall, the top of the steps, or away (at the canal). */
+const bellowsAt = (s: FlagState): 'stall' | 'steps' | 'away' =>
+  !c2(s) || !on(s, 'stepsFree') ? 'stall' : on(s, 'clubHere') ? 'away' : 'steps';
+
 // ---- module state (staging only: never saved, reset on every visit) ---------------------
 
 type BusPhase = 'none' | 'arriving' | 'stopped' | 'leaving';
@@ -159,6 +199,14 @@ const HOW_MANY = () => t('HOW MANY?', 'WIE VIELE?');
 const NOT_FOR_BIRDS = () => t('No. These are for Peanut.', 'Nein. Die sind für Peanut.');
 const PAY_BELLOWS = t('I must pay Mr Bellows.', 'Ich muss Herrn Bellows bezahlen.');
 const STATION_CLOSED = t('The station is closed.', 'Die Station ist geschlossen.');
+// Chapter 2.
+const MY_MOBILE = () => t("I've got my mobile phone.", 'Ich hab doch mein Handy.');
+const NO_TIME_CANAL = () => t('No time. Peanut is in the canal!', 'Keine Zeit. Peanut ist im Kanal!');
+const NOT_NOW = () => t('Not now. Peanut first!', 'Nicht jetzt. Zuerst Peanut!');
+const NOT_NICE = () => t("No. That isn't nice!", 'Nein. Das ist nicht nett!');
+const NOT_ON_BRIDGE = () => t("Peanut isn't on the bridge. He's in the canal. I need the steps.", 'Peanut ist nicht auf der Brücke. Er ist im Kanal. Ich brauche die Treppe.');
+const BUS_NO = () => t('Bus thirty goes to school. But Peanut is HERE!', 'Der Bus dreißig fährt zur Schule. Aber Peanut ist HIER!');
+const WATCHING_ELEPHANT = () => t("Shhh! We're watching an elephant!", 'Pssst! Wir schauen einem Elefanten zu!');
 
 // ---- staging helpers -------------------------------------------------------------------
 
@@ -244,6 +292,10 @@ function peanutGone(ctx: ScriptContext): void {
 
 /** Put the voices where their speakers are drawn, by state. */
 function placeVoices(ctx: ScriptContext): void {
+  if (c2(ctx.state)) {
+    placeVoicesC2(ctx);
+    return;
+  }
   const parted = !!ctx.flag('crowdParted');
   ctx.place('statue', parted ? SIT_FEET.x : MK.statue.x, vy(parted ? 268 : 162), 'down');
   ctx.place('crowdvoice', parted ? 1226 : 944, vy(parted ? 194 : 262), 'down');
@@ -252,9 +304,32 @@ function placeVoices(ctx: ScriptContext): void {
   ctx.place('drivervoice', MK.bus.x + 60, vy(180), 'down');
 }
 
-/** The silver man blinks (a two-frame flash of his lids). */
+/** Chapter 2's voices: Steve where he is drawn (on the pavement, on his box,
+ *  at the stall), the crowd on the steps, and the far voices at the giant. */
+function placeVoicesC2(ctx: ScriptContext): void {
+  const s = ctx.state;
+  if (on(s, 'stepsFree')) ctx.place('statue', STEVE_STALL_FEET.x, vy(198), 'down');
+  else if (on(s, 'steveHappy')) ctx.place('statue', MK.statue.x, vy(162), 'down');
+  else ctx.place('statue', SIT_FEET.x, vy(268), 'down');
+  ctx.place('crowdvoice', 1120, vy(284), 'down');
+  ctx.place('peanutvoice', 1290, vy(40), 'down');
+  ctx.place('twiggvoice', 1250, vy(56), 'down');
+  ctx.place('mumvoice', MK.bus.x + 60, vy(180), 'down');
+  ctx.place('drivervoice', MK.bus.x + 60, vy(180), 'down');
+}
+
+/** Steve standing on his box: chapter 1 before the crowd parts; chapter 2
+ *  once he is happy again, until he minds the stall. */
+const statueVisible = (s: FlagState): boolean => !on(s, 'crowdParted') || steveOnBox(s);
+/** Steve sitting on the pavement, "BACK IN FIVE MINUTES": chapter 1 after the
+ *  crowd parts; chapter 2 until he is happy again. */
+const statueSitVisible = (s: FlagState): boolean => on(s, 'crowdParted') && !(c2(s) && on(s, 'steveHappy'));
+
+/** The silver man blinks (a two-frame flash of his lids). Not while he
+ *  minds the stall (chapter 2). */
 async function blink(ctx: ScriptContext, skippable: boolean): Promise<void> {
-  const o = ctx.layerObj(ctx.flag('crowdParted') ? 'blinkSit' : 'blink');
+  if (c2(ctx.state) && ctx.flag('stepsFree')) return;
+  const o = ctx.layerObj(statueVisible(ctx.state) ? 'blink' : 'blinkSit');
   o.setAlpha(1);
   if (skippable) await ctx.wait(170);
   else await pause(ctx, 150);
@@ -521,6 +596,180 @@ async function useBus(ctx: ScriptContext): Promise<void> {
   await ctx.goToRoom('canteen', 'yard');
 }
 
+// ---- chapter 2: the bus 30 arrival, Steve, Mr Bellows, the steps ---------------------
+
+/** Mr Bellows behind his counter (chapter 1's placement). */
+const BELLOWS_STALL = { x: 520, y: 346 };
+/** Where Wanda waits when she comes up the steps with Kit while Mr Bellows
+ *  stands at the top (her steps spot is his). */
+const WANDA_BY_BELLOWS = { x: 1172, y: 390 };
+
+/** Set in a `bellows2` choice; the scene runs after the dialog has closed. */
+let makeWayNext = false;
+
+/** The room entry nearest to Kit: on entering, the one she came in by. */
+function entryOf(ctx: ScriptContext): string {
+  let best = '';
+  let bestD = Infinity;
+  for (const [id, e] of Object.entries(room.entries ?? {})) {
+    const d = Math.hypot(e.x - ctx.player.x, e.y - ctx.player.y);
+    if (d < bestD) [best, bestD] = [id, d];
+  }
+  return best;
+}
+
+/** Chapter 2's part of `onEnter`: Mr Bellows and Wanda on their spots, then
+ *  the first arrival by bus 30, or the return with the capsule. */
+async function enterC2(ctx: ScriptContext): Promise<void> {
+  const where = bellowsAt(ctx.state);
+  if (where === 'stall') ctx.place('bellows', BELLOWS_STALL.x, BELLOWS_STALL.y, 'down');
+  else if (where === 'steps') ctx.place('bellows', BELLOWS_STEPS.x, BELLOWS_STEPS.y, 'down');
+  else ctx.place('bellows', AWAY.x, AWAY.y);
+  const entry = entryOf(ctx);
+  placeWanda(ctx, entry);
+  if (entry === 'steps' && where === 'steps' && !ctx.flag('peanutSmall')) {
+    ctx.place('wanda', WANDA_BY_BELLOWS.x, WANDA_BY_BELLOWS.y, 'left');
+  }
+  if (entry === 'bus') await ctx.once('c2Market', firstArrival);
+  else if (entry === 'home' && ctx.flag('capsuleTraded')) await ctx.once('c2MarketBack', backWithCapsule);
+}
+
+/** Bus 30 brings Kit and Wanda from school, and Mum sees the giant (about 30 s). */
+async function firstArrival(ctx: ScriptContext): Promise<void> {
+  const kitId = ctx.state.activeChar;
+  const kit = ctx.player.sprite;
+  const wanda = ctx.actor('wanda').sprite;
+  // The bus loop's own state, so the `busCycle` ambient leaves it alone.
+  bus.here = 30;
+  bus.phase = 'arriving';
+  const o = ctx.layerObj('bus30');
+  o.setPosition(BUS_OFF, MK.bus.y);
+  kit.setAlpha(0);
+  wanda.setAlpha(0);
+  ctx.place(kitId, 1430, 388, 'left');
+  ctx.place('wanda', 1452, 388, 'left');
+  await ctx.tween(o, { x: MK.bus.x, ease: 'Quad.easeOut' }, 2200);
+  bus.phase = 'stopped';
+  // Out of the door and a step to the left.
+  await Promise.all([ctx.tween(kit, { alpha: 1 }, 250), ctx.tween(wanda, { alpha: 1 }, 250)]);
+  await Promise.all([
+    ctx.walkTo(kitId, 1312, 390),
+    (async () => {
+      await ctx.wait(300);
+      await ctx.walkTo('wanda', 1352, 390);
+    })(),
+  ]);
+  ctx.face(kitId, 'right');
+  ctx.face('wanda', 'right');
+  await ctx.say('mumvoice', t("Kit?! Why aren't you at school?", 'Kit?! Warum bist du nicht in der Schule?'));
+  await ctx.playerSay(t('Elephant problem, Mum!', 'Elefantenproblem, Mama!'));
+  await ctx.say('mumvoice', t('An elephant? Ha ha! Very funny, Kit!', 'Ein Elefant? Ha ha! Sehr lustig, Kit!'));
+  // The giant behind the station.
+  await ctx.panCamera(1270, undefined, 1200);
+  await ctx.say('mumvoice', t('… Is that an elephant behind the station?', '… Ist das ein Elefant hinter der Station?'));
+  await ctx.playerSay(t("Yes, Mum. That's Peanut.", 'Ja, Mama. Das ist Peanut.'));
+  await ctx.say('mumvoice', t("Who's Peanut?", 'Wer ist Peanut?'));
+  await ctx.playerSay(t('Er… long story. Bye!', 'Äh … lange Geschichte. Tschüss!'));
+  await ctx.say('mumvoice', t('Beep beep!', 'Hup hup!'));
+  await busLeave(ctx, 30, true);
+  bus.here = 0;
+  bus.phase = 'none';
+  bus.next = 13;
+  ctx.face(kitId, 'up');
+  ctx.face('wanda', 'up');
+  ctx.sfx('toot');
+  await ctx.say('peanutvoice', t('TOOT!', 'TÖRÖÖ!'));
+  await ctx.say('twiggvoice', t("DON'T drink the canal, Peanut!", 'Trink NICHT den Kanal leer, Peanut!'));
+  ctx.face('wanda', 'left');
+  await ctx.say('wanda', t('Mrs Twigg is on his head!', 'Frau Twigg sitzt auf seinem Kopf!'));
+  ctx.face(kitId, 'left');
+  await ctx.playerSay(t('First: the capsule. Our house is over there! The green door!', 'Zuerst: die Kapsel. Unser Haus ist da drüben! Die grüne Tür!'));
+  kit.setAlpha(1);
+  wanda.setAlpha(1);
+  await ctx.followPlayer();
+}
+
+/** Back out of the green door with the capsule. */
+async function backWithCapsule(ctx: ScriptContext): Promise<void> {
+  await ctx.playerSay(t('Got the capsule! Now: to the canal! The steps!', 'Ich hab die Kapsel! Jetzt: zum Kanal! Die Treppe!'));
+  if (!ctx.flag('stepsFree')) await ctx.say('wanda', t('But the people are on the steps.', 'Aber die Leute stehen auf der Treppe.'));
+}
+
+/** Statues don't talk: Steve nods (y +4) or shakes his head (x ±4). The
+ *  layer he is drawn on goes back to its place afterwards. */
+async function steveMoves(ctx: ScriptContext, kind: 'nod' | 'shake', times = kind === 'nod' ? 2 : 3, ms = kind === 'nod' ? 150 : 90): Promise<void> {
+  const atStall = !!ctx.flag('stepsFree');
+  const o = ctx.layerObj(atStall ? 'stevestall' : 'statue');
+  const home = atStall ? STEVE_STALL : STATUE;
+  if (kind === 'nod') {
+    await ctx.tween(o, { y: home.y + 4, ease: 'Sine.easeInOut', yoyo: true, repeat: times - 1 }, ms);
+  } else {
+    await ctx.tween(o, { x: home.x - 4 }, ms / 2);
+    await ctx.tween(o, { x: home.x + 4, ease: 'Sine.easeInOut', yoyo: true, repeat: times - 1 }, ms);
+    await ctx.tween(o, { x: home.x }, ms / 2);
+  }
+  o.setPosition(home.x, home.y);
+}
+
+/** Talk to Steve on the pavement (M1). */
+async function talkToSteve(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('steveSadTold') && !ctx.flag('steveHappy')) await easy(ctx, EASY.M1_NICE);
+  await ctx.say('statue', t('(whispers) Hello, Elephant Girl.', '(flüstert) Hallo, Elefantenmädchen.'));
+  await ctx.dialog('steve2');
+}
+
+/** Talk to Mr Bellows (M2): his opening, `bellows2`, then `makeWay` once
+ *  the dialog has closed with "Steve can watch your stall!". */
+async function talkToBellows(ctx: ScriptContext): Promise<void> {
+  makeWayNext = false;
+  if (ctx.flag('stepsFree')) await ctx.say('bellows', t("I'M WATCHING MY FAVOURITE ELEPHANT!", 'ICH SCHAUE MEINEM LIEBLINGSELEFANTEN ZU!'));
+  else await ctx.say('bellows', t('(quietly) Hello, Kit. No peanuts today. Not one bag. Your elephant…', '(leise) Hallo, Kit. Heute keine Erdnüsse. Keine einzige Tüte. Dein Elefant …'));
+  await ctx.dialog('bellows2');
+  if (!makeWayNext) return;
+  makeWayNext = false;
+  await makeWay(ctx);
+}
+
+/** Steve minds the stall, and Mr Bellows clears the steps (about 25 s). */
+async function makeWay(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('stepsFree');
+  const kitId = ctx.state.activeChar;
+  const statue = ctx.layerObj('statue');
+  const stall = ctx.layerObj('stevestall');
+  const crowd = ctx.layerObj('crowdsteps');
+  stall.setAlpha(0).setVisible(true);
+  await Promise.all([ctx.tween(statue, { alpha: 0 }, 600), ctx.tween(stall, { alpha: 1 }, 600)]);
+  placeVoices(ctx);
+  await ctx.say('statue', t("(whispers) I can stand here and watch. All day. I'm good at that.", '(flüstert) Ich kann hier stehen und aufpassen. Den ganzen Tag. Darin bin ich gut.'));
+  await ctx.say('bellows', t('(quietly) A statue at my stall? … A STATUE AT MY STALL! FANTASTIC!', '(leise) Eine Statue an meinem Stand? … EINE STATUE AN MEINEM STAND! FANTASTISCH!'));
+  // Out from behind the counter, and off to the steps.
+  const b = ctx.actor('bellows');
+  ctx.face('bellows', 'right');
+  void ctx.animate('bellows', 'walk');
+  await ctx.tween(b.sprite, { x: MK.stall.x1 + 28 }, 1100);
+  await ctx.animate('bellows', null);
+  ctx.place('bellows', MK.stall.x1 + 28, 354, 'right');
+  await Promise.all([ctx.walkTo('bellows', BELLOWS_STEPS.x, BELLOWS_STEPS.y), ctx.panCamera(800, undefined, 1400)]);
+  ctx.face('bellows', 'right');
+  await ctx.say('bellows', t('MAKE WAY! MAKE WAY FOR THE ELEPHANT GIRL!', 'PLATZ DA! PLATZ DA FÜR DAS ELEFANTENMÄDCHEN!'));
+  await ctx.say('crowdvoice', t('Aaah!', 'Aaah!'));
+  await ctx.tween(crowd, { x: CROWD_STEPS.x - 200, alpha: 0, ease: 'Quad.easeIn' }, 900);
+  ctx.face('bellows', 'left');
+  await ctx.say('bellows', t('THE STEPS ARE FREE, KIT!', 'DIE TREPPE IST FREI, KIT!'));
+  await ctx.walkTo(kitId, BELLOWS_STEPS_SPOT.x, BELLOWS_STEPS_SPOT.y);
+  ctx.face(kitId, 'right');
+  await ctx.playerSay(t('Thank you, Mr Bellows!', 'Danke, Herr Bellows!'));
+  if (!ctx.flag('capsuleTraded')) {
+    await ctx.playerSay(t('But first: the capsule. Our house is over there!', 'Aber zuerst: die Kapsel. Unser Haus ist da drüben!'));
+  }
+  ctx.place('bellows', BELLOWS_STEPS.x, BELLOWS_STEPS.y, 'down');
+  await ctx.repaint();
+  statue.setAlpha(1);
+  crowd.setPosition(CROWD_STEPS.x, CROWD_STEPS.y).setAlpha(1);
+  placeVoices(ctx);
+  await ctx.followPlayer();
+}
+
 // ---- dialogs ---------------------------------------------------------------------------
 
 const bellowsSays = (en: string, de: string) => async (ctx: ScriptContext) => {
@@ -648,6 +897,179 @@ const DIALOGS: Record<string, DialogDef> = {
   },
 };
 
+/** Chapter 2's dialogs (spec §5.6, §5.7). */
+const C2_DIALOGS_MARKET: Record<string, DialogDef> = {
+  steve2: {
+    id: 'steve2',
+    start: 'main',
+    nodes: {
+      main: {
+        choices: [
+          {
+            text: t('Are you OK?', 'Alles in Ordnung?'),
+            script: async (ctx) => {
+              await ctx.say('statue', t(`(sadly) No. People say: "The silver man moves!" A statue doesn't move!`, '(traurig) Nein. Die Leute sagen: „Der Silbermann bewegt sich!“ Eine Statue bewegt sich nicht!'));
+              await ctx.say('statue', t("I'm a bad statue.", 'Ich bin eine schlechte Statue.'));
+              ctx.setFlag('steveSadTold');
+              await ctx.playerSay(t('Poor Steve. He needs a nice word.', 'Armer Steve. Er braucht ein nettes Wort.'));
+              await ctx.say('wanda', t("He's sad. Say something nice, Kit!", 'Er ist traurig. Sag was Nettes, Kit!'));
+              await easy(ctx, EASY.M1_NICE);
+            },
+          },
+          {
+            text: t("Five minutes? It's nine thirty!", 'Fünf Minuten? Es ist neun Uhr dreißig!'),
+            if: (s) => !on(s, 'capsuleTraded'),
+            script: statueWhispers("I know. I'm sad. Sad statues sit.", 'Ich weiß. Ich bin traurig. Traurige Statuen sitzen.'),
+          },
+          { text: t("What's your name?", 'Wie heißt du?'), script: statueWhispers('(whispers) Steve. You know that.', '(flüstert) Steve. Das weißt du doch.') },
+          {
+            text: t("Everybody moves when there's an elephant.", 'Alle bewegen sich, wenn ein Elefant da ist.'),
+            if: (s) => on(s, 'steveSadTold'),
+            script: statueWhispers('Not statues.', 'Statuen nicht.'),
+          },
+          {
+            text: t("You're a bad statue.", 'Sie sind eine schlechte Statue.'),
+            if: (s) => on(s, 'steveSadTold'),
+            script: async (ctx) => {
+              await ctx.say('statue', t('(sobs) I KNOW!', '(schluchzt) ICH WEISS!'));
+              await ctx.playerSay(t("Sorry! It's a joke. A bad joke.", 'Entschuldigung! Das ist ein Witz. Ein schlechter Witz.'));
+            },
+          },
+          {
+            text: t("You're the best statue in London!", 'Sie sind die beste Statue in London!'),
+            if: (s) => on(s, 'steveSadTold'),
+            script: async (ctx) => {
+              await ctx.say('statue', t('The BEST? … In LONDON?', 'Die BESTE? … In LONDON?'));
+              ctx.setFlag('steveHappy');
+              await ctx.repaint();
+              placeVoices(ctx);
+              await ctx.say('statue', t('(whispers) Thank you, Elephant Girl.', '(flüstert) Danke, Elefantenmädchen.'));
+            },
+            end: true,
+          },
+          { text: t('Bye!', 'Tschüss!'), script: statueWhispers('(whispers) Bye!', '(flüstert) Tschüss!'), end: true },
+        ],
+      },
+    },
+  },
+  steveNod: {
+    id: 'steveNod',
+    start: 'main',
+    nodes: {
+      main: {
+        choices: [
+          {
+            text: t('Are you happy now?', 'Sind Sie jetzt glücklich?'),
+            script: async (ctx) => {
+              await steveMoves(ctx, 'nod');
+              await ctx.playerSay(t("Yes! He's happy!", 'Ja! Er ist glücklich!'));
+            },
+          },
+          {
+            text: t('Are you a statue?', 'Sind Sie eine Statue?'),
+            script: async (ctx) => {
+              await steveMoves(ctx, 'nod');
+              await ctx.playerSay(t('Yes. A very good statue.', 'Ja. Eine sehr gute Statue.'));
+            },
+          },
+          {
+            text: t('Can you talk?', 'Können Sie reden?'),
+            script: async (ctx) => {
+              await steveMoves(ctx, 'shake');
+              await ctx.say('statue', t('(whispers) No.', '(flüstert) Nein.'));
+              await ctx.playerSay(t('Ha! You CAN talk!', 'Ha! Sie KÖNNEN ja reden!'));
+              await steveMoves(ctx, 'shake', 5, 55);
+            },
+          },
+          {
+            text: t('Is Peanut in the canal?', 'Ist Peanut im Kanal?'),
+            script: async (ctx) => {
+              await steveMoves(ctx, 'nod');
+              await ctx.playerSay(t('Yes. Thank you, Steve.', 'Ja. Danke, Steve.'));
+            },
+          },
+          {
+            text: t('Are you hungry?', 'Haben Sie Hunger?'),
+            script: async (ctx) => {
+              await steveMoves(ctx, 'shake');
+              await ctx.playerSay(t("No. Statues don't eat.", 'Nein. Statuen essen nicht.'));
+            },
+          },
+          {
+            text: t('Do you like the stall?', 'Gefällt Ihnen der Stand?'),
+            if: (s) => on(s, 'stepsFree'),
+            script: async (ctx) => steveMoves(ctx, 'nod', 3),
+          },
+          { text: t('Bye!', 'Tschüss!'), script: async (ctx) => steveMoves(ctx, 'nod'), end: true },
+        ],
+      },
+    },
+  },
+  bellows2: {
+    id: 'bellows2',
+    start: 'main',
+    nodes: {
+      main: {
+        choices: [
+          {
+            text: t("Sorry! He's my elephant.", 'Entschuldigung! Er ist mein Elefant.'),
+            if: (s) => !on(s, 'stepsFree'),
+            script: bellowsSays('(quietly) Your elephant? … Well. He likes my peanuts. I like him.', '(leise) Dein Elefant? … Na ja. Er mag meine Erdnüsse. Ich mag ihn.'),
+          },
+          {
+            text: t('Why are you so quiet?', 'Warum sind Sie so leise?'),
+            if: (s) => !on(s, 'stepsFree'),
+            script: bellowsSays('(quietly) No peanuts, no shouting.', '(leise) Keine Erdnüsse, kein Rufen.'),
+          },
+          {
+            text: t('Can you help me, please?', 'Können Sie mir bitte helfen?'),
+            if: (s) => !on(s, 'bellowsAsked'),
+            script: async (ctx) => {
+              await ctx.say('bellows', t('(quietly) Help? How?', '(leise) Helfen? Wie?'));
+              await ctx.playerSay(t('I want to go down to the canal. But the people are on the steps.', 'Ich will runter zum Kanal. Aber die Leute stehen auf der Treppe.'));
+              await ctx.say('bellows', t("(quietly) People? I can move people. I'm the loudest man in London.", '(leise) Leute? Leute kann ich bewegen. Ich bin der lauteste Mann in London.'));
+              await ctx.say('bellows', t('(quietly) But who watches my stall?', '(leise) Aber wer passt auf meinen Stand auf?'));
+              ctx.setFlag('bellowsAsked');
+              await ctx.playerSay(t('Who can stand still and watch a stall all day?', 'Wer kann den ganzen Tag stillstehen und auf einen Stand aufpassen?'));
+              await easy(ctx, EASY.M2_SHORT);
+            },
+          },
+          {
+            text: t('Steve can watch your stall!', 'Steve kann auf Ihren Stand aufpassen!'),
+            if: (s) => on(s, 'bellowsAsked') && !on(s, 'stepsFree') && !on(s, 'steveHappy'),
+            script: async (ctx) => {
+              await ctx.say('statue', t("(whispers) No. I'm sad. Please go away.", '(flüstert) Nein. Ich bin traurig. Geh bitte weg.'));
+              await ctx.say('bellows', t("(quietly) He's sad, Kit.", '(leise) Er ist traurig, Kit.'));
+            },
+          },
+          {
+            text: t('Steve can watch your stall!', 'Steve kann auf Ihren Stand aufpassen!'),
+            if: (s) => on(s, 'bellowsAsked') && !on(s, 'stepsFree') && on(s, 'steveHappy'),
+            // `makeWay` runs once the dialog has closed (talkToBellows).
+            script: async () => {
+              makeWayNext = true;
+            },
+            end: true,
+          },
+          {
+            text: t('Why are you so loud?', 'Warum sind Sie so laut?'),
+            if: (s) => on(s, 'stepsFree'),
+            script: bellowsSays('LOUD? THIS IS MY QUIET VOICE!', 'LAUT? DAS IST MEINE LEISE STIMME!'),
+          },
+          {
+            text: t('Bye!', 'Tschüss!'),
+            script: async (ctx) => {
+              if (ctx.flag('stepsFree')) await ctx.say('bellows', t("BYE! DON'T FALL IN THE CANAL!", 'TSCHÜSS! FALL NICHT IN DEN KANAL!'));
+              else await ctx.say('bellows', t('(quietly) Bye, Kit.', '(leise) Tschüss, Kit.'));
+            },
+            end: true,
+          },
+        ],
+      },
+    },
+  },
+};
+
 // ---- items ----------------------------------------------------------------------------
 
 const feedPeanut = t("Peanut eats a peanut. Toot! He's happy.", 'Peanut frisst eine Erdnuss. Töröö! Er ist glücklich.');
@@ -657,7 +1079,11 @@ const ITEMS: Record<string, ItemDef> = {
     id: 'peanuts',
     name: t('peanuts', 'Erdnüsse'),
     icon: 'icon-peanuts',
-    lookAt: t('Fifty peanuts. Well… forty-nine.', 'Fünfzig Erdnüsse. Na ja … neunundvierzig.'),
+    // Chapter 2: one of them carries the SMALL-AGAIN capsule (step C).
+    lookAt: async (ctx) => {
+      if (ctx.flag('capsuleReady')) await ctx.playerSay(t('Forty-eight peanuts now. One peanut has got the capsule!', 'Jetzt achtundvierzig Erdnüsse. Eine Erdnuss hat die Kapsel!'));
+      else await ctx.playerSay(t('Fifty peanuts. Well… forty-nine.', 'Fünfzig Erdnüsse. Na ja … neunundvierzig.'));
+    },
     use: t("They're for Peanut. Not for me!", 'Die sind für Peanut. Nicht für mich!'),
     combine: { peanut: feedPeanut, peanutcase: feedPeanut },
   },
@@ -718,7 +1144,139 @@ const payFirst = { use: { fiftypence: PAY_BELLOWS }, give: { fiftypence: PAY_BEL
  *  in front of him stay clickable). */
 const BELLOWS_RECT = { x: 482, y: 222, w: 84, h: 74 };
 
+/** Chapter 2: Mr Bellows at the top of the steps, where Kit talks to him. */
+const BELLOWS_STEPS = { x: 1040, y: 396 };
+const BELLOWS_STEPS_RECT = { x: 1008, y: 262, w: 66, h: 134 };
+const BELLOWS_STEPS_SPOT = { x: 948, y: 404 };
+
+/**
+ * A chapter-1 hotspot that answers some verbs (and items) differently in
+ * chapter 2: `on`/`onItem` become getters, chapter 1's maps until
+ * `c2Started`, then those maps with chapter 2's entries over them.
+ */
+function withC2Verbs(h: HotspotDef, more: Pick<HotspotDef, 'on' | 'onItem'>): HotspotDef {
+  const on1 = h.on;
+  const item1 = h.onItem;
+  const item2 = { use: { ...item1?.use, ...more.onItem?.use }, give: { ...item1?.give, ...more.onItem?.give } };
+  const on2 = { ...on1, ...more.on };
+  Object.defineProperty(h, 'on', { get: () => (c2() ? on2 : on1), enumerable: true, configurable: true });
+  Object.defineProperty(h, 'onItem', { get: () => (c2() ? item2 : item1), enumerable: true, configurable: true });
+  return h;
+}
+
+/** One line for Kit, by chapter-2 state. */
+const kitSays = (line: (s: FlagState) => string) => async (ctx: ScriptContext) => {
+  await ctx.playerSay(line(ctx.state));
+};
+
+/**
+ * Chapter 2's own hotspots (spec 2.4). The footprints go first in the room's
+ * list (under everything), the others last (on top).
+ */
+const C2_FOOTPRINTS: HotspotDef = {
+  id: 'footprints',
+  name: t('footprints', 'Fußspuren'),
+  rect: { x: 520, y: 350, w: 560, h: 60 },
+  visible: (s) => c2(s),
+  on: {
+    lookat: t('Footprints. VERY big footprints. From the stall to the canal.', 'Fußspuren. SEHR große Fußspuren. Vom Stand bis zum Kanal.'),
+  },
+};
+
+const TOO_FAR = () => t("He's too far away.", 'Er ist zu weit weg.');
+const STEPS_BLOCKED = () => t("The people are on the steps. I can't go down.", 'Die Leute stehen auf der Treppe. Ich komme nicht runter.');
+
+/** The towpath steps: down to the canal once they are free and Kit has the capsule. */
+async function useSteps(ctx: ScriptContext): Promise<void> {
+  if (!ctx.flag('stepsFree')) await ctx.playerSay(STEPS_BLOCKED());
+  else if (!ctx.flag('capsuleTraded')) await ctx.playerSay(t("First: the capsule! It's in our attic.", 'Zuerst: die Kapsel! Sie ist auf unserem Dachboden.'));
+  else await ctx.goToRoom('canal', 'steps');
+}
+
+/** The crowd on the steps: Kit's line, and in easy mode the next step. */
+async function tooManyPeople(ctx: ScriptContext): Promise<void> {
+  await ctx.playerSay(t('There are too many people. I need a VERY loud voice.', 'Das sind zu viele Leute. Ich brauche eine SEHR laute Stimme.'));
+  const kit = goalLines(ctx.state, 'market').kit;
+  if (kit) await easy(ctx, kit);
+}
+
+const C2_HOTSPOTS: HotspotDef[] = [
+  {
+    id: 'giantfar',
+    name: t('Peanut', 'Peanut'),
+    rect: { x: 1180, y: 20, w: 180, h: 160 },
+    walkTo: { x: 1270, y: 368 },
+    facing: 'up',
+    visible: (s) => c2(s) && !on(s, 'peanutSmall'),
+    on: {
+      lookat: t('Peanut! Behind the station. In the canal. And Mrs Twigg is on his head!', 'Peanut! Hinter der Station. Im Kanal. Und Frau Twigg sitzt auf seinem Kopf!'),
+      talkto: async (ctx) => {
+        await ctx.playerSay(t('PEANUT!', 'PEANUT!'));
+        await ctx.wait(300);
+        ctx.sfx('toot');
+        await ctx.say('peanutvoice', TOOT());
+      },
+    },
+    // Any item: he's far away, behind the station.
+    get onItem() {
+      const all = Object.fromEntries(Object.keys(engine.items).map((id) => [id, TOO_FAR()]));
+      return { give: all, use: all };
+    },
+  },
+  {
+    id: 'stevestall',
+    name: t('silver man', 'Silbermann'),
+    // His body above the counter (not the sign above him).
+    rect: { x: STEVE_STALL_FEET.x - 26, y: 220, w: 52, h: MK.stall.counter - 220 },
+    walkTo: { x: 640, y: 384 },
+    facing: 'up',
+    visible: (s) => c2(s) && on(s, 'stepsFree'),
+    on: {
+      lookat: t("Steve is watching the stall. He's very good at it.", 'Steve passt auf den Stand auf. Darin ist er sehr gut.'),
+      talkto: async (ctx) => ctx.dialog('steveNod'),
+      pickup: t("No. He's a man, not a toy!", 'Nein. Er ist ein Mann, kein Spielzeug!'),
+      push: NOT_NICE(),
+    },
+    onItem: { give: { peanuts: t("He doesn't eat. He's silver!", 'Er isst nicht. Er ist silbern!') } },
+  },
+  {
+    id: 'crowdsteps',
+    name: t('people', 'Leute'),
+    rect: { x: CROWD_STEPS.x, y: CROWD_STEPS.y, w: CROWD_STEPS.w, h: CROWD_STEPS.h },
+    walkTo: { x: 1004, y: 404 },
+    facing: 'right',
+    visible: (s) => c2(s) && !on(s, 'stepsFree'),
+    on: {
+      lookat: t("Lots of people. They're watching Peanut. And they're on the steps!", 'Viele Leute. Sie schauen Peanut zu. Und sie stehen auf der Treppe!'),
+      talkto: async (ctx) => {
+        await ctx.playerSay(t('Excuse me…', 'Entschuldigung …'));
+        await ctx.say('crowdvoice', WATCHING_ELEPHANT());
+        await tooManyPeople(ctx);
+      },
+      push: tooManyPeople,
+      pull: tooManyPeople,
+    },
+    onItem: { give: { peanuts: NOT_FOR_BIRDS() } },
+  },
+  {
+    id: 'steps',
+    name: t('steps', 'Treppe'),
+    rect: { x: STEPS.x + 4, y: 280, w: 70, h: 70 },
+    walkTo: { x: 1120, y: 396 },
+    facing: 'right',
+    defaultVerb: 'use',
+    visible: (s) => c2(s),
+    on: {
+      lookat: t('Steps down to the canal. "TOWPATH."', 'Eine Treppe runter zum Kanal. „TOWPATH“.'),
+      use: useSteps,
+      open: useSteps,
+    },
+  },
+  wandaHotspot(),
+];
+
 const hotspots: HotspotDef[] = [
+  C2_FOOTPRINTS,
   // -- left: home --
   {
     id: 'frontdoor',
@@ -733,7 +1291,7 @@ const hotspots: HotspotDef[] = [
       open: async (ctx) => goHome(ctx),
     },
   },
-  {
+  withC2Verbs({
     id: 'phonebox',
     name: t('phone box', 'Telefonzelle'),
     rect: { x: MK.phone.x - 4, y: MK.phone.y - 30, w: MK.phone.w + 8, h: MK.pave - MK.phone.y + 32 },
@@ -744,17 +1302,23 @@ const hotspots: HotspotDef[] = [
       use: t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.'),
       open: t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.'),
     },
-  },
+  }, { on: { use: MY_MOBILE(), open: MY_MOBILE() } }),
   {
     id: 'clock',
     name: t('clock', 'Uhr'),
     rect: { x: MK.clock.x - 22, y: MK.clock.y - 26, w: 44, h: 50 },
     on: {
-      lookat: t("Eight twenty! I'm late!", 'Acht Uhr zwanzig! Ich bin spät dran!'),
+      lookat: kitSays((s) =>
+        !c2(s)
+          ? t("Eight twenty! I'm late!", 'Acht Uhr zwanzig! Ich bin spät dran!')
+          : on(s, 'capsuleTraded')
+            ? t('Eleven fifty! Two hours in the attic!', 'Elf Uhr fünfzig! Zwei Stunden auf dem Dachboden!')
+            : t("Nine thirty! I'm la… No. Not today.", 'Neun Uhr dreißig! Ich bin spä… Nein. Heute nicht.')
+      ),
     },
   },
   // -- Mr Bellows' stall --
-  {
+  withC2Verbs({
     id: 'stall',
     name: t('stall', 'Marktstand'),
     rect: { x: MK.stall.x0, y: MK.stall.top, w: MK.stall.x1 - MK.stall.x0, h: MK.stall.front - MK.stall.top },
@@ -765,12 +1329,31 @@ const hotspots: HotspotDef[] = [
       pickup: moneyFirst,
     },
     onItem: payFirst,
-  },
-  {
+  }, {
+    on: {
+      lookat: kitSays((s) =>
+        on(s, 'stepsFree')
+          ? t('Steve is watching the stall. Nobody takes an apple!', 'Steve passt auf den Stand auf. Keiner nimmt einen Apfel!')
+          : t(`Mr Bellows' stall. No peanuts. "SOLD OUT!"`, 'Herr Bellows\' Stand. Keine Erdnüsse. „AUSVERKAUFT!“')
+      ),
+      pickup: NO_TIME_CANAL(),
+    },
+  }),
+  withC2Verbs({
     id: 'bellows',
     name: t('Mr Bellows', 'Herr Bellows'),
-    rect: BELLOWS_RECT,
-    walkTo: BELLOWS_SPOT,
+    // Chapter 2: at the top of the steps from `stepsFree` (bound to his actor
+    // there, so he is on top of the toy shop behind him), at the canal from `clubHere`.
+    get rect() {
+      return bellowsAt(engine.state) === 'steps' ? BELLOWS_STEPS_RECT : BELLOWS_RECT;
+    },
+    get actor() {
+      return bellowsAt(engine.state) === 'steps' ? 'bellows' : undefined;
+    },
+    get walkTo() {
+      return bellowsAt(engine.state) === 'steps' ? BELLOWS_STEPS_SPOT : BELLOWS_SPOT;
+    },
+    visible: (s) => bellowsAt(s) !== 'away',
     facing: 'right',
     defaultVerb: 'talkto',
     on: {
@@ -799,8 +1382,25 @@ const hotspots: HotspotDef[] = [
         peanuts: sayBellows("NO, NO! THEY'RE YOURS NOW!", 'NEIN, NEIN! DIE GEHÖREN JETZT DIR!'),
       },
     },
-  },
-  {
+  }, {
+    on: {
+      lookat: kitSays((s) =>
+        on(s, 'stepsFree')
+          ? t('Mr Bellows. LOUD again. Good!', 'Herr Bellows. Wieder LAUT. Gut so!')
+          : t("Mr Bellows. He's very quiet today. That isn't normal.", 'Herr Bellows. Er ist heute sehr leise. Das ist nicht normal.')
+      ),
+      talkto: talkToBellows,
+    },
+    onItem: {
+      give: {
+        peanuts: async (ctx) => {
+          if (ctx.flag('stepsFree')) await ctx.say('bellows', t('MY OWN PEANUTS? NO, THANK YOU!', 'MEINE EIGENEN ERDNÜSSE? NEIN, DANKE!'));
+          else await ctx.say('bellows', t('(quietly) My own peanuts? No, thank you.', '(leise) Meine eigenen Erdnüsse? Nein, danke.'));
+        },
+      },
+    },
+  }),
+  withC2Verbs({
     id: 'bananas',
     name: t('bananas', 'Bananen'),
     rect: { x: MK.bananas.x, y: MK.bananas.y, w: MK.bananas.w, h: MK.bananas.h },
@@ -811,8 +1411,8 @@ const hotspots: HotspotDef[] = [
       pickup: moneyFirst,
     },
     onItem: payFirst,
-  },
-  {
+  }, { on: { pickup: NO_TIME_CANAL(), use: NO_TIME_CANAL() } }),
+  withC2Verbs({
     id: 'apples',
     name: t('apples', 'Äpfel'),
     rect: { x: MK.apples.x, y: MK.apples.y, w: MK.apples.w, h: MK.apples.h },
@@ -823,21 +1423,22 @@ const hotspots: HotspotDef[] = [
       pickup: moneyFirst,
     },
     onItem: payFirst,
-  },
-  {
+  }, { on: { pickup: NO_TIME_CANAL(), use: NO_TIME_CANAL() } }),
+  withC2Verbs({
     id: 'sign',
     name: t('sign', 'Schild'),
     rect: { x: MK.sign.x, y: MK.sign.y, w: MK.sign.w, h: MK.sign.h },
     on: {
       lookat: t('"PEANUTS: twenty p, fifty p, one pound."', '„ERDNÜSSE: zwanzig Pence, fünfzig Pence, ein Pfund.“'),
     },
-  },
+  }, { on: { lookat: t('"PEANUTS: SOLD OUT!"', '„ERDNÜSSE: AUSVERKAUFT!“') } }),
   {
     id: 'bag20',
     name: t('bag "20"', 'Tüte „20“'),
     rect: { x: MK.bags.b20.x - 22, y: MK.stall.counter - 8 - MK.bags.b20.h - 4, w: 44, h: MK.bags.b20.h + 8 },
     walkTo: BAGS_SPOT,
     facing: 'up',
+    visible: (s) => !c2(s),
     on: {
       lookat: t('A small bag. "Twenty peanuts. Twenty p."', 'Eine kleine Tüte. „Zwanzig Erdnüsse. Zwanzig Pence.“'),
       pickup: moneyFirst,
@@ -851,7 +1452,7 @@ const hotspots: HotspotDef[] = [
     rect: { x: MK.bags.b50.x - 24, y: MK.stall.counter - 8 - MK.bags.b50.h - 6, w: 48, h: MK.bags.b50.h + 10 },
     walkTo: BAGS_SPOT,
     facing: 'up',
-    visible: (s) => !s.getFlag('peanutBought'),
+    visible: (s) => !s.getFlag('peanutBought') && !c2(s),
     on: {
       lookat: async (ctx) => {
         if (!ctx.flag('peanutEscaped')) {
@@ -882,6 +1483,7 @@ const hotspots: HotspotDef[] = [
     rect: { x: MK.bags.b100.x - 27, y: MK.stall.counter - 8 - MK.bags.b100.h - 6, w: 54, h: MK.bags.b100.h + 10 },
     walkTo: BAGS_SPOT,
     facing: 'up',
+    visible: (s) => !c2(s),
     on: {
       lookat: t('A big bag. "One hundred peanuts. One pound."', 'Eine große Tüte. „Hundert Erdnüsse. Ein Pfund.“'),
       pickup: moneyFirst,
@@ -904,7 +1506,7 @@ const hotspots: HotspotDef[] = [
     },
   },
   // -- the toy shop, the crowd, the silver man --
-  {
+  withC2Verbs({
     id: 'toyshop',
     name: t('toy shop', 'Spielzeugladen'),
     rect: { x: MK.toyshop.x0, y: 96, w: MK.toyshop.x1 - MK.toyshop.x0, h: MK.pave - 96 },
@@ -918,7 +1520,13 @@ const hotspots: HotspotDef[] = [
     onItem: {
       use: { peanut: peanutAt(() => t('Toot?', 'Töröö?'), "No, Peanut. It's a toy.", 'Nein, Peanut. Das ist ein Spielzeug.') },
     },
-  },
+  }, {
+    on: {
+      lookat: t("The big toy elephant isn't in the window! Where is it?", 'Der große Spielzeugelefant ist nicht mehr im Schaufenster! Wo ist er?'),
+      use: NOT_NOW(),
+      open: NOT_NOW(),
+    },
+  }),
   {
     id: 'crowd',
     name: t('crowd', 'Menschenmenge'),
@@ -949,13 +1557,16 @@ const hotspots: HotspotDef[] = [
       },
     },
   },
-  {
+  withC2Verbs({
     id: 'statue',
     name: t('silver man', 'Silbermann'),
     rect: { x: MK.statue.x - 24, y: STATUE.y + 16, w: 48, h: MK.statue.box - STATUE.y - 16 },
-    walkTo: CROWD_SPOT,
+    // Chapter 2: no crowd in the way, so Kit goes right up to his box.
+    get walkTo() {
+      return c2() ? { x: 872, y: 398 } : CROWD_SPOT;
+    },
     facing: 'right',
-    visible: (s) => !s.getFlag('crowdParted'),
+    visible: statueVisible,
     on: {
       lookat: t("A silver man. He doesn't move. Is he real?", 'Ein Silbermann. Er bewegt sich nicht. Ist er echt?'),
       talkto: async (ctx) => ctx.dialog('statue'),
@@ -969,15 +1580,24 @@ const hotspots: HotspotDef[] = [
       },
       use: { peanut: peanutAt(() => t('Toot?', 'Töröö?'), "Shhh, Peanut! He's working.", 'Pssst, Peanut! Er arbeitet.') },
     },
-  },
-  {
+  }, {
+    on: {
+      lookat: t('Steve is a statue again. A very happy statue.', 'Steve ist wieder eine Statue. Eine sehr glückliche Statue.'),
+      talkto: async (ctx) => ctx.dialog('steveNod'),
+      push: NOT_NICE(),
+    },
+  }),
+  withC2Verbs({
     id: 'statueSit',
     name: t('silver man', 'Silbermann'),
     rect: { x: 842, y: 276, w: 166, h: 80 },
-    // Right of his legs and cane, so Kit doesn't hide him (or his sign).
-    walkTo: { x: 1034, y: 388 },
+    // Right of his legs and cane, so Kit doesn't hide him (or his sign);
+    // chapter 2: a bit lower, in front of the people on the steps.
+    get walkTo() {
+      return c2() ? { x: 1022, y: 402 } : { x: 1034, y: 388 };
+    },
     facing: 'left',
-    visible: (s) => !!s.getFlag('crowdParted'),
+    visible: statueSitVisible,
     on: {
       lookat: t(`He's on the floor now. "BACK IN FIVE MINUTES."`, 'Jetzt sitzt er auf dem Boden. „BIN IN FÜNF MINUTEN ZURÜCK.“'),
       talkto: statueWhispers("I'm on a break. Back in five minutes!", 'Ich mache Pause. Bin in fünf Minuten zurück!'),
@@ -990,7 +1610,16 @@ const hotspots: HotspotDef[] = [
       },
       use: { peanut: peanutAt(() => t('Toot?', 'Töröö?'), "Shhh, Peanut! He's on a break.", 'Pssst, Peanut! Er macht Pause.') },
     },
-  },
+  }, {
+    on: {
+      lookat: kitSays((s) =>
+        on(s, 'capsuleTraded')
+          ? t(`Steve, the silver man. "BACK IN FIVE MINUTES." Five minutes? It's eleven fifty!`, 'Steve, der Silbermann. „BIN IN FÜNF MINUTEN ZURÜCK.“ Fünf Minuten? Es ist elf Uhr fünfzig!')
+          : t(`Steve, the silver man. "BACK IN FIVE MINUTES." Five minutes? It's nine thirty!`, 'Steve, der Silbermann. „BIN IN FÜNF MINUTEN ZURÜCK.“ Fünf Minuten? Es ist neun Uhr dreißig!')
+      ),
+      talkto: talkToSteve,
+    },
+  }),
   // -- the canal --
   {
     id: 'underground',
@@ -1004,7 +1633,7 @@ const hotspots: HotspotDef[] = [
       use: STATION_CLOSED,
     },
   },
-  {
+  withC2Verbs({
     id: 'canal',
     name: t('canal', 'Kanal'),
     rect: { x: MK.gap.x0, y: 290, w: MK.gap.x1 - MK.gap.x0, h: MK.water.near + 8 - 290 },
@@ -1014,8 +1643,8 @@ const hotspots: HotspotDef[] = [
       lookat: t('The canal. A boat and some ducks.', 'Der Kanal. Ein Boot und ein paar Enten.'),
     },
     onItem: { use: { peanut: noWater } },
-  },
-  {
+  }, { on: { lookat: t('The canal. Peanut is in it. Behind the station!', 'Der Kanal. Peanut ist drin. Hinter der Station!') } }),
+  withC2Verbs({
     id: 'bridge',
     name: t('bridge', 'Brücke'),
     rect: { x: MK.bridge.x0, y: MK.bridge.crown - 4, w: MK.bridge.x1 - MK.bridge.x0, h: 290 - MK.bridge.crown + 4 },
@@ -1025,8 +1654,8 @@ const hotspots: HotspotDef[] = [
       lookat: t('An old bridge over the canal.', 'Eine alte Brücke über den Kanal.'),
       use: t("No time. I'm late!", 'Keine Zeit. Ich bin spät dran!'),
     },
-  },
-  {
+  }, { on: { use: NOT_ON_BRIDGE() } }),
+  withC2Verbs({
     id: 'people',
     name: t('people', 'Leute'),
     // The main group, left of the station's door (the two on the right are
@@ -1045,8 +1674,17 @@ const hotspots: HotspotDef[] = [
       use: t("No time. I'm late!", 'Keine Zeit. Ich bin spät dran!'),
     },
     onItem: { give: { peanuts: NOT_FOR_BIRDS() } },
-  },
-  {
+  }, {
+    on: {
+      lookat: t("They're watching Peanut. Now there IS an elephant in the canal!", 'Sie schauen Peanut zu. Jetzt IST ein Elefant im Kanal!'),
+      talkto: async (ctx) => {
+        await ctx.playerSay(t('Excuse me…', 'Entschuldigung …'));
+        await ctx.say('crowdvoice', WATCHING_ELEPHANT());
+      },
+      use: NOT_ON_BRIDGE(),
+    },
+  }),
+  withC2Verbs({
     // Before the boat: it passes in front of the ducks, and its hotspot wins.
     id: 'ducks',
     name: t('ducks', 'Enten'),
@@ -1065,7 +1703,15 @@ const hotspots: HotspotDef[] = [
       give: { peanuts: NOT_FOR_BIRDS() },
       use: { peanut: noWater },
     },
-  },
+  }, {
+    on: {
+      talkto: async (ctx) => {
+        await ctx.playerSay(t('Hello, ducks! Have you got a VERY big friend?', 'Hallo, Enten! Habt ihr einen SEHR großen Freund?'));
+        await ctx.wait(400);
+        await ctx.playerSay(t('"Quack."', '„Quak.“'));
+      },
+    },
+  }),
   {
     id: 'boat',
     name: t('boat', 'Boot'),
@@ -1077,7 +1723,9 @@ const hotspots: HotspotDef[] = [
     },
     walkTo: { x: 1226, y: 366 },
     facing: 'up',
-    visible: () => {
+    // Chapter 2: BETTY is moored at the lock (no boat ambient).
+    visible: (s) => {
+      if (c2(s)) return false;
       const x = boatObj?.x;
       return x !== undefined && x + BOAT.w - 30 > MK.gap.x0 && x + 30 < MK.gap.x1;
     },
@@ -1088,23 +1736,23 @@ const hotspots: HotspotDef[] = [
     onItem: { use: { peanut: noWater } },
   },
   // -- the bus stop --
-  {
+  withC2Verbs({
     id: 'shelter',
     name: t('bus stop', 'Bushaltestelle'),
     rect: { x: MK.stop.shelter.x, y: 190, w: MK.stop.shelter.w, h: MK.pave - 190 + 4 },
     walkTo: BUS_SPOT,
     facing: 'right',
     on: { lookat: async (ctx) => lookBusStop(ctx) },
-  },
-  {
+  }, { on: { use: BUS_NO() } }),
+  withC2Verbs({
     id: 'busstop',
     name: t('bus stop', 'Bushaltestelle'),
     rect: { x: MK.stop.pole - 22, y: 150, w: 44, h: MK.pave - 150 + 4 },
     walkTo: BUS_SPOT,
     facing: 'up',
     on: { lookat: async (ctx) => lookBusStop(ctx) },
-  },
-  {
+  }, { on: { use: BUS_NO() } }),
+  withC2Verbs({
     // Always there: the road at the stop, and the whole bus while one is at the
     // stop (it covers the shelter then).
     id: 'bus',
@@ -1130,8 +1778,9 @@ const hotspots: HotspotDef[] = [
       open: useBus,
       talkto: useBus,
     },
-  },
+  }, { on: { use: BUS_NO(), open: BUS_NO(), talkto: BUS_NO() } }),
   ...PIGEONS.map(pigeonHotspot),
+  ...C2_HOTSPOTS,
 ];
 
 async function lookBusStop(ctx: ScriptContext): Promise<void> {
@@ -1150,6 +1799,23 @@ async function goHome(ctx: ScriptContext): Promise<void> {
 }
 
 // ---- ambient life ---------------------------------------------------------------------
+
+/** Chapter 2, before the steps are free: quiet, sad Mr Bellows at his stall. */
+async function bellowsMutters(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('stepsFree') || !idle(ctx) || !onScreen(ctx, BELLOWS_STALL.x)) return;
+  const lines = [
+    () => t('(quietly) Apples… twenty p… nobody\'s buying…', '(leise) Äpfel … zwanzig Pence … keiner kauft …'),
+    () => t('(quietly) No peanuts. Not one.', '(leise) Keine Erdnüsse. Keine einzige.'),
+  ];
+  await ctx.say('bellows', lines[shout++ % lines.length]());
+}
+
+/** Chapter 2, once the steps are free: Mr Bellows keeps them free. */
+async function bellowsAtSteps(ctx: ScriptContext): Promise<void> {
+  if (bellowsAt(ctx.state) !== 'steps' || !idle(ctx) || !onScreen(ctx, BELLOWS_STEPS.x)) return;
+  const lines = [() => t('MAKE WAY! MAKE WAY!', 'PLATZ DA! PLATZ DA!'), () => t('NO PUSHING ON MY STEPS!', 'NICHT DRÄNGELN AUF MEINER TREPPE!')];
+  await ctx.say('bellows', lines[shout++ % lines.length]());
+}
 
 /** A pigeon flutters up when Kit comes near, and lands again later. */
 async function scarePigeons(ctx: ScriptContext): Promise<void> {
@@ -1186,6 +1852,10 @@ const ambients: RoomDef['ambients'] = [
     // Mr Bellows shouts his prices: a numbers exercise.
     every: [15000, 25000],
     run: async (ctx) => {
+      if (c2(ctx.state)) {
+        await bellowsMutters(ctx);
+        return;
+      }
       if (!idle(ctx) || !onScreen(ctx, 520)) return;
       const lines = [
         () => t('BANANAS! TWENTY P!', 'BANANEN! ZWANZIG PENCE!'),
@@ -1199,7 +1869,7 @@ const ambients: RoomDef['ambients'] = [
     // The "50" bag: toot!
     every: [7000, 12000],
     run: async (ctx) => {
-      if (!escapedNotBought(ctx.state) || !idle(ctx) || !onScreen(ctx, MK.bags.b50.x)) return;
+      if (c2(ctx.state) || !escapedNotBought(ctx.state) || !idle(ctx) || !onScreen(ctx, MK.bags.b50.x)) return;
       await ctx.say('peanutvoice', t('toot!', 'töröö!'));
     },
   },
@@ -1231,6 +1901,8 @@ const ambients: RoomDef['ambients'] = [
     // The narrowboat glides past (every 35–50 s with its 20 s crossing).
     every: [15000, 30000],
     run: async (ctx) => {
+      // Chapter 2: BETTY is moored at the lock.
+      if (c2(ctx.state)) return;
       const visit = bus.visit;
       const b = ctx.layerObj('boat');
       b.setPosition(BOAT_X0, BOAT.y);
@@ -1241,6 +1913,8 @@ const ambients: RoomDef['ambients'] = [
   },
   // Pigeons flutter up when Kit comes near.
   { every: [200, 300], run: scarePigeons },
+  // Chapter 2: Mr Bellows, LOUD again, at the top of the steps.
+  { every: [12000, 20000], run: async (ctx) => bellowsAtSteps(ctx) },
 ];
 
 // ---- the room -------------------------------------------------------------------------
@@ -1268,14 +1942,12 @@ const pigeonLayer = (pg: Pigeon) => ({
   y: pg.y - 22,
 });
 
-const room: RoomDef = {
-  id: 'market',
-  name: t('Crumpet Street Market', 'Crumpet-Street-Markt'),
-  size: { w: W, h: 450 },
-  music: 'market',
-  assets: {
+/** The room's own assets. Chapter 2's frames (the far giant, the crowd on
+ *  the steps) are always in: a room's assets load once per page, maybe in
+ *  chapter 1, and an anim layer needs its animation even while hidden. */
+const BASE_ASSETS: AssetManifest = {
     svgActors: [BELLOWS_ACTOR],
-    svgImages: [...BAG50_FRAMES, ...crowdFrames('L'), ...crowdFrames('R'), ...BUNTING_FRAMES, ...PIGEON_FRAMES],
+    svgImages: [...BAG50_FRAMES, ...crowdFrames('L'), ...crowdFrames('R'), ...BUNTING_FRAMES, ...PIGEON_FRAMES, ...GIANT_FRAMES, ...CROWD_STEPS_FRAMES],
     anims: [
       // Peanut rummages in the bag: still, wiggle, still, wiggle the other way…
       { key: 'market-bag50-wiggle', frameRate: 9, textures: [0, 1, 0, 3, 0, 1, 0, 0, 0, 0, 3, 0, 1, 0, 0, 0, 0, 0].map((f) => BAG50_FRAMES[f].key) },
@@ -1284,10 +1956,64 @@ const room: RoomDef = {
       { key: 'market-bunting', frameRate: 2.5, textures: BUNTING_FRAMES.map((f) => f.key) },
       { key: 'market-pigeon', frameRate: 3, textures: [0, 0, 1, 0, 1, 1, 0, 0, 0].map((f) => PIGEON_FRAMES[f].key) },
       { key: 'market-pigeon-fly', frameRate: 12, textures: [PIGEON_FRAMES[2].key, PIGEON_FRAMES[3].key] },
+      // Chapter 2: the fountain spurts and the ears flap; the crowd on the steps sways.
+      { key: 'market-giant', frameRate: 3, textures: GIANT_FRAMES.map((f) => f.key) },
+      { key: 'market-crowdsteps', frameRate: 2.5, textures: CROWD_STEPS_FRAMES.map((f) => f.key) },
     ],
+};
+
+/** Chapter 1's actors; chapter 2 adds the shared ones and Mrs Twigg's far voice. */
+const ACTORS: RoomActorPlacement[] = [
+  { id: 'bellows', x: 520, y: 346, facing: 'down' },
+  { id: 'peanutonkit', x: OFF, y: 400 },
+  { id: 'peanut', x: OFF, y: 400 },
+  { id: 'peanutvoice', x: MK.bags.b50.x, y: vy(226) },
+  { id: 'statue', x: MK.statue.x, y: vy(132) },
+  { id: 'crowdvoice', x: 944, y: vy(258) },
+  { id: 'mumvoice', x: MK.bus.x + 60, y: vy(180) },
+  { id: 'drivervoice', x: MK.bus.x + 60, y: vy(180) },
+];
+const ACTORS_C2: RoomActorPlacement[] = withC2Actors([...ACTORS, { id: 'twiggvoice', x: AWAY.x, y: AWAY.y }]);
+
+/** Chapter 2's layers that sit right on the street (spec 2.4), all hidden in chapter 1
+ *  except the steps (drawn in both chapters; their hotspot is chapter 2's). */
+const C2_STREET_LAYERS: LayerDef[] = [
+  {
+    id: 'footprints',
+    depth: Layer.BEHIND,
+    x: FOOTPRINTS.x,
+    y: FOOTPRINTS.y,
+    w: FOOTPRINTS.w,
+    h: FOOTPRINTS.h,
+    svg: cut(FOOTPRINTS.x, FOOTPRINTS.y, footprintsArt()),
+    visible: (s) => c2(s),
+  },
+  { id: 'toyempty', depth: Layer.BEHIND, x: TOY_WINDOW.x, y: TOY_WINDOW.y, w: TOY_WINDOW.w, h: TOY_WINDOW.h, svg: toyEmptyArt(), visible: (s) => c2(s) },
+  {
+    id: 'clockc2',
+    depth: Layer.BEHIND,
+    x: CLOCK_FACE.x,
+    y: CLOCK_FACE.y,
+    w: CLOCK_FACE.w,
+    h: CLOCK_FACE.h,
+    svg: (s) => (s.getFlag('capsuleTraded') ? clockFaceArt(11, 50) : clockFaceArt(9, 30)),
+    visible: (s) => c2(s),
+  },
+  { id: 'steps', depth: Layer.BEHIND, x: STEPS.x, y: STEPS.y, w: STEPS.w, h: STEPS.h, svg: stepsArt() },
+];
+
+const room: RoomDef = {
+  id: 'market',
+  name: t('Crumpet Street Market', 'Crumpet-Street-Markt'),
+  size: { w: W, h: 450 },
+  music: 'market',
+  get assets() {
+    return c2() ? withC2Casts(BASE_ASSETS) : BASE_ASSETS;
   },
   layers: [
     { id: 'far', depth: Layer.BEHIND, w: W, h: 450, svg: farLayer() },
+    // Chapter 2: giant Peanut in the canal behind the station, Mrs Twigg on his head.
+    { id: 'giantfar', depth: Layer.BEHIND, x: GIANT.x, y: GIANT.y, anim: 'market-giant', visible: (s) => c2(s) && !s.getFlag('peanutSmall') },
     {
       id: 'crowdbridge',
       depth: Layer.BEHIND,
@@ -1300,8 +2026,9 @@ const room: RoomDef = {
     },
     // The ducks (local art) bob near the far bank; the boat passes in front of them.
     { id: 'ducks', depth: Layer.BEHIND, x: DUCKS.x, y: DUCKS.y, w: DUCKS.w, h: DUCKS.h, svg: ducksArt() },
-    { id: 'boat', depth: Layer.BEHIND, x: BOAT_X0, y: BOAT.y, w: BOAT.w, h: BOAT.h, svg: boatArt() },
+    { id: 'boat', depth: Layer.BEHIND, x: BOAT_X0, y: BOAT.y, w: BOAT.w, h: BOAT.h, svg: boatArt(), visible: (s) => !c2(s) },
     { id: 'street', depth: Layer.BEHIND, w: W, h: 450, svg: streetLayer() },
+    ...C2_STREET_LAYERS,
     { id: 'bunting', depth: Layer.BEHIND, x: BUNTING.x, y: BUNTING.y, anim: 'market-bunting' },
     { id: 'statueBox', depth: Layer.BEHIND, x: STATUE_BOX.x, y: STATUE_BOX.y, w: STATUE_BOX.w, h: STATUE_BOX.h, svg: cut(STATUE_BOX.x, STATUE_BOX.y, statueBox()) },
     {
@@ -1312,7 +2039,7 @@ const room: RoomDef = {
       w: STATUE.w,
       h: STATUE.h,
       svg: cut(STATUE.x, STATUE.y, statueStanding()),
-      visible: (s) => !s.getFlag('crowdParted'),
+      visible: statueVisible,
     },
     {
       id: 'blink',
@@ -1323,7 +2050,7 @@ const room: RoomDef = {
       h: BLINK.h,
       svg: blinkArt(),
       alpha: 0,
-      visible: (s) => !s.getFlag('crowdParted'),
+      visible: statueVisible,
     },
     {
       id: 'statueSit',
@@ -1333,7 +2060,7 @@ const room: RoomDef = {
       w: STATUE_SIT.w,
       h: STATUE_SIT.h,
       svg: cut(STATUE_SIT.x, STATUE_SIT.y, statueSitting()),
-      visible: (s) => !!s.getFlag('crowdParted'),
+      visible: statueSitVisible,
     },
     {
       id: 'blinkSit',
@@ -1344,10 +2071,25 @@ const room: RoomDef = {
       h: BLINK_SIT.h,
       svg: blinkArt(),
       alpha: 0,
-      visible: (s) => !!s.getFlag('crowdParted'),
+      visible: statueSitVisible,
     },
     ...PIGEONS.map(pigeonLayer),
-    { id: 'counter', depth: 349, x: COUNTER.x, y: COUNTER.y, w: COUNTER.w, h: COUNTER.h, svg: cut(COUNTER.x, COUNTER.y, counterArt()) },
+    // Chapter 2: Steve minds the stall, frozen behind the counter.
+    {
+      id: 'stevestall',
+      depth: 348,
+      x: STEVE_STALL.x,
+      y: STEVE_STALL.y,
+      w: STEVE_STALL.w,
+      h: STEVE_STALL.h,
+      svg: steveStallArt(),
+      visible: (s) => c2(s) && !!s.getFlag('stepsFree'),
+    },
+    // Chapter 2: the peanut bags are gone.
+    { id: 'counter', depth: 349, x: COUNTER.x, y: COUNTER.y, w: COUNTER.w, h: COUNTER.h, svg: (s) => cut(COUNTER.x, COUNTER.y, counterArt(!c2(s))) },
+    // Chapter 2: "SOLD OUT!", a crate on its side and shells. Just under 350, so
+    // Kit at the top of the pavement (y 350) stays in front of it.
+    { id: 'soldout', depth: 349.5, x: SOLDOUT.x, y: SOLDOUT.y, w: SOLDOUT.w, h: SOLDOUT.h, svg: soldoutArt(), visible: (s) => c2(s) },
     {
       id: 'bag50',
       depth: 349,
@@ -1368,6 +2110,8 @@ const room: RoomDef = {
     },
     { id: 'crowdL', depth: 392, x: CROWD_L.x, y: CROWD_L.y, anim: 'market-crowdL', visible: (s) => !s.getFlag('crowdParted') },
     { id: 'crowdR', depth: 392, x: CROWD_R.x, y: CROWD_R.y, anim: 'market-crowdR', visible: (s) => !s.getFlag('crowdParted') },
+    // Chapter 2: eight people with phones on the towpath steps.
+    { id: 'crowdsteps', depth: 392, x: CROWD_STEPS.x, y: CROWD_STEPS.y, anim: 'market-crowdsteps', visible: (s) => c2(s) && !s.getFlag('stepsFree') },
     { id: 'bus13', depth: 447, x: BUS_OFF, y: MK.bus.y, w: MK.bus.w, h: MK.bus.h, svg: busArt(13) },
     { id: 'bus30', depth: 447, x: BUS_OFF, y: MK.bus.y, w: MK.bus.w, h: MK.bus.h, svg: busArt(30) },
     { id: 'light', depth: Layer.FRONT, w: W, h: 450, svg: lightArt(), alpha: 0.08 },
@@ -1376,17 +2120,13 @@ const room: RoomDef = {
   scaling: SCALING,
   entries: {
     home: { x: 170, y: 410, facing: 'right' },
+    // Chapter 2: off bus 30, and up the towpath steps from the canal.
+    bus: { x: 1420, y: 388, facing: 'left' },
+    steps: { x: 1120, y: 396, facing: 'left' },
   },
-  actors: [
-    { id: 'bellows', x: 520, y: 346, facing: 'down' },
-    { id: 'peanutonkit', x: OFF, y: 400 },
-    { id: 'peanut', x: OFF, y: 400 },
-    { id: 'peanutvoice', x: MK.bags.b50.x, y: vy(226) },
-    { id: 'statue', x: MK.statue.x, y: vy(132) },
-    { id: 'crowdvoice', x: 944, y: vy(258) },
-    { id: 'mumvoice', x: MK.bus.x + 60, y: vy(180) },
-    { id: 'drivervoice', x: MK.bus.x + 60, y: vy(180) },
-  ],
+  get actors() {
+    return c2() ? ACTORS_C2 : ACTORS;
+  },
   regions: [
     {
       // Peanut smells the peanuts (once: the flag is the story state, so a
@@ -1414,21 +2154,28 @@ const room: RoomDef = {
     boatObj = null;
     crowdStaged = false;
     for (const pg of PIGEONS) pg.away = false;
+    makeWayNext = false;
     placeVoices(ctx);
     ctx.place('peanutonkit', OFF, 400, 'down');
     ctx.place('peanut', OFF, 400, 'down');
+    if (c2(ctx.state)) await enterC2(ctx);
   },
 };
 
 export const MARKET: RoomModule = {
   room,
   items: ITEMS,
-  dialogs: DIALOGS,
+  dialogs: { ...DIALOGS, ...C2_DIALOGS_MARKET },
   icons: MARKET_ICONS,
   devScenes: [
     devScene('market', 'Market · first visit', 'market', 'home', KITCHEN_DONE, ['phone', 'peanut', 'pencilcase', 'fiftypence']),
     devScene('market-bag', 'Market · Peanut in the bag', 'market', 'home', { ...KITCHEN_DONE, peanutEscaped: true }, ['phone', 'pencilcase', 'fiftypence']),
     devScene('market-paid', 'Market · peanuts bought', 'market', 'home', { ...KITCHEN_DONE, peanutEscaped: true, peanutBought: true }, ['phone', 'peanut', 'pencilcase', 'peanuts']),
     devScene('market-crowd', 'Market · crowd parted', 'market', 'home', { ...KITCHEN_DONE, peanutEscaped: true, peanutBought: true, crowdParted: true }, ['phone', 'peanut', 'pencilcase', 'peanuts']),
+    // Chapter 2 (spec 9.4).
+    devScene('c2-market', 'Ch2 · market, bus 30 arrives', 'market', 'bus', { ...C2_SCHOOL, 'once:c2Market': false }, I2),
+    devScene('c2-market-steve', 'Ch2 · Steve happy, Bellows asked', 'market', 'home', { ...C2_SCHOOL, steveSadTold: true, steveHappy: true, bellowsAsked: true }, I2),
+    devScene('c2-market-free', 'Ch2 · steps free, no capsule yet', 'market', 'home', { ...C2_SCHOOL, ...C2_STEPS }, I2),
+    devScene('c2-market-back', 'Ch2 · back at the market with the capsule', 'market', 'home', { ...C2_CAPSULE, 'once:c2MarketBack': false }, I3),
   ],
 };
