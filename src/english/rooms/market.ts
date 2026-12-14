@@ -629,7 +629,8 @@ const DIALOGS: Record<string, DialogDef> = {
           },
           { text: t('Are you OK?', 'Alles in Ordnung?'), script: statueWhispers("(whispers) Shhh! I'm a statue. Statues don't talk.", '(flüstert) Pssst! Ich bin eine Statue. Statuen reden nicht.') },
           // Kit says Sie to grown-ups she doesn't know, but this is the class
-          // phrase, and one English text has one German in the whole game.
+          // phrase, and its German stays the one in the class's word list
+          // (vocabulary.md: „Wie heißt du?“).
           { text: t("What's your name?", 'Wie heißt du?'), script: statueWhispers("(whispers) …Steve. Now go away, please. I'm working.", '(flüstert) … Steve. Und jetzt geh bitte weg. Ich arbeite.') },
           {
             text: t('Bye!', 'Tschüss!'),

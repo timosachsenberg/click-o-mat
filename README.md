@@ -345,8 +345,7 @@ and the classroom.
    classroom door. **Use Peanut with the pencil case**, then tell her: **"It's in
    my pencil case."**
 2. Make friends with **Wanda** ("Hi! My name is Kit…", then "Are you OK?" —
-   "Let's be friends!") and offer
-   her **peanuts** for her **straw**.
+   "Let's be friends!") and offer her **peanuts** for her **straw**.
 
 **The classroom.**
 1. Say **"Sorry, I'm late."** to Mrs Twigg, then **use your desk** to start the
