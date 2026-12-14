@@ -49,6 +49,7 @@ const ALL_SUITES = [
   'playthrough.mjs',
   'verify-outdoor.mjs',
   'verify-english.mjs',
+  'verify-chapter2.mjs',
 ];
 
 const filter = process.argv.slice(2);

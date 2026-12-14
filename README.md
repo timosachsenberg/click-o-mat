@@ -1635,7 +1635,10 @@ NPC-bound hotspots, ink dialogs (including save/load persistence), audio
 options menu, save slots with overwrite/delete confirmation, the title
 screen's New Game/Continue, the developer scene picker (`verify-dev`), and the
 English game (`verify-english`: the German help, every dev scene and the whole
-chapter — the slowest suite, about 9 minutes).
+first chapter — the slowest suite, about 9 minutes) and its second chapter
+(`verify-chapter2`: the handover from chapter 1, every chapter-2 dev scene, the
+chapter played through with the German help on, the phone in every room and how
+long the long scenes take; about 6 minutes, its parts side by side in six tabs).
 
 ```bash
 npm i                                  # playwright is a devDependency
@@ -1649,7 +1652,7 @@ The runner starts its own Vite dev server (suites need the dev-only
 `tests/screenshots/` (git-ignored). The same suite runs in CI on every push
 (`.github/workflows/test.yml`). The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english` to the English game). To
+`verify-english` and `verify-chapter2` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG
