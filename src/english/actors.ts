@@ -102,4 +102,22 @@ export const ACTORS: Record<string, ActorDef> = {
   classvoice: voice('classvoice', t('classmates', 'Klassenkameraden'), '#f4f0a0'),
   wandaclass: voice('wandaclass', t('Wanda', 'Wanda'), WANDA),
   grandpavoice: voice('grandpavoice', t('Grandpa', 'Opa'), '#ffd9a6'),
+
+  // ---- chapter 2 voices (spec §2.2) ----
+  /** Number Seven, Wanda's mouse, squeaking from her head (`sevenSay` in c2.ts places him). */
+  seven: voice('seven', t('Number Seven', 'Nummer Sieben'), '#f2d7b6'),
+  /** Mrs Twigg far away on the giant's head, seen from the market. */
+  twiggvoice: voice('twiggvoice', t('Mrs Twigg', 'Frau Twigg'), '#a6ecc6'),
+  /** Mrs Dollop on the phone (the school). */
+  dollopvoice: voice('dollopvoice', t('Mrs Dollop', 'Frau Dollop'), '#d7b0ff'),
+  /** The attic mice. */
+  micevoice: voice('micevoice', t('mice', 'Mäuse'), '#f2d7b6'),
+  /** Everybody at the canal at once (the chant, HOORAY, BEANS). */
+  everybody: voice('everybody', t('everybody', 'alle'), '#ffffff'),
+  /** The singing plant in the attic's drip bucket. */
+  sprout: voice('sprout', t('singing plant', 'singende Pflanze'), '#9be36b'),
+  /** The echo under the canal bridge. */
+  echovoice: voice('echovoice', t('echo', 'Echo'), '#c8c8d8'),
+  /** The dog asleep on BETTY's roof. */
+  dog: voice('dog', t('dog', 'Hund'), '#d9b48a'),
 };

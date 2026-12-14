@@ -1,0 +1,1052 @@
+import { engine } from '../engine/Engine';
+import { GAME_W } from '../engine/constants';
+import type { GameState } from '../engine/GameState';
+import type { ScriptContext } from '../engine/ScriptContext';
+import type { AssetManifest, DialogChoice, DialogDef, DialogNode, HotspotDef, RoomActorPlacement, Script, ScriptOrLine, Vec2 } from '../engine/types';
+import { KIT_PHONE_CAST } from './art/cast/kit';
+import { WANDA_CAST } from './art/cast/wanda';
+import { t } from './lang';
+
+/**
+ * Chapter 2, "A Very Big Problem": what every chapter-2 room shares (spec
+ * chapter2-spec.md §1.6, §1.7, §2.2, §3, §4.4, §5.4, §5.5, §6.1).
+ *
+ * - Wanda and Number Seven: her spots, her hotspot, her dialog `wanda2` with
+ *   "What now, Wanda?" (`goalHint`, the hint system of the whole chapter);
+ * - the phone: `phoneUse` (the `phone` item's chapter-2 `use`), the phone
+ *   book and the calls (`grandpaPhone`, `mumPhone`, `dad2`), Dad's high note
+ *   (`highNote`) and the school call's aftermath;
+ * - the actor and asset lists every chapter-2 room adds (`withC2Actors`,
+ *   `withC2Casts`), `easy`, `finaleItems`.
+ *
+ * The dialogs are registered in `index.ts` (`C2_DIALOGS`). This file never
+ * imports a room module: the rooms import it, and a cycle would hit a
+ * temporal-dead-zone error at load time. What only a room can stage (its
+ * art, its cutscenes) it hands in through `c2Hooks` at import time:
+ *
+ *   import { c2Hooks } from '../c2';
+ *   c2Hooks.clubArrives = clubArrives;
+ *
+ * The rule of all chapter-2 dialogs (spec §5): no cutscene and no second
+ * dialog inside a dialog choice. A choice that needs one ends the dialog and
+ * sets a module variable; the code that opened the dialog acts on it after
+ * `ctx.dialog()` has returned (Esc can fast-forward only then).
+ */
+
+const P = (x: number, y: number): Vec2 => ({ x, y });
+const on = (s: GameState, k: string): boolean => !!s.getFlag(k);
+
+/** Off-screen: where actors wait while the room has no use for them. */
+export const AWAY: Vec2 = P(-300, 430);
+
+// ---- hooks: what the rooms stage for the shared code ----------------------------------------
+
+export interface C2Hooks {
+  /** canal: the arrival of Grandma's club (spec §5.11, ~35 s). `phoneUse`
+   *  runs it after the school call, and the canal's `onEnter` after a reload
+   *  (both through `clubArrives(ctx)` below). It must `setFlag('clubHere')`
+   *  first and repaint at its end. Unset: the placeholder sets the flag and
+   *  shows "Ten minutes later…". */
+  clubArrives?: Script;
+  /** canal, optional: replaces the default `afterSchoolCall` (Wanda's
+   *  "Mrs Dollop loves elephants…" and Kit's "Shhh!"), e.g. to stage it. */
+  afterSchoolCall?: Script;
+  /** bedroom: the hatch drops open (spec §4.2 B2, step 1–2). Called by
+   *  `highNote` right after the shake and thunder, with `hatchOpen` already
+   *  set and the pointer back in the inventory: swing the lamp, puff the
+   *  dust, show the hatch dropping (repaint when you like; `highNote`
+   *  repaints after the hook anyway). Then `highNote` plays the ACHOOs,
+   *  "Bless you!" and Kit's lines. Unset: just the repaint. */
+  hatchDrops?: Script;
+  /** bedroom, optional cameo: fade Dad's `dadpeek` layer in (`show` true)
+   *  before his "Bless you!", and out (false) after it. */
+  dadPeek?: (ctx: ScriptContext, show: boolean) => Promise<void>;
+  /** attic, optional: dust falls from the beams when Dad's high note shakes
+   *  the house (before the ACHOOs). */
+  atticDust?: Script;
+  /** attic: A1b, Wanda untangles the fairy lights with Number Seven (spec
+   *  §4.2 A1b). Run when Kit gives or uses `fairylights` on Wanda in the
+   *  attic. Unset (or outside the attic): Wanda's "Let's find a socket" line. */
+  untangle?: Script;
+  /** attic: open the `fetch` dialog (with its easy line, spec §5.10). Run
+   *  after `wanda2` has closed with "Can Number Seven get the ball,
+   *  please?" (Wanda has just said "Yes! Tell him which thing…"). Unset: the
+   *  dialog `fetch` alone, if it exists. */
+  fetch?: Script;
+}
+
+/** Filled by the room modules at import time (see the file comment). */
+export const c2Hooks: C2Hooks = {};
+
+// ---- lines used in more than one place ----------------------------------------------------
+
+const SQUEAK = t('Squeak!', 'Piep!');
+const ACHOO = t('ACHOO!', 'HATSCHI!');
+const BLESS_YOU = t('Bless you!', 'Gesundheit!');
+
+/**
+ * Kit's easy-mode hint lines (spec §4.2, quoted in §4.4), by step. `goalHint`
+ * uses them; use the same constants where a step plays "its easy line", so
+ * each keeps its one German: `await easy(ctx, EASY.B1)`.
+ */
+export const EASY = {
+  CL1: t("Mrs Twigg's pointer is under her desk! Let's pick it up.", 'Frau Twiggs Zeigestock liegt unter ihrem Pult! Heben wir ihn auf.'),
+  CL2: t(
+    `Let's tap the board with the pointer. Then I say Mrs Twigg's words: "Open your books at page seven."`,
+    'Klopfen wir mit dem Zeigestock an die Tafel. Dann sage ich Frau Twiggs Worte: „Schlagt eure Bücher auf Seite sieben auf.“'
+  ),
+  /** Also the classroom door's line. */
+  BUS: t("Let's go! Bus thirty!", 'Los geht\'s! Bus dreißig!'),
+  /** At the crowd on the market steps (M2), and §4.4 row M1. */
+  M1: t("Mr Bellows is the loudest man in London! Let's ask him for help.", 'Herr Bellows ist der lauteste Mann in London! Fragen wir ihn um Hilfe.'),
+  M2: t(
+    `Steve! A statue can watch a stall! But first he needs a nice word: "You're the best statue in London!"`,
+    'Steve! Eine Statue kann auf einen Stand aufpassen! Aber zuerst braucht er ein nettes Wort: „Sie sind die beste Statue in London!“'
+  ),
+  M3: t(`Let's ask Mr Bellows: "Can you help me, please?"`, 'Fragen wir Herrn Bellows: „Können Sie mir bitte helfen?“'),
+  M4: t(`Let's say to Mr Bellows: "Steve can watch your stall!"`, 'Sagen wir zu Herrn Bellows: „Steve kann auf Ihren Stand aufpassen!“'),
+  B1: t("Mrs Twigg's pointer is long! Let's use the pointer with the cord.", 'Frau Twiggs Zeigestock ist lang! Benutzen wir den Zeigestock mit der Schnur.'),
+  B2: t(
+    "Dad's high note shakes the house! Let's phone Dad. Or talk to the door: he's downstairs.",
+    'Papas hoher Ton bringt das Haus zum Wackeln! Rufen wir Papa an. Oder ich rede mit der Tür: Er ist unten.'
+  ),
+  /** A1 easy line 1: the dark (region, Look, first entry). */
+  A1_LIGHTS: t("Lots of little lights… Christmas! Let's look in the CHRISTMAS box!", 'Viele kleine Lichter … Weihnachten! Schauen wir in die WEIHNACHTS-Kiste!'),
+  /** A1 easy line 2: the knot. */
+  A1_KNOT: t("Let's give the fairy lights to Wanda. Four hands are better than two!", 'Geben wir Wanda die Lichterkette. Vier Hände sind besser als zwei!'),
+  /** A1 easy line 3: the long lights. */
+  A1_SOCKET: t("There's a socket next to the hatch!", 'Neben der Luke ist eine Steckdose!'),
+  /** A2: Grandpa's age. */
+  A2: t(
+    `Let's look in the PHOTOS box. Or phone Grandpa and ask: "How old are you?"`,
+    'Schauen wir in die FOTO-Kiste. Oder wir rufen Opa an und fragen: „Wie alt bist du?“'
+  ),
+  /** A3 easy 1: which sheet. */
+  A3_SHEET: t("Mum's note: between the tree and the horse. Let's pull that sheet!", 'Mamas Zettel: zwischen dem Baum und dem Pferd. Ziehen wir an dem Laken!'),
+  /** A3 easy 2: the number lock. */
+  A3_LOCK: t('Grandpa is eighty. Eight and zero!', 'Opa ist achtzig. Acht und null!'),
+  /** A3 easy 3: the tin's password. */
+  A3_TIN: t("Grandpa's son is my dad. And his daughter is me! K-I-T!", 'Opas Sohn ist mein Papa. Und seine Tochter bin ich! K-I-T!'),
+  /** A4: a new ball for the mice. */
+  A4: t(
+    "A new ball for the mice! A gold one! There's a gold ball on the Christmas tree!",
+    'Ein neuer Ball für die Mäuse! Ein goldener! Am Weihnachtsbaum hängt eine goldene Kugel!'
+  ),
+  /** §4.4 row 14: the gold ball in hand. */
+  A4_GIVE: t("Let's give the gold ball to the mice!", 'Geben wir den Mäusen die goldene Kugel!'),
+  C: t("His favourite food? Peanuts, of course! Let's use the capsule with the peanuts.", 'Sein Lieblingsessen? Erdnüsse, natürlich! Benutzen wir die Kapsel mit den Erdnüssen.'),
+  /** The canal arrival's easy line (§2.8), and §4.4 row 18. */
+  CANAL: t(
+    "Let's phone the school. And Mrs Twigg loves clocks: look at the station clock!",
+    'Rufen wir in der Schule an. Und Frau Twigg liebt Uhren: Schau auf die Uhr an der Station!'
+  ),
+  F1: t("Let's phone the school! Mrs Dollop can tell Grandma.", 'Rufen wir in der Schule an! Frau Dollop kann es Oma sagen.'),
+  /** F2 easy line 1: the time. */
+  F2_CLOCK: t(
+    `Let's tell Mrs Twigg the time: "It's twelve o'clock!" Look at the station clock!`,
+    'Sagen wir Frau Twigg die Uhrzeit: „Es ist zwölf Uhr!“ Schau auf die Uhr an der Station!'
+  ),
+  /** F2 easy line 2: the cushion. */
+  F2_BOAT: t(
+    "The cushion on the boat! Let's pull the rope. Then the boat is under Peanut's trunk!",
+    'Das Kissen auf dem Boot! Ziehen wir am Seil. Dann ist das Boot unter Peanuts Rüssel!'
+  ),
+  F3: t(
+    `Let's ask Wanda: "Can I have your mouse, please?" And then show it to Peanut!`,
+    'Fragen wir Wanda: „Kann ich bitte deine Maus haben?“ Und dann zeigen wir sie Peanut!'
+  ),
+  F4: t("Let's give the capsule peanut to Peanut!", 'Geben wir Peanut die Kapsel-Erdnuss!'),
+};
+
+/** Kit says an easy-mode hint, only in easy mode (the normal mode keeps its
+ *  hints in the world). `easy(ctx, EASY.B1)`, or `easy(ctx, en, de)` for a
+ *  line of your own. */
+export async function easy(ctx: ScriptContext, en: string, de?: string): Promise<void> {
+  if (!ctx.easyMode) return;
+  await ctx.playerSay(de === undefined ? en : t(en, de));
+}
+
+// ---- actors and assets of every chapter-2 room (spec §1.6, §2.2) ----------------------------
+
+/** Actors every chapter-2 room needs: Wanda and her mouse, and every voice
+ *  the phone calls. All start off-screen. */
+export const C2_ACTORS: RoomActorPlacement[] = [
+  'wanda',
+  'seven',
+  'mouse',
+  'peanutonkit',
+  'peanutvoice',
+  'grandpavoice',
+  'mumvoice',
+  'dadvoice',
+  'dollopvoice',
+].map((id) => ({ id, x: AWAY.x, y: AWAY.y }));
+
+/** The room's own actor list plus the shared ones it does not have yet (an
+ *  id may appear only once). The revisited chapter-1 rooms use it in an
+ *  `actors` getter, so chapter 1 keeps its exact list:
+ *  `get actors() { return engine.state?.getFlag('c2Started') ? withC2Actors(OWN) : OWN; }` */
+export const withC2Actors = (own: RoomActorPlacement[]): RoomActorPlacement[] => [
+  ...own,
+  ...C2_ACTORS.filter((a) => !own.some((o) => o.id === a.id)),
+];
+
+/** A room's assets plus Wanda's cast and Kit's phone poses (spec §1.6
+ *  "Assets"). Static in the attic and the canal; the market, kitchen and
+ *  bedroom add them only in chapter 2, in an `assets` getter:
+ *  `get assets() { return engine.state?.getFlag('c2Started') ? withC2Casts(BASE_ASSETS) : BASE_ASSETS; }` */
+export function withC2Casts(assets: AssetManifest = {}): AssetManifest {
+  const own = assets.svgActors ?? [];
+  const add = [...WANDA_CAST, ...KIT_PHONE_CAST].filter((a) => !own.includes(a));
+  return { ...assets, svgActors: [...own, ...add] };
+}
+
+// ---- Wanda and Number Seven (spec §1.6, §3, §5.4) -------------------------------------------
+
+/** Wanda's spot (her feet) by room and entry, spec §1.6. The first entry of
+ *  a room is its fallback. The attic overrides it from `lightsOn` on. */
+const WANDA_SPOTS: Record<string, Record<string, Vec2>> = {
+  classroom: { door: P(600, 430) },
+  market: { bus: P(1400, 388), home: P(226, 404), steps: P(1060, 404) },
+  kitchen: { stairs: P(214, 410), frontdoor: P(1108, 410) },
+  bedroom: { door: P(790, 412), ladder: P(650, 414) },
+  attic: { hatch: P(392, 404) },
+  canal: { steps: P(262, 406) },
+};
+
+/** Where Wanda stands in `room`, come in by `entry`; null while she is not
+ *  there (before chapter 2, and in the evening attic). */
+export function wandaSpot(s: GameState, room: string, entry: string): Vec2 | null {
+  if (!on(s, 'c2Started')) return null;
+  if (room === 'attic') {
+    if (on(s, 'peanutSmall')) return null;
+    if (on(s, 'lightsOn')) return P(884, 404);
+  }
+  const spots = WANDA_SPOTS[room];
+  if (!spots) return null;
+  return spots[entry] ?? Object.values(spots)[0];
+}
+
+/** The room entry nearest to Kit: on entering a room, the one she came in by. */
+function entryOfKit(ctx: ScriptContext): string {
+  const entries = engine.rooms[ctx.state.currentRoom]?.entries ?? {};
+  let best = '';
+  let bestD = Infinity;
+  for (const [id, e] of Object.entries(entries)) {
+    const d = Math.hypot(e.x - ctx.player.x, e.y - ctx.player.y);
+    if (d < bestD) [best, bestD] = [id, d];
+  }
+  return best;
+}
+
+/** Put Wanda on her spot for this room (call it in `onEnter`), facing Kit;
+ *  off-screen where she is not there. Without `entry`, the entry Kit stands
+ *  at (the one she came in by). */
+export function placeWanda(ctx: ScriptContext, entry: string = entryOfKit(ctx)): void {
+  const spot = wandaSpot(ctx.state, ctx.state.currentRoom, entry);
+  if (!spot) {
+    ctx.place('wanda', AWAY.x, AWAY.y);
+    return;
+  }
+  ctx.place('wanda', spot.x, spot.y, ctx.player.x < spot.x ? 'left' : 'right');
+}
+
+/** Where `id`'s own lines appear (the bottom of the text): just above the head. */
+function lineBottom(ctx: ScriptContext, id: string): number {
+  const a = ctx.actor(id);
+  const headroom = a.def.headroom ?? 0;
+  return a.y - (a.sprite.displayHeight - headroom * a.sprite.scaleY);
+}
+
+/** Number Seven squeaks (voice `seven`): from Wanda's head, or from Kit
+ *  while she holds him (item `numberseven`). His line appears where the
+ *  holder's own lines do. */
+export async function sevenSay(ctx: ScriptContext, text: string = SQUEAK): Promise<void> {
+  const holder = ctx.hasItem('numberseven') ? ctx.state.activeChar : 'wanda';
+  const h = ctx.actor(holder);
+  const seven = ctx.actor('seven');
+  // A voice's line starts at the top of its blank 120 px frame.
+  ctx.place('seven', h.x, lineBottom(ctx, holder) + 120 * seven.sprite.scaleY);
+  await ctx.say('seven', text);
+  ctx.place('seven', AWAY.x, AWAY.y);
+}
+
+/**
+ * Wanda's word gag, once per word (spec §1.8): `key` is the once key without
+ * `once:` (`'wordHatch'`), `wanda` her line, `kit` Kit's answer (if any; all
+ * three are `t()` strings). Returns whether it played.
+ */
+export async function wordGag(ctx: ScriptContext, key: string, wanda: string, kit?: string): Promise<boolean> {
+  return ctx.once(key, async () => {
+    await ctx.say('wanda', wanda);
+    if (kit) await ctx.playerSay(kit);
+  });
+}
+
+async function lookAtWanda(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  if (s.currentRoom === 'classroom' && !on(s, 'classQuiet')) await ctx.playerSay(t('Wanda. And the mouse is on her head!', 'Wanda. Und die Maus sitzt auf ihrem Kopf!'));
+  else if (on(s, 'mouseOff')) await ctx.playerSay(t('Wanda. Number Seven is with me.', 'Wanda. Nummer Sieben ist bei mir.'));
+  else await ctx.playerSay(t('Wanda and Number Seven.', 'Wanda und Nummer Sieben.'));
+}
+
+/** Number Seven goes back to Wanda's head (Give him to her, leaving the
+ *  canal, the end of F3). */
+export async function mouseBack(ctx: ScriptContext): Promise<void> {
+  if (ctx.hasItem('numberseven')) ctx.removeItem('numberseven');
+  ctx.setFlag('mouseOff', false);
+  await ctx.repaint();
+}
+
+/** Give or Use an item on Wanda (spec §3). */
+const WANDA_ITEMS: Record<string, ScriptOrLine> = {
+  fairylights: async (ctx) => {
+    if (ctx.state.currentRoom === 'attic' && c2Hooks.untangle) return c2Hooks.untangle(ctx);
+    await ctx.say('wanda', t("Fairy lights? Here? Let's find a socket first.", 'Eine Lichterkette? Hier? Suchen wir erst eine Steckdose.'));
+  },
+  pointer: async (ctx) => {
+    if (ctx.state.currentRoom === 'bedroom') {
+      await ctx.say('wanda', t("Me? I'm a bit bigger than you. A VERY small bit.", 'Ich? Ich bin ein bisschen größer als du. Ein SEHR kleines bisschen.'));
+    } else {
+      await ctx.say('wanda', t("Tap tap? I'm not your class, Kit!", 'Tapp tapp? Ich bin nicht deine Klasse, Kit!'));
+    }
+  },
+  peanuts: async (ctx) => {
+    await ctx.say('wanda', t('No, thank you. But Number Seven says yes!', 'Nein, danke. Aber Nummer Sieben sagt ja!'));
+    await sevenSay(ctx);
+    await ctx.playerSay(t('No. These are for Peanut.', 'Nein. Die sind für Peanut.'));
+  },
+  smallagain: async (ctx) => ctx.say('wanda', t("Small again? I'm happy with my size.", 'Wieder klein? Ich bin mit meiner Größe zufrieden.')),
+  peanutcapsule: async (ctx) => ctx.say('wanda', t("Small again? I'm happy with my size.", 'Wieder klein? Ich bin mit meiner Größe zufrieden.')),
+  goldball: async (ctx) => ctx.say('wanda', t("Pretty! But it's for the mice, right?", 'Hübsch! Aber die ist für die Mäuse, oder?')),
+  longlights: async (ctx) => ctx.say('wanda', t('Now we need a socket!', 'Jetzt brauchen wir eine Steckdose!')),
+  numberseven: async (ctx) => {
+    await ctx.say('wanda', t('Thank you!', 'Danke!'));
+    await mouseBack(ctx);
+  },
+  phone: async (ctx) => ctx.say('wanda', t("I haven't got a phone. I've got a mouse!", 'Ich hab kein Handy. Ich hab eine Maus!')),
+};
+
+/** What `wanda2` asked for, to run once it has closed (spec §5 rule). */
+let wandaNext: 'fetch' | null = null;
+
+/** Talk to Wanda: `wanda2`, then what it asked for (the attic's `fetch`). */
+export async function talkToWanda(ctx: ScriptContext): Promise<void> {
+  wandaNext = null;
+  await ctx.dialog('wanda2');
+  const next = wandaNext;
+  wandaNext = null;
+  if (next === 'fetch') {
+    if (c2Hooks.fetch) await c2Hooks.fetch(ctx);
+    else if (engine.dialogs.fetch) await ctx.dialog('fetch');
+  }
+}
+
+/**
+ * Wanda's hotspot for every chapter-2 room (spec §1.6, §3): bound to the
+ * `wanda` actor, visible from `c2Started` until the evening (`peanutSmall`).
+ * Look (by room and `mouseOff`), Talk → `wanda2`, and every item of §3.
+ * `extra` overrides fields (getters stay getters) and adds to `on` and
+ * `onItem` — e.g. `wandaHotspot({ on: { lookat: … } })`.
+ */
+export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
+  const hs: HotspotDef = {
+    id: 'wanda',
+    name: t('Wanda', 'Wanda'),
+    actor: 'wanda',
+    defaultVerb: 'talkto',
+    visible: (s) => on(s, 'c2Started') && !on(s, 'peanutSmall'),
+    on: { lookat: lookAtWanda, talkto: talkToWanda, pickup: t('Ha! No.', 'Ha! Nein.') },
+    onItem: { give: { ...WANDA_ITEMS } },
+  };
+  for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(extra))) {
+    if (k !== 'on' && k !== 'onItem') Object.defineProperty(hs, k, d);
+  }
+  hs.on = { ...hs.on, ...extra.on };
+  hs.onItem = { give: { ...WANDA_ITEMS, ...extra.onItem?.give }, use: { ...extra.onItem?.use } };
+  return hs;
+}
+
+// ---- "What now, Wanda?" (spec §4.4) -------------------------------------------------------
+
+/** One row of the table: while `when` holds, in `room` (null: any room)
+ *  Wanda says `normal` and, in easy mode, Kit `easy`; anywhere else Wanda
+ *  says `go(room)`. A row without the line it needs is skipped. */
+interface Goal {
+  when: (s: GameState, room: string) => boolean;
+  room: string | null;
+  normal?: string;
+  easy?: string;
+  go?: (room: string) => string;
+}
+
+const GO_MARKET = t('The people on the steps… Back to the market!', 'Die Leute auf der Treppe … Zurück zum Markt!');
+const GO_HOUSE_MARKET = t('The capsule is in your attic. Go home, Kit! Then up to your room!', 'Die Kapsel ist auf deinem Dachboden. Geh nach Hause, Kit! Dann rauf in dein Zimmer!');
+const GO_HOUSE_KITCHEN = t('The capsule is in your attic. To your room, Kit! Up the stairs!', 'Die Kapsel ist auf deinem Dachboden. In dein Zimmer, Kit! Die Treppe hoch!');
+const GO_ATTIC = t('The capsule is up in the old attic!', 'Die Kapsel ist oben auf dem alten Dachboden!');
+const GO_CANAL = t('To the canal, Kit! Down the steps at the market.', 'Zum Kanal, Kit! Die Treppe am Markt hinunter.');
+/** Nothing left to do (not reachable in play: Wanda has gone home by then). */
+const ALL_DONE = t('We did it, Kit!', 'Wir haben es geschafft, Kit!');
+
+const goHouse = (room: string) => (room === 'kitchen' ? GO_HOUSE_KITCHEN : GO_HOUSE_MARKET);
+const goAttic = () => GO_ATTIC;
+const goCanal = () => GO_CANAL;
+const goMarket = () => GO_MARKET;
+const not = (k: string) => (s: GameState) => !on(s, k);
+
+/** Rows 1–3: the classroom (one way: Kit never comes back to it). */
+const CLASS_ROWS: Goal[] = [
+  {
+    when: not('pointerTaken'),
+    room: 'classroom',
+    normal: t('The class only listens to Mrs Twigg. What does she always do?', 'Die Klasse hört nur auf Frau Twigg. Was macht sie immer?'),
+    easy: EASY.CL1,
+  },
+  {
+    when: not('classQuiet'),
+    room: 'classroom',
+    normal: t('Mrs Twigg taps the board. Then she says her boring words.', 'Frau Twigg klopft an die Tafel. Dann sagt sie ihre langweiligen Wörter.'),
+    easy: EASY.CL2,
+  },
+  {
+    when: (_s, room) => room === 'classroom',
+    room: 'classroom',
+    normal: t("The capsule! Let's go to your house, Kit!", 'Die Kapsel! Gehen wir zu dir nach Hause, Kit!'),
+    easy: EASY.BUS,
+  },
+];
+
+/** Rows M1–M4: the market's branch (the steps). First while Kit is in the
+ *  market; everywhere once the capsule is traded (row 15). */
+const MARKET_ROWS: Goal[] = [
+  {
+    when: (s) => !on(s, 'stepsFree') && !on(s, 'bellowsAsked') && !on(s, 'steveHappy'),
+    room: 'market',
+    normal: t('Who is very, very loud? I know one man…', 'Wer ist sehr, sehr laut? Ich kenne da einen Mann …'),
+    easy: EASY.M1,
+    go: goMarket,
+  },
+  {
+    when: (s) => !on(s, 'stepsFree') && on(s, 'bellowsAsked') && !on(s, 'steveHappy'),
+    room: 'market',
+    normal: t('Who can stand still all day? Poor Steve is very sad.', 'Wer kann den ganzen Tag stillstehen? Der arme Steve ist sehr traurig.'),
+    easy: EASY.M2,
+    go: goMarket,
+  },
+  {
+    when: (s) => !on(s, 'stepsFree') && !on(s, 'bellowsAsked') && on(s, 'steveHappy'),
+    room: 'market',
+    normal: t('Steve is happy now. And Mr Bellows is very loud. Ask him for help!', 'Steve ist jetzt glücklich. Und Herr Bellows ist sehr laut. Frag ihn um Hilfe!'),
+    easy: EASY.M3,
+    go: goMarket,
+  },
+  {
+    when: (s) => !on(s, 'stepsFree') && on(s, 'bellowsAsked') && on(s, 'steveHappy'),
+    room: 'market',
+    normal: t('Steve is happy now. Tell Mr Bellows!', 'Steve ist jetzt glücklich. Sag es Herrn Bellows!'),
+    easy: EASY.M4,
+    go: goMarket,
+  },
+];
+
+/** Rows 4–14: the house — the bedroom's hatch and the attic. */
+const HOUSE_ROWS: Goal[] = [
+  { when: not('hatchHooked'), room: 'bedroom', normal: t('You need something long, Kit.', 'Du brauchst etwas Langes, Kit.'), easy: EASY.B1, go: goHouse },
+  {
+    when: not('hatchOpen'),
+    room: 'bedroom',
+    normal: t('Your dad sings? A loud song can shake things.', 'Dein Papa singt? Ein lautes Lied kann Sachen zum Wackeln bringen.'),
+    easy: EASY.B2,
+    go: goHouse,
+  },
+  { when: not('lightsTaken'), room: 'attic', normal: t('We need light, Kit. Lots of little lights.', 'Wir brauchen Licht, Kit. Viele kleine Lichter.'), easy: EASY.A1_LIGHTS, go: goAttic },
+  { when: not('lightsUntangled'), room: 'attic', normal: t('One big knot! Give me one end, Kit!', 'Ein einziger großer Knoten! Gib mir ein Ende, Kit!'), easy: EASY.A1_KNOT, go: goAttic },
+  { when: not('lightsOn'), room: 'attic', normal: t('Long fairy lights! Now we need a socket.', 'Eine lange Lichterkette! Jetzt brauchen wir eine Steckdose.'), easy: EASY.A1_SOCKET, go: goAttic },
+  { when: not('trunkFound'), room: 'attic', normal: t("Grandpa's old box… Is it under one of the sheets?", 'Opas alte Kiste … Ist sie unter einem der Laken?'), easy: EASY.A3_SHEET, go: goAttic },
+  {
+    when: not('knowsAge'),
+    room: 'attic',
+    normal: t("The lock needs Grandpa's age. A photo of his birthday? Or ask him on the phone!", 'Das Schloss braucht Opas Alter. Ein Foto von seinem Geburtstag? Oder frag ihn am Telefon!'),
+    easy: EASY.A2,
+    go: goAttic,
+  },
+  { when: not('trunkOpen'), room: 'attic', normal: t("You know Grandpa's age now. Open the box!", 'Jetzt weißt du, wie alt Opa ist. Mach die Kiste auf!'), easy: EASY.A3_LOCK, go: goAttic },
+  {
+    when: not('trayOpen'),
+    room: 'attic',
+    normal: t("Grandpa is your dad's dad. The daughter of his son… Who's that?", 'Opa ist der Papa von deinem Papa. Die Tochter seines Sohnes … Wer ist das?'),
+    easy: EASY.A3_TIN,
+    go: goAttic,
+  },
+  { when: not('ballTaken'), room: 'attic', normal: t('The mice need a new ball. A small, round one.', 'Die Mäuse brauchen einen neuen Ball. Einen kleinen, runden.'), easy: EASY.A4, go: goAttic },
+  { when: not('capsuleTraded'), room: 'attic', normal: t('A new ball for the mice! Give it to them, Kit.', 'Ein neuer Ball für die Mäuse! Gib ihn ihnen, Kit.'), easy: EASY.A4_GIVE, go: goAttic },
+];
+
+/** Rows 16–23: the canal (row 17, the capsule peanut, anywhere). */
+const CANAL_ROWS: Goal[] = [
+  { when: not('canalSeen'), room: 'canal', go: goCanal },
+  { when: not('capsuleReady'), room: null, normal: t('What does Peanut love? You know it, Kit.', 'Was liebt Peanut? Das weißt du doch, Kit.'), easy: EASY.C },
+  {
+    when: (s) => !on(s, 'clubCalled') && !on(s, 'twiggWants'),
+    room: 'canal',
+    normal: t(
+      "Remember Grandma's plan: When you need help, phone the school. And Mrs Twigg loves clocks!",
+      'Denk an Omas Plan: Wenn du Hilfe brauchst, ruf in der Schule an. Und Frau Twigg liebt Uhren!'
+    ),
+    easy: EASY.CANAL,
+    go: goCanal,
+  },
+  { when: not('clubCalled'), room: 'canal', normal: t("Your grandma's club! Phone the school, Kit.", 'Der Klub deiner Oma! Ruf in der Schule an, Kit.'), easy: EASY.F1, go: goCanal },
+  { when: not('twiggWants'), room: 'canal', normal: t('Mrs Twigg loves rules. And clocks.', 'Frau Twigg liebt Regeln. Und Uhren.'), easy: EASY.F2_CLOCK, go: goCanal },
+  { when: not('twiggDown'), room: 'canal', normal: t('She needs something soft. Look at the boat!', 'Sie braucht etwas Weiches. Schau mal auf das Boot!'), easy: EASY.F2_BOAT, go: goCanal },
+  {
+    when: not('peanutOut'),
+    room: 'canal',
+    normal: t('Elephants and mice… Remember the classroom? Elephants are afraid of mice!', 'Elefanten und Mäuse … Weißt du noch, im Klassenzimmer? Elefanten haben Angst vor Mäusen!'),
+    easy: EASY.F3,
+    go: goCanal,
+  },
+  { when: not('peanutSmall'), room: 'canal', normal: t("He's out of the water. Now, Kit!", 'Er ist aus dem Wasser. Jetzt, Kit!'), easy: EASY.F4, go: goCanal },
+];
+
+/**
+ * The "What now?" lines for a state (spec §4.4): Wanda's line, and Kit's
+ * easy line (null when Wanda names another room). Pure: the canal ambient
+ * and the tests can use it too.
+ */
+export function goalLines(s: GameState, room: string): { wanda: string; kit: string | null } {
+  const rows = [...CLASS_ROWS, ...(room === 'market' ? MARKET_ROWS : []), ...HOUSE_ROWS, ...MARKET_ROWS, ...CANAL_ROWS];
+  for (const g of rows) {
+    if (!g.when(s, room)) continue;
+    if (g.room === null || g.room === room) {
+      if (g.normal) return { wanda: g.normal, kit: g.easy ?? null };
+    } else if (g.go) {
+      return { wanda: g.go(room), kit: null };
+    }
+  }
+  return { wanda: ALL_DONE, kit: null };
+}
+
+/** "What now, Wanda?": Wanda names the next step, or the room to go to; in
+ *  easy mode Kit adds the step's easy line. */
+export async function goalHint(ctx: ScriptContext): Promise<void> {
+  const g = goalLines(ctx.state, ctx.state.currentRoom);
+  await ctx.say('wanda', g.wanda);
+  if (g.kit) await easy(ctx, g.kit);
+}
+
+// ---- the phone (spec §1.7, §5.5) ----------------------------------------------------------
+
+type PhoneNext = 'grandpa' | 'mum' | 'dad' | 'school' | 'notCanal' | 'dollopHere' | 'grandma';
+/** The phone book's pick, reset at the start of every `phoneUse`. */
+let phoneNext: PhoneNext | null = null;
+/** Kit has the phone at her ear (her lines use the `phonetalk` pose). */
+let onPhone = false;
+
+/** Kit holds the phone to her ear: pose `phone` (listening), `phonetalk`
+ *  (talking) or null (phone down). A room that has not loaded Kit's phone
+ *  poses (`withC2Casts`) keeps her normal posing instead of a missing frame. */
+async function phonePose(ctx: ScriptContext, pose: 'phone' | 'phonetalk' | null): Promise<void> {
+  if (pose && !ctx.scene.anims.exists(`${ctx.player.def.textureSet}-${pose}-front`)) pose = null;
+  await ctx.animate('player', pose);
+}
+
+/** Kit speaks: into the phone (`phonetalk` pose) while she is on a call,
+ *  else as usual. */
+export async function phoneSay(ctx: ScriptContext, text: string): Promise<void> {
+  if (!onPhone) return ctx.playerSay(text);
+  await phonePose(ctx, 'phonetalk');
+  await ctx.playerSay(text);
+  await phonePose(ctx, 'phone');
+}
+
+/** A dialog choice Kit says with `phoneSay` (into the phone during a call):
+ *  use it for the choices of a phone dialog, e.g. the canal's `school2`. */
+export function phoneChoice(choice: DialogChoice): DialogChoice {
+  return {
+    ...choice,
+    say: false,
+    script: async (ctx) => {
+      await phoneSay(ctx, choice.text);
+      await choice.script?.(ctx);
+    },
+  };
+}
+
+/** A call: the called voice stands next to Kit (on the side with more room
+ *  for its lines) while `run` plays, and goes back to its room spot after. */
+export async function call(ctx: ScriptContext, voice: string, run: () => Promise<void>): Promise<void> {
+  const v = ctx.actor(voice);
+  const home = P(v.x, v.y);
+  const side = ctx.player.x - ctx.scene.cameras.main.scrollX > GAME_W / 2 ? -1 : 1;
+  ctx.place(voice, ctx.player.x + side * 34, ctx.player.y);
+  try {
+    await run();
+  } finally {
+    ctx.place(voice, home.x, home.y);
+  }
+}
+
+/**
+ * The `phone` item's chapter-2 `use` (spec §1.7). The order matters: the
+ * phone book only picks, the call is opened after it has closed, and what
+ * the call set off (Dad's high note, the club's arrival) runs after the
+ * call has closed — never a dialog inside a dialog's choice, never a
+ * cutscene inside a dialog.
+ */
+export async function phoneUse(ctx: ScriptContext): Promise<void> {
+  // 1. The attic has a signal only at the round window: Kit walks there herself.
+  if (ctx.state.currentRoom === 'attic' && ctx.player.x > 260) {
+    await ctx.playerSay(t('No signal. … At the window: one bar!', 'Kein Empfang. … Am Fenster: ein Balken!'));
+    await ctx.walkTo('player', 120, 420);
+    ctx.face('player', 'left');
+  }
+  // 2. Pick a contact.
+  phoneNext = null;
+  let pick: PhoneNext | null = null;
+  const sing = { done: false };
+  onPhone = true;
+  await phonePose(ctx, 'phone');
+  try {
+    await ctx.dialog('phonebook');
+    // 3. The call (or Kit's line), after the phone book has closed.
+    pick = phoneNext as PhoneNext | null;
+    switch (pick) {
+      case 'grandpa':
+        await call(ctx, 'grandpavoice', () => grandpaCall(ctx));
+        break;
+      case 'mum':
+        await call(ctx, 'mumvoice', () => mumPhone(ctx));
+        break;
+      case 'dad':
+        await call(ctx, 'dadvoice', () => dad2(ctx, 'phone', sing));
+        break;
+      case 'school':
+        await call(ctx, 'dollopvoice', () => schoolCall(ctx));
+        break;
+      case 'notCanal':
+      case 'dollopHere':
+      case 'grandma':
+        // No call: she lowers the phone first.
+        onPhone = false;
+        await phonePose(ctx, null);
+        if (pick === 'notCanal') await ctx.playerSay(t('Wait. First I go back to the canal. Then I phone the school.', 'Moment. Zuerst gehe ich zurück zum Kanal. Dann rufe ich in der Schule an.'));
+        else if (pick === 'dollopHere') await ctx.playerSay(t('Wait… Mrs Dollop is HERE.', 'Moment … Frau Dollop ist ja HIER.'));
+        else await grandmaNoPhone(ctx);
+        break;
+    }
+  } finally {
+    onPhone = false;
+    await phonePose(ctx, null);
+  }
+  // 4. What the call set off, now that no dialog is open (Esc works again).
+  if (sing.done) await highNote(ctx);
+  if (pick === 'school' && ctx.state.getFlag('clubCalled') && !ctx.state.getFlag('clubHere')) {
+    await afterSchoolCall(ctx);
+    await clubArrives(ctx);
+  }
+}
+
+/** Grandpa's crackly call from India: his hello, then `grandpaPhone`. */
+async function grandpaCall(ctx: ScriptContext): Promise<void> {
+  await ctx.say('grandpavoice', t("Hello, Kit! It's Grandpa! Krrr… India… krrr…", 'Hallo, Kit! Hier ist Opa! Krrr … Indien … krrr …'));
+  await ctx.dialog('grandpaPhone');
+}
+
+/** Mum on the bus: no choices, one tip by state, and she hangs up. */
+export async function mumPhone(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  await ctx.say('mumvoice', t("Kit? I'm driving the bus! Quick!", 'Kit? Ich fahre gerade den Bus! Schnell!'));
+  if (!on(s, 'stepsFree')) {
+    await ctx.say('mumvoice', t("People on the steps? Ask Mr Bellows. He's the loudest man in London!", 'Leute auf der Treppe? Frag Herrn Bellows. Er ist der lauteste Mann in London!'));
+  } else if (on(s, 'hatchOpen') && !on(s, 'knowsAge')) {
+    await ctx.say('mumvoice', t("Grandpa's age? Look at his birthday photos!", 'Opas Alter? Schau dir seine Geburtstagsfotos an!'));
+  } else {
+    await ctx.say('mumvoice', t("Ask Wanda. She's very clever!", 'Frag Wanda. Sie ist sehr schlau!'));
+  }
+  await ctx.say('mumvoice', t('Bye! Beep beep!', 'Tschüss! Hup hup!'));
+}
+
+/** The phone book's "Grandma": she has no mobile phone. */
+export async function grandmaNoPhone(ctx: ScriptContext): Promise<void> {
+  await ctx.playerSay(t("Grandma? She hasn't got a mobile phone. She's got skates!", 'Oma? Sie hat kein Handy. Sie hat Inliner!'));
+  if (ctx.state.getFlag('canalSeen') && !ctx.state.getFlag('clubCalled')) await ctx.playerSay(t('But I can phone the school!', 'Aber ich kann in der Schule anrufen!'));
+}
+
+/** The school (only from the canal): Mrs Dollop's hello and Kit's, then the
+ *  canal's dialog `school2` (its nodes only: the hello is said here). After
+ *  the call, with `clubCalled`, only "They're coming, dear!". */
+async function schoolCall(ctx: ScriptContext): Promise<void> {
+  if (ctx.state.getFlag('clubCalled')) {
+    await ctx.say('dollopvoice', t("They're coming, dear!", 'Sie sind schon unterwegs, Schätzchen!'));
+    return;
+  }
+  await ctx.say('dollopvoice', t('Hilltop School! Canteen! Beans!', 'Hilltop School! Mensa! Bohnen!'));
+  await phoneSay(ctx, t("Hello, Mrs Dollop. It's Kit Plum.", 'Hallo, Frau Dollop. Hier ist Kit Plum.'));
+  await ctx.dialog('school2');
+}
+
+/** Set by `dad2`'s high-note choice; `dad2()` hands it to its caller. */
+let dadSings = false;
+/** Dad has sung in this page load already: then "Again? OK!". */
+let dadSangBefore = false;
+
+/**
+ * Talk to Dad (`dadvoice`, wherever the room has placed him): his opening —
+ * on the phone, or through the bedroom door / the kitchen pipe — then the
+ * dialog `dad2`. If Kit asked for the high note, `sing.done` is set: the
+ * caller runs `highNote(ctx)` once the dialog has closed (`talkToDad` does).
+ */
+export async function dad2(ctx: ScriptContext, opening: 'phone' | 'door', sing: { done: boolean }): Promise<void> {
+  dadSings = false;
+  if (opening === 'phone') {
+    await ctx.say('dadvoice', t("Hello? Kit? Why are you phoning me? I'm in the shower!", 'Hallo? Kit? Warum rufst du mich an? Ich bin unter der Dusche!'));
+  } else {
+    await ctx.say('dadvoice', t("I'm in the shower, Kit! What is it?", 'Ich bin unter der Dusche, Kit! Was ist denn?'));
+  }
+  await ctx.dialog('dad2');
+  if (dadSings) sing.done = true;
+  dadSings = false;
+}
+
+/** Talk to the bedroom door (after Kit's "DAD!") or the kitchen pipe:
+ *  `dad2` with the door opening, then the high note if she asked for it. */
+export async function talkToDad(ctx: ScriptContext): Promise<void> {
+  const sing = { done: false };
+  await dad2(ctx, 'door', sing);
+  if (sing.done) await highNote(ctx);
+}
+
+/**
+ * What Dad's high note does, by room and state (spec §4.2 B2). Run it after
+ * `dad2` has closed.
+ * - bedroom, `hatchHooked && !hatchOpen`: B2 — the hatch drops open
+ *   (`c2Hooks.hatchDrops`), the pointer comes back, ACHOO, "Bless you!";
+ * - attic: dust falls (`c2Hooks.atticDust`), ACHOO, "Bless you!" from below;
+ * - anywhere else: "Great singing, Dad! … But nothing happens." Only the
+ *   house shakes first: Dad sings at home, the phone cannot shake the market.
+ */
+export async function highNote(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  const room = s.currentRoom;
+  if (room === 'bedroom' && on(s, 'hatchHooked') && !on(s, 'hatchOpen')) return hatchDrops(ctx);
+  if (room === 'attic') {
+    ctx.shake(400);
+    ctx.sfx('thunder');
+    await c2Hooks.atticDust?.(ctx);
+    await ctx.playerSay(ACHOO);
+    if (!on(s, 'peanutSmall')) await ctx.say('wanda', ACHOO);
+    await ctx.say('dadvoice', BLESS_YOU);
+    return;
+  }
+  if (room === 'bedroom' || room === 'kitchen') {
+    ctx.shake(400);
+    ctx.sfx('thunder');
+    await ctx.wait(500);
+  }
+  await ctx.playerSay(t('Great singing, Dad! … But nothing happens.', 'Toll gesungen, Papa! … Aber nichts passiert.'));
+}
+
+/** B2 in the bedroom: `hatchOpen` and the pointer together, right after the
+ *  shake and before any line, so Esc never leaves one without the other. */
+async function hatchDrops(ctx: ScriptContext): Promise<void> {
+  ctx.shake(400);
+  ctx.sfx('thunder');
+  ctx.setFlag('hatchOpen');
+  if (!ctx.hasItem('pointer')) ctx.addItem('pointer', { silent: true });
+  await c2Hooks.hatchDrops?.(ctx);
+  await ctx.repaint();
+  await ctx.playerSay(ACHOO);
+  await ctx.say('wanda', ACHOO);
+  await sevenSay(ctx);
+  await c2Hooks.dadPeek?.(ctx, true);
+  await ctx.say('dadvoice', BLESS_YOU);
+  await c2Hooks.dadPeek?.(ctx, false);
+  await ctx.playerSay(t('Thank you, Dad!', 'Danke, Papa!'));
+  // The pointer drops out of the ring (it is in the inventory already).
+  ctx.sfx('pickup');
+  ctx.toast(engine.strings.pickedUp(engine.items.pointer?.name ?? 'pointer'));
+  await ctx.playerSay(t("My pointer… I mean, Mrs Twigg's pointer!", 'Mein Zeigestock … ich meine, Frau Twiggs Zeigestock!'));
+  await ctx.playerSay(t('The ladder! Up we go!', 'Die Leiter! Rauf!'));
+}
+
+/** After the school call (spec §5.11): Wanda and Kit's two lines. Run by
+ *  `phoneUse`, and by the canal's `onEnter` after a reload; only ever in the
+ *  canal. `c2Hooks.afterSchoolCall` replaces it if set. */
+export async function afterSchoolCall(ctx: ScriptContext): Promise<void> {
+  if (c2Hooks.afterSchoolCall) return c2Hooks.afterSchoolCall(ctx);
+  await ctx.say('wanda', t("Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.", 'Frau Dollop liebt Elefanten. Aber sie hat Angst vor Mäusen. Und ich habe eine Maus.'));
+  await ctx.playerSay(t('Shhh!', 'Pssst!'));
+}
+
+/** The club arrives at the canal: `c2Hooks.clubArrives` (the canal's scene).
+ *  Run by `phoneUse` and the canal's `onEnter`; only ever in the canal. */
+export async function clubArrives(ctx: ScriptContext): Promise<void> {
+  if (c2Hooks.clubArrives) return c2Hooks.clubArrives(ctx);
+  // Placeholder until the canal fills the hook: the state its scene leaves.
+  ctx.setFlag('clubHere');
+  await ctx.showTitle(t('Ten minutes later…', 'Zehn Minuten später …'), 1500);
+  await ctx.repaint();
+}
+
+// ---- the finale (spec §6.1) ---------------------------------------------------------------
+
+/** The inventory after the finale, whatever ran before: the towpath finale's
+ *  end and the evening sting's start both run it. */
+export function finaleItems(ctx: ScriptContext): void {
+  for (const id of ['pointer', 'numberseven', 'peanutcapsule', 'smallagain', 'fairylights', 'longlights', 'goldball']) {
+    if (ctx.hasItem(id)) ctx.removeItem(id);
+  }
+  if (!ctx.hasItem('peanut')) ctx.addItem('peanut', { silent: true });
+  ctx.setFlag('mouseOff', false);
+}
+
+// ---- dialogs ------------------------------------------------------------------------------
+
+const inRoom = (room: string) => (s: GameState) => s.currentRoom === room;
+
+/** "How many…?": Wanda counts, one question per room (spec §5.4). */
+const howMany = (room: string, q: string, answer: (s: GameState) => string, extra: (s: GameState) => boolean = () => true): DialogChoice => ({
+  text: q,
+  if: (s) => inRoom(room)(s) && extra(s),
+  script: async (ctx) => ctx.say('wanda', answer(ctx.state)),
+});
+
+/** Wanda's conversation, in every chapter-2 room (spec §5.4). */
+const wanda2: DialogDef = {
+  id: 'wanda2',
+  start: 'main',
+  nodes: {
+    main: {
+      choices: [
+        { text: t('What now, Wanda?', 'Was jetzt, Wanda?'), script: goalHint },
+        howMany('classroom', t('How many children are in our class?', 'Wie viele Kinder sind in unserer Klasse?'), (s) =>
+          on(s, 'classQuiet') ? t('Twenty-five. All on skates now!', 'Fünfundzwanzig. Jetzt alle auf Inlinern!') : t('Twenty-five. And no teacher.', 'Fünfundzwanzig. Und keine Lehrerin.')
+        ),
+        howMany('market', t('How many people are on the steps?', 'Wie viele Leute stehen auf der Treppe?'), (s) =>
+          on(s, 'stepsFree') ? t('Nobody. Mr Bellows is VERY loud.', 'Niemand. Herr Bellows ist SEHR laut.') : t('Eight. And eight phones!', 'Acht. Und acht Handys!')
+        ),
+        howMany('kitchen', t('How many biscuits are in the jar?', 'Wie viele Kekse sind in der Dose?'), () => t('Twelve. … Eleven. Sorry!', 'Zwölf. … Elf. Entschuldigung!')),
+        howMany('bedroom', t('How many elephants are in your room?', 'Wie viele Elefanten sind in deinem Zimmer?'), () =>
+          t('Five on the shelf. And no real one. Not now.', 'Fünf im Regal. Und kein echter. Gerade nicht.')
+        ),
+        howMany(
+          'attic',
+          t('How many boxes are there?', 'Wie viele Kisten gibt es hier?'),
+          () => t('Seven boxes. And three white… things!', 'Sieben Kisten. Und drei weiße … Dinger!'),
+          (s) => !on(s, 'lightsOn')
+        ),
+        howMany(
+          'attic',
+          t('How many mice are there?', 'Wie viele Mäuse gibt es hier?'),
+          () => t('Six. And with Number Seven: seven!', 'Sechs. Und mit Nummer Sieben: sieben!'),
+          (s) => on(s, 'lightsOn')
+        ),
+        howMany('canal', t('How many crates are there?', 'Wie viele Obstkisten gibt es hier?'), () => t('Seven! Seven is my favourite number!', 'Sieben! Sieben ist meine Lieblingszahl!')),
+        {
+          text: t('Is Number Seven OK?', 'Geht es Nummer Sieben gut?'),
+          if: (s) => on(s, 'classQuiet'),
+          script: async (ctx) =>
+            ctx.say('wanda', ctx.state.getFlag('mouseOff') ? t("You've got him, Kit! Be nice to him!", 'Du hast ihn doch, Kit! Sei nett zu ihm!') : t("He's fine. He likes adventures!", 'Ihm geht\'s gut. Er mag Abenteuer!')),
+        },
+        {
+          text: t('Can Number Seven get the ball, please?', 'Kann Nummer Sieben bitte die Kugel holen?'),
+          if: (s) => inRoom('attic')(s) && on(s, 'lightsOn') && !on(s, 'ballTaken'),
+          script: async (ctx) => {
+            await ctx.say('wanda', t('Yes! Tell him which thing. In English!', 'Ja! Sag ihm, welches Ding. Auf Englisch!'));
+            wandaNext = 'fetch';
+          },
+          end: true,
+        },
+        {
+          // F3, step 1: Kit borrows the mouse.
+          text: t('Can I have your mouse, please?', 'Kann ich bitte deine Maus haben?'),
+          if: (s) => inRoom('canal')(s) && !on(s, 'mouseOff') && !on(s, 'peanutOut'),
+          script: async (ctx) => {
+            await ctx.say('wanda', t('My mouse? … OK. But be nice to him!', 'Meine Maus? … Okay. Aber sei nett zu ihm!'));
+            ctx.addItem('numberseven');
+            ctx.setFlag('mouseOff');
+            await ctx.repaint();
+          },
+          end: true,
+        },
+        { text: t("Let's go!", "Los geht's!"), end: true },
+      ],
+    },
+  },
+};
+
+/** A phone-book entry: not said aloud; it only picks the call (spec §5.5). */
+const contact = (text: string, next: PhoneNext): DialogChoice => ({
+  text,
+  say: false,
+  end: true,
+  script: async () => {
+    phoneNext = next;
+  },
+});
+
+const phonebook: DialogDef = {
+  id: 'phonebook',
+  start: 'main',
+  nodes: {
+    main: {
+      choices: [
+        contact(t('Grandpa', 'Opa'), 'grandpa'),
+        contact(t('Mum', 'Mama'), 'mum'),
+        contact(t('Dad', 'Papa'), 'dad'),
+        {
+          // Shown from the canal on; it calls only from there.
+          text: t('Hilltop School', 'Hilltop School'),
+          say: false,
+          end: true,
+          if: (s) => on(s, 'canalSeen'),
+          script: async (ctx) => {
+            phoneNext = ctx.state.currentRoom !== 'canal' ? 'notCanal' : ctx.state.getFlag('clubHere') ? 'dollopHere' : 'school';
+          },
+        },
+        contact(t('Grandma', 'Oma'), 'grandma'),
+        { text: t('Nobody. Bye!', 'Niemand. Tschüss!'), say: false, end: true },
+      ],
+    },
+  },
+};
+
+/** Grandpa's crackly line: the first answer is broken up by "krrr"; "Sorry?
+ *  Again, please!" gives the clear one (spec §5.5). */
+const again = (clear: string, effect?: (ctx: ScriptContext) => void): DialogNode => ({
+  choices: [
+    phoneChoice({
+      text: t('Sorry? Again, please!', 'Wie bitte? Noch mal, bitte!'),
+      script: async (ctx) => {
+        await ctx.say('grandpavoice', clear);
+        effect?.(ctx);
+      },
+      next: 'main',
+    }),
+    phoneChoice({ text: t('OK, thank you!', 'Okay, danke!'), next: 'main' }),
+  ],
+});
+
+const grandpa = (line: string) => async (ctx: ScriptContext) => ctx.say('grandpavoice', line);
+
+const grandpaPhone: DialogDef = {
+  id: 'grandpaPhone',
+  start: 'main',
+  nodes: {
+    main: {
+      choices: [
+        phoneChoice({
+          text: t('Peanut is VERY big, Grandpa!', 'Peanut ist SEHR groß, Opa!'),
+          if: (s) => !on(s, 'capsuleTraded'),
+          script: grandpa(
+            t(
+              "Krrr… MORE water? Oh dear! The SMALL-AGAIN capsule! It's in my old box. In your attic!",
+              'Krrr … MEHR Wasser? Oje! Die WIEDER-KLEIN-Kapsel! Sie ist in meiner alten Kiste. Auf deinem Dachboden!'
+            )
+          ),
+        }),
+        phoneChoice({
+          text: t("Where's your old box?", 'Wo ist deine alte Kiste?'),
+          if: (s) => !on(s, 'trunkFound'),
+          script: grandpa(t('In your attic! Under a krrr… sheet. Krrr… the Christmas tree…', 'Auf deinem Dachboden! Unter einem krrr … Laken. Krrr … dem Weihnachtsbaum …')),
+          next: 'againBox',
+        }),
+        phoneChoice({
+          text: t('How old are you, Grandpa?', 'Wie alt bist du, Opa?'),
+          script: grandpa(t("Me? I'm krrr-ty! Ha ha!", 'Ich? Ich bin krrr-zig! Ha ha!')),
+          next: 'againAge',
+        }),
+        phoneChoice({
+          text: t("The capsule isn't in the tin!", 'Die Kapsel ist nicht in der Dose!'),
+          if: (s) => on(s, 'trayOpen') && !on(s, 'capsuleTraded'),
+          script: grandpa(t('Oh dear. Krrr… mice… krrr… football!', 'Oje. Krrr … Mäuse … krrr … Fußball!')),
+          next: 'againMice',
+        }),
+        phoneChoice({
+          text: t('How do I give him the capsule?', 'Wie gebe ich ihm die Kapsel?'),
+          if: (s) => on(s, 'capsuleTraded') && !on(s, 'capsuleReady'),
+          script: grandpa(t('Krrr… favourite food… krrr…', 'Krrr … Lieblingsessen … krrr …')),
+          next: 'againFood',
+        }),
+        phoneChoice({
+          text: t('Where are you?', 'Wo bist du?'),
+          script: grandpa(
+            t("In India! Listen: TOOOT! That's Raju. My elephant friend. He's very big too.", 'In Indien! Hör mal: TÖRÖÖÖ! Das ist Raju. Mein Elefantenfreund. Er ist auch sehr groß.')
+          ),
+        }),
+        phoneChoice({
+          text: t('Bye, Grandpa!', 'Tschüss, Opa!'),
+          script: grandpa(t("Bye, Kit! And DON'T add MORE water!", 'Tschüss, Kit! Und gib NICHT MEHR Wasser dazu!')),
+          end: true,
+        }),
+      ],
+    },
+    againBox: again(t('Under a white sheet! Between the Christmas tree and the rocking horse!', 'Unter einem weißen Laken! Zwischen dem Weihnachtsbaum und dem Schaukelpferd!')),
+    againAge: again(t("I'm EIGHTY! But I feel eighteen! Ha ha!", 'Ich bin ACHTZIG! Aber ich fühle mich wie achtzehn! Ha ha!'), (ctx) => ctx.setFlag('knowsAge')),
+    againMice: again(t('Mice! Mice love my capsules. They play football with them!', 'Mäuse! Mäuse lieben meine Kapseln. Sie spielen Fußball damit!')),
+    againFood: again(t('In his favourite food! Read my card, Kit!', 'In seinem Lieblingsessen! Lies meine Karte, Kit!')),
+  },
+};
+
+const dad = (line: string) => async (ctx: ScriptContext) => ctx.say('dadvoice', line);
+
+/** Dad in the shower: by phone, through the bedroom door or the kitchen pipe
+ *  (`dad2()` says the opening). */
+const dad2Dialog: DialogDef = {
+  id: 'dad2',
+  start: 'main',
+  nodes: {
+    main: {
+      choices: [
+        phoneChoice({
+          text: t('Dad, can you sing the high note, please?', 'Papa, kannst du bitte den hohen Ton singen?'),
+          script: async (ctx) => {
+            await ctx.say(
+              'dadvoice',
+              dadSangBefore ? t('Again? OK! LA LA LAAAAAA!', 'Noch mal? Okay! LA LA LAAAAAA!') : t('For you? Of course! LA LA LAAAAAA!', 'Für dich? Na klar! LA LA LAAAAAA!')
+            );
+            dadSangBefore = true;
+            dadSings = true;
+          },
+          end: true,
+        }),
+        phoneChoice({
+          text: t("Where's Grandpa's old box?", 'Wo ist Opas alte Kiste?'),
+          if: (s) => on(s, 'hatchOpen') && !on(s, 'trunkFound'),
+          script: dad(t("Grandpa's box? Er… under a white sheet. Next to the Christmas tree!", 'Opas Kiste? Äh … unter einem weißen Laken. Neben dem Weihnachtsbaum!')),
+        }),
+        phoneChoice({
+          text: t('How old is Grandpa?', 'Wie alt ist Opa?'),
+          if: (s) => on(s, 'hatchOpen') && !on(s, 'knowsAge'),
+          script: dad(t("Grandpa's age? Er… old!", 'Opas Alter? Äh … alt!')),
+        }),
+        phoneChoice({
+          text: t('I like your gold trousers, Dad!', 'Deine goldene Hose gefällt mir, Papa!'),
+          if: (s) => on(s, 'dadBoxSeen'),
+          script: dad(t("My… My box! It's open?! … Thank you. They're fantastic, right?", 'Meine … Meine Kiste! Sie ist offen?! … Danke. Die ist fantastisch, oder?')),
+        }),
+        phoneChoice({
+          text: t('Is that your Viking helmet, Dad?', 'Ist das dein Wikingerhelm, Papa?'),
+          if: (s) => on(s, 'vikingFound'),
+          script: dad(
+            t(
+              'My helmet? Wow! THE SINGING VIKINGS! The best band in London! … Long, long ago.',
+              'Mein Helm? Wow! DIE SINGENDEN WIKINGER! Die beste Band in London! … Vor langer, langer Zeit.'
+            )
+          ),
+        }),
+        phoneChoice({
+          text: t('Bye, Dad!', 'Tschüss, Papa!'),
+          script: dad(t('Bye, Kit! La la la…', 'Tschüss, Kit! La la la …')),
+          end: true,
+        }),
+      ],
+    },
+  },
+};
+
+/** The shared dialogs, registered in `index.ts` next to the rooms' own. The
+ *  canal module owns `school2` (and the attic `fetch`): the phone code here
+ *  opens them by id. */
+export const C2_DIALOGS: Record<string, DialogDef> = { wanda2, phonebook, grandpaPhone, dad2: dad2Dialog };
