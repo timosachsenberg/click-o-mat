@@ -15,6 +15,9 @@ import { INK, circle, ellipse, group, path, poly, rng, type Pt } from '../../../
  * looking out of a mouse hole at floor level: place the actor on the hole's
  * floor line) and `wrapped` (asleep in the gold chocolate paper, chocolate
  * on its face).
+ *
+ * `mouseRider()` is the same mouse as Number Seven, riding on Wanda's head
+ * (her `wanda-mouse` texture set in wanda.ts).
  */
 
 const M = {
@@ -42,7 +45,10 @@ const M = {
 };
 
 const K = 0.5;
-const LW = 1.15;
+/** The ink line width factor of every stroke. `mouseRider()` thickens it
+ *  while it draws (he is drawn smaller on Wanda's head), then resets it. */
+const LW_BASE = 1.15;
+let LW = LW_BASE;
 const W = 64;
 const H = 34;
 const GY = 32;
@@ -335,11 +341,11 @@ function tailSide(fr: MouseFrame): string {
   ]);
 }
 
-function bodySide(fr: MouseFrame): string {
+function bodySide(fr: MouseFrame, withTail = true): string {
   const s: string[] = [];
   const [nh, nf, fh, ff] = fr.feet;
   const b = fr.bob;
-  s.push(tailSide(fr));
+  if (withTail) s.push(tailSide(fr));
   // Far feet, darker, behind the body.
   s.push(foot(-4.5 + fh.x, -1 - fh.lift, 4.2, 1.8, true, false));
   s.push(foot(12 + ff.x, -1 - ff.lift, 3, 1.6, true, false));
@@ -655,6 +661,141 @@ function wrappedFrame(view: View, f: number): MouseFrame {
   fr.nose = f === 2 ? 0.5 : 0;
   fr.extra = zees(view === 'side' ? 14 : view === 'back' ? 9 : 10, view === 'back' ? -40 : -38, f);
   return fr;
+}
+
+// ---- Number Seven, riding on Wanda's head --------------------------------------------------
+
+/** Which way his head is turned: at us (or ahead, in profile), or to the
+ *  screen's left or right. */
+type Turn = 'ahead' | 'left' | 'right';
+
+/** The profile head (facing right) or, mirrored, facing left, centred where
+ *  the front head would be (`at`, in figure units). */
+function turnedHead(fr: MouseFrame, at: Pt, turn: 'left' | 'right'): string {
+  const head = headSide({ ...fr, head: { dx: at[0] - HEAD_SIDE[0] - 3, dy: at[1] - HEAD_SIDE[1], tilt: fr.head.tilt } });
+  return turn === 'right' ? head : group(head, `translate(${f1(2 * at[0])} 0) scale(-1 1)`);
+}
+
+/** His long tail, hanging from `root` and swinging: `dir` +1 hangs to the
+ *  right, -1 to the left, 0 straight down; `w` the swing (-1..1). */
+function hangingTail(root: Pt, dir: number, w: number): string {
+  const [x, y] = root;
+  return tail(
+    [
+      [x, y],
+      [x + dir * 6, y + 1],
+      [x + dir * 10.5 + w * 0.6, y + 6],
+      [x + dir * 12 + w * 2.6, y + 14],
+      [x + dir * 11 + w * 5.2, y + 22],
+      [x + dir * 8 + w * 7, y + 27],
+    ],
+    5.4,
+    2.6
+  );
+}
+
+/** Sitting up on her hair, seen from the front: the hind feet splayed, the
+ *  paws down at his sides holding on to her hair, the tail hanging over the
+ *  side of her head. */
+function riderFront(fr: MouseFrame, turn: Turn, w: number): string {
+  const s: string[] = [];
+  const b = fr.bob;
+  s.push(hangingTail([7, -3 + b], 1, w));
+  const body = smooth([[0, -21 + b], [8.4, -17.8 + b], [11.4, -9 + b], [9.4, -1.4], [0, -0.4], [-9.4, -1.4], [-11.4, -9 + b], [-8.4, -17.8 + b]]);
+  s.push(path(body, { fill: M.shade }), group(path(body, { fill: M.fur }), about(-5, -16 + b, 0.86)));
+  s.push(ellipse(0, -8.2 + b * 0.6, 6.2, 6.4, { fill: M.belly }));
+  s.push(path(body, { stroke: INK, sw: 2.2 * LW }));
+  // Hind feet sticking out in front of him, soles to us.
+  s.push(foot(-6.4, -0.6, 3.6, 2.2, false), foot(6.4, -0.6, 3.6, 2.2, false));
+  // Arms down to the paws gripping her hair either side.
+  for (const m of [-1, 1]) {
+    const arm = `M${f1(m * 8)} ${f1(-16 + b)}Q${f1(m * 12)} ${f1(-11 + b)} ${f1(m * 12.4)} ${f1(-4.4)}`;
+    s.push(path(arm, { stroke: INK, sw: 4.4 * LW }), path(arm, { stroke: M.fur, sw: 2.1 * LW }));
+    s.push(ellipse(m * 12.2, -3.4, 2.2, 1.7, { fill: M.pink, stroke: INK, sw: 1.2 * LW }));
+    s.push(path(`M${f1(m * 11.4)} -4.4v1.6M${f1(m * 12.8)} -4.6v1.6`, { stroke: M.pinkShade, sw: 0.6 * LW }));
+  }
+  const at: Pt = [0, HEAD_FRONT[1] + 4 + b];
+  s.push(turn === 'ahead' ? headFront({ ...fr, bob: 0, head: { ...fr.head, dy: fr.head.dy + 4 + b } }) : turnedHead({ ...fr, bob: 0 }, at, turn));
+  return s.join('');
+}
+
+/** In profile, facing right: crouched on her hair, front paws holding on,
+ *  the tail hanging down the back of her head. */
+function riderSide(fr: MouseFrame, turn: Turn, w: number): string {
+  const s: string[] = [];
+  s.push(hangingTail([-12, -5 + fr.bob], -1, w));
+  s.push(bodySide({ ...fr, feet: still() }, false));
+  if (turn === 'ahead') s.push(headSide(fr));
+  else if (turn === 'left') {
+    // Turned round to us.
+    s.push(headFront({ ...fr, head: { dx: fr.head.dx + HEAD_SIDE[0] - 1, dy: fr.head.dy + HEAD_SIDE[1] - HEAD_FRONT[1], tilt: fr.head.tilt } }));
+  } else {
+    // Looking back over his shoulder.
+    s.push(group(headSide({ ...fr, head: { ...fr.head, dx: fr.head.dx - 6 } }), `translate(${f1(2 * (HEAD_SIDE[0] - 6) + 4)} 0) scale(-1 1)`));
+  }
+  return s.join('');
+}
+
+/** From behind: his round back, the tail hanging down the back of her head
+ *  towards us; turning his head, he shows his profile. */
+function riderBack(fr: MouseFrame, turn: Turn, w: number): string {
+  const s: string[] = [];
+  const b = fr.bob;
+  s.push(foot(-6, -0.9, 3.4, 1.7, true, false), foot(6, -0.9, 3.4, 1.7, true, false));
+  const body = smooth([[0, -21 + b], [8.4, -17.8 + b], [11.4, -9 + b], [9.4, -1.4], [0, -0.4], [-9.4, -1.4], [-11.4, -9 + b], [-8.4, -17.8 + b]]);
+  s.push(shaded(body, M.fur, M.shade, -5, -16 + b, 0.86));
+  const at: Pt = [0, HEAD_FRONT[1] + 4 + b];
+  s.push(turn === 'ahead' ? headBack({ ...fr, bob: 0 }, 4 + b) : turnedHead({ ...fr, bob: 0 }, at, turn));
+  s.push(hangingTail([0, -4 + b], 0, w));
+  return s.join('');
+}
+
+/** Number Seven on Wanda's head, in her pose and frame (`wanda-mouse`):
+ *  idle (8 frames) — his tail swings, he sniffs, flicks an ear, blinks;
+ *  walk (8) — he bobs a beat behind her steps, ears flapping; talk (4) —
+ *  he looks about, ahead and to both sides. The markup is in his own design
+ *  units with his seat at 0 0 (scale and place it on her head); no ids.
+ *  `lw` multiplies his ink lines: drawn smaller than the `mouse` actor, he
+ *  needs bolder lines to match it (and Wanda's) on screen. */
+export function mouseRider(variant: ActorVariant, pose: string, f: number, lw = 1): string {
+  const fr = base();
+  let turn: Turn = 'ahead';
+  let w = 0;
+  if (pose === 'walk') {
+    const ph = (f / 8) * Math.PI * 2;
+    // A beat behind her bounce: up as she lands, squashed on her push-off.
+    fr.bob = -2.4 * Math.abs(Math.sin(ph - 0.9));
+    fr.head.dy = fr.bob * 0.4;
+    fr.head.tilt = 3 * Math.sin(ph);
+    fr.ear = -6 + 9 * Math.sin(ph * 2 - 0.9);
+    fr.whisk = -4 + 6 * Math.sin(ph * 2);
+    fr.look = 0.4;
+    w = Math.sin(ph * 2 - 1.6);
+  } else if (pose === 'talk') {
+    turn = (['ahead', 'ahead', 'left', 'right'] as Turn[])[f];
+    fr.nose = [1, 0, 0.6, 0][f];
+    fr.whisk = [8, 0, 4, 0][f];
+    fr.ear = [0, 6, 10, 10][f];
+    fr.look = turn === 'left' ? -0.8 : turn === 'right' ? 0.8 : 0;
+    w = [0.5, 0.2, -0.3, -0.6][f];
+  } else {
+    // Idle: sniff-sniff, an ear flick, a blink (not when she blinks), and
+    // the tail swinging like a pendulum.
+    fr.head.dy = [0, 0, -0.4, -0.6, -0.6, -0.4, 0, 0][f];
+    fr.nose = [0, 1, 0.3, 0, 1, 0.3, 0, 0][f];
+    fr.whisk = [0, 8, 3, 0, 8, 3, 0, 0][f];
+    fr.ear = [0, 0, 0, 14, 4, 0, 0, 0][f];
+    fr.eyes = f === 2 ? 'blink' : 'open';
+    fr.look = [0, 0, 0, 0, 0.8, 0.8, 0.8, 0][f];
+    w = Math.sin((f / 8) * Math.PI * 2);
+  }
+  const v = viewOf(variant);
+  LW = LW_BASE * lw;
+  try {
+    return v === 'side' ? riderSide(fr, turn, w) : v === 'back' ? riderBack(fr, turn, w) : riderFront(fr, turn, w);
+  } finally {
+    LW = LW_BASE;
+  }
 }
 
 // ---- the asset --------------------------------------------------------------------------

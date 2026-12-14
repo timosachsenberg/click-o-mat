@@ -1,5 +1,6 @@
 import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
 import { INK, blob, circle, ellipse, group, path, rect, type Pt } from '../../../game/art/toon';
+import { mouseRider } from './mouse';
 import { OUT, P, clipped, dirOf, eye, far, idsFor, ik, limb, mitt, r1, seg, shaded, toward, walkFront, walkSide, type LegJ } from './people';
 
 /**
@@ -14,6 +15,11 @@ import { OUT, P, clipped, dirOf, eye, far, idsFor, ik, limb, mitt, r1, seg, shad
  *    is `SEAT` px above the frame bottom, her feet dangle above the floor;
  *    idle swings her legs (8 frames, one blink), talk seated, walk = idle,
  *    and `sip` (sipping from a juice box, 2 frames) for an ambient.
+ *  - `wanda-mouse` (chapter 2): standing, as `wanda`, with Number Seven — the
+ *    mouse from chapter 1 (`mouseRider()` in mouse.ts) — sitting on top of
+ *    her head between the plaits, holding on to her hair. The frame is
+ *    `MOUSE_ROOM` px taller (feet still at the bottom centre), so the
+ *    actor's `headroom` grows by as much while she wears him.
  */
 
 const W = 64;
@@ -37,6 +43,19 @@ const TORSO_K = TORSO / 34;
 const SIT_SLUMP = 0.86;
 const torsoK = (p: WPose): number => TORSO_K * (p.sit ? SIT_SLUMP : 1);
 const torsoLen = (p: WPose): number => TORSO * (p.sit ? SIT_SLUMP : 1);
+
+/** `wanda-mouse`: the extra frame height above her head for the mouse. */
+export const MOUSE_ROOM = 16;
+/** Number Seven's size on her head: frame px per mouse design unit (his ears
+ *  span a little less than half her head's width). Chapter 1 draws him at
+ *  about 0.56 of her frame units (the `mouse` actor, the lap mouse in the
+ *  classroom); a bit smaller here, so he sits on her head, not over it. */
+const MOUSE_K = 0.42;
+/** His ink lines, thickened to match the `mouse` actor's at this size. */
+const MOUSE_LW = 1.3;
+/** Where he sits, in head units (before HEAD_K), per view: on top of her
+ *  head, between the plaits. */
+const MOUSE_SEAT: Record<View, Pt> = { front: [0, -19.4], side: [-2.2, -19], back: [0, -20.4] };
 
 /** The seated frame is shorter; its bottom is the floor. */
 const H_SIT = 114;
@@ -714,7 +733,14 @@ function legsFront(p: WPose, back: boolean): string {
   return s.join('');
 }
 
-function drawFront(p: WPose, back: boolean, id: (n: string) => string): string {
+/** Number Seven on her head, in head units (the head group's transform
+ *  carries him along with every bob and tilt). */
+function rider(view: View, pose: string, f: number): string {
+  const [x, y] = MOUSE_SEAT[view];
+  return group(mouseRider(view, pose, f, MOUSE_LW), `translate(${x} ${y}) scale(${r1((MOUSE_K / HEAD_K) * 1000) / 1000})`);
+}
+
+function drawFront(p: WPose, back: boolean, id: (n: string) => string, mouse = ''): string {
   const s: string[] = [];
   s.push(legsFront(p, back));
   const tor = torsoFront(p, back, id);
@@ -727,7 +753,7 @@ function drawFront(p: WPose, back: boolean, id: (n: string) => string): string {
   const hands: [Pt, Pt] = p.grip === 'juice' && !back ? [[box[0] - 1.4, box[1] + 5.4], [p.hip[0] + 6.4, p.hip[1] - 2]] : p.hands;
   const aL = arm(shL, hands[0], -1, false, 1);
   const aR = arm(shR, hands[1], 1, false, 1);
-  const head = group(back ? headBack(id) : headFront(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)}) scale(${HEAD_K})`);
+  const head = group((back ? headBack(id) : headFront(p, id)) + mouse, `translate(${P(hc)}) rotate(${r1(p.tilt)}) scale(${HEAD_K})`);
   if (back) {
     s.push(aL.art, aR.art, tor.body, head, plaitsBack(hc, p.sway));
     return s.join('');
@@ -752,7 +778,7 @@ function drawFront(p: WPose, back: boolean, id: (n: string) => string): string {
   return s.join('');
 }
 
-function drawSide(p: WPose, id: (n: string) => string): string {
+function drawSide(p: WPose, id: (n: string) => string, mouse = ''): string {
   const s: string[] = [];
   const [fl, nl] = p.legs;
   const tor = torsoSide(p, id);
@@ -774,26 +800,33 @@ function drawSide(p: WPose, id: (n: string) => string): string {
   }
   s.push(tor.badge, plaitSide(hc, p.sway));
   s.push(aN.art);
-  s.push(group(headSide(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)}) scale(${HEAD_K})`));
+  s.push(group(headSide(p, id) + mouse, `translate(${P(hc)}) rotate(${r1(p.tilt)}) scale(${HEAD_K})`));
   if (juice) s.push(juiceBox(box, true, [hc[0] + 12.6 * HEAD_K, hc[1] + 10.4 * HEAD_K]), aN.hand);
   return s.join('');
 }
 
-function render(key: string, sit: boolean) {
+function render(key: string, sit: boolean, withMouse = false) {
   return (variant: ActorVariant, pose: string, f: number): string => {
     const id = idsFor(key, variant, pose, f);
     const view: View = variant;
     const p = sit ? sitPose(view, f, pose) : pose === 'walk' ? walkPose(view, f) : pose === 'talk' ? talkPose(view, f) : idlePose(view, f);
-    return view === 'side' ? drawSide(p, id) : drawFront(p, view === 'back', id);
+    const mouse = withMouse ? rider(view, pose, f) : '';
+    const art = view === 'side' ? drawSide(p, id, mouse) : drawFront(p, view === 'back', id, mouse);
+    // With the mouse the frame is taller at the top: the feet stay at the bottom.
+    return withMouse ? group(art, `translate(0 ${MOUSE_ROOM})`) : art;
   };
 }
 
+const STAND_POSES = { idle: { frames: 8, frameRate: 5 }, walk: { frames: 8, frameRate: 10 }, talk: { frames: 4, frameRate: 7 } };
+
+/** Keep the order: art/classroom.ts draws seated Wanda (`wandaInRoom`) from
+ *  `WANDA_CAST[1]`, so `wanda-sit` stays second and new sets go at the end. */
 export const WANDA_CAST: SvgActorAsset[] = [
   {
     key: 'wanda',
     width: W,
     height: H,
-    poses: { idle: { frames: 8, frameRate: 5 }, walk: { frames: 8, frameRate: 10 }, talk: { frames: 4, frameRate: 7 } },
+    poses: STAND_POSES,
     draw: render('wanda', false),
   },
   {
@@ -802,5 +835,12 @@ export const WANDA_CAST: SvgActorAsset[] = [
     height: H_SIT,
     poses: { idle: { frames: 8, frameRate: 7 }, walk: { frames: 8, frameRate: 7 }, talk: { frames: 4, frameRate: 7 }, sip: { frames: 2, frameRate: 3 } },
     draw: render('wanda-sit', true),
+  },
+  {
+    key: 'wanda-mouse',
+    width: W,
+    height: H + MOUSE_ROOM,
+    poses: STAND_POSES,
+    draw: render('wanda-mouse', false, true),
   },
 ];
