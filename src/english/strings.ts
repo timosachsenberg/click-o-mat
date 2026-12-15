@@ -48,6 +48,12 @@ export const EN_STRINGS: Partial<UIStrings> = {
   // labels, Save/Load and Yes/No sit too close together, and are words kids
   // know anyway).
   options: 'OPTIONS · OPTIONEN',
+  // The text speed's left stop ("text waits for a click"): English only, like
+  // the slider labels around it (the bilingual pair doesn't fit left of the
+  // slider), and saying what waits — a bare "Click · Klick" would read like
+  // the "(click · klick)" of the rows below, an order to click it. Its
+  // toasts below carry the German like every toast.
+  textSpeedHold: 'Text: click',
   glossState: (on) => `German help (Deutsch): ${on ? 'ON' : 'OFF'}  (G)`,
   difficultyState: (easy) => `Hints · Tipps: ${easy ? 'MORE · MEHR' : 'NORMAL'}  (click · klick)`,
   soundState: (muted) => `Sound · Ton: ${muted ? 'OFF' : 'ON'}  (click · klick)`,
@@ -62,6 +68,7 @@ export const EN_STRINGS: Partial<UIStrings> = {
   difficultyToast: (easy) => (easy ? t('Easy mode: more hints', 'Einfacher Modus: mehr Tipps') : t('Normal mode', 'Normaler Modus')),
   soundToast: (muted) => (muted ? t('Sound off', 'Ton aus') : t('Sound on', 'Ton an')),
   commentaryToast: (on) => (on ? t('Commentary on', 'Kommentar an') : t('Commentary off', 'Kommentar aus')),
+  holdToast: (on) => (on ? t('Text waits for a click', 'Text wartet auf Klick') : t('Text goes on by itself', 'Text läuft von selbst weiter')),
   notNow: t('Not now. Wait for the scene to end.', 'Nicht jetzt. Warte, bis die Szene vorbei ist.'),
   quickSaved: t('Saved.', 'Gespeichert.'),
   quickLoaded: t('Loaded.', 'Geladen.'),

@@ -2,7 +2,7 @@ import type { MusicTrack } from '../engine/Audio';
 
 /** Procedural chiptune loops for "Just Add Water!" (semitones from A4, one
  *  entry per 8th note): bouncy at home, busy at the market, a little march at
- *  school and the elephant gallop for the finale. */
+ *  school, the elephant gallop for the finale and a music box in the attic. */
 export const EN_MUSIC: Record<string, MusicTrack> = {
   // Home (bedroom, kitchen): a bright, bouncy C major morning.
   home: {
@@ -44,5 +44,16 @@ export const EN_MUSIC: Record<string, MusicTrack> = {
     bass: [-19, -12, -19, -12, -26, -19, -26, -19, -24, -17, -24, -17, -19, -12, -19, null],
     lead: [5, 9, 12, 9, 17, null, 12, null, 10, 14, 12, 10, 7, 9, 5, null],
     drums: { kick: 'x..x..x.', hat: 'oooooooo', clap: '....x...' },
+  },
+  // The old attic (chapter 2, day and evening): a slow music-box waltz in C
+  // (3/4: six 8ths a bar, 4 bars), a soft celesta-like lead, no drums.
+  attic: {
+    bpm: 84,
+    bassType: 'triangle',
+    leadType: 'triangle',
+    leadLevel: 0.4,
+    echo: 0.3,
+    bass: [-21, null, -14, null, -14, null, -24, null, -17, null, -17, null, -28, null, -21, null, -21, null, -26, null, -19, null, -19, null],
+    lead: [7, null, 10, null, 15, null, 12, null, 15, null, 19, null, 8, null, 12, null, 15, null, 14, null, 10, null, 5, null],
   },
 };

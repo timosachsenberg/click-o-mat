@@ -1,9 +1,11 @@
-import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomDef, type ScriptOrLine, type Vec2 } from '../../engine/types';
+import { Layer, type AssetManifest, type DialogDef, type Facing, type HotspotDef, type ItemDef, type LayerDef, type Rect, type RoomActorPlacement, type RoomDef, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import type { GameState } from '../../engine/GameState';
+import { engine } from '../../engine/Engine';
+import { EASY, c2Hooks, easy, phoneUse, placeWanda, talkToDad, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
-import { BEDROOM_DONE, devScene } from '../dev';
+import { BEDROOM_DONE, C2_SCHOOL, I1, I2, devScene } from '../dev';
 import {
   BAG_BOX,
   BEDROOM_ICONS,
@@ -13,9 +15,16 @@ import {
   CHOCOLATE_BOX,
   CLOCKHAND_FRAMES,
   CLOCK_BOX,
+  CORD_BOX,
+  DADPEEK_BOX,
   DOOR_BOX,
   FOOTPRINTS_BOX,
   GLINT,
+  HATCH,
+  HATCHDUST_BOX,
+  HATCH_BOX,
+  type HatchState,
+  LADDER_BOX,
   LAMPGLOW_BOX,
   LAMP_BOX,
   LAMP_FOOT,
@@ -32,12 +41,18 @@ import {
   bedroomBg,
   chair,
   chocolate,
+  clockC2,
+  cord,
+  dadPeek,
   doorClosed,
   doorOpen,
   dust,
   floorBooks,
   footprints,
   glint,
+  hatch,
+  hatchDust,
+  ladder,
   lamp,
   lampGlow,
   pigeon,
@@ -836,7 +851,402 @@ const HOTSPOTS: HotspotDef[] = [
   }),
 ];
 
+// ---- chapter 2: the hatch to the old attic (spec §2.6; steps B1–B2) -----------------------------
+// 9:45, the same day. Kit and Wanda (Number Seven on her head) come up for
+// Grandpa's SMALL-AGAIN capsule: it is in the old attic, behind the hatch in
+// the right ceiling slope. B1: the cord is too high — hook the ring with Mrs
+// Twigg's pointer (`hatchHooked`: the hatch opens a crack and sticks, the
+// pointer stuck in its ring). B2: Dad's high note (phone, or "DAD!" through
+// the door) shakes it loose: `highNote` in c2.ts sets `hatchOpen` and gives
+// the pointer back, and `c2Hooks.hatchDrops` below stages the drop. The
+// folding ladder goes up to the attic. Everything here is gated by
+// `c2Started`, except the hatch itself: chapter 1 draws it too and gives it
+// two Look-only lines.
+
+const c2 = (s: GameState) => flag(s, 'c2Started');
+/** B1 done, B2 not yet: the hatch is open a crack and stuck. */
+const hatchStuck = (s: GameState) => flag(s, 'hatchHooked') && !flag(s, 'hatchOpen');
+const hatchState = (s: GameState): HatchState => (flag(s, 'hatchOpen') ? 'open' : flag(s, 'hatchHooked') ? 'cracked' : 'shut');
+
+/** Under the hatch's ring, where Kit reaches up (B1); the ladder's foot;
+ *  how high she climbs before she is gone (feet y); the ladder's occluder
+ *  baseline. */
+const UNDER_HATCH = P(798, 404);
+const LADDER_FOOT = P(806, 362);
+const LADDER_TOP_Y = 300;
+const LADDER_DEPTH = 352;
+/** The ladder's depth while Kit is on it: she climbs on its front side. */
+const LADDER_CLIMB_DEPTH = 100;
+/** Dad in chapter 2: in the shower downstairs, heard by the door. */
+const DAD_C2 = P(870, 300);
+/** Where Wanda steps to when Kit goes under the hatch: her door spot
+ *  (790, 412) is right in front of the hatch and the ladder's foot. */
+const WANDA_ASIDE = P(700, 414);
+
+/** Wanda makes room under the hatch (staging: she is placed per entry). */
+async function wandaAside(ctx: ScriptContext): Promise<void> {
+  if (!c2(ctx.state)) return; // chapter 1 has no Wanda here
+  const w = ctx.actor('wanda');
+  if (Math.abs(w.x - UNDER_HATCH.x) > 70 || w.y < 380) return; // not there, or out of the way
+  await ctx.walkTo('wanda', WANDA_ASIDE.x, WANDA_ASIDE.y);
+  ctx.face('wanda', 'right');
+}
+
+const LA_LA = t('La la la…', 'La la la …');
+const STUCK = t("Hnnng! It's stuck. Very stuck.", 'Hnnng! Sie klemmt. Und wie.');
+const TOO_HIGH = t("I can't reach it. It's too high!", 'Ich komme nicht dran. Sie ist zu hoch!');
+const TOO_SHORT = t('Too short.', 'Zu kurz.');
+const NOT_NOW = t('Not now. Peanut first!', 'Nicht jetzt. Zuerst Peanut!');
+
+/** Run a hotspot reaction: a line Kit says, or a script. */
+const run = (ctx: ScriptContext, s: ScriptOrLine) => (typeof s === 'string' ? ctx.playerSay(s) : s(ctx));
+
+/** "Don't…" — the house rules, B1's wrong tries (spec §4.2 B1). */
+const MUMS_RULE = t("My chair has got wheels. Mum's rule: Don't stand on chairs with wheels!", 'Mein Stuhl hat Rollen. Mamas Regel: Nicht auf Stühle mit Rollen stellen!');
+const GRANDMAS_RULE = t("Climb the shelf? Grandma's rule: Don't climb the shelf!", 'Aufs Regal klettern? Omas Regel: Nicht aufs Regal klettern!');
+const DADS_RULE = t("Kick the football at the cord? Dad's rule: Don't play football in the house!", 'Den Fußball an die Schnur schießen? Papas Regel: Kein Fußball im Haus!');
+const kickBall: ScriptOrLine = async (ctx) => run(ctx, ctx.flag('hatchOpen') ? NOT_NOW : DADS_RULE);
+const TOY_C2 = t("That's a toy. The real one is in the canal!", 'Das ist ein Spielzeug. Der echte ist im Kanal!');
+
+/** Chapter-2 reactions over chapter-1 hotspots (spec §2.6 table): while
+ *  `c2Started`, a verb listed here answers instead of the chapter-1
+ *  reaction (or the engine's default line). Chapter 1 sees no difference. */
+const C2_VERBS: Record<string, Partial<Record<VerbId, ScriptOrLine>>> = {
+  window: { lookat: t('London. Somewhere out there is a very big elephant.', 'London. Irgendwo da draußen ist ein sehr großer Elefant.') },
+  bed: { use: t('No time for bed. Peanut is in the canal!', 'Keine Zeit fürs Bett. Peanut ist im Kanal!') },
+  mousehole: {
+    lookat: async (ctx) => {
+      await kit(ctx, "The mouse hole. Number Seven's old home!", 'Das Mauseloch. Das alte Zuhause von Nummer Sieben!');
+      // Once: it plants the mice in the attic.
+      await ctx.once('mouseholeWanda', async () => {
+        await ctx.say('wanda', t('Is this his home?', 'Ist das sein Zuhause?'));
+        await kit(ctx, 'Yes. But at night I hear mice up there. Over my head.', 'Ja. Aber nachts höre ich da oben Mäuse. Über meinem Kopf.');
+      });
+    },
+    talkto: t("Hello? … Nobody's home. Number Seven lives with Wanda now.", 'Hallo? … Keiner zu Hause. Nummer Sieben wohnt jetzt bei Wanda.'),
+  },
+  floorbooks: { use: NOT_NOW, pickup: NOT_NOW },
+  books: { use: NOT_NOW, pickup: NOT_NOW },
+  glass: { lookat: t('An empty glass. Good.', 'Ein leeres Glas. Gut so.') },
+  box: { lookat: t(`"GROW-A-PET. Just add water." Yes, yes. And DON'T add MORE water!`, '„GROW-A-PET. Einfach Wasser dazugeben.“ Ja, ja. Und gib NICHT MEHR Wasser dazu!') },
+  clock: {
+    lookat: async (ctx) => {
+      if (!ctx.flag('capsuleTraded')) await kit(ctx, 'Nine forty-five. No school, no talk… only a very big elephant.', 'Neun Uhr fünfundvierzig. Keine Schule, kein Vortrag … nur ein sehr großer Elefant.');
+      else await kit(ctx, 'Eleven forty-five! Peanut is still in the canal!', 'Elf Uhr fünfundvierzig! Peanut ist immer noch im Kanal!');
+    },
+  },
+  chair: { use: MUMS_RULE, push: MUMS_RULE, pull: MUMS_RULE },
+  shelf: {
+    lookat: t('Five elephants. And the real one is in the canal!', 'Fünf Elefanten. Und der echte ist im Kanal!'),
+    use: GRANDMAS_RULE,
+    push: GRANDMAS_RULE,
+    pull: GRANDMAS_RULE,
+  },
+  football: { use: kickBall, pickup: kickBall },
+  ...Object.fromEntries(['toy1', 'toy2', 'toy3', 'toy4', 'toy5'].map((id) => [id, { pickup: TOY_C2 }])),
+  door: {
+    lookat: t('My door. Downstairs to the kitchen.', 'Meine Tür. Runter in die Küche.'),
+    talkto: async (ctx) => {
+      await kit(ctx, 'DAD!', 'PAPA!');
+      await talkToDad(ctx);
+    },
+  },
+};
+C2_VERBS.doorleaf = C2_VERBS.door;
+
+/** A chapter-1 hotspot with its chapter-2 reactions (C2_VERBS) laid over. */
+function withC2(hs: HotspotDef): HotspotDef {
+  const verbs = C2_VERBS[hs.id];
+  if (!verbs) return hs;
+  const on: HotspotDef['on'] = { ...hs.on };
+  for (const [verb, line] of Object.entries(verbs) as Array<[VerbId, ScriptOrLine]>) {
+    const ch1 = hs.on?.[verb];
+    on[verb] = async (ctx) => run(ctx, c2(ctx.state) ? line : (ch1 ?? engine.strings.defaultResponses[verb]));
+  }
+  return { ...hs, on };
+}
+
+// -- B1: the pointer and the cord --
+
+/** Pull the cord (or the hatch): Kit hops — too high; once hooked, stuck. */
+async function hopForCord(ctx: ScriptContext): Promise<void> {
+  await wandaAside(ctx);
+  ctx.face('player', 'up');
+  const p = ctx.player.sprite;
+  const y = p.y;
+  ctx.sfx('step');
+  const reach = ctx.animate('player', 'reach', 420);
+  await ctx.tween(p, { y: y - 14, yoyo: true, ease: 'Quad.easeOut' }, 190);
+  p.y = y;
+  await reach;
+  if (hatchStuck(ctx.state)) {
+    await ctx.playerSay(STUCK);
+    await easy(ctx, EASY.B2);
+    return;
+  }
+  await kit(ctx, "Hup! … I can't reach it. It's too high!", 'Hopp! … Ich komme nicht dran. Sie ist zu hoch!');
+  await easy(ctx, EASY.B1);
+}
+
+/** B1: the pointer hooks the ring — the hatch opens a crack and sticks. */
+async function hookHatch(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('hatchOpen')) {
+    await kit(ctx, 'The hatch is open. Up we go!', 'Die Luke ist offen. Rauf!');
+    return;
+  }
+  await ctx.walkTo('player', UNDER_HATCH.x, UNDER_HATCH.y);
+  await wandaAside(ctx);
+  ctx.face('player', 'up');
+  await ctx.animate('player', 'reach', 300);
+  ctx.sfx('open');
+  // The item and the flag together, before any line (Esc-safe).
+  ctx.removeItem('pointer');
+  ctx.setFlag('hatchHooked');
+  await ctx.repaint();
+  ctx.shake(160, 0.003);
+  await kit(ctx, "It's open! … A little bit. It's stuck! And the pointer is stuck too!", 'Sie ist offen! … Ein bisschen. Sie klemmt! Und der Zeigestock steckt auch fest!');
+}
+
+/** Items on the cord: the pointer is B1, everything else is too short. */
+const CORD_ITEMS: Record<string, ScriptOrLine> = {
+  pointer: hookHatch,
+  ...Object.fromEntries(['peanuts', 'peanut', 'goldball', 'fairylights', 'longlights', 'smallagain', 'peanutcapsule', 'numberseven'].map((id) => [id, TOO_SHORT])),
+};
+
+// -- B2: the high note shakes the hatch loose (staged for `highNote`) --
+
+/** The dust puff round the hatch. */
+async function puffDust(ctx: ScriptContext, alpha: number, ms: number, skippable = true): Promise<void> {
+  const d = ctx.layerObj('hatchdust');
+  const opts = { skippable };
+  d.setPosition(HATCHDUST_BOX.x, HATCHDUST_BOX.y).setAlpha(0);
+  await ctx.tween(d, { alpha }, 160, opts);
+  await ctx.tween(d, { alpha: 0, y: HATCHDUST_BOX.y + 24, ease: 'Sine.easeOut' }, ms, opts);
+  d.setPosition(HATCHDUST_BOX.x, HATCHDUST_BOX.y);
+}
+
+/** `c2Hooks.hatchDrops`: the hatch swings open, the ladder unfolds down to
+ *  the floor, dust, and the lamp swings (`hatchOpen` and the pointer are
+ *  already set by `highNote`). */
+async function hatchDrop(ctx: ScriptContext): Promise<void> {
+  await ctx.repaint();
+  const lad = ctx.layerObj('ladder');
+  lad.setScale(1, 0.12);
+  await Promise.all([
+    swingLamp(ctx, true),
+    puffDust(ctx, 1, 1600),
+    (async () => {
+      await ctx.tween(lad, { scaleY: 1, ease: 'Bounce.easeOut' }, 900);
+      ctx.sfx('step');
+    })(),
+  ]);
+  lad.setScale(1);
+}
+
+/** Dad's cameo round the door frame, mouth moving while he sings. */
+let dadPeeking = false;
+async function dadPeekCameo(ctx: ScriptContext, show: boolean): Promise<void> {
+  const shut = ctx.layerObj('dadpeek');
+  const open = ctx.layerObj('dadpeektalk');
+  if (!show) {
+    dadPeeking = false;
+    open.setAlpha(0);
+    await ctx.tween(shut, { alpha: 0 }, 250);
+    return;
+  }
+  if (ctx.flag('doorClosed')) return; // no peeking round a closed door
+  await ctx.tween(shut, { alpha: 1 }, 300);
+  dadPeeking = true;
+  void (async () => {
+    // Real time, not ctx.wait: a fast-forward must not spin this loop.
+    for (let k = 0; dadPeeking && k < 60 && shut.active; k++) {
+      open.setAlpha(k % 2 ? 0 : 1);
+      await sleep(170);
+    }
+    if (open.active) open.setAlpha(0);
+  })();
+}
+
+c2Hooks.hatchDrops = hatchDrop;
+c2Hooks.dadPeek = dadPeekCameo;
+
+/** Dad sings and the stuck hatch rattles (the c2 ambient's picture). */
+async function rattleHatch(ctx: ScriptContext): Promise<void> {
+  const h = ctx.layerObj('hatch');
+  const puff = puffDust(ctx, 0.4, 1400, false);
+  for (let k = 0; k < 6; k++) {
+    await ctx.tween(h, { x: HATCH_BOX.x + 2 }, 60, NOSKIP);
+    await ctx.tween(h, { x: HATCH_BOX.x - 2 }, 60, NOSKIP);
+  }
+  await ctx.tween(h, { x: HATCH_BOX.x }, 60, NOSKIP);
+  await puff;
+}
+
+// -- the ladder --
+
+/** Up the ladder to the attic: on its front side, then gone through the hatch. */
+async function climbLadder(ctx: ScriptContext): Promise<void> {
+  await ctx.walkTo('player', LADDER_FOOT.x, LADDER_FOOT.y);
+  await wandaAside(ctx);
+  ctx.face('player', 'up');
+  ctx.layerObj('ladder').setDepth(LADDER_CLIMB_DEPTH);
+  ctx.sfx('step');
+  await ctx.animate('player', 'walk');
+  await ctx.tween(ctx.player.sprite, { y: LADDER_TOP_Y, alpha: 0, ease: 'Sine.easeIn' }, 700);
+  await ctx.goToRoom('attic', 'hatch');
+}
+
+/** Down the ladder from the attic (entry `ladder`; not after loading a save). */
+async function downLadder(ctx: ScriptContext): Promise<void> {
+  const e = room.entries.ladder;
+  if (Math.hypot(ctx.player.x - e.x, ctx.player.y - e.y) > 4) return;
+  const lad = ctx.layerObj('ladder');
+  lad.setDepth(LADDER_CLIMB_DEPTH);
+  ctx.place('player', LADDER_FOOT.x, LADDER_TOP_Y, 'up');
+  const p = ctx.player.sprite;
+  p.setAlpha(0);
+  await ctx.animate('player', 'walk');
+  await ctx.tween(p, { y: LADDER_FOOT.y, alpha: 1, ease: 'Sine.easeOut' }, 700);
+  p.setAlpha(1);
+  await ctx.animate('player', null);
+  lad.setDepth(LADDER_DEPTH);
+  await ctx.walkTo('player', e.x, e.y);
+  ctx.face('player', 'down');
+}
+
+/** The ladder needs the open hatch. */
+const upTheLadder: ScriptOrLine = async (ctx) => {
+  if (!ctx.flag('hatchOpen')) return run(ctx, TOO_HIGH);
+  await climbLadder(ctx);
+};
+
+// -- the hotspots and layers --
+
+const C2_HOTSPOTS: HotspotDef[] = [
+  // The hatch is in both chapters (chapter 1: Look-only lines, no puzzle).
+  {
+    id: 'hatch',
+    name: t('hatch', 'Dachluke'),
+    polygon: HATCH.map(([x, y]) => P(x, y)),
+    walkTo: UNDER_HATCH,
+    facing: 'up',
+    on: {
+      lookat: async (ctx) => {
+        if (!c2(ctx.state)) return kit(ctx, "A hatch to the old attic. Grandpa's old things are up there.", 'Eine Luke zum alten Dachboden. Da oben sind Opas alte Sachen.');
+        const st = hatchState(ctx.state);
+        if (st === 'shut') await kit(ctx, 'A hatch! The old attic is up there.', 'Eine Dachluke! Da oben ist der alte Dachboden.');
+        else if (st === 'cracked') await kit(ctx, "It's open a little bit. But it's stuck. And Mrs Twigg's pointer is in the ring!", 'Sie ist ein bisschen offen. Aber sie klemmt. Und Frau Twiggs Zeigestock steckt im Ring!');
+        else await kit(ctx, 'The hatch is open. Up we go!', 'Die Luke ist offen. Rauf!');
+      },
+      ...Object.fromEntries(
+        (['open', 'pull', 'push'] as const).map((verb) => [
+          verb,
+          async (ctx: ScriptContext) => {
+            if (!c2(ctx.state)) return kit(ctx, "It's too high. And I've got school today!", 'Die ist zu hoch. Und ich hab heute Schule!');
+            const st = hatchState(ctx.state);
+            if (st === 'open') return climbLadder(ctx);
+            if (st === 'cracked') return hopForCord(ctx);
+            await ctx.playerSay(TOO_HIGH);
+          },
+        ]),
+      ),
+    },
+    onItem: { use: { pointer: hookHatch } },
+  },
+  at('cord', t('cord', 'Schnur'), R(786, 56, 34, 82), UNDER_HATCH, 'up', {
+    visible: (s) => c2(s) && !flag(s, 'hatchOpen'),
+    on: {
+      lookat: t("A cord with a wooden elephant on it. It opens the hatch. But it's too high for me.", 'Eine Schnur mit einem Holzelefanten dran. Damit geht die Luke auf. Aber sie ist zu hoch für mich.'),
+      pull: hopForCord,
+      pickup: hopForCord,
+    },
+    onItem: { use: CORD_ITEMS },
+  }),
+  at('ladder', t('ladder', 'Leiter'), R(776, 56, 64, 296), LADDER_FOOT, 'up', {
+    visible: (s) => c2(s) && flag(s, 'hatchOpen'),
+    defaultVerb: 'use',
+    on: { lookat: t('The ladder to the old attic.', 'Die Leiter zum alten Dachboden.'), use: upTheLadder, open: upTheLadder },
+  }),
+  wandaHotspot(),
+];
+
+/** The chapter-2 layers (the hatch is drawn in chapter 1 too). */
+function c2Layers(): LayerDef[] {
+  return [
+    { id: 'hatch', depth: Layer.BEHIND, ...HATCH_BOX, svg: (s) => hatch(hatchState(s)) },
+    { id: 'cord', depth: Layer.BEHIND, ...CORD_BOX, svg: cord(), visible: (s) => c2(s) && !flag(s, 'hatchOpen') },
+    // Dad round the door frame (B2's cameo, shown by the scene only).
+    { id: 'dadpeek', depth: 300, ...DADPEEK_BOX, svg: dadPeek(false), alpha: 0 },
+    { id: 'dadpeektalk', depth: 300, ...DADPEEK_BOX, svg: dadPeek(true), alpha: 0 },
+    // The folding ladder: Kit walks behind its foot.
+    { id: 'ladder', depth: LADDER_DEPTH, ...LADDER_BOX, svg: ladder(), visible: (s) => c2(s) && flag(s, 'hatchOpen') },
+    { id: 'hatchdust', depth: Layer.FRONT, ...HATCHDUST_BOX, svg: hatchDust(), alpha: 0 },
+  ];
+}
+
+/** The alarm clock in chapter 2: 9:45, then 11:45 after the attic. */
+const C2_CLOCK: LayerDef = {
+  id: 'clockc2',
+  depth: Layer.BEHIND,
+  ...CLOCK_BOX,
+  svg: (s) => (flag(s, 'capsuleTraded') ? clockC2(11, 45) : clockC2(9, 45)),
+  visible: c2,
+};
+
+/** Entering in chapter 2: Dad by the door, Wanda on her spot, Kit down the ladder. */
+async function c2Enter(ctx: ScriptContext): Promise<void> {
+  ctx.place('dadvoice', DAD_C2.x, DAD_C2.y);
+  placeWanda(ctx);
+  await downLadder(ctx);
+}
+
+/** The first chapter-2 visit (spec §2.6). */
+async function c2FirstEntry(ctx: ScriptContext): Promise<void> {
+  await ctx.say('wanda', t('Look, Kit. A little door up there!', 'Schau, Kit. Da oben ist eine kleine Tür!'));
+  await wordGag(ctx, 'wordHatch', t('What\'s "Dachluke" in English?', 'Was heißt „Dachluke“ auf Englisch?'), t('"Hatch"!', '„Hatch“!'));
+  await kit(ctx, "The old attic is up there. Grandpa's things! But the hatch is very high.", 'Da oben ist der alte Dachboden. Opas Sachen! Aber die Luke ist sehr hoch.');
+}
+
+/** Dad sings, and the stuck hatch rattles (spec §2.6 "Dad's ambient"); the
+ *  first time Kit notices it (a scene of its own: ambients set no flags). */
+async function c2HatchAmbient(ctx: ScriptContext): Promise<void> {
+  if (!hatchStuck(ctx.state) || ctx.busy) return;
+  let sang = false;
+  await callOut(ctx, 1500, 8000, async () => {
+    if (!hatchStuck(ctx.state)) return;
+    sang = true;
+    await Promise.all([ctx.say('dadvoice', LA_LA), rattleHatch(ctx)]);
+  });
+  if (!sang || ctx.busy || ctx.flag('once:hatchShakes') || !hatchStuck(ctx.state) || ctx.state.currentRoom !== 'bedroom') return;
+  await ctx.cutscene(async (c) => {
+    await c.once('hatchShakes', async () => {
+      await kit(c, "Dad's singing… and the hatch shakes a bit!", 'Papa singt … und die Luke wackelt ein bisschen!');
+      await easy(c, EASY.B2);
+    });
+  });
+}
+
 // ---- the room -----------------------------------------------------------------------------------
+
+const OWN_ACTORS: RoomActorPlacement[] = [
+  { id: 'mouse', x: OFF, y: MOUSE_AT.y, facing: 'right' },
+  { id: 'peanut', x: OFF, y: BR.peanut.y },
+  { id: 'peanutonkit', x: OFF, y: 400 },
+  // Voices: Peanut on the shelf (the speech sits just above him), Grandma
+  // downstairs (through the door), Dad singing at the ceiling.
+  { id: 'peanutvoice', x: BR.peanut.x, y: 388 },
+  { id: 'grandmavoice', x: 878, y: 352 },
+  { id: 'dadvoice', x: 480, y: 130 },
+];
+
+const BASE_ASSETS: AssetManifest = {
+  svgImages: [...PEANUT_FRAMES, ...CLOCKHAND_FRAMES],
+  anims: [
+    { key: 'bedroom-peanutshelf', textures: ['bedroom-peanut-0'], frameRate: 1 },
+    { key: 'bedroom-peanutblink', textures: ['bedroom-peanut-1', 'bedroom-peanut-0'], frameRate: 7, repeat: 0 },
+    { key: 'bedroom-peanutflap', textures: ['bedroom-peanut-2', 'bedroom-peanut-0', 'bedroom-peanut-2', 'bedroom-peanut-0'], frameRate: 9, repeat: 0 },
+    { key: 'bedroom-second', textures: CLOCKHAND_FRAMES.map((f) => f.key), frameRate: 1 },
+  ],};
 
 const room: RoomDef = {
   id: 'bedroom',
@@ -858,10 +1268,13 @@ const room: RoomDef = {
     { id: 'lamp', depth: Layer.BEHIND, ...LAMP_BOX, svg: lamp() },
     { id: 'lampglow', depth: Layer.BEHIND, ...LAMPGLOW_BOX, svg: lampGlow(), visible: () => lampOn },
     { id: 'alarmclock', depth: Layer.BEHIND, ...CLOCK_BOX, svg: alarmClock() },
+    C2_CLOCK,
     { id: 'clockhand', depth: Layer.BEHIND, x: CLOCK_BOX.x, y: CLOCK_BOX.y, anim: 'bedroom-second' },
     { id: 'dooropen', depth: Layer.BEHIND, ...DOOR_BOX, svg: doorOpen(), visible: (s) => !flag(s, 'doorClosed') },
     { id: 'doorclosed', depth: Layer.BEHIND, ...DOOR_BOX, svg: doorClosed(), visible: (s) => flag(s, 'doorClosed') },
     { id: 'bag', depth: Layer.BEHIND, ...BAG_BOX, svg: schoolBag(), visible: (s) => flag(s, 'doorClosed') && !flag(s, 'bagTaken') },
+    // Chapter 2: the hatch, its cord and ladder, Dad's cameo, the dust.
+    ...c2Layers(),
     // The chair: Kit walks behind it.
     { id: 'chair', depth: 385, ...CHAIR_BOX, svg: chair() },
     // Peanut's hop from the shelf into Kit's hair (shown by the scene only).
@@ -886,30 +1299,22 @@ const room: RoomDef = {
   entries: {
     start: { x: 230, y: 405, facing: 'down' },
     door: { x: 880, y: 405, facing: 'left' },
+    // Chapter 2: down the ladder from the attic.
+    ladder: { x: 806, y: 404, facing: 'down' },
   },
 
-  actors: [
-    { id: 'mouse', x: OFF, y: MOUSE_AT.y, facing: 'right' },
-    { id: 'peanut', x: OFF, y: BR.peanut.y },
-    { id: 'peanutonkit', x: OFF, y: 400 },
-    // Voices: Peanut on the shelf (the speech sits just above him), Grandma
-    // downstairs (through the door), Dad singing at the ceiling.
-    { id: 'peanutvoice', x: BR.peanut.x, y: 388 },
-    { id: 'grandmavoice', x: 878, y: 352 },
-    { id: 'dadvoice', x: 480, y: 130 },
-  ],
+  // Chapter 2 adds Wanda, Number Seven and the phone voices (spec §2.2).
+  get actors() {
+    return engine.state?.getFlag('c2Started') ? withC2Actors(OWN_ACTORS) : OWN_ACTORS;
+  },
 
   music: 'home',
 
-  assets: {
-    svgImages: [...PEANUT_FRAMES, ...CLOCKHAND_FRAMES],
-    anims: [
-      { key: 'bedroom-peanutshelf', textures: ['bedroom-peanut-0'], frameRate: 1 },
-      { key: 'bedroom-peanutblink', textures: ['bedroom-peanut-1', 'bedroom-peanut-0'], frameRate: 7, repeat: 0 },
-      { key: 'bedroom-peanutflap', textures: ['bedroom-peanut-2', 'bedroom-peanut-0', 'bedroom-peanut-2', 'bedroom-peanut-0'], frameRate: 9, repeat: 0 },
-      { key: 'bedroom-second', textures: CLOCKHAND_FRAMES.map((f) => f.key), frameRate: 1 },
-    ],
+  // Wanda's casts and Kit's phone poses only in chapter 2 (chapter 1 boots without them).
+  get assets() {
+    return engine.state?.getFlag('c2Started') ? withC2Casts(BASE_ASSETS) : BASE_ASSETS;
   },
+
 
   async onEnter(ctx) {
     // The lamp wobbles round its foot.
@@ -920,8 +1325,10 @@ const room: RoomDef = {
     bagCalled = false;
     lastBusy = Date.now();
     await restMouse(ctx);
+    if (c2(ctx.state)) await c2Enter(ctx);
     await upStairs(ctx);
-    await ctx.once('intro', intro);
+    if (!c2(ctx.state)) await ctx.once('intro', intro);
+    else await ctx.once('c2Bedroom', c2FirstEntry);
   },
 
   async onExit(ctx) {
@@ -1028,17 +1435,19 @@ const room: RoomDef = {
       },
     },
     {
-      // Dad sings, faintly.
+      // Dad sings, faintly (while the hatch is stuck, the chapter-2 one below sings).
       every: [40000, 60000],
       run: async (ctx) => {
+        if (hatchStuck(ctx.state)) return;
         await callOut(ctx, 2500, 15000, () => ctx.say('dadvoice', t('La la la…', 'La la la …')));
       },
     },
     {
       // Grandma calls from downstairs — whatever is still relevant; the bag
-      // first (see bagCalled).
+      // first (see bagCalled). Not in chapter 2: she is at school.
       every: [35000, 50000],
       run: async (ctx) => {
+        if (c2(ctx.state)) return;
         await callOut(ctx, 2500, 15000, async () => {
           const callBag = () => {
             bagCalled = true;
@@ -1060,6 +1469,11 @@ const room: RoomDef = {
       },
     },
     {
+      // Chapter 2: Dad sings and the stuck hatch rattles (B2's hint).
+      every: [15000, 25000],
+      run: c2HatchAmbient,
+    },
+    {
       // Notes when the room was last busy, for the talking ambients above.
       every: [200, 300],
       run: async (ctx) => {
@@ -1068,7 +1482,7 @@ const room: RoomDef = {
     },
   ],
 
-  hotspots: HOTSPOTS,
+  hotspots: [...HOTSPOTS.map(withC2), ...C2_HOTSPOTS],
 };
 
 // ---- items --------------------------------------------------------------------------------------
@@ -1094,13 +1508,23 @@ async function wearTie(ctx: ScriptContext): Promise<void> {
   await kit(ctx, 'I put on my tie.', 'Ich ziehe meine Krawatte an.');
 }
 
+
+/** The phone's lines in chapter 1, and its Look in chapter 2. */
+const PHONE_LOOK = t('My mobile phone. No calls. No messages.', 'Mein Handy. Keine Anrufe. Keine Nachrichten.');
+const PHONE_USE = t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.');
+const PHONE_LOOK_C2 = t('My mobile phone. I can phone Grandpa, Mum, Dad and the school.', 'Mein Handy. Ich kann Opa, Mama, Papa und die Schule anrufen.');
+
 const ITEMS: Record<string, ItemDef> = {
   phone: {
     id: 'phone',
     name: t('mobile phone', 'Handy'),
     icon: 'icon-phone',
-    lookAt: t('My mobile phone. No calls. No messages.', 'Mein Handy. Keine Anrufe. Keine Nachrichten.'),
-    use: t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.'),
+    // Chapter 2 (`c2Started`, spec §1.7): Kit can phone, and "Use" calls at once.
+    get useNow() {
+      return !!engine.state?.getFlag('c2Started');
+    },
+    lookAt: async (ctx) => ctx.playerSay(ctx.state.getFlag('c2Started') ? PHONE_LOOK_C2 : PHONE_LOOK),
+    use: async (ctx) => (ctx.state.getFlag('c2Started') ? phoneUse(ctx) : ctx.playerSay(PHONE_USE)),
   },
   peanut: {
     id: 'peanut',
@@ -1142,5 +1566,8 @@ export const BEDROOM: RoomModule = {
     devScene('bedroom-peanut', 'Bedroom · Peanut found', 'bedroom', 'start', { peanutFound: true }, ['phone', 'peanut']),
     devScene('bedroom-door', 'Bedroom · door closed, bag on the hook', 'bedroom', 'start', { peanutFound: true, doorClosed: true }, ['phone', 'peanut']),
     devScene('bedroom-done', 'Bedroom · all done', 'bedroom', 'start', BEDROOM_DONE, ['phone', 'peanut', 'pencilcase']),
+    // Chapter 2 (spec §9.4).
+    devScene('c2-bedroom', 'Ch2 · bedroom, hatch shut', 'bedroom', 'door', { ...C2_SCHOOL, 'once:c2Bedroom': false, 'once:wordHatch': false }, I2),
+    devScene('c2-bedroom-stuck', 'Ch2 · hatch hooked and stuck', 'bedroom', 'door', { ...C2_SCHOOL, hatchHooked: true, 'once:hatchShakes': false }, I1),
   ],
 };

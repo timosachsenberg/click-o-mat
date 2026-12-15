@@ -1,6 +1,7 @@
 import { engine } from '../engine/Engine';
 import type { ActorDef } from '../engine/types';
 import { KIT_BASE_SCALE } from './art/cast/kit';
+import { MOUSE_ROOM } from './art/cast/wanda';
 import { t } from './lang';
 
 /**
@@ -79,17 +80,39 @@ export const ACTORS: Record<string, ActorDef> = {
     baseScale: 1.02,
   },
   /** Wanda sits at the canteen table (`wanda-sit`, seated in idle and talk)
-   *  until she leaves with the peanuts (flag strawTaken: standing `wanda`). */
+   *  until she leaves with the peanuts (flag strawTaken: standing `wanda`).
+   *  In chapter 2 Number Seven rides on her head (`wanda-mouse`), except
+   *  while he is off it (flag mouseOff). */
   wanda: {
     id: 'wanda',
     name: t('Wanda', 'Wanda'),
     talkColor: WANDA,
     get textureSet() {
-      return engine.state.getFlag('strawTaken') ? 'wanda' : 'wanda-sit';
+      const s = engine.state;
+      if (s?.getFlag('c2Started')) return s.getFlag('mouseOff') ? 'wanda' : 'wanda-mouse';
+      return s?.getFlag('strawTaken') ? 'wanda' : 'wanda-sit';   // chapter 1, unchanged
+    },
+    /** `wanda-mouse` is MOUSE_ROOM (16) px taller (the mouse on her head),
+     *  so her lines start where they always do. */
+    get headroom() {
+      return this.textureSet === 'wanda-mouse' ? MOUSE_ROOM : 0;
     },
     baseScale: 0.88,
   },
-  twigg: { id: 'twigg', name: t('Mrs Twigg', 'Frau Twigg'), talkColor: '#a6ecc6', textureSet: 'twigg', baseScale: 1.0 },
+  /** Mrs Twigg. In chapter 2, down from Peanut's head, she has no pointer
+   *  while Kit has it (`twigg-bare`, loaded by the canal; anywhere it is not
+   *  loaded she keeps her pointer). */
+  twigg: {
+    id: 'twigg',
+    name: t('Mrs Twigg', 'Frau Twigg'),
+    talkColor: '#a6ecc6',
+    get textureSet() {
+      const s = engine.state;
+      const bare = !!s?.getFlag('twiggDown') && s.inventory.includes('pointer');
+      return bare && engine.roomScene?.textures.exists('twigg-bare-front-idle-0') ? 'twigg-bare' : 'twigg';
+    },
+    baseScale: 1.0,
+  },
 
   // ---- voices ----
   peanutvoice: voice('peanutvoice', t('Peanut', 'Peanut'), PEANUT),
@@ -102,4 +125,22 @@ export const ACTORS: Record<string, ActorDef> = {
   classvoice: voice('classvoice', t('classmates', 'Klassenkameraden'), '#f4f0a0'),
   wandaclass: voice('wandaclass', t('Wanda', 'Wanda'), WANDA),
   grandpavoice: voice('grandpavoice', t('Grandpa', 'Opa'), '#ffd9a6'),
+
+  // ---- chapter 2 voices (spec §2.2) ----
+  /** Number Seven, Wanda's mouse, squeaking from her head (`sevenSay` in c2.ts places him). */
+  seven: voice('seven', t('Number Seven', 'Nummer Sieben'), '#f2d7b6'),
+  /** Mrs Twigg far away on the giant's head, seen from the market. */
+  twiggvoice: voice('twiggvoice', t('Mrs Twigg', 'Frau Twigg'), '#a6ecc6'),
+  /** Mrs Dollop on the phone (the school). */
+  dollopvoice: voice('dollopvoice', t('Mrs Dollop', 'Frau Dollop'), '#d7b0ff'),
+  /** The attic mice. */
+  micevoice: voice('micevoice', t('mice', 'Mäuse'), '#f2d7b6'),
+  /** Everybody at the canal at once (the chant, HOORAY, BEANS). */
+  everybody: voice('everybody', t('everybody', 'alle'), '#ffffff'),
+  /** The singing plant in the attic's drip bucket. */
+  sprout: voice('sprout', t('singing plant', 'singende Pflanze'), '#9be36b'),
+  /** The echo under the canal bridge. */
+  echovoice: voice('echovoice', t('echo', 'Echo'), '#c8c8d8'),
+  /** The dog asleep on BETTY's roof. */
+  dog: voice('dog', t('dog', 'Hund'), '#d9b48a'),
 };

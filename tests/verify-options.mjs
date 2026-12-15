@@ -69,9 +69,9 @@ await click(480, 234);
 await page.waitForTimeout(200);
 check('unmute toggle works', !(await page.evaluate(() => window.__audio.muted)));
 
-// Quick-slot Save button
+// Quick-slot Save button (its row's y depends on the switches above it)
 await page.evaluate(() => localStorage.removeItem('pnc-save-0'));
-await click(578, 308);
+await click(578, await page.evaluate(() => window.__engine.uiScene.slotRows[0].save.y));
 await page.waitForTimeout(300);
 check('Save button writes a save', await page.evaluate(() => !!localStorage.getItem('pnc-save-0')));
 

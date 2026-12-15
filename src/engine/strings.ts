@@ -42,6 +42,9 @@ export interface UIStrings {
   music: string;
   soundFx: string;
   textSpeed: string;
+  /** The text speed slider's label at its left stop, where text waits for a
+   *  click (engine.holdLines) — short, it sits left of the slider. */
+  textSpeedHold: string;
   soundState: (muted: boolean) => string;
   soundToast: (muted: boolean) => string;
   commentaryState: (on: boolean) => string;
@@ -52,6 +55,9 @@ export interface UIStrings {
   /** The translation switch (only shown when the game offers glosses). */
   glossState: (on: boolean) => string;
   glossToast: (on: boolean) => string;
+  /** Shown when the text speed slider enters (on) or leaves its left stop,
+   *  where text waits for a click (engine.holdLines). */
+  holdToast: (on: boolean) => string;
   saves: string;
   /** Developer scene picker (`?dev`): its button and its title. */
   devButton: string;
@@ -128,6 +134,7 @@ export const DEFAULT_STRINGS: UIStrings = {
   music: 'Music',
   soundFx: 'Sound FX',
   textSpeed: 'Text speed',
+  textSpeedHold: 'Text: on click',
   soundState: (muted) => (muted ? 'Sound: OFF  (click to unmute)' : 'Sound: ON  (click to mute)'),
   soundToast: (muted) => (muted ? 'Sound off' : 'Sound on'),
   commentaryState: (on) => `Director's commentary: ${on ? 'ON' : 'OFF'}  (F2)`,
@@ -136,6 +143,7 @@ export const DEFAULT_STRINGS: UIStrings = {
   difficultyToast: (easy) => (easy ? 'Easy mode: more hints' : 'Normal mode'),
   glossState: (on) => `Translation: ${on ? 'ON' : 'OFF'}  (G)`,
   glossToast: (on) => (on ? 'Translation on' : 'Translation off'),
+  holdToast: (on) => (on ? 'Text waits for a click' : 'Text goes on by itself'),
   saves: '— SAVES —',
   devButton: 'DEV',
   devTitle: 'JUMP TO SCENE  (F4)',

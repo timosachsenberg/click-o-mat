@@ -78,6 +78,16 @@ export interface GameContent {
     /** Label of the on-screen toggle button, e.g. 'DE'. */
     button: string;
   };
+  /** How slowly this game's players read: a multiplier on how long speech
+   *  lines stay up (default 1, the engine's own timing). It stretches the
+   *  time per character and the length caps fully and the floor for very
+   *  short lines by its square root (so "Hi!" isn't up for ages); the text
+   *  speed slider still applies on top (Engine.lineTime). Toasts stay up
+   *  `readingPace` times as long, timed title cards at least as long as
+   *  their text takes to read; the speaker's mouth keeps the engine's own
+   *  timing. A game for beginners in a foreign language (the English game:
+   *  3) sets it above 1. */
+  readingPace?: number;
 }
 
 /** Several games built into one page: the title screen shows a picker, and
@@ -104,6 +114,9 @@ const SAVE_PREFIX = 'pnc-save-';
 export const SAVE_SLOTS = 5;
 export const AUTO_SLOT = 4;
 const TEXT_SPEED_KEY = 'pnc-text-speed';
+/** The text speed slider's left stop: a speed below this snaps to 0, which
+ *  means "text waits for a click" (about 6% of the track). */
+export const HOLD_STOP = 0.06;
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
 const GLOSS_KEY = 'pnc-gloss-';
@@ -255,6 +268,7 @@ export class Engine {
     this.contentDevScenes = content.devScenes ?? null;
     this.glossLookup = content.gloss?.lookup ?? null;
     this.glossButton = content.gloss?.button ?? '';
+    this.readingPace = content.readingPace && content.readingPace > 0 ? content.readingPace : 1;
     this.gameId = content.id ?? '';
     this.initParty(content.party ?? [content.playerId], content.startItems ?? []);
     // The legacy single-save key predates namespacing: it can only belong to
@@ -336,21 +350,74 @@ export class Engine {
   // ---- player preferences --------------------------------------------------
 
   /** Text speed in [0, 1]; 0.5 is the classic timing. The default sits a
-   *  little slower, so lines stay up long enough to read comfortably. */
+   *  little slower, so lines stay up long enough to read comfortably. 0 —
+   *  the slider's left stop — means "text waits for a click" (holdLines). */
   textSpeed = 0.35;
 
-  /** Multiplier applied to speech-line durations (fast → short). */
+  /** Multiplier applied to speech-line durations (fast → short). At the
+   *  left stop (0) it is that of the slowest timed speed (HOLD_STOP), for the
+   *  lines the stop doesn't hold. */
   get textDurationScale(): number {
-    return 1.75 - 1.5 * this.textSpeed;
+    return 1.75 - 1.5 * Math.max(this.textSpeed, HOLD_STOP);
   }
 
+  /** Set the text speed (global, remembered). Below HOLD_STOP it snaps to 0,
+   *  the slider's left stop, so the stop is easy to hit with a mouse or a
+   *  finger. Every change emits 'textSpeed' (the lines on screen re-time at
+   *  once, also while the slider is dragged); entering or leaving the stop
+   *  also emits 'holdLines' (the options panel follows). */
   setTextSpeed(v: number): void {
-    this.textSpeed = Math.max(0, Math.min(1, v));
+    const wasHolding = this.holdLines;
+    const was = this.textSpeed;
+    const speed = Math.max(0, Math.min(1, v));
+    this.textSpeed = speed < HOLD_STOP ? 0 : speed;
     try {
       localStorage.setItem(TEXT_SPEED_KEY, String(this.textSpeed));
     } catch {
       /* ignore */
     }
+    if (this.textSpeed !== was) this.events.emit('textSpeed');
+    if (this.holdLines !== wasHolding) this.events.emit('holdLines');
+  }
+
+  /** "Text waits for a click": the text speed slider at its left stop. A
+   *  line said while the player can't act then stays up until it is skipped
+   *  (a click, the skip keys, Esc) instead of timing out. See Actor.say. */
+  get holdLines(): boolean {
+    return this.textSpeed === 0;
+  }
+
+  /** GameContent.readingPace: how much longer than the engine's own timing
+   *  this game's texts stay up to be read (1 = unchanged). */
+  readingPace = 1;
+
+  /** A fixed time a text is shown to be read (a toast), stretched for this
+   *  game's readers (GameContent.readingPace). */
+  readingTime(ms: number): number {
+    return ms * this.readingPace;
+  }
+
+  /** How long a speech line (or a title card) stays up to be read: by its
+   *  length, longer while its translation shows, and longer in a game for
+   *  slow readers (`pace`, GameContent.readingPace by default). The pace
+   *  stretches the time per character and the caps fully, the two floors
+   *  only by its square root: a very short line ("Hi!") needs time to be
+   *  found more than to be read. The text speed applies on top. At pace 1
+   *  this is the engine's classic timing. */
+  lineTime(text: string, gloss: string | null, pace = this.readingPace): number {
+    const floorPace = Math.sqrt(pace);
+    const len = text.length + (gloss ? gloss.length * 0.8 : 0);
+    const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * floorPace, len * 55 * pace));
+    return Math.max(600 * floorPace, byLength * this.textDurationScale);
+  }
+
+  /** Whether a click on the game now skips the showing line(s) instead of
+   *  acting: during a dialog, or a scene that isn't the interruptible walk of
+   *  an interaction (RoomScene.onPointerDown). Lines said then may wait for
+   *  a click; lines said while the player has control never do, since there
+   *  a click walks or acts instead. */
+  get canSkipLine(): boolean {
+    return this.dialogMode || (this.busy && !this.interruptible);
   }
 
   /** "Director's commentary": when on, the player narrates each room's
@@ -521,8 +588,11 @@ export class Engine {
     this.events.emit('ui');
   }
 
-  makeContext(): ScriptContext {
-    return new ScriptContext(this);
+  /** A context for a script. `ambient`: one of a room's ambients — its lines
+   *  are background chatter (never held for a click, and a scene's or a
+   *  dialog's next line clears them), except within its own ctx.cutscene. */
+  makeContext(opts: { ambient?: boolean } = {}): ScriptContext {
+    return new ScriptContext(this, opts.ambient ?? false);
   }
 
   /** Run a standalone script (item look-at, combines) with input locked. */

@@ -9,8 +9,13 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${extra ? '  ' + extra : ''}`); if (!ok) process.exitCode = 1; };
 const errors = [];
 
-// Slot row geometry in the options panel: y = 306 + slot*34, Save x=590, Load x=645.
-const SLOT_Y = (s) => 308 + s * 34;
+// Slot rows in the options panel: Save x=578, Load x=628; their y is read
+// from the panel once the game runs (the rows above them vary per game).
+let slotYs = null;
+const SLOT_Y = (s) => slotYs[s];
+const readSlotRows = async (page) => {
+  slotYs = await page.evaluate(() => window.__engine.uiScene.slotRows.map((r) => r.save.y));
+};
 
 const newPage = async (context) => {
   const page = await context.newPage();
@@ -34,6 +39,7 @@ let { page, click, settle, room } = await newPage(ctx1);
 await click(480, 300); // title -> new game
 await page.waitForTimeout(1200);
 await settle();
+await readSlotRows(page);
 
 // Quick save in the lab (F5)
 await page.keyboard.press('F5');

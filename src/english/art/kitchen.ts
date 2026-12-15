@@ -1243,6 +1243,24 @@ export function basket(scarfTaken: boolean): string {
   return s.join('');
 }
 
+/** Chapter 2: Grandma's knitting, left on her armchair's cushion (she is at
+ *  school with Kit's class). Drawn in room coordinates. */
+export const KNIT_BOX = { x: 944, y: 266, w: 58, h: 50 };
+export function knitting(): string {
+  const s: string[] = [];
+  // A knitted piece, green with white stripes, over the front of the seat.
+  s.push(inked('M952 282q15 -5 30 0l-1 24q-14 4 -28 0z', '#5ab86a', 1.6));
+  for (const y of [289, 295, 301]) s.push(path(`M955 ${y}q12 -2 25 0`, { stroke: '#e8f4e0', sw: 2 }));
+  // Its two needles, crossed, with pink knobs.
+  const needles = 'M950 278l40 10M951 290l40 -16';
+  s.push(path(needles, { stroke: INK, sw: 3 }) + path(needles, { stroke: '#c8ccd4', sw: 1.4 }));
+  s.push(circle(990, 288, 2.4, { fill: '#f28bb8', stroke: INK, sw: 1 }) + circle(991, 274, 2.4, { fill: '#f28bb8', stroke: INK, sw: 1 }));
+  // A ball of wool, its thread to the knitting.
+  s.push(path('M982 300q6 6 8 0', { stroke: '#3a8a4a', sw: 1.4 }));
+  s.push(circle(992, 302, 8, { fill: '#5ab86a', stroke: INK, sw: 1.6 }) + path('M986 298q6 -4 12 2M985 304q7 -3 13 2M990 295q-3 7 1 14', { stroke: '#3a8a4a', sw: 1.2 }));
+  return s.join('');
+}
+
 /** The morning sun through the window: a soft beam onto the floor (FRONT). */
 export function sunbeam(): string {
   const { x, y, w, h } = WIN;
