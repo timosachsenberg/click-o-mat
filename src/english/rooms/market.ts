@@ -4,7 +4,7 @@ import { Layer, type AssetManifest, type DialogDef, type DialogNode, type Hotspo
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { C2_CAPSULE, C2_SCHOOL, C2_STEPS, I2, I3, KITCHEN_DONE, devScene } from '../dev';
-import { AWAY, EASY, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { AWAY, EASY, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, wandaSay, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { KIT_HAIR_TOP } from '../art/cast/kit';
 import { BELLOWS_ACTOR } from '../art/cast/bellows';
 import {
@@ -645,6 +645,13 @@ async function enterC2(ctx: ScriptContext): Promise<void> {
 
 /** The turn between Mum's bus (`firstArrival`) and Peanut's TOOT (`arrivalRest`). */
 const ARRIVAL_TURN = 'c2MarketTwigg';
+/** The camera's centre for the station with the giant behind it, seen from
+ *  the bus stop (the room's right edge stops it at x 640–1600). */
+const STATION_VIEW = 1270;
+/** What the arrival's rest needs in the picture: Mrs Twigg's and Peanut's
+ *  voices above the station (x 1250, 1290) and Wanda at the bus stop
+ *  (x 1352), each with some room. */
+const STATION_SHOWN = { x0: 1200, x1: 1402 };
 
 /** Bus 30 brings Kit and Wanda from school, and Mum sees the giant. Then the
  *  player has a turn at the bus stop before Peanut toots and Kit names the
@@ -681,7 +688,7 @@ async function firstArrival(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t('Elephant problem, Mum!', 'Elefantenproblem, Mama!'));
   await ctx.say('mumvoice', t('An elephant? Ha ha! Very funny, Kit!', 'Ein Elefant? Ha ha! Sehr lustig, Kit!'));
   // The giant behind the station.
-  await ctx.panCamera(1270, undefined, 1200);
+  await ctx.panCamera(STATION_VIEW, undefined, 1200);
   await ctx.say('mumvoice', t('… Is that an elephant behind the station?', '… Ist das ein Elefant hinter der Station?'));
   await ctx.playerSay(t("Yes, Mum. That's Peanut.", 'Ja, Mama. Das ist Peanut.'));
   await ctx.say('mumvoice', t("Who's Peanut?", 'Wer ist Peanut?'));
@@ -698,9 +705,15 @@ async function firstArrival(ctx: ScriptContext): Promise<void> {
 }
 
 /** After the player's turn at the bus stop: Peanut toots behind the station,
- *  Mrs Twigg shouts, and Kit names the green door (once: `c2MarketTwigg`). */
+ *  Mrs Twigg shouts, and Kit names the green door (once: `c2MarketTwigg`).
+ *  The turn's click may have walked Kit off (the market lies to the left):
+ *  the camera then goes back to the station and Wanda for their lines, and
+ *  back to Kit for hers. */
 async function arrivalRest(ctx: ScriptContext): Promise<void> {
   const kitId = ctx.state.activeChar;
+  const v = ctx.scene.cameras.main.worldView;
+  const away = v.x > STATION_SHOWN.x0 || v.right < STATION_SHOWN.x1;
+  if (away) await ctx.panCamera(STATION_VIEW, undefined, 1000);
   ctx.face(kitId, 'up');
   ctx.face('wanda', 'up');
   ctx.sfx('toot');
@@ -709,6 +722,7 @@ async function arrivalRest(ctx: ScriptContext): Promise<void> {
   ctx.face('wanda', 'left');
   await ctx.say('wanda', t('Mrs Twigg is on his head!', 'Frau Twigg sitzt auf seinem Kopf!'));
   ctx.face(kitId, 'left');
+  if (away) await ctx.followPlayer(1000);
   await ctx.playerSay(t('The capsule is in our attic. Our house is over there! The green door!', 'Die Kapsel ist auf unserem Dachboden. Unser Haus ist da drüben! Die grüne Tür!'));
 }
 
@@ -952,7 +966,8 @@ const C2_DIALOGS_MARKET: Record<string, DialogDef> = {
               await ctx.say('statue', t("I'm a bad statue.", 'Ich bin eine schlechte Statue.'));
               ctx.setFlag('steveSadTold');
               await ctx.playerSay(t('Poor Steve. He needs a nice word.', 'Armer Steve. Er braucht ein nettes Wort.'));
-              await ctx.say('wanda', t("He's sad. Say something nice, Kit!", 'Er ist traurig. Sag was Nettes, Kit!'));
+              // Wanda may be far off by the green door: the camera shows her.
+              await wandaSay(ctx, t("He's sad. Say something nice, Kit!", 'Er ist traurig. Sag was Nettes, Kit!'));
               await easy(ctx, EASY.M1_NICE);
             },
           },

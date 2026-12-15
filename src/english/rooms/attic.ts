@@ -53,9 +53,15 @@ const SOCKET_SPOT = P(326, 390);
 const MICE_SPOT = P(1240, 404);
 const TREE_SPOT = P(1157, 380);
 const TRUNK_SPOT = P(1060, 390);
-/** Where Wanda steps forward to on the first entry, into the picture of the
- *  dark half (the camera then shows x 480–1440). */
-const WANDA_PEEK = P(580, 404);
+/** Where Kit and Wanda step forward to on the first entry, while the camera
+ *  looks into the dark half (it then shows x 480–1440): into the picture,
+ *  Kit on the left, Wanda apart on her right, so each line sits over its
+ *  speaker. Short of the dark (x 790). */
+const KIT_PEEK = P(560, 412);
+const WANDA_PEEK = P(690, 400);
+/** Where Kit steps to when the lights come on, while the camera shows the
+ *  mice: into the same picture. */
+const KIT_LIT_LOOK = P(620, 410);
 /** Where the voices of the room stand: their lines start 120 px above. */
 const MICE_VOICE = P(1350, 300);
 const SPROUT_VOICE = P(794, 330);
@@ -161,30 +167,32 @@ async function blink(ctx: ScriptContext, ids: number[], opts = {}): Promise<void
 async function firstEntry(ctx: ScriptContext): Promise<void> {
   await kit(ctx, t("Wow. Grandpa's old attic!", 'Wow. Opas alter Dachboden!'));
   await wanda(ctx, t("It's very dark over there.", 'Da drüben ist es sehr dunkel.'));
-  // The camera looks into the dark; Wanda (she likes mice) steps forward
-  // with it, into the picture (its left edge is at x 480), so her greeting
-  // has a speaker on screen. Kit stays by the hatch: her EEK is off screen.
+  // The camera looks into the dark, and Kit and Wanda step forward with it,
+  // into the picture (its left edge is then at x 480): Kit's EEK sits over
+  // Kit, and Wanda's greeting (she likes mice) over Wanda.
   const w = ctx.actor('wanda');
-  const home = { x: w.x, y: w.y, facing: w.facing };
-  const forward = ctx.walkTo('wanda', WANDA_PEEK.x, WANDA_PEEK.y);
+  const home = { x: w.x, y: w.y };
+  const forward = Promise.all([ctx.walkTo('player', KIT_PEEK.x, KIT_PEEK.y), ctx.walkTo('wanda', WANDA_PEEK.x, WANDA_PEEK.y)]);
   await ctx.panCamera(960, undefined, 1400);
   await ctx.wait(300);
   const door = layer(ctx, 'doorglow');
   await Promise.all([blink(ctx, [0, 2]), ctx.tween(door, { alpha: 1 }, 300)]);
   await ctx.wait(250);
   await blink(ctx, [5]);
-  await kit(ctx, EEK);
   await forward;
+  ctx.face('player', 'right');
   ctx.face('wanda', 'right');
+  await kit(ctx, EEK);
   await wanda(ctx, t('Mice! Hello, mice!', 'Mäuse! Hallo, Mäuse!'));
   await mice(ctx, SQUEAK);
   await ctx.tween(door, { alpha: 0.75 }, 300);
-  // Back to Kit (and her spot) while the camera does.
+  // Back to Kit while Wanda goes back to her spot (Kit stays at the edge of
+  // the dark).
   const back = ctx.walkTo('wanda', home.x, home.y);
   await ctx.followPlayer(1200);
   await kit(ctx, t("Mice. Phew. But I can't see the floor over there. Not in the dark!", 'Mäuse. Puh. Aber da drüben sehe ich den Boden nicht. Nicht im Dunkeln!'));
   await back;
-  ctx.face('wanda', home.facing);
+  ctx.face('wanda', ctx.player.x < home.x ? 'left' : 'right');
   await easy(ctx, EASY.A1_LIGHTS);
 }
 
@@ -318,9 +326,14 @@ async function lightsOnScene(ctx: ScriptContext): Promise<void> {
   glow.setAlpha(0);
   await ctx.repaint();
   await Promise.all([ctx.tween(fl, { alpha: 1 }, 400), ctx.tween(glow, { alpha: 0.18 }, 600)]);
-  // Wanda walks to her lit spot while the camera shows the mice.
+  // Wanda walks to her lit spot while the camera shows the mice, and Kit
+  // steps into that picture (its left edge is then at x 480), so her line
+  // sits over her.
   const walk = ctx.walkTo('wanda', 884, 404);
+  const look = ctx.walkTo('player', KIT_LIT_LOOK.x, KIT_LIT_LOOK.y);
   await ctx.panCamera(960, undefined, 1400);
+  await look;
+  ctx.face('player', 'right');
   await kit(ctx, t('Light! … And look: mice! Lots of mice!', 'Licht! … Und schau: Mäuse! Viele Mäuse!'));
   await walk;
   ctx.face('wanda', 'right');

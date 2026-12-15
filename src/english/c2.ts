@@ -298,6 +298,35 @@ export function wandaInView(ctx: ScriptContext): boolean {
   return x >= v.x + WANDA_VIEW_EDGE && x <= v.right - WANDA_VIEW_EDGE;
 }
 
+/** How long the camera takes to glide over to Wanda for a line of hers
+ *  (`wandaSay`), and back to Kit. */
+const WANDA_PAN_MS = 800;
+
+/**
+ * A line of Wanda's that the player needs (a hint, the next step), with her
+ * in the picture. In a scrolling room Kit can be far from Wanda's spot (the
+ * canal's far end, Steve's spot after the green door): the camera then
+ * glides over until it shows her — both of them, if they fit in one picture,
+ * else her alone and back to Kit after the line, so that Kit is on screen for
+ * her answer. Nobody walks: the rooms' scenes count on Wanda's spot. Only
+ * where the camera follows Kit (not inside a scene's own pan). A line nobody
+ * needs (a gag) waits for a moment with her in the picture instead
+ * (`wordGag`, `wandaInView`).
+ */
+export async function wandaSay(ctx: ScriptContext, text: string): Promise<void> {
+  const w = ctx.actor('wanda');
+  if (w.x < 0 || wandaInView(ctx)) {
+    await ctx.say('wanda', text);
+    return;
+  }
+  const kx = ctx.player.x;
+  const both = Math.abs(kx - w.x) <= ctx.scene.cameras.main.worldView.width - 2 * WANDA_VIEW_EDGE;
+  await ctx.panCamera(both ? (kx + w.x) / 2 : w.x, undefined, WANDA_PAN_MS);
+  ctx.face('wanda', kx < w.x ? 'left' : 'right');
+  await ctx.say('wanda', text);
+  if (!both) await ctx.followPlayer(WANDA_PAN_MS);
+}
+
 /**
  * Wanda's word gag, once per word (spec §1.8): `key` is the once key without
  * `once:` (`'wordHatch'`), `wanda` her line, `kit` Kit's answer (if any; all
@@ -807,10 +836,12 @@ async function hatchDrops(ctx: ScriptContext): Promise<void> {
 
 /** After the school call (spec §5.11): Wanda and Kit's two lines. Run by
  *  `phoneUse`, only ever in the canal; then the player has a turn before the
- *  club comes (`CLUB_TURN`). `c2Hooks.afterSchoolCall` replaces it if set. */
+ *  club comes (`CLUB_TURN`). The phone works anywhere in the canal, so the
+ *  hint for the mouse puzzle comes with Wanda in the picture (`wandaSay`).
+ *  `c2Hooks.afterSchoolCall` replaces it if set. */
 export async function afterSchoolCall(ctx: ScriptContext): Promise<void> {
   if (c2Hooks.afterSchoolCall) return c2Hooks.afterSchoolCall(ctx);
-  await ctx.say('wanda', t("Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.", 'Frau Dollop liebt Elefanten. Aber sie hat Angst vor Mäusen. Und ich habe eine Maus.'));
+  await wandaSay(ctx, t("Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.", 'Frau Dollop liebt Elefanten. Aber sie hat Angst vor Mäusen. Und ich habe eine Maus.'));
   await ctx.playerSay(t('Shhh!', 'Pssst!'));
 }
 

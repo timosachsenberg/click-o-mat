@@ -103,13 +103,14 @@ async function newDriver(name) {
   const gatherMisses = async () => {
     for (const m of (await ev(() => [...(window.__engine?.glossMisses ?? [])]).catch(() => [])) ?? []) misses.add(m);
   };
-  /** Wanda's lines of the pages this tab has left (see `listen`), and of the
-   *  page it shows: each with where she stood in the picture. */
-  const wandaLinesBefore = [];
-  const wandaLines = async () => [...wandaLinesBefore, ...((await ev(() => window.__wandaLines ?? []).catch(() => [])) ?? [])];
+  /** Kit's and Wanda's lines of the pages this tab has left (see `listen`),
+   *  and of the page it shows: each with where its speaker stood in the
+   *  picture. */
+  const speakerLinesBefore = [];
+  const speakerLines = async () => [...speakerLinesBefore, ...((await ev(() => window.__speakerLines ?? []).catch(() => [])) ?? [])];
   const gatherPage = async () => {
     await gatherMisses();
-    wandaLinesBefore.push(...((await ev(() => window.__wandaLines ?? []).catch(() => [])) ?? []));
+    speakerLinesBefore.push(...((await ev(() => window.__speakerLines ?? []).catch(() => [])) ?? []));
   };
   const flag = (k) => ev((k) => window.__engine.state.getFlag(k), k);
   const inv = () => ev(() => [...window.__engine.state.inventory]);
@@ -143,24 +144,33 @@ async function newDriver(name) {
           // The suite notes its own timed clicks (`stamp`) and reads the clock.
           window.__stamp = () => push({ k: 'click' });
           window.__clock = () => R.t;
-          window.__wandaLines = [];
-          const WANDA_COLOR = e.actors.wanda.talkColor;
+          window.__speakerLines = [];
+          const PICTURED = { [e.actors.wanda.talkColor]: 'wanda', [e.actors.player.talkColor]: 'kit' };
           rs.sys.events.on('addedtoscene', (o) => {
             if (o.type !== 'Text' || !o.text) return;
             if (o.style?.fontStyle === 'italic') window.__glossed.push({ text: o.text, room: e.state.currentRoom });
             else {
               window.__heard.push(o.text);
               push({ k: 'text', text: o.text });
-              // A line of Wanda's (her colour: the actor `wanda` or, in
-              // chapter 1's classroom, her voice over the drawn class; not
-              // the ▼ of a held line): where its speaker stands in the
-              // picture as it appears. The speaker holds the text as its
-              // `speech` once `add.text` has returned, so look a moment later.
-              if (o.style?.color === WANDA_COLOR && o.text !== '▼') {
+              // A line of Kit's or Wanda's (their colours: Kit, the actor
+              // `wanda` or, in chapter 1's classroom, Wanda's voice over the
+              // drawn class; not the ▼ of a held line): where its speaker
+              // stands in the picture as it shows. The speaker holds the text
+              // as its `speech` once `add.text` has returned, so look for it a
+              // moment later; and read the picture once a frame has been
+              // drawn with the line (a line said as a room comes up appears
+              // before the camera has moved to the new room).
+              const voice = PICTURED[o.style?.color];
+              if (voice && o.text !== '▼') {
                 const room = e.state.currentRoom, pan = !!rs.cameraReleased;
                 queueMicrotask(() => {
-                  const a = [...rs.actors.values()].find((x) => x.speech === o), v = rs.cameras.main.worldView;
-                  window.__wandaLines.push({ text: o.text, room, who: a?.def.id ?? null, x: a ? Math.round(a.x - v.x) : null, view: Math.round(v.width), pan });
+                  const a = [...rs.actors.values()].find((x) => x.speech === o);
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => {
+                      const v = rs.cameras.main.worldView;
+                      window.__speakerLines.push({ voice, text: o.text, room, who: a?.def.id ?? null, x: a ? Math.round(a.x - v.x) : null, view: Math.round(v.width), pan });
+                    })
+                  );
                 });
               }
             }
@@ -639,10 +649,16 @@ async function newDriver(name) {
   const shot = (n) => page.screenshot({ path: `${SHOT}/chapter2-${name}-${n}.png` }).catch(() => {});
   const close = async () => {
     await gatherMisses();
-    // A line of Wanda's while the camera does not show her has no speaker
-    // on screen (it is drawn at the screen's edge).
-    const off = (await wandaLines()).filter((l) => l.x === null || l.x < 0 || l.x > l.view);
-    ok('Wanda is in the picture for every line of hers', off.length === 0, off.slice(0, 6).map((l) => `${l.room}, ${l.who}: "${l.text.slice(0, 40)}" at screen x ${l.x}${l.pan ? ' (camera panned)' : ''}`).join(' | '));
+    // A line of Kit's or Wanda's while the camera does not show its speaker
+    // has no speaker on screen: it is drawn at the screen's edge, over
+    // whoever stands there (the camera panned away from Kit, Wanda left on
+    // her spot).
+    const lines = await speakerLines();
+    const off = (voice) => lines.filter((l) => l.voice === voice && (l.x === null || l.x < 0 || l.x > l.view));
+    const show = (ls) => ls.slice(0, 6).map((l) => `${l.room}, ${l.who}: "${l.text.slice(0, 40)}" at screen x ${l.x}${l.pan ? ' (camera panned)' : ''}`).join(' | ');
+    const offWanda = off('wanda'), offKit = off('kit');
+    ok('Wanda is in the picture for every line of hers', offWanda.length === 0, show(offWanda));
+    ok('Kit is in the picture for every line of hers', offKit.length === 0, show(offKit));
     ok('no page errors', errors.length === 0, errors.slice(0, 6).join(' | '));
     await page.close();
   };
@@ -650,7 +666,7 @@ async function newDriver(name) {
   return {
     name, page, errors, ok, settle, settleAll, ev, wait, until, flag, inv, has, room, click, start, listen, heard, mark, said, count, glossedAs,
     glossedLines, lastLines, rec, recMark, clock, gameWait, untilGame, spot, floorNear, clickRoom, walkTo, selectVerb, takeInHand, doVerb, useOn, giveTo, useItem, combine, choiceList, allChoices, pick,
-    choicesShowing, choicesGlossed, deButton, skipUntilLine, waitIdle, measure, missingTextures, kitPose, jump, shot, close, gatherMisses, wandaLines,
+    choicesShowing, choicesGlossed, deButton, skipUntilLine, waitIdle, measure, missingTextures, kitPose, jump, shot, close, gatherMisses, speakerLines,
   };
 }
 
@@ -1355,6 +1371,28 @@ async function turnsClassMarket(d) {
   const h2 = await mark();
   await T.playsOut(GREEN_DOOR, h2, 30000);
   ok('… F5 and F9 in the turn: the rest plays once by itself (Mrs Twigg, "The green door!")', (await count(GREEN_DOOR, h)) === 1 && (await flag('once:c2MarketTwigg')) === true);
+
+  // --- the turn's click walks Kit off to the left (towards the market): the
+  // rest shows the station again for Peanut, Mrs Twigg and Wanda, and Kit for
+  // her own line
+  await d.start(withGame('english', { dev: 'c2-market' }));
+  h = await mark();
+  await d.skipUntilLine('Beep beep!', h, 90000);
+  await settleAll();
+  const w0 = (await d.speakerLines()).length;
+  await d.walkTo(660, 400, 'the turn: a walk to the left');
+  await T.restSaid('TOOT!', h);
+  const view = await ev(() => {
+    const e = window.__engine, v = e.roomScene.cameras.main.worldView, x = (id) => Math.round(e.roomScene.actors.get(id).x);
+    return { x0: Math.round(v.x), x1: Math.round(v.right), kit: x(e.state.activeChar), wanda: x('wanda'), voices: [x('peanutvoice'), x('twiggvoice')] };
+  });
+  await T.playsOut(GREEN_DOOR, h, 30000);
+  const lines = (await d.speakerLines()).slice(w0);
+  const where = (line) => lines.find((l) => l.text === line) ?? null;
+  const twiggTold = where('Mrs Twigg is on his head!'), door = where(GREEN_DOOR);
+  const shows = (x) => x >= view.x0 && x <= view.x1;
+  const shown = (l) => !!l && l.x !== null && l.x >= 0 && l.x <= l.view;
+  ok('turn (market): a walk to the left in the turn — then the rest with the station in the picture (Peanut\'s and Mrs Twigg\'s voices, Wanda) and Kit on screen for "The green door!"', view.kit < 900 && shows(view.wanda) && view.voices.every(shows) && shown(twiggTold) && shown(door), JSON.stringify({ view, wanda: twiggTold?.x ?? null, kit: door?.x ?? null }));
 }
 
 /** The canal's turn (the club after the school call) and the evening attic's (the sting). */
@@ -1918,8 +1956,61 @@ async function phoneAndMore(d) {
   }
   ok('no chapter-1 line about school or being late in the revisited rooms (every Look at, every plain line)', offTurn.length === 0, offTurn.join(' | '));
 
-  // --- Wanda's word gags only with her in the picture
+  // --- Wanda's word gags only with her in the picture; her other lines with Kit far from her spot
   await wordGagsInView(d);
+  await wandaComesIntoPicture(d);
+}
+
+/** Wanda's lines that the player needs, said with Kit far from Wanda's spot
+ *  in a scrolling room (c2.ts wandaSay): the camera shows her for the line,
+ *  and Kit for her answer. The kitchen's goldfish gag, which nobody needs,
+ *  waits for a moment with her in the picture. */
+async function wandaComesIntoPicture(d) {
+  const { ok, ev, said, mark, pick, settle, settleAll } = d;
+  const MOUSE_HINT = "Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.";
+  const STEVE_NICE = "He's sad. Say something nice, Kit!";
+  const FISH = 'A goldfish! Like Fish and Chips!';
+  const at = async (line, since) => (await d.speakerLines()).slice(since).find((l) => l.text === line) ?? null;
+  const shown = (l) => !!l && l.x !== null && l.x >= 0 && l.x <= l.view;
+  /** Wanda's feet in the picture (screen x), and whether she is in it. */
+  const wandaNow = () =>
+    ev(() => {
+      const rs = window.__engine.roomScene, v = rs.cameras.main.worldView, x = Math.round(rs.actors.get('wanda').x - v.x);
+      return { x, in: x >= 0 && x <= v.width };
+    });
+
+  // --- the school call from the canal's far end: the mouse hint
+  await d.jump('c2-canal');
+  await d.walkTo(1000, 400, 'the canal\'s far end');
+  await settle();
+  let before = await wandaNow();
+  let w = (await d.speakerLines()).length;
+  await d.useItem('phone');
+  await pick('Hilltop School');
+  await pick('Can I speak to Grandma Plum, please?');
+  await pick('At the canal, next to the Underground station.');
+  await pick("There's an elephant in the canal.");
+  await settle();
+  const hint = await at(MOUSE_HINT, w), shh = await at('Shhh!', w);
+  ok('Wanda comes into the picture: the school call from the canal\'s far end — her mouse hint with her on screen, then Kit\'s "Shhh!" with Kit on screen', !before.in && shown(hint) && shown(shh), `(Wanda before at screen x ${before.x}; at her line ${hint?.x ?? '–'}; Kit at "Shhh!" ${shh?.x ?? '–'})`);
+
+  // --- Steve, back from the house by the green door (Wanda by the door): his sad story
+  await d.jump('c2-market-back');
+  w = (await d.speakerLines()).length;
+  await d.doVerb('talkto', 'statueSit');
+  before = await wandaNow();
+  await pick('Are you OK?');
+  const nice = await at(STEVE_NICE, w);
+  ok('… Steve after the house (Kit at his spot, Wanda by the green door): "He\'s sad. Say something nice, Kit!" with her on screen', !before.in && shown(nice), `(Wanda before at screen x ${before.x}; at her line ${nice?.x ?? '–'})`);
+  await pick('Bye!');
+  await settleAll();
+
+  // --- the goldfish, come in by the front door (Wanda there): the gag waits
+  await d.jump('c2-kitchen');
+  const h = await mark();
+  await d.doVerb('talkto', 'goldfish');
+  before = await wandaNow();
+  ok('… the goldfish in the kitchen, Wanda by the front door out of the picture: "Hi, Bubbles." and no gag of hers', !before.in && (await said('Hi, Bubbles.', h)) && !(await said(FISH, h)), `(Wanda at screen x ${before.x})`);
 }
 
 /** Wanda's word gags only while she is in the picture (c2.ts wandaInView):
@@ -1933,8 +2024,8 @@ async function wordGagsInView(d) {
   const TOWPATH_Q = '"Towpath"? What\'s a towpath?';
   const LOCK_Q = 'A "lock"? Like on Grandpa\'s box?';
   /** Where Wanda stood (screen x) when she said `line` since `since` (an
-   *  index into d.wandaLines()); null if she did not say it. */
-  const whereSaid = async (line, since) => (await d.wandaLines()).slice(since).find((l) => l.text === line)?.x ?? null;
+   *  index into d.speakerLines()); null if she did not say it. */
+  const whereSaid = async (line, since) => (await d.speakerLines()).slice(since).find((l) => l.text === line)?.x ?? null;
   const inPicture = (x) => x !== null && x >= 0 && x <= 960;
   const unset = async (...keys) => ev((keys) => keys.forEach((k) => window.__engine.state.setFlag(k, false)), keys);
 
@@ -1951,14 +2042,14 @@ async function wordGagsInView(d) {
   h = await mark();
   await d.doVerb('lookat', 'gatesright');
   ok('word gag (canal): Look at the far lock gate — no lock gag with Wanda out of the picture, once:wordLock2 still unset', (await said(/^Big wooden gates/, h)) && !(await said(LOCK_Q, h)) && (await flag('once:wordLock2')) !== true);
-  let w = (await d.wandaLines()).length;
+  let w = (await d.speakerLines()).length;
   await d.doVerb('lookat', 'gates');
   let x = await whereSaid(LOCK_Q, w);
   ok('… then the near gate: the lock gag, Wanda on screen as she asks (once:wordLock2)', inPicture(x) && (await flag('once:wordLock2')) === true, `(Wanda at screen x ${x})`);
   await d.doVerb('use', 'steps');
   await until(async () => (await room()) === 'market', 15000);
   await settleAll();
-  w = (await d.wandaLines()).length;
+  w = (await d.speakerLines()).length;
   await d.doVerb('lookat', 'steps');
   x = await whereSaid(TOWPATH_Q, w);
   ok('… up the steps to the market: Look at the steps — the towpath gag now, Wanda on screen as she asks (once:wordTowpath)', (await room()) === 'market' && inPicture(x) && (await flag('once:wordTowpath')) === true, `(Wanda at screen x ${x})`);
