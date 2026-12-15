@@ -1450,6 +1450,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself (after 1.8 s × `readingPace`) |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
+| `ctx.playerActs` | How many actions the player has set going with a click or a key (`engine.playerActs`): a walk, a verb on a hotspot or an actor, an inventory item looked at, used or combined, an item passed to or a switch to another party member — not picking a verb or taking an item in hand, not skipping a line or picking a dialog choice. Note it and compare later: a different number means the player acted in between, even if that action is already over (polling `ctx.busy` misses a click whose script returns at once). Never reset, not saved |
 | `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long, or after the time its text takes to read if that is longer (await it to wait for that); a click ends it early, and past `ms` a blinking **▼** under it says so |
 
 ## Using PNG assets
@@ -1689,10 +1690,16 @@ for the player: the rest of chapter 2's opening, Wanda joining Kit in the
 classroom (a click on the door or on her in that turn plays her part first),
 Mrs Twigg seen from Mum's bus at the market, the skating club's arrival at the
 canal and the evening sting start only after the player's next click has
-played out, or after six seconds without one. A sentence half built (a verb or
-an item chosen) holds the rest back for up to 18 s, the options menu stops the
-clock, a click whose own scene kept the player watching for more than six
-seconds is followed by a fresh turn, and a reload in the turn gives it again.
+played out, or after six seconds without one. Any click that sets something
+going counts (the engine counts them, `ctx.playerActs`), also one that comes
+before the game has looked again, or whose action is over at once. A sentence
+half built (a verb or an item chosen) holds the rest back for up to 18 s, a
+scene that is not the player's and the options menu stop the clock, a click
+whose own scene kept the player watching for more than six seconds is
+followed by a fresh turn, and a reload in the turn gives it again. A turn
+given while another is open waits behind it: if the class leaves in the
+opening's turn, Kit's plan for the attic still comes first, then a turn, then
+Wanda (a click on the door or on her plays the plan first then).
 `verify-chapter2` measures the long stretches (its `TIMING` table: the
 handover, the arrivals at the market and the canal, every scene split by a turn
 and the long puzzle scenes) on the game clock, from the click to the moment the

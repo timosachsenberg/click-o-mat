@@ -637,6 +637,9 @@ export class RoomScene extends Phaser.Scene {
       this.player?.stop();
       engine.interruptible = false;
     }
+    // From here on every click sets something going (a walk, a verb, a
+    // hand-over, a switch): the player has acted (engine.playerActs).
+    engine.playerActs++;
 
     // Screen → world: in scrolling rooms the camera offsets everything.
     const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);

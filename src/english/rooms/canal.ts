@@ -1381,6 +1381,7 @@ const room: RoomDef = {
   ],
   onExit: async () => dropTurn(),
   onEnter: async (ctx) => {
+    dropTurn(); // turns aren't saved: the club's is given again below
     ctx.setFlag('canalSeen');
     placeWanda(ctx, 'steps');
     placeCast(ctx);

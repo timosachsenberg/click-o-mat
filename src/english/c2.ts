@@ -646,15 +646,12 @@ export async function phoneUse(ctx: ScriptContext): Promise<void> {
   }
   // 4. What the call set off, now that no dialog is open (Esc works again).
   // The club comes after the player's turn (the canal's ambient polls it);
-  // a second call while it is on its way keeps the turn that is open.
+  // a second call while it is on its way keeps the turn that is open (this
+  // call was the player's action in it).
   if (sing.done) await highNote(ctx);
   if (pick === 'school' && ctx.state.getFlag('clubCalled') && !ctx.state.getFlag('clubHere')) {
-    if (!calledBefore) {
-      await afterSchoolCall(ctx);
-      giveTurn(ctx, CLUB_TURN);
-    } else if (!turnOpen(ctx, CLUB_TURN)) {
-      giveTurn(ctx, CLUB_TURN);
-    }
+    if (!calledBefore) await afterSchoolCall(ctx);
+    giveTurn(ctx, CLUB_TURN);
   }
 }
 
@@ -811,15 +808,49 @@ const TURN_HOLD_MS = 3 * TURN_MS;
  *  its own: after it, the player gets a fresh turn instead of the rest right
  *  away, so the two never run back to back (spec §9.7.8). */
 const TURN_WATCH_MS = TURN_MS;
+/** After the player's action has played out, the rest starts this much later. */
+const TURN_AFTER_MS = 300;
 /** The turn after the school call: the canal's ambient brings the club then. */
 export const CLUB_TURN = 'clubArrives';
-/** The turn handed over (one at a time; not saved): what waits for it, in
- *  which room, and its clock. `sel` is the sentence being built (verb, item
- *  in hand), `watch` how long the player's action has kept them watching. */
-let turn: { key: string; room: string; ready: boolean; acted: boolean; quiet: number; at: number; sel: string; busy: boolean; watch: number } | null = null;
+
+/** The turn handed over (not saved). */
+interface Turn {
+  key: string;
+  room: string;
+  /** `ctx.playerActs` when last looked at: a change is a click of the player's. */
+  acts: number;
+  /** The player has acted in this turn (and it was not a scene of its own). */
+  acted: boolean;
+  /** What runs now is the player's own action, begun in this turn. */
+  mine: boolean;
+  /** ms of control with nothing running (the menu closed). */
+  quiet: number;
+  /** ms the player's own action has kept them only watching. */
+  watch: number;
+  /** The sentence being built (verb, item in hand) when last looked at. */
+  sel: string;
+  /** The game time when last looked at. */
+  at: number;
+}
+let turn: Turn | null = null;
+/** Turns given in this room while another was open, in order: each is
+ *  handed over once the one before it has been taken or closed. */
+let waiting: string[] = [];
 
 /** The sentence the player is building: the verb and the item in hand. */
 const selection = (): string => `${engine.selectedVerb ?? ''}|${engine.pendingItem ?? ''}|${engine.pendingItemVerb ?? ''}`;
+
+/** Hand the turn `key` over now (nothing else is open). */
+function handOver(ctx: ScriptContext, key: string): void {
+  turn = { key, room: ctx.state.currentRoom, acts: ctx.playerActs, acted: false, mine: false, quiet: 0, watch: 0, sel: selection(), at: ctx.scene.time.now };
+}
+
+/** The open turn is over: the next one waiting (if any) is handed over. */
+function next(ctx: ScriptContext): void {
+  turn = null;
+  const key = waiting.shift();
+  if (key) handOver(ctx, key);
+}
 
 /**
  * Hand the player a turn before the rest of a long story beat. At the
@@ -828,55 +859,74 @@ const selection = (): string => `${engine.selectedVerb ?? ''}|${engine.pendingIt
  * it is split: the first part ends with `giveTurn(ctx, key)`, and a room
  * ambient polls `turnTaken(ctx, key)` (every 200 ms) and plays the rest in a
  * cutscene of its own once it is true. Not saved: after a reload the room
- * hands the turn over again where its flags call for it (in `onEnter`).
+ * hands the turn over again where its flags call for it (in `onEnter`, after
+ * `dropTurn()`).
+ *
+ * One turn at a time, and none replaces another: a turn already open (or
+ * waiting) for `key` stays as it is, with its clock; a turn for another key
+ * given while one is open in this room waits behind it and is handed over
+ * once that one has been taken (its rest started) or closed — so a click in
+ * one turn that gives the next (the class leaving in the opening's turn)
+ * still gets the first one's rest first.
  */
 export function giveTurn(ctx: ScriptContext, key: string): void {
-  turn = { key, room: ctx.state.currentRoom, ready: false, acted: false, quiet: 0, at: ctx.scene.time.now, sel: selection(), busy: false, watch: 0 };
+  if (turn && turn.room !== ctx.state.currentRoom) dropTurn(); // left over from another room
+  if (turn?.key === key || waiting.includes(key)) return;
+  if (turn) waiting.push(key);
+  else handOver(ctx, key);
 }
 
-/** Whether a turn for `key` is open in this room (not yet taken). */
+/** Whether a turn for `key` is open in this room (handed over or waiting). */
 export function turnOpen(ctx: ScriptContext, key: string): boolean {
-  return !!turn && turn.key === key && turn.room === ctx.state.currentRoom;
+  return !!turn && turn.room === ctx.state.currentRoom && (turn.key === key || waiting.includes(key));
 }
 
 /**
- * Whether the player has had the turn `giveTurn(ctx, key)` handed over: the
- * scene that handed it over has ended, and then
- * - a click of the player's has played out (an interaction, a walk, a call or
- *   another dialog) and 300 ms went by — unless it kept them watching longer
- *   than TURN_WATCH_MS: then the turn starts afresh;
+ * Whether the player has had the turn `giveTurn(ctx, key)` handed over (true
+ * only for the turn handed over, not one waiting behind it): after the scene
+ * that handed it over,
+ * - a click of the player's has played out (an interaction, a walk, an item,
+ *   a call or another dialog) and TURN_AFTER_MS went by — unless it kept them
+ *   watching longer than TURN_WATCH_MS: then the turn starts afresh;
  * - or TURN_MS of control went by without a click.
- * Picking a verb, taking an item in hand or putting it away starts the clock
- * again, and while a sentence is half built the rest waits for it (up to
- * TURN_HOLD_MS). The options menu stops the clock. True once; the turn is
- * closed then.
+ * The click is the engine's count of the player's actions (`ctx.playerActs`),
+ * so one that lands before the next poll, or an action that is over within
+ * one, still counts. A scene that is not the player's (the one that handed
+ * the turn over, an ambient's) and the options menu stop the clock. Picking a
+ * verb, taking an item in hand or putting it away starts it again, and while
+ * a sentence is half built the rest waits for it (up to TURN_HOLD_MS). True
+ * once; the turn is closed then, and the next one waiting is handed over.
  */
 export function turnTaken(ctx: ScriptContext, key: string): boolean {
-  if (!turn || !turnOpen(ctx, key)) return false;
+  if (!turn || turn.key !== key || turn.room !== ctx.state.currentRoom) return false;
   const now = ctx.scene.time.now;
   const dt = Math.min(500, Math.max(0, now - turn.at));
   turn.at = now;
-  const busy = ctx.busy || engine.dialogMode;
-  if (!turn.ready) {
-    turn.ready = !busy;
-    turn.sel = selection();
-    return false;
+  if (ctx.playerActs !== turn.acts) {
+    // The player has acted since the last look (what it set going may be
+    // running still, or over already).
+    turn.acts = ctx.playerActs;
+    turn.acted = true;
+    turn.mine = true;
+    turn.quiet = 0;
+    turn.watch = 0;
   }
   if (engine.menuOpen) return false;
-  if (busy) {
-    turn.acted = true;
-    turn.busy = true;
+  if (ctx.busy || engine.dialogMode) {
+    // How long the player's own action has kept them watching (its walk
+    // included, as in the stretches spec §9.7.8 measures; from its last
+    // dialog choice on).
+    if (turn.mine) turn.watch = engine.choicesShowing ? 0 : turn.watch + dt;
     turn.quiet = 0;
-    turn.watch = engine.choicesShowing ? 0 : turn.watch + dt;
     return false;
   }
   const sel = selection();
-  if (turn.busy) {
+  if (turn.mine) {
     // The action has played out (and the engine has cleared its sentence).
-    turn.busy = false;
-    turn.sel = sel;
+    turn.mine = false;
     if (turn.watch > TURN_WATCH_MS) turn.acted = false;
     turn.watch = 0;
+    turn.sel = sel;
   } else if (sel !== turn.sel) {
     turn.sel = sel;
     turn.acted = false;
@@ -884,22 +934,26 @@ export function turnTaken(ctx: ScriptContext, key: string): boolean {
   }
   turn.quiet += dt;
   const choosing = !!(engine.selectedVerb || engine.pendingItem);
-  if (turn.quiet < (choosing ? TURN_HOLD_MS : turn.acted ? 300 : TURN_MS)) return false;
-  turn = null;
+  if (turn.quiet < (choosing ? TURN_HOLD_MS : turn.acted ? TURN_AFTER_MS : TURN_MS)) return false;
+  next(ctx);
   return true;
 }
 
-/** Close the turn for `key` without waiting (a click that plays the rest itself). */
-export function closeTurn(key: string): void {
-  if (turn?.key === key) turn = null;
+/** Close the turn for `key` without waiting (a click that plays the rest
+ *  itself); if it was the one handed over, the next one waiting is now. */
+export function closeTurn(ctx: ScriptContext, key: string): void {
+  if (turn?.key === key) next(ctx);
+  else waiting = waiting.filter((k) => k !== key);
 }
 
-/** A turn ends with its room: the `onExit` of every room that gives one. A
- *  developer jump or a room change does not run the rest in the room being
- *  left (its ambients still run during the fade); a room that wants the turn
- *  again on its next entry gives it in `onEnter`. */
+/** No turn any more, nor any waiting: the `onExit` of every room that gives
+ *  one (a developer jump or a room change does not run the rest in the room
+ *  being left; its ambients still run during the fade), and the start of its
+ *  `onEnter` (a loaded save enters without the `onExit`), which then gives
+ *  the turns its flags call for again. */
 export function dropTurn(): void {
   turn = null;
+  waiting = [];
 }
 
 // ---- the finale (spec §6.1) ---------------------------------------------------------------

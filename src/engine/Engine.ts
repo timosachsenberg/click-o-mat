@@ -266,6 +266,16 @@ export class Engine {
   choicesShowing = false;
   /** True while the options menu is open; gameplay input is blocked. */
   menuOpen = false;
+  /** How many actions the player has set going with a click or a key: a
+   *  walk, a verb on a hotspot or an actor, an inventory item looked at, used
+   *  or combined (runScript), an item passed to or a switch to another party
+   *  member. Not picking a verb or taking an item in hand (that is the
+   *  selection), not skipping a line, not a dialog's choices (the
+   *  interaction that opened the dialog counts). A script notes it and
+   *  compares later (`ctx.playerActs`) to learn whether the player has acted
+   *  in between — also when the action was over before it looked again,
+   *  which polling `busy` misses. Never reset; not saved. */
+  playerActs = 0;
 
   selectedVerb: VerbId | null = null;
   pendingItem: string | null = null;
@@ -702,6 +712,7 @@ export class Engine {
   /** Run a standalone script (item look-at, combines) with input locked. */
   async runScript(script: ScriptOrLine | undefined, fallbackLine: string): Promise<void> {
     if (this.busy) return;
+    this.playerActs++;
     this.beginBusy();
     try {
       const ctx = this.makeContext();

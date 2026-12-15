@@ -4,7 +4,7 @@ import { Layer, type AssetManifest, type DialogDef, type DialogNode, type Hotspo
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { C2_CAPSULE, C2_SCHOOL, C2_STEPS, I2, I3, KITCHEN_DONE, devScene } from '../dev';
-import { AWAY, EASY, closeTurn, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { AWAY, EASY, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { KIT_HAIR_TOP } from '../art/cast/kit';
 import { BELLOWS_ACTOR } from '../art/cast/bellows';
 import {
@@ -634,7 +634,7 @@ async function enterC2(ctx: ScriptContext): Promise<void> {
   // The rest of the first arrival after the player's turn (turns aren't
   // saved): given again when Kit comes up at the bus stop (a reload there);
   // anywhere else (the turn's click took her away), it is dropped.
-  closeTurn(ARRIVAL_TURN);
+  dropTurn();
   if (ctx.flag('once:c2Market') && !ctx.flag('once:c2MarketTwigg')) {
     if (entry === 'bus') giveTurn(ctx, ARRIVAL_TURN);
     else ctx.setFlag('once:c2MarketTwigg');
@@ -1226,11 +1226,13 @@ const C2_FOOTPRINTS: HotspotDef = {
 const TOO_FAR = () => t("He's too far away.", 'Er ist zu weit weg.');
 const STEPS_BLOCKED = () => t("The people are on the steps. I can't go down.", 'Die Leute stehen auf der Treppe. Ich komme nicht runter.');
 
-/** Look at the towpath steps: the sign, and Wanda's word gag about it. */
+/** Look at the towpath steps: the sign, and Wanda's word gag about it (the
+ *  first time): she asks about the English word, Kit explains it in English,
+ *  and Wanda finds the German one — so rare that even she wonders. */
 async function lookAtSteps(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t('Steps down to the canal. "TOWPATH."', 'Eine Treppe runter zum Kanal. „TOWPATH“.'));
-  if (await wordGag(ctx, 'wordTowpath', t(`"Towpath"? What's that in German?`, '„Towpath“? Was heißt das auf Deutsch?'), t(`"Treidelpfad"! The path next to the canal.`, '„Treidelpfad“! Der Weg neben dem Kanal.'))) {
-    await ctx.say('wanda', t('"Treidelpfad"? Is that even a German word?', '„Treidelpfad“? Ist das überhaupt ein deutsches Wort?'));
+  if (await wordGag(ctx, 'wordTowpath', t(`"Towpath"? What's a towpath?`, '„Towpath“? Was ist ein „Towpath“?'), t('The path next to the canal!', 'Der Weg neben dem Kanal!'))) {
+    await ctx.say('wanda', t('Ah: "Treidelpfad"! … Is that even a German word?', 'Ah: „Treidelpfad“! … Ist das überhaupt ein deutsches Wort?'));
   }
 }
 

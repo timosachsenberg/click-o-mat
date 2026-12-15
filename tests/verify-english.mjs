@@ -145,6 +145,9 @@ await page.waitForTimeout(200);
 const sentenceBefore = await ev(() => window.__engine.uiScene.sentenceText.text);
 await click(win.x, win.y);
 await until(() => ev(() => window.__engine.busy && !window.__engine.interruptible), 8000, 50);
+// The UI looks once per frame (UIScene.update), and the walk's end hands the
+// scene over after that frame's update: read the line a frame later.
+await ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const inScene = await ev(() => {
   const e = window.__engine, ui = e.uiScene;
   return { watching: e.busy && !e.interruptible, text: ui.sentenceText.text, gloss: ui.sentenceGloss.visible, lit: [...ui.verbTexts].filter(([, t]) => t.style.color === e.theme.verbSelected).map(([id]) => id) };

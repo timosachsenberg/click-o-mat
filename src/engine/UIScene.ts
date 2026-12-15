@@ -211,7 +211,10 @@ export class UIScene extends Phaser.Scene {
       this.input.keyboard?.on(`keydown-${key}`, () => {
         if (engine.busy || engine.dialogMode || engine.menuOpen) return;
         const id = engine.state.party[i];
-        if (id) void engine.switchTo(id);
+        if (id && id !== engine.state.activeChar) {
+          engine.playerActs++;
+          void engine.switchTo(id);
+        }
       });
     });
     this.rebuildPartyBar();
@@ -241,7 +244,8 @@ export class UIScene extends Phaser.Scene {
       frame.on('pointerdown', () => {
         if (engine.menuOpen) return;
         if (engine.busy || engine.dialogMode) return this.skipLine();
-        if (!engine.clickMayAct) return;
+        if (!engine.clickMayAct || id === engine.state.activeChar) return;
+        engine.playerActs++;
         void engine.switchTo(id);
       });
       this.partyBar.add(frame);

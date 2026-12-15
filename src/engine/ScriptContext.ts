@@ -46,6 +46,13 @@ export class ScriptContext {
     return this.eng.skipping;
   }
 
+  /** How many actions the player has set going so far (Engine.playerActs):
+   *  note it, and a different number later means the player acted in
+   *  between, even if that action is over already. */
+  get playerActs(): number {
+    return this.eng.playerActs;
+  }
+
   /** The player picked the easy mode in the options (games that offer one:
    *  GameContent.easyMode). Use it to give more explicit hints. */
   get easyMode(): boolean {

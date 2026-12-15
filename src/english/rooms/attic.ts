@@ -2,7 +2,7 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import * as A from '../art/attic';
-import { AWAY, EASY, c2Hooks, closeTurn, dropTurn, easy, finaleItems, giveTurn, placeWanda, sevenSay, turnOpen, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { AWAY, EASY, c2Hooks, dropTurn, easy, finaleItems, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { C2_CANAL, C2_HOUSE, C2_LIT, I2, IEND, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
@@ -1032,16 +1032,10 @@ function box(id: string, name: string, r: [number, number, number, number], walk
 
 async function leave(ctx: ScriptContext): Promise<void> {
   if (on(ctx.state, 'chapter2Done')) return kit(ctx, t("That's chapter three. Not now!", 'Das ist Kapitel drei. Nicht jetzt!'));
-  // The evening before the sting: not down yet — this click is the player's
-  // turn, and the sting starts at once (where Kit already stands at the
-  // hatch, the click would be over before the turn's poll could see it).
-  if (evening(ctx.state)) {
-    if (turnOpen(ctx, STING_TURN)) {
-      closeTurn(STING_TURN);
-      await sting(ctx);
-    }
-    return;
-  }
+  // The evening before the sting: not down yet. The click is the player's
+  // turn (c2.ts counts it, also where Kit already stands at the hatch and it
+  // is over at once), and the sting follows.
+  if (evening(ctx.state)) return;
   // Down she goes: the reverse of the rise-in.
   const p = ctx.player.sprite;
   await ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500);
@@ -1336,6 +1330,8 @@ const room: RoomDef = {
   ],
   onExit: async () => dropTurn(),
   async onEnter(ctx) {
+    // Turns aren't saved: the evening's comes again after its card.
+    dropTurn();
     darkSaid = false;
     eveningShown = false;
     tinOpened = false;
