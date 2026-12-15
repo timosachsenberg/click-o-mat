@@ -652,6 +652,10 @@ const STATION_VIEW = 1270;
  *  voices above the station (x 1250, 1290) and Wanda at the bus stop
  *  (x 1352), each with some room. */
 const STATION_SHOWN = { x0: 1200, x1: 1402 };
+/** Kit stands by the house (its green door at x 112–176): the turn's click
+ *  may have walked her all the way home, and she names it without "over
+ *  there" (`arrivalRest`). */
+const NEAR_HOME_X = 400;
 
 /** Bus 30 brings Kit and Wanda from school, and Mum sees the giant. Then the
  *  player has a turn at the bus stop before Peanut toots and Kit names the
@@ -708,7 +712,7 @@ async function firstArrival(ctx: ScriptContext): Promise<void> {
  *  Mrs Twigg shouts, and Kit names the green door (once: `c2MarketTwigg`).
  *  The turn's click may have walked Kit off (the market lies to the left):
  *  the camera then goes back to the station and Wanda for their lines, and
- *  back to Kit for hers. */
+ *  back to Kit for hers (by the house, if she walked all the way home). */
 async function arrivalRest(ctx: ScriptContext): Promise<void> {
   const kitId = ctx.state.activeChar;
   const v = ctx.scene.cameras.main.worldView;
@@ -723,7 +727,8 @@ async function arrivalRest(ctx: ScriptContext): Promise<void> {
   await ctx.say('wanda', t('Mrs Twigg is on his head!', 'Frau Twigg sitzt auf seinem Kopf!'));
   ctx.face(kitId, 'left');
   if (away) await ctx.followPlayer(1000);
-  await ctx.playerSay(t('The capsule is in our attic. Our house is over there! The green door!', 'Die Kapsel ist auf unserem Dachboden. Unser Haus ist da drüben! Die grüne Tür!'));
+  if (ctx.player.x < NEAR_HOME_X) await ctx.playerSay(t('The capsule is in our attic. And this is our house! The green door!', 'Die Kapsel ist auf unserem Dachboden. Und das ist unser Haus! Die grüne Tür!'));
+  else await ctx.playerSay(t('The capsule is in our attic. Our house is over there! The green door!', 'Die Kapsel ist auf unserem Dachboden. Unser Haus ist da drüben! Die grüne Tür!'));
 }
 
 /** Back out of the green door with the capsule. */

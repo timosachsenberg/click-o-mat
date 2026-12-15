@@ -276,6 +276,12 @@ export class Engine {
    *  in between — also when the action was over before it looked again,
    *  which polling `busy` misses. Never reset; not saved. */
   playerActs = 0;
+  /** The game clock (ms): the sum of the frame times the room scene's timers
+   *  (its ambients, `ctx.wait`), tweens and lines run on — Phaser's smoothed
+   *  frame time, so a slow or stalled frame stretches it less than the wall
+   *  clock. Counted from the first frame of the room scene; never reset, not
+   *  saved (`ctx.gameTime`). */
+  gameTime = 0;
 
   selectedVerb: VerbId | null = null;
   pendingItem: string | null = null;
@@ -796,15 +802,27 @@ export class Engine {
   }
 
   /** Load a save into the running game. Async because the saved room's lazy
-   *  assets may need fetching first. */
+   *  assets may need fetching first. The room on screen stays the old one
+   *  until the saved room is built (its art can take frames to rasterize):
+   *  its ambients are stopped first, before the saved state is in place (a
+   *  load comes in a frame's pre-step, its timers later in the same frame, so
+   *  one would otherwise start its scene on the loaded state), and input is
+   *  held as in a scene (no click acts in the old room, no F5 saves the old
+   *  room's position with the loaded state). */
   async load(slot = 0): Promise<boolean> {
     const file = this.readSlot(slot);
     if (!file) return false;
+    this.roomScene.stopAmbients();
     this.applyLoaded(file.data);
-    await this.roomScene.enterRoom(this.state.currentRoom, undefined, {
-      pos: this.state.playerPos ?? undefined,
-      facing: this.state.playerFacing,
-    });
+    this.beginBusy();
+    try {
+      await this.roomScene.enterRoom(this.state.currentRoom, undefined, {
+        pos: this.state.playerPos ?? undefined,
+        facing: this.state.playerFacing,
+      });
+    } finally {
+      this.endBusy();
+    }
     return true;
   }
 

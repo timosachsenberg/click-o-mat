@@ -53,6 +53,14 @@ export class ScriptContext {
     return this.eng.playerActs;
   }
 
+  /** The game clock in ms (Engine.gameTime): the clock the room's ambients,
+   *  waits, tweens and lines run on. Take differences of it to time
+   *  something the way the game's own timers do (a busy machine slows it
+   *  with the game, unlike the wall clock). */
+  get gameTime(): number {
+    return this.eng.gameTime;
+  }
+
   /** The player picked the easy mode in the options (games that offer one:
    *  GameContent.easyMode). Use it to give more explicit hints. */
   get easyMode(): boolean {

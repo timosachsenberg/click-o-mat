@@ -171,9 +171,7 @@ export class RoomScene extends Phaser.Scene {
     if (!def) throw new Error(`Unknown room: ${roomId}`);
 
     this.cameras.main.stopFollow();
-    this.ambientEpoch++;
-    for (const t of this.ambientTimers) t.remove();
-    this.ambientTimers = [];
+    this.stopAmbients();
     for (const actor of this.actors.values()) actor.destroy();
     this.actors.clear();
     this.children.removeAll(true);
@@ -294,6 +292,18 @@ export class RoomScene extends Phaser.Scene {
   async narrateFeatures(def: RoomDef): Promise<void> {
     if (!def.features?.length) return;
     await engine.makeContext().playerSay(engine.strings.commentary(def.features));
+  }
+
+  /** The room's ambients stop: none starts again (a run under way plays on;
+   *  it no longer reschedules). On every room change — at the start of a
+   *  transition (before the room's onExit), of a load (before the saved
+   *  state is put in place) and when the next room is built — so the room
+   *  being left, still on screen under the fade or while the next room's art
+   *  rasterizes, never starts a scene on a state that is no longer its own. */
+  stopAmbients(): void {
+    this.ambientEpoch++;
+    for (const t of this.ambientTimers) t.remove();
+    this.ambientTimers = [];
   }
 
   /** Run an ambient on a randomized interval. Ambients never touch the busy
@@ -508,6 +518,9 @@ export class RoomScene extends Phaser.Scene {
   }
 
   async transitionTo(roomId: string, entryId?: string): Promise<void> {
+    // The room being left starts nothing more (stopAmbients): a developer
+    // jump has put its scene's flags in place already.
+    this.stopAmbients();
     // Parting hook of the room being left (bookkeeping, one-liners).
     const exit = this.roomDef?.onExit;
     if (exit) await exit(engine.makeContext());
@@ -996,6 +1009,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    engine.gameTime += delta; // after this frame's timers and tweens ran on it
     if (!this.roomDef) return;
     const dt = delta / 1000;
     for (const { obj, sx, sy } of this.tileLayers) {

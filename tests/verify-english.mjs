@@ -285,11 +285,14 @@ await page.waitForTimeout(2000);
 await settleAll();
 const scenes = await ev(() => window.__engine.devScenes.map((s) => ({ id: s.id, room: s.room })));
 check('every room has developer scenes', ['bedroom', 'kitchen', 'market', 'canteen', 'classroom'].every((r) => scenes.some((s) => s.room === r)), scenes.map((s) => s.id).join(' '));
-/** The state starts a scene from an ambient: chapter 2's handover, or the sting. */
-const selfStarting = () => ev(() => {
-  const s = window.__engine.state;
-  return (!!s.getFlag('chapterDone') && !s.getFlag('c2Started')) || (!!s.getFlag('peanutSmall') && !s.getFlag('chapter2Done'));
-});
+/** The room's state starts a scene from one of its ambients a moment after
+ *  the room is in: chapter 2's handover in the classroom, the evening card
+ *  and sting in the attic. (In the page, so the page-side waits below can use it.) */
+const SELF_STARTING = `(() => {
+  const s = window.__engine.state, f = (k) => !!s.getFlag(k);
+  return (s.currentRoom === 'classroom' && f('chapterDone') && !f('c2Started')) || (s.currentRoom === 'attic' && f('peanutSmall') && !f('chapter2Done'));
+})()`;
+const selfStarting = () => ev(SELF_STARTING);
 // Some scenes end in a dialog waiting for a choice (Mrs Twigg's question, the
 // talk): a jump is refused then, so the next scene starts from its link.
 let inDialog = false;
@@ -300,7 +303,24 @@ for (const s of scenes) {
     await open(withGame('english', { dev: s.id }));
     await click(480, 300);
   } else {
-    ok = await ev((id) => window.__engine.devJump(window.__engine.devScenes.find((x) => x.id === id)), s.id);
+    // The jump in the page, in the frame nothing runs: a scene before may
+    // have given the player a turn (Wanda's in c2-classroom-quiet, the
+    // market's after Mum's bus), whose rest starts by itself 6 s later —
+    // across round trips to the browser a jump could come in the middle of
+    // it and be refused. Lines skipped meanwhile.
+    ok = await ev(async (id) => {
+      const e = window.__engine, w0 = performance.now();
+      let skipped = 0;
+      while (e.busy || e.dialogMode) {
+        if (performance.now() - w0 > 90000) return false;
+        if (e.busy && !e.interruptible && performance.now() - skipped > 150) {
+          skipped = performance.now();
+          e.events.emit('skipLine');
+        }
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return e.devJump(e.devScenes.find((x) => x.id === id));
+    }, s.id);
   }
   await until(() => ev((r) => window.__engine.roomScene?.roomDef?.id === r && window.__engine.state.currentRoom === r, s.room), 15000);
   await page.waitForTimeout(400);
@@ -325,22 +345,53 @@ for (const s of scenes) {
 // 'phonetalk' (ctx.animate's `talk`) — her mouth moves while she says her
 // line and stops once it is said (the pace-1 time), also while the line
 // waits for a click at the text speed's left stop.
+// The scene starts chapter 2 by itself (the handover, from a classroom
+// ambient), and gives the player a turn whose rest (Kit's plan) starts 6 s
+// later: the call is placed in the page, in the frame the handover has ended
+// and nothing runs, and Kit is looked at there too, on the game clock.
 await open(withGame('english', { dev: 'classroom-end' }));
 await click(480, 300);
-await until(() => ev(() => window.__engine.state.currentRoom === 'classroom'), 15000);
-await settleAll();
-await ev(() => window.__engine.setTextSpeed(0));
+await until(() => ev(() => window.__engine.roomScene?.roomDef?.id === 'classroom' && window.__engine.state.currentRoom === 'classroom'), 15000);
+const phone = await ev(async (SELF_STARTING) => {
+  const e = window.__engine, raf = () => new Promise((r) => requestAnimationFrame(r));
+  const selfStarting = () => (0, eval)(SELF_STARTING);
+  const gameWait = async (ms) => {
+    const t0 = e.gameTime;
+    while (e.gameTime - t0 < ms) await raf();
+  };
+  const kitAnim = () => {
+    const a = e.roomScene.actors.get(e.state.activeChar);
+    return { anim: a.sprite.anims.currentAnim?.key ?? null, text: a.speech?.text ?? null };
+  };
+  // As the dev-scene loop above: until the handover has run and nothing
+  // runs (lines skipped), 90 s at most.
+  const w0 = performance.now();
+  let skipped = 0;
+  while (e.busy || e.dialogMode || !e.clickMayAct || selfStarting()) {
+    if (performance.now() - w0 > 90000) return { err: `the handover never ended (busy ${e.busy}, dialog ${e.dialogMode}, c2Started ${!!e.state.getFlag('c2Started')})` };
+    if (e.busy && !e.interruptible && performance.now() - skipped > 150) {
+      skipped = performance.now();
+      e.events.emit('skipLine');
+    }
+    await raf();
+  }
+  e.setTextSpeed(0);
+  const busyBefore = e.busy;
+  void e.runScript(async (ctx) => { await ctx.animate('player', 'phone', { talk: 'phonetalk' }); await ctx.playerSay('Hello?'); await ctx.animate('player', null); }, '');
+  if (!e.busy) return { err: `the call was refused (engine busy before it: ${busyBefore})` };
+  await gameWait(200);
+  const talking = kitAnim();
+  await gameWait(e.lineTime('Hello?', null, 1) + 400);
+  return { busyBefore, talking, said: kitAnim() };
+}, SELF_STARTING);
+await page.screenshot({ path: `${SHOT}/english-phone-said.png` });
+if (phone.err) check('on the phone, Kit talks while she says her line', false, phone.err);
+const onPhoneTalking = phone.talking ?? {}, onPhoneSaid = phone.said ?? {};
 const kitAnim = () => ev(() => {
   const a = window.__engine.roomScene.actors.get(window.__engine.state.activeChar);
   return { anim: a.sprite.anims.currentAnim?.key ?? null, text: a.speech?.text ?? null };
 });
-await ev(() => { void window.__engine.runScript(async (ctx) => { await ctx.animate('player', 'phone', { talk: 'phonetalk' }); await ctx.playerSay('Hello?'); await ctx.animate('player', null); }, ''); });
-await wait(200);
-const onPhoneTalking = await kitAnim();
-await wait((await ev(() => window.__engine.lineTime('Hello?', null, 1))) + 400);
-const onPhoneSaid = await kitAnim();
-await page.screenshot({ path: `${SHOT}/english-phone-said.png` });
-check('on the phone, Kit talks while she says her line', /-phonetalk-/.test(onPhoneTalking.anim) && onPhoneTalking.text === 'Hello?', JSON.stringify(onPhoneTalking));
+if (!phone.err) check('on the phone, Kit talks while she says her line', /-phonetalk-/.test(onPhoneTalking.anim) && onPhoneTalking.text === 'Hello?', JSON.stringify(onPhoneTalking));
 check('… and listens once it is said, while the line waits for a click', /-phone-/.test(onPhoneSaid.anim) && onPhoneSaid.text === 'Hello?', JSON.stringify(onPhoneSaid));
 await ev(() => window.__engine.events.emit('skipLine'));
 await settleAll();

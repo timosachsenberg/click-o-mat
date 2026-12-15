@@ -848,7 +848,9 @@ export async function afterSchoolCall(ctx: ScriptContext): Promise<void> {
 // ---- the player's turn ------------------------------------------------------------------------
 
 /** How long a scene that waits for the player's turn waits for a click
- *  before it starts anyway (ms of control, nothing running). */
+ *  before it starts anyway (ms of control, nothing running, on the game
+ *  clock: `ctx.gameTime`, the one the room's ambient that polls the turn
+ *  runs on). */
 export const TURN_MS = 6000;
 /** While the player builds a sentence (a verb picked, an item in hand), the
  *  rest waits for it to be finished or put away, but not longer than this
@@ -868,6 +870,9 @@ export const CLUB_TURN = 'clubArrives';
 interface Turn {
   key: string;
   room: string;
+  /** The game state it was given in: a loaded save is another (Engine.load
+   *  puts a new one in place), and a turn of the state before is none. */
+  state: GameState;
   /** `ctx.playerActs` when last looked at: a change is a click of the player's. */
   acts: number;
   /** The player has acted in this turn (and it was not a scene of its own). */
@@ -880,7 +885,7 @@ interface Turn {
   watch: number;
   /** The sentence being built (verb, item in hand) when last looked at. */
   sel: string;
-  /** The game time when last looked at. */
+  /** The game clock (`ctx.gameTime`) when last looked at. */
   at: number;
 }
 let turn: Turn | null = null;
@@ -893,7 +898,7 @@ const selection = (): string => `${engine.selectedVerb ?? ''}|${engine.pendingIt
 
 /** Hand the turn `key` over now (nothing else is open). */
 function handOver(ctx: ScriptContext, key: string): void {
-  turn = { key, room: ctx.state.currentRoom, acts: ctx.playerActs, acted: false, mine: false, quiet: 0, watch: 0, sel: selection(), at: ctx.scene.time.now };
+  turn = { key, room: ctx.state.currentRoom, state: ctx.state, acts: ctx.playerActs, acted: false, mine: false, quiet: 0, watch: 0, sel: selection(), at: ctx.gameTime };
 }
 
 /** The open turn is over: the next one waiting (if any) is handed over. */
@@ -911,7 +916,9 @@ function next(ctx: ScriptContext): void {
  * ambient polls `turnTaken(ctx, key)` (every 200 ms) and plays the rest in a
  * cutscene of its own once it is true. Not saved: after a reload the room
  * hands the turn over again where its flags call for it (in `onEnter`, after
- * `dropTurn()`).
+ * `dropTurn()`), and a turn is bound to the game state it was given in, so
+ * one from before a load is none (the engine stops the old room's ambients
+ * as a load begins as well).
  *
  * One turn at a time, and none replaces another: a turn already open (or
  * waiting) for `key` stays as it is, with its clock; a turn for another key
@@ -921,15 +928,18 @@ function next(ctx: ScriptContext): void {
  * still gets the first one's rest first.
  */
 export function giveTurn(ctx: ScriptContext, key: string): void {
-  if (turn && turn.room !== ctx.state.currentRoom) dropTurn(); // left over from another room
+  if (turn && !ofHere(ctx, turn)) dropTurn(); // left over from another room or game state
   if (turn?.key === key || waiting.includes(key)) return;
   if (turn) waiting.push(key);
   else handOver(ctx, key);
 }
 
+/** The turn was given in this room and this game state (not before a load). */
+const ofHere = (ctx: ScriptContext, tn: Turn): boolean => tn.room === ctx.state.currentRoom && tn.state === ctx.state;
+
 /** Whether a turn for `key` is open in this room (handed over or waiting). */
 export function turnOpen(ctx: ScriptContext, key: string): boolean {
-  return !!turn && turn.room === ctx.state.currentRoom && (turn.key === key || waiting.includes(key));
+  return !!turn && ofHere(ctx, turn) && (turn.key === key || waiting.includes(key));
 }
 
 /**
@@ -949,9 +959,9 @@ export function turnOpen(ctx: ScriptContext, key: string): boolean {
  * once; the turn is closed then, and the next one waiting is handed over.
  */
 export function turnTaken(ctx: ScriptContext, key: string): boolean {
-  if (!turn || turn.key !== key || turn.room !== ctx.state.currentRoom) return false;
-  const now = ctx.scene.time.now;
-  const dt = Math.min(500, Math.max(0, now - turn.at));
+  if (!turn || turn.key !== key || !ofHere(ctx, turn)) return false;
+  const now = ctx.gameTime;
+  const dt = Math.max(0, now - turn.at);
   turn.at = now;
   if (ctx.playerActs !== turn.acts) {
     // The player has acted since the last look (what it set going may be

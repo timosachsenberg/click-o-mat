@@ -882,7 +882,13 @@ export const CONTENT: GameContent = {
 - **Saving mid-scene is refused.** F5/F9 and the menu's save/load buttons only
   work between scenes (`engine.canSaveOrLoadNow`: not busy, no dialog) — a
   running script holds half-applied state and would keep writing into a
-  freshly loaded game. The toast text is `UIStrings.notNow`.
+  freshly loaded game. The toast text is `UIStrings.notNow`. A load puts a
+  new `GameState` in place at once, but the room on screen stays the old one
+  until the saved room is built (its art can take frames to rasterize): the
+  old room's ambients are stopped before the saved state goes in (a key press
+  is handled at the start of a frame, the ambients' timers later in the same
+  frame — one would otherwise start its scene on the loaded state), and input
+  is held as in a scene until the loaded room is in (`engine.load`).
 - **Easy mode.** With `easyMode: true` the options panel gets a switch between
   the normal mode (default) and an easy one, remembered per game. Scripts read
   it as `ctx.easyMode` and give more explicit hints when it's on — the adventure
@@ -1056,7 +1062,10 @@ ambients: [
 
 Ambient scripts must be pure staging: tween layers, play sounds — but don't
 set flags or talk to the player. They're cancelled automatically on room
-change. A line an ambient says is background chatter: it keeps its timer
+change: none starts again from the moment a transition (a door, a developer
+jump) or a load begins, while the room being left is still on screen
+(`RoomScene.stopAmbients`; a run already under way plays on). Their timers run
+on the game clock (`ctx.gameTime`). A line an ambient says is background chatter: it keeps its timer
 even at the text speed's click stop, and the next line of a scene or dialog
 clears it (inside the ambient's own `ctx.cutscene`, lines are a scene's).
 **Weather** is just ambients: the demo's forest (through the
@@ -1450,6 +1459,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself (after 1.8 s × `readingPace`) |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
+| `ctx.gameTime` | The game clock in ms (`engine.gameTime`): the sum of the room scene's frame times — the clock its timers (ambients, `ctx.wait`), tweens and lines run on, Phaser's smoothed frame time, so a stalled frame stretches it less than the wall clock. Take differences of it to time something as the game's own timers do. Never reset, not saved |
 | `ctx.playerActs` | How many actions the player has set going with a click or a key (`engine.playerActs`): a walk, a verb on a hotspot or an actor, an inventory item looked at, used or combined, an item passed to or a switch to another party member — not picking a verb or taking an item in hand, not skipping a line or picking a dialog choice. Note it and compare later: a different number means the player acted in between, even if that action is already over (polling `ctx.busy` misses a click whose script returns at once). Never reset, not saved |
 | `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long, or after the time its text takes to read if that is longer (await it to wait for that); a click ends it early, and past `ms` a blinking **▼** under it says so |
 
@@ -1690,13 +1700,16 @@ for the player: the rest of chapter 2's opening, Wanda joining Kit in the
 classroom (a click on the door or on her in that turn plays her part first),
 Mrs Twigg seen from Mum's bus at the market, the skating club's arrival at the
 canal and the evening sting start only after the player's next click has
-played out, or after six seconds without one. Any click that sets something
-going counts (the engine counts them, `ctx.playerActs`), also one that comes
+played out, or after six seconds of control without one (on the game clock,
+`ctx.gameTime`, which the room's ambient that watches the turn runs on). Any
+click that sets something going counts (the engine counts them, `ctx.playerActs`), also one that comes
 before the game has looked again, or whose action is over at once. A sentence
 half built (a verb or an item chosen) holds the rest back for up to 18 s, a
 scene that is not the player's and the options menu stop the clock, a click
 whose own scene kept the player watching for more than six seconds is
-followed by a fresh turn, and a reload in the turn gives it again. A turn
+followed by a fresh turn, and a reload in the turn gives it again (a turn
+belongs to the game state it was given in: one from before a load is none,
+even if the load comes in the frame it runs out). A turn
 given while another is open waits behind it: if the class leaves in the
 opening's turn, Kit's plan for the attic still comes first, then a turn, then
 Wanda (a click on the door or on her plays the plan first then).
@@ -1704,7 +1717,12 @@ Wanda (a click on the door or on her plays the plan first then).
 handover, the arrivals at the market and the canal, every scene split by a turn
 and the long puzzle scenes) on the game clock, from the click to the moment the
 player has control again, and fails any at 60 s; its turn jobs check the rules
-above. With the German help on, lines stay up longer for the German under
+above. Whatever has to happen within a turn (a click, F5/F9, Esc, the options
+menu) is done in the page, in the frame the game gets there, with input
+dispatched as the browser does it (mouse events on the canvas, keys on the
+window), and what it led to is read from notes the page keeps of every line,
+flag and scene, with their game time — never across a round trip to the
+browser, which takes seconds on a busy machine. With the German help on, lines stay up longer for the German under
 them, and the long stretches take about one and a half times as long.
 
 ```bash
