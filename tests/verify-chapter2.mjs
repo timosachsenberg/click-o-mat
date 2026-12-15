@@ -222,7 +222,7 @@ function pageLib() {
       c.dispatchEvent(new MouseEvent('mouseup', { ...o, buttons: 0 }));
     },
     /** A key press (F5, F9, Escape) on the window, where Phaser's keyboard
-     *  listens; Phaser handles it in the next frame's pre-step, as a real one. */
+     *  listens; Phaser handles it at once in its keydown handler, as a real one. */
     key(name) {
       const code = { F5: 116, F9: 120, Escape: 27 }[name];
       for (const type of ['keydown', 'keyup']) {
@@ -1672,7 +1672,7 @@ async function turnsClassMarket(d) {
     await T.verb('lookat');
     await T.hotspot('wanda', { stamp: true });
   });
-  await d.until(() => said(/^Wanda/, h), 10000, 100);
+  await d.untilGame(() => said(/^Wanda/, h), 20000);
   ok('turn (classroom): Look at Wanda before she has joined — "the mouse", not Number Seven', await said('Wanda. And the mouse is on her head!', h));
   // (the click in the turn: Wanda's part follows it)
   await T.playsOut(JOINED, h, 30000);
@@ -1883,7 +1883,7 @@ async function turnsCanalAttic(d) {
   const iClick = evs.findIndex(is('click'));
   const iLine = evs.findIndex(isText(GOOD_NIGHT_ATTIC));
   const toLine = iClick >= 0 && iLine >= 0 ? evs[iLine].t - evs[iClick].t : null;
-  good = toLine !== null && toLine < 2000;
+  good = toLine !== null && toLine >= 0 && toLine < 2000;
   ok('… the hatch in the turn (Kit already on it, the click over at once): the sting starts within 2 s, not TURN_MS later', good, `(its first line ${toLine === null ? 'never' : (toLine / 1000).toFixed(1) + ' s'} after the click)${good ? '' : ' ' + (await T.notes(r.r))}`);
   await settleAll();
   ok('… and the chapter is done (chapter2Done), the card shown once', (await flag('chapter2Done')) === true && (await count('That evening…')) === 1);
@@ -1905,8 +1905,10 @@ async function turnsCanalAttic(d) {
   // chapter there, and the card would never come again). The load comes in
   // the pre-step of the frame in which the evening's ambient (it polls every
   // 200 ms) first finds TURN_MS of control gone, before the frame's timers
-  // run (as a key press is handled): the same sum of game time as c2.ts
-  // turnTaken, from the frame the card's scene handed the turn over.
+  // run — a load from within a frame, followed by that frame's timers, as
+  // the old room's timers keep firing while a loaded room takes frames to
+  // build: the same sum of game time as c2.ts turnTaken, from the frame the
+  // card's scene handed the turn over.
   r = await d.start(withGame('english', { dev: 'c2-evening' }), async (A) => {
     const T = window.__t, e = window.__engine;
     await T.started();

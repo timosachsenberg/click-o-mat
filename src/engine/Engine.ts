@@ -804,9 +804,11 @@ export class Engine {
   /** Load a save into the running game. Async because the saved room's lazy
    *  assets may need fetching first. The room on screen stays the old one
    *  until the saved room is built (its art can take frames to rasterize):
-   *  its ambients are stopped first, before the saved state is in place (a
-   *  load comes in a frame's pre-step, its timers later in the same frame, so
-   *  one would otherwise start its scene on the loaded state), and input is
+   *  its ambients are stopped first, before the saved state is in place
+   *  (while the saved room is being built, the old room's ambient timers
+   *  would keep firing on the loaded state, as would the rest of the frame
+   *  after a load called from within a frame, and one could start its scene
+   *  on the loaded state), and input is
    *  held as in a scene (no click acts in the old room, no F5 saves the old
    *  room's position with the loaded state). */
   async load(slot = 0): Promise<boolean> {

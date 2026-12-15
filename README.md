@@ -885,10 +885,12 @@ export const CONTENT: GameContent = {
   freshly loaded game. The toast text is `UIStrings.notNow`. A load puts a
   new `GameState` in place at once, but the room on screen stays the old one
   until the saved room is built (its art can take frames to rasterize): the
-  old room's ambients are stopped before the saved state goes in (a key press
-  is handled at the start of a frame, the ambients' timers later in the same
-  frame — one would otherwise start its scene on the loaded state), and input
-  is held as in a scene until the loaded room is in (`engine.load`).
+  old room's ambients are stopped before the saved state goes in (until the
+  saved room is built — its art may need frames to rasterize, its assets
+  fetching — the old room's ambient timers would keep firing on the loaded
+  state and could start a scene on it; so would the rest of the frame after a
+  load called from within a frame, by a script or a hook), and input is held
+  as in a scene until the loaded room is in (`engine.load`).
 - **Easy mode.** With `easyMode: true` the options panel gets a switch between
   the normal mode (default) and an easy one, remembered per game. Scripts read
   it as `ctx.easyMode` and give more explicit hints when it's on — the adventure
