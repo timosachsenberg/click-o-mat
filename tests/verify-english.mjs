@@ -133,6 +133,29 @@ check('G switches it off again', await ev(() => window.__engine.glossOn === fals
 await page.keyboard.press('g');
 await page.waitForTimeout(300);
 
+// --- the sentence line in a scene the player only watches -----------------
+// (GameContent.blankSentenceInScenes): blank, and no verb lit, while Kit
+// carries out "Look at window"; back once the player can act again.
+const verbPoint = (id) => ev((id) => { const b = window.__engine.uiScene.verbTexts.get(id).getBounds(); return { x: b.centerX, y: b.centerY }; }, id);
+const lookAt = await verbPoint('lookat');
+await click(lookAt.x, lookAt.y);
+await page.waitForTimeout(200);
+await page.mouse.move(gx(win.x), gy(win.y));
+await page.waitForTimeout(200);
+const sentenceBefore = await ev(() => window.__engine.uiScene.sentenceText.text);
+await click(win.x, win.y);
+await until(() => ev(() => window.__engine.busy && !window.__engine.interruptible), 8000, 50);
+const inScene = await ev(() => {
+  const e = window.__engine, ui = e.uiScene;
+  return { watching: e.busy && !e.interruptible, text: ui.sentenceText.text, gloss: ui.sentenceGloss.visible, lit: [...ui.verbTexts].filter(([, t]) => t.style.color === e.theme.verbSelected).map(([id]) => id) };
+});
+await settleAll();
+await page.waitForTimeout(300);
+const sentenceAfter = await ev(() => window.__engine.uiScene.sentenceText.text);
+check('in a scene the player only watches, the sentence line is blank and no verb is lit; afterwards the line is back',
+  sentenceBefore === `Look at ${win.name}` && inScene.watching && inScene.text === '' && !inScene.gloss && inScene.lit.length === 0 && sentenceAfter.startsWith('Walk to'),
+  JSON.stringify({ sentenceBefore, inScene, sentenceAfter }));
+
 // --- reading pace: lines stay up three times as long for learners ----------
 // The engine's formula (Engine.lineTime), with GameContent.readingPace: the
 // English stretched by the pace, the German under it (the children's own

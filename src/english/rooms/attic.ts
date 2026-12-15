@@ -2,7 +2,7 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import * as A from '../art/attic';
-import { AWAY, EASY, c2Hooks, closeTurn, easy, finaleItems, giveTurn, placeWanda, sevenSay, turnOpen, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { AWAY, EASY, c2Hooks, closeTurn, dropTurn, easy, finaleItems, giveTurn, placeWanda, sevenSay, turnOpen, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { C2_CANAL, C2_HOUSE, C2_LIT, I2, IEND, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
@@ -1334,6 +1334,7 @@ const room: RoomDef = {
       },
     },
   ],
+  onExit: async () => dropTurn(),
   async onEnter(ctx) {
     darkSaid = false;
     eveningShown = false;

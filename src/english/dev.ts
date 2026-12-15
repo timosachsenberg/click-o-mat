@@ -15,8 +15,10 @@ import type { DevScene } from '../engine/types';
  *  Every `ctx.once` in chapter-2 code uses one of these: BASE has them all
  *  seen, `C2_FRESH` switches them all back on. Add a new key here. */
 export const C2_ONCE_KEYS = [
-  // first entries
+  // first entries (and the opening's rest after the player's turn)
+  'c2Opening',
   'c2Market',
+  'c2MarketTwigg',
   'c2MarketBack',
   'c2Kitchen',
   'c2Bedroom',
@@ -89,6 +91,8 @@ export const BASE: Record<string, unknown> = {
   // classroom
   pointerTaken: false,
   classQuiet: false,
+  /** Wanda has put the fish back and joined Kit (the end of the classroom). */
+  wandaJoined: false,
   // market
   steveSadTold: false,
   steveHappy: false,
@@ -184,7 +188,7 @@ export const CH1_DONE = { ...CANTEEN_DONE, lateSaid: true, talkStarted: true, pe
 /** Chapter 2 has started: the class at the door (classroom). */
 export const C2 = { ...CH1_DONE, c2Started: true };
 /** The class has left: Kit and Wanda can take the bus to the market. */
-export const C2_SCHOOL = { ...C2, pointerTaken: true, classQuiet: true };
+export const C2_SCHOOL = { ...C2, pointerTaken: true, classQuiet: true, wandaJoined: true };
 /** The market's branch (M1, M2): the towpath steps are free. Add it to any later state. */
 export const C2_STEPS = { steveSadTold: true, steveHappy: true, bellowsAsked: true, stepsFree: true };
 /** The hatch is open (B1, B2): the attic, still dark. */

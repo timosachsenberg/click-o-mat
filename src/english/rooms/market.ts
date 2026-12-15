@@ -4,7 +4,7 @@ import { Layer, type AssetManifest, type DialogDef, type DialogNode, type Hotspo
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { C2_CAPSULE, C2_SCHOOL, C2_STEPS, I2, I3, KITCHEN_DONE, devScene } from '../dev';
-import { AWAY, EASY, easy, goalLines, placeWanda, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
+import { AWAY, EASY, closeTurn, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { KIT_HAIR_TOP } from '../art/cast/kit';
 import { BELLOWS_ACTOR } from '../art/cast/bellows';
 import {
@@ -631,11 +631,26 @@ async function enterC2(ctx: ScriptContext): Promise<void> {
   if (entry === 'steps' && where === 'steps' && !ctx.flag('peanutSmall')) {
     ctx.place('wanda', WANDA_BY_BELLOWS.x, WANDA_BY_BELLOWS.y, 'left');
   }
+  // The rest of the first arrival after the player's turn (turns aren't
+  // saved): given again when Kit comes up at the bus stop (a reload there);
+  // anywhere else (the turn's click took her away), it is dropped.
+  closeTurn(ARRIVAL_TURN);
+  if (ctx.flag('once:c2Market') && !ctx.flag('once:c2MarketTwigg')) {
+    if (entry === 'bus') giveTurn(ctx, ARRIVAL_TURN);
+    else ctx.setFlag('once:c2MarketTwigg');
+  }
   if (entry === 'bus') await ctx.once('c2Market', firstArrival);
   else if (entry === 'home' && ctx.flag('capsuleTraded')) await ctx.once('c2MarketBack', backWithCapsule);
 }
 
-/** Bus 30 brings Kit and Wanda from school, and Mum sees the giant (about 30 s). */
+/** The turn between Mum's bus (`firstArrival`) and Peanut's TOOT (`arrivalRest`). */
+const ARRIVAL_TURN = 'c2MarketTwigg';
+
+/** Bus 30 brings Kit and Wanda from school, and Mum sees the giant. Then the
+ *  player has a turn at the bus stop before Peanut toots and Kit names the
+ *  green door (`arrivalRest`, from the room's ambient): in one piece the two
+ *  would run well over a minute without a click at the learners' reading
+ *  pace (spec §9.7.8). */
 async function firstArrival(ctx: ScriptContext): Promise<void> {
   const kitId = ctx.state.activeChar;
   const kit = ctx.player.sprite;
@@ -676,6 +691,16 @@ async function firstArrival(ctx: ScriptContext): Promise<void> {
   bus.here = 0;
   bus.phase = 'none';
   bus.next = 13;
+  kit.setAlpha(1);
+  wanda.setAlpha(1);
+  await ctx.followPlayer();
+  giveTurn(ctx, ARRIVAL_TURN);
+}
+
+/** After the player's turn at the bus stop: Peanut toots behind the station,
+ *  Mrs Twigg shouts, and Kit names the green door (once: `c2MarketTwigg`). */
+async function arrivalRest(ctx: ScriptContext): Promise<void> {
+  const kitId = ctx.state.activeChar;
   ctx.face(kitId, 'up');
   ctx.face('wanda', 'up');
   ctx.sfx('toot');
@@ -685,9 +710,6 @@ async function firstArrival(ctx: ScriptContext): Promise<void> {
   await ctx.say('wanda', t('Mrs Twigg is on his head!', 'Frau Twigg sitzt auf seinem Kopf!'));
   ctx.face(kitId, 'left');
   await ctx.playerSay(t('The capsule is in our attic. Our house is over there! The green door!', 'Die Kapsel ist auf unserem Dachboden. Unser Haus ist da drüben! Die grüne Tür!'));
-  kit.setAlpha(1);
-  wanda.setAlpha(1);
-  await ctx.followPlayer();
 }
 
 /** Back out of the green door with the capsule. */
@@ -1204,6 +1226,14 @@ const C2_FOOTPRINTS: HotspotDef = {
 const TOO_FAR = () => t("He's too far away.", 'Er ist zu weit weg.');
 const STEPS_BLOCKED = () => t("The people are on the steps. I can't go down.", 'Die Leute stehen auf der Treppe. Ich komme nicht runter.');
 
+/** Look at the towpath steps: the sign, and Wanda's word gag about it. */
+async function lookAtSteps(ctx: ScriptContext): Promise<void> {
+  await ctx.playerSay(t('Steps down to the canal. "TOWPATH."', 'Eine Treppe runter zum Kanal. „TOWPATH“.'));
+  if (await wordGag(ctx, 'wordTowpath', t(`"Towpath"? What's that in German?`, '„Towpath“? Was heißt das auf Deutsch?'), t(`"Treidelpfad"! The path next to the canal.`, '„Treidelpfad“! Der Weg neben dem Kanal.'))) {
+    await ctx.say('wanda', t('"Treidelpfad"? Is that even a German word?', '„Treidelpfad“? Ist das überhaupt ein deutsches Wort?'));
+  }
+}
+
 /** The towpath steps: down to the canal once they are free and Kit has the capsule. */
 async function useSteps(ctx: ScriptContext): Promise<void> {
   if (!ctx.flag('stepsFree')) await ctx.playerSay(STEPS_BLOCKED());
@@ -1285,7 +1315,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
     defaultVerb: 'use',
     visible: (s) => c2(s),
     on: {
-      lookat: t('Steps down to the canal. "TOWPATH."', 'Eine Treppe runter zum Kanal. „TOWPATH“.'),
+      lookat: lookAtSteps,
       use: useSteps,
       open: useSteps,
     },
@@ -1935,6 +1965,17 @@ const ambients: RoomDef['ambients'] = [
   { every: [200, 300], run: scarePigeons },
   // Chapter 2: Mr Bellows, LOUD again, at the top of the steps.
   { every: [12000, 20000], run: async (ctx) => bellowsAtSteps(ctx) },
+  {
+    // Chapter 2: the rest of the first arrival after the player's turn
+    // (firstArrival hands it over): a cutscene of its own.
+    every: [200, 200],
+    run: async (ctx) => {
+      if (!turnTaken(ctx, ARRIVAL_TURN)) return;
+      await ctx.cutscene(async (c) => {
+        await c.once('c2MarketTwigg', arrivalRest);
+      });
+    },
+  },
 ];
 
 // ---- the room -------------------------------------------------------------------------
@@ -2162,6 +2203,7 @@ const room: RoomDef = {
   ],
   hotspots,
   ambients,
+  onExit: async () => dropTurn(),
   async onEnter(ctx) {
     // A fresh visit: no bus at the stop, no boat on the canal, pigeons down.
     bus.visit++;
@@ -2193,7 +2235,7 @@ export const MARKET: RoomModule = {
     devScene('market-paid', 'Market · peanuts bought', 'market', 'home', { ...KITCHEN_DONE, peanutEscaped: true, peanutBought: true }, ['phone', 'peanut', 'pencilcase', 'peanuts']),
     devScene('market-crowd', 'Market · crowd parted', 'market', 'home', { ...KITCHEN_DONE, peanutEscaped: true, peanutBought: true, crowdParted: true }, ['phone', 'peanut', 'pencilcase', 'peanuts']),
     // Chapter 2 (spec 9.4).
-    devScene('c2-market', 'Ch2 · market, bus 30 arrives', 'market', 'bus', { ...C2_SCHOOL, 'once:c2Market': false }, I2),
+    devScene('c2-market', 'Ch2 · market, bus 30 arrives', 'market', 'bus', { ...C2_SCHOOL, 'once:c2Market': false, 'once:c2MarketTwigg': false, 'once:wordTowpath': false }, I2),
     devScene('c2-market-steve', 'Ch2 · Steve happy, Bellows asked', 'market', 'home', { ...C2_SCHOOL, steveSadTold: true, steveHappy: true, bellowsAsked: true }, I2),
     devScene('c2-market-free', 'Ch2 · steps free, no capsule yet', 'market', 'home', { ...C2_SCHOOL, ...C2_STEPS }, I2),
     devScene('c2-market-back', 'Ch2 · back at the market with the capsule', 'market', 'home', { ...C2_CAPSULE, 'once:c2MarketBack': false }, I3),

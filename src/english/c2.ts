@@ -295,7 +295,8 @@ export async function wordGag(ctx: ScriptContext, key: string, wanda: string, ki
 
 async function lookAtWanda(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
-  if (s.currentRoom === 'classroom' && !on(s, 'classQuiet')) await ctx.playerSay(t('Wanda. And the mouse is on her head!', 'Wanda. Und die Maus sitzt auf ihrem Kopf!'));
+  // Before she has joined Kit (and named him, `wandaJoins`), it is "the mouse".
+  if (s.currentRoom === 'classroom' && !on(s, 'wandaJoined')) await ctx.playerSay(t('Wanda. And the mouse is on her head!', 'Wanda. Und die Maus sitzt auf ihrem Kopf!'));
   else if (on(s, 'mouseOff')) await ctx.playerSay(t('Wanda. Number Seven is with me.', 'Wanda. Nummer Sieben ist bei mir.'));
   else await ctx.playerSay(t('Wanda and Number Seven.', 'Wanda und Nummer Sieben.'));
 }
@@ -322,7 +323,8 @@ const WANDA_ITEMS: Record<string, ScriptOrLine> = {
     }
   },
   peanuts: async (ctx) => {
-    await ctx.say('wanda', t('No, thank you. But Number Seven says yes!', 'Nein, danke. Aber Nummer Sieben sagt ja!'));
+    if (ctx.flag('wandaJoined')) await ctx.say('wanda', t('No, thank you. But Number Seven says yes!', 'Nein, danke. Aber Nummer Sieben sagt ja!'));
+    else await ctx.say('wanda', t('No, thank you. But my mouse says yes!', 'Nein, danke. Aber meine Maus sagt ja!'));
     await sevenSay(ctx);
     await ctx.playerSay(t('No. These are for Peanut.', 'Nein. Die sind für Peanut.'));
   },
@@ -605,7 +607,9 @@ export async function phoneUse(ctx: ScriptContext): Promise<void> {
     await ctx.walkTo('player', 120, 420);
     ctx.face('player', 'left');
   }
-  // 2. Pick a contact.
+  // 2. Pick a contact. (Whether the school was called before: a second call
+  // only hears "They're coming, dear!".)
+  const calledBefore = !!ctx.state.getFlag('clubCalled');
   phoneNext = null;
   let pick: PhoneNext | null = null;
   const sing = { done: false };
@@ -641,11 +645,16 @@ export async function phoneUse(ctx: ScriptContext): Promise<void> {
     await phonePose(ctx, false);
   }
   // 4. What the call set off, now that no dialog is open (Esc works again).
-  // The club comes after the player's turn (the canal's ambient polls it).
+  // The club comes after the player's turn (the canal's ambient polls it);
+  // a second call while it is on its way keeps the turn that is open.
   if (sing.done) await highNote(ctx);
   if (pick === 'school' && ctx.state.getFlag('clubCalled') && !ctx.state.getFlag('clubHere')) {
-    await afterSchoolCall(ctx);
-    giveTurn(ctx, CLUB_TURN);
+    if (!calledBefore) {
+      await afterSchoolCall(ctx);
+      giveTurn(ctx, CLUB_TURN);
+    } else if (!turnOpen(ctx, CLUB_TURN)) {
+      giveTurn(ctx, CLUB_TURN);
+    }
   }
 }
 
@@ -793,11 +802,24 @@ export async function afterSchoolCall(ctx: ScriptContext): Promise<void> {
 /** How long a scene that waits for the player's turn waits for a click
  *  before it starts anyway (ms of control, nothing running). */
 export const TURN_MS = 6000;
+/** While the player builds a sentence (a verb picked, an item in hand), the
+ *  rest waits for it to be finished or put away, but not longer than this
+ *  after the last such click: a verb left selected must not hold it forever. */
+const TURN_HOLD_MS = 3 * TURN_MS;
+/** A click of the player's whose action kept them watching longer than this
+ *  without a choice to pick (a call, a story beat of its own) was a scene of
+ *  its own: after it, the player gets a fresh turn instead of the rest right
+ *  away, so the two never run back to back (spec §9.7.8). */
+const TURN_WATCH_MS = TURN_MS;
 /** The turn after the school call: the canal's ambient brings the club then. */
 export const CLUB_TURN = 'clubArrives';
 /** The turn handed over (one at a time; not saved): what waits for it, in
- *  which room, and its clock. */
-let turn: { key: string; room: string; ready: boolean; acted: boolean; quiet: number; at: number } | null = null;
+ *  which room, and its clock. `sel` is the sentence being built (verb, item
+ *  in hand), `watch` how long the player's action has kept them watching. */
+let turn: { key: string; room: string; ready: boolean; acted: boolean; quiet: number; at: number; sel: string; busy: boolean; watch: number } | null = null;
+
+/** The sentence the player is building: the verb and the item in hand. */
+const selection = (): string => `${engine.selectedVerb ?? ''}|${engine.pendingItem ?? ''}|${engine.pendingItemVerb ?? ''}`;
 
 /**
  * Hand the player a turn before the rest of a long story beat. At the
@@ -806,10 +828,10 @@ let turn: { key: string; room: string; ready: boolean; acted: boolean; quiet: nu
  * it is split: the first part ends with `giveTurn(ctx, key)`, and a room
  * ambient polls `turnTaken(ctx, key)` (every 200 ms) and plays the rest in a
  * cutscene of its own once it is true. Not saved: after a reload the room
- * hands the turn over again where its flags call for it.
+ * hands the turn over again where its flags call for it (in `onEnter`).
  */
 export function giveTurn(ctx: ScriptContext, key: string): void {
-  turn = { key, room: ctx.state.currentRoom, ready: false, acted: false, quiet: 0, at: ctx.scene.time.now };
+  turn = { key, room: ctx.state.currentRoom, ready: false, acted: false, quiet: 0, at: ctx.scene.time.now, sel: selection(), busy: false, watch: 0 };
 }
 
 /** Whether a turn for `key` is open in this room (not yet taken). */
@@ -819,10 +841,15 @@ export function turnOpen(ctx: ScriptContext, key: string): boolean {
 
 /**
  * Whether the player has had the turn `giveTurn(ctx, key)` handed over: the
- * scene that handed it over has ended, and then either a click of the
- * player's has played out (an interaction, a walk or a dialog, and 300 ms
- * of quiet after it) or TURN_MS of control went by without one. The options
- * menu stops the clock. True once; the turn is closed then.
+ * scene that handed it over has ended, and then
+ * - a click of the player's has played out (an interaction, a walk, a call or
+ *   another dialog) and 300 ms went by — unless it kept them watching longer
+ *   than TURN_WATCH_MS: then the turn starts afresh;
+ * - or TURN_MS of control went by without a click.
+ * Picking a verb, taking an item in hand or putting it away starts the clock
+ * again, and while a sentence is half built the rest waits for it (up to
+ * TURN_HOLD_MS). The options menu stops the clock. True once; the turn is
+ * closed then.
  */
 export function turnTaken(ctx: ScriptContext, key: string): boolean {
   if (!turn || !turnOpen(ctx, key)) return false;
@@ -832,23 +859,47 @@ export function turnTaken(ctx: ScriptContext, key: string): boolean {
   const busy = ctx.busy || engine.dialogMode;
   if (!turn.ready) {
     turn.ready = !busy;
+    turn.sel = selection();
     return false;
   }
   if (engine.menuOpen) return false;
   if (busy) {
     turn.acted = true;
+    turn.busy = true;
     turn.quiet = 0;
+    turn.watch = engine.choicesShowing ? 0 : turn.watch + dt;
     return false;
   }
+  const sel = selection();
+  if (turn.busy) {
+    // The action has played out (and the engine has cleared its sentence).
+    turn.busy = false;
+    turn.sel = sel;
+    if (turn.watch > TURN_WATCH_MS) turn.acted = false;
+    turn.watch = 0;
+  } else if (sel !== turn.sel) {
+    turn.sel = sel;
+    turn.acted = false;
+    turn.quiet = 0;
+  }
   turn.quiet += dt;
-  if (turn.quiet < (turn.acted ? 300 : TURN_MS)) return false;
+  const choosing = !!(engine.selectedVerb || engine.pendingItem);
+  if (turn.quiet < (choosing ? TURN_HOLD_MS : turn.acted ? 300 : TURN_MS)) return false;
   turn = null;
   return true;
 }
 
-/** Close the turn for `key` without waiting (a door plays the rest first). */
+/** Close the turn for `key` without waiting (a click that plays the rest itself). */
 export function closeTurn(key: string): void {
   if (turn?.key === key) turn = null;
+}
+
+/** A turn ends with its room: the `onExit` of every room that gives one. A
+ *  developer jump or a room change does not run the rest in the room being
+ *  left (its ambients still run during the fade); a room that wants the turn
+ *  again on its next entry gives it in `onEnter`. */
+export function dropTurn(): void {
+  turn = null;
 }
 
 // ---- the finale (spec §6.1) ---------------------------------------------------------------
@@ -910,7 +961,7 @@ const wanda2: DialogDef = {
         howMany('canal', t('How many crates are there?', 'Wie viele Obstkisten gibt es hier?'), () => t('Seven! Seven is my favourite number!', 'Sieben! Sieben ist meine Lieblingszahl!')),
         {
           text: t('Is Number Seven OK?', 'Geht es Nummer Sieben gut?'),
-          if: (s) => on(s, 'classQuiet'),
+          if: (s) => on(s, 'wandaJoined'),
           script: async (ctx) =>
             ctx.say('wanda', ctx.state.getFlag('mouseOff') ? t("You've got him, Kit! Be nice to him!", 'Du hast ihn doch, Kit! Sei nett zu ihm!') : t("He's fine. He likes adventures!", 'Ihm geht\'s gut. Er mag Abenteuer!')),
         },

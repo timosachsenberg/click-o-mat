@@ -69,6 +69,7 @@ import {
   AWAY,
   CLUB_TURN,
   EASY,
+  dropTurn,
   easy,
   finaleItems,
   giveTurn,
@@ -389,12 +390,6 @@ async function firstEntry(ctx: ScriptContext): Promise<void> {
   await twiggSays(ctx, t("Kit Plum! Your elephant is VERY big. … DON'T drink the canal, Peanut!", 'Kit Plum! Dein Elefant ist SEHR groß. … Trink NICHT den Kanal leer, Peanut!'));
   await ctx.playerSay(t('Mrs Twigg! Please come down!', 'Frau Twigg! Bitte kommen Sie runter!'));
   await twiggSays(ctx, FAVOURITE);
-  await wordGag(
-    ctx,
-    'wordTowpath',
-    t(`What's "Treidelpfad" in English? … Is that even a German word?`, 'Was heißt „Treidelpfad“ auf Englisch? … Ist das überhaupt ein deutsches Wort?'),
-    t(`"Towpath"! The path next to the canal.`, '„Towpath“! Der Weg neben dem Kanal.')
-  );
   await ctx.playerSay(t("Grandma's plan: When you need help, phone the school!", 'Omas Plan: Wenn du Hilfe brauchst, ruf in der Schule an!'));
   await easy(ctx, EASY.CANAL);
 }
@@ -1384,6 +1379,7 @@ const room: RoomDef = {
       },
     },
   ],
+  onExit: async () => dropTurn(),
   onEnter: async (ctx) => {
     ctx.setFlag('canalSeen');
     placeWanda(ctx, 'steps');
@@ -1508,7 +1504,7 @@ export const CANAL: RoomModule = {
   dialogs: { school2, twiggTop },
   icons: CANAL_ICONS,
   devScenes: [
-    devScene('c2-canal', 'Ch2 · canal arrival', 'canal', 'steps', { ...C2_CANAL, 'once:c2Canal': false, 'once:wordTowpath': false }, I3),
+    devScene('c2-canal', 'Ch2 · canal arrival', 'canal', 'steps', { ...C2_CANAL, 'once:c2Canal': false }, I3),
     devScene('c2-canal-club', 'Ch2 · club here, Mrs Twigg still up', 'canal', 'steps', { ...CANAL_ON, clubCalled: true, clubHere: true, 'once:twiggClass': false }, I4),
     devScene('c2-canal-twigg', 'Ch2 · Mrs Twigg wants down, no club', 'canal', 'steps', { ...CANAL_ON, twiggWants: true, 'once:twiggClass': false }, I4),
     devScene('c2-canal-down', 'Ch2 · club here, Mrs Twigg down', 'canal', 'steps', CANAL_DOWN, I4),

@@ -43,6 +43,24 @@ await page.keyboard.press('s');
 await page.waitForTimeout(150);
 check('same hotkey toggles the verb off', (await page.evaluate(() => window.__engine.selectedVerb)) === null);
 
+// --- the sentence line in a scene: the demo keeps showing the command and
+// its verb lit while it is carried out (GameContent.blankSentenceInScenes off)
+const lookSpot = await page.evaluate(() => {
+  const e = window.__engine, rs = e.roomScene, sx = rs.cameras.main.scrollX;
+  const h = rs.roomDef.hotspots.find((x) => x.rect && (!x.visible || x.visible(e.state)) && x.rect.x + x.rect.w / 2 - sx > 40 && x.rect.x + x.rect.w / 2 - sx < 920 && x.rect.y + x.rect.h / 2 < 430);
+  return h ? { x: h.rect.x + h.rect.w / 2 - sx, y: h.rect.y + h.rect.h / 2 } : null;
+});
+await page.keyboard.press('s');
+await page.waitForTimeout(150);
+if (lookSpot) await click(lookSpot.x, lookSpot.y);
+await page.waitForFunction(() => window.__engine.busy && !window.__engine.interruptible, null, { timeout: 8000 }).catch(() => {});
+const inScene = await page.evaluate(() => {
+  const e = window.__engine, ui = e.uiScene;
+  return { watching: e.busy && !e.interruptible, text: ui.sentenceText.text, lit: ui.verbTexts.get('lookat').style.color === e.theme.verbSelected };
+});
+await settle();
+check('in a scene the demo keeps the last command on the sentence line, its verb lit', !!lookSpot && inScene.watching && inScene.text.startsWith('Look at ') && inScene.lit, JSON.stringify(inScene));
+
 // --- Tab hotspot labels
 await page.keyboard.down('Tab');
 await page.waitForTimeout(250);

@@ -5,7 +5,7 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { C2, C2_FRESH, CANTEEN_DONE, I1, I2, devScene } from '../dev';
-import { EASY, closeTurn, easy, giveTurn, placeWanda, sevenSay, turnOpen, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { EASY, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, talkToWanda, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { KIT_PHONE_CAST } from '../art/cast/kit';
 import { PEANUT_CAT } from '../art/cast/peanut';
 import { TWIGG_ACTOR } from '../art/cast/twigg';
@@ -736,10 +736,11 @@ async function useDoor(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('c2Started')) {
     if (!ctx.flag('classQuiet')) return ctx.playerSay(t('The class is in front of the door!', 'Die Klasse steht vor der Tür!'));
     if (!ctx.flag('pointerTaken')) return ctx.playerSay(t("Wait! Mrs Twigg's pointer. I can bring it back to her.", 'Moment! Frau Twiggs Zeigestock. Ich kann ihn ihr zurückbringen.'));
-    // Straight to the door after the class has gone: Wanda and the fish first.
-    if (turnOpen(ctx, WANDA_TURN)) {
+    // Straight to the door after the class has gone: "Wait! Fish and Chips!"
+    // Wanda's part is this click's scene; the next click on the door leaves.
+    if (!ctx.flag('wandaJoined')) {
       closeTurn(WANDA_TURN);
-      await wandaJoins(ctx);
+      return wandaJoins(ctx);
     }
     await ctx.playerSay(EASY.BUS);
     ctx.sfx('open');
@@ -841,9 +842,9 @@ async function readBoard(ctx: ScriptContext): Promise<void> {
 const c2 = (s: GameState) => on(s, 'c2Started');
 /** Chapter 2, while the class still crowds the door. */
 const classAtDoor = (s: GameState) => c2(s) && !on(s, 'classQuiet');
-/** Staging (never saved, false on every entry, like `stage`): classLeaves
- *  sets it together with classQuiet; the fish stay in the mug until Wanda's
- *  "Plop! Plop!". */
+/** Staging (never saved; set again on every entry from the flags): from
+ *  classQuiet until Wanda's "Plop! Plop!" (wandaJoined), the fish stay in
+ *  the mug. */
 let fishStaged = false;
 /** Staging, like `fishStaged`: in classLeaves the class along the back wall
  *  stays until it has followed Grandma out. */
@@ -909,12 +910,26 @@ export async function startChapter2(ctx: ScriptContext): Promise<void> {
   await opening(ctx);
 }
 
-/** The opening (spec §1.4, about 20 s): it sets no flags. */
+/** The player's turn in the opening (c2.ts giveTurn): Grandma's "Kit, help
+ *  me!" hands over control, and Kit's plan for the attic (openingRest, its
+ *  once key) plays after the player's next click, or after TURN_MS without
+ *  one. Turns aren't saved: a reload before the rest gives it again
+ *  (onEnter). */
+const OPENING_TURN = 'c2Opening';
+
+/** The opening (spec §1.4), up to the player's turn: it sets no flags. */
 async function opening(ctx: ScriptContext): Promise<void> {
   await classSay(ctx, t('ELEPHANT! ELEPHANT! ELEPHANT!', 'ELEFANT! ELEFANT! ELEFANT!'));
   faceTo(ctx, 'player', 'grandma');
   faceTo(ctx, 'grandma', 'player');
   await ctx.say('grandma', t('Twenty-five children and no teacher! Kit, help me!', 'Fünfundzwanzig Kinder und keine Lehrerin! Kit, hilf mir!'));
+  giveTurn(ctx, OPENING_TURN);
+}
+
+/** The opening after the player's turn: Kit's plan for the attic. The click
+ *  in the turn may have picked up the pointer already (the hint follows). */
+async function openingRest(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('classQuiet')) return;
   await ctx.playerSay(t("Grandpa's capsule is in our attic. But my room IS the attic!", 'Opas Kapsel ist auf unserem Dachboden. Aber mein Zimmer IST der Dachboden!'));
   faceTo(ctx, 'wanda', 'player');
   await ctx.say('wanda', t('Is there an attic over your attic?', 'Gibt es einen Dachboden über deinem Dachboden?'));
@@ -922,7 +937,7 @@ async function opening(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t("Yes! There's a little door in my ceiling. Grandpa's old things are up there!", 'Ja! In meiner Zimmerdecke ist eine kleine Tür. Da oben sind Opas alte Sachen!'));
   ctx.face('player', 'left');
   await ctx.playerSay(t('But the class is in front of the door.', 'Aber die Klasse steht vor der Tür.'));
-  await easy(ctx, EASY.CL1_OPEN);
+  await easy(ctx, ctx.flag('pointerTaken') ? EASY.CL2 : EASY.CL1_OPEN);
 }
 
 /** Talk to the class (at the door or along the back wall). */
@@ -1058,8 +1073,10 @@ const WANDA_TURN = 'wandaJoins';
  *  movement runs under the lines, the class's cheer under Grandma's next
  *  line. Then the player has a turn in the empty classroom before Wanda puts
  *  the fish back and comes along (`wandaJoins`, from the room's ambient, or
- *  first thing at the door): in one piece the two would run about 90 s
- *  without a click at the learners' reading pace (spec §9.7.8). */
+ *  at once on a click on her or on the door): in one piece the two would run
+ *  about 90 s without a click at the learners' reading pace (spec §9.7.8).
+ *  A reload in the turn gives it again (`onEnter`: classQuiet without
+ *  wandaJoined). */
 async function classLeaves(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('classQuiet');
   fishStaged = true;
@@ -1100,8 +1117,10 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
 /** Wanda puts the fish back and comes along (spec §5.2, the end of the
  *  class's exit): the vase's water into the tank, then the fish from the
  *  mug, her mouse, "Can I come with you, Kit?". The fish stay in the mug
- *  (`fishStaged`) until her "Plop! Plop!". */
+ *  (`fishStaged`) until her "Plop! Plop!". Sets `wandaJoined` first, so an
+ *  Esc or a door click never plays it twice. */
 async function wandaJoins(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('wandaJoined');
   faceTo(ctx, 'wanda', 'player');
   await sayWalking(ctx, 'wanda', t('Wait! Fish and Chips!', 'Moment! Fish und Chips!'), P(156, 398));
   ctx.face('wanda', 'up');
@@ -1221,7 +1240,17 @@ const C2_HOTSPOTS: HotspotDef[] = [
       },
     },
   },
-  wandaHotspot(),
+  // In the player's turn after the class has gone, Talk to Wanda is her
+  // part at once: she has not joined Kit (nor named her mouse) yet.
+  wandaHotspot({
+    on: {
+      talkto: async (ctx) => {
+        if (!ctx.flag('classQuiet') || ctx.flag('wandaJoined')) return talkToWanda(ctx);
+        closeTurn(WANDA_TURN);
+        await wandaJoins(ctx);
+      },
+    },
+  }),
 ];
 
 /** The pointer (spec §3): Mrs Twigg's, from under her desk. */
@@ -1685,15 +1714,22 @@ const room: RoomDef = {
 
   actors: ACTORS,
 
+  onExit: async () => dropTurn(),
   async onEnter(ctx) {
+    const s = ctx.state;
     stage = 0;
-    fishStaged = false;
+    // Turns aren't saved: back in the turn after the class has gone (a
+    // reload), the fish wait in the mug and the turn is given again.
+    fishStaged = c2(s) && on(s, 'classQuiet') && !on(s, 'wandaJoined');
     closeTurn(WANDA_TURN);
+    closeTurn(OPENING_TURN);
     kidsStaged = false;
     classTalks = 0;
     placeActors(ctx);
     await ctx.repaint();
-    const s = ctx.state;
+    if (fishStaged) giveTurn(ctx, WANDA_TURN);
+    // The same for the opening's turn (a reload before Kit's plan).
+    else if (classAtDoor(s) && !on(s, 'once:c2Opening')) giveTurn(ctx, OPENING_TURN);
     if (!on(s, 'lateSaid')) return arrival(ctx);
     if (on(s, 'talkDone') && !on(s, 'chapterDone')) return finale(ctx);
     if (on(s, 'peanutBig') && !on(s, 'talkDone')) return runTalk(ctx, true);
@@ -1708,7 +1744,7 @@ const room: RoomDef = {
       // Wanda and the fish after the player's turn (classLeaves hands it over).
       every: [200, 200],
       run: async (ctx) => {
-        if (turnTaken(ctx, WANDA_TURN)) await ctx.cutscene((c) => wandaJoins(c));
+        if (turnTaken(ctx, WANDA_TURN) && !ctx.flag('wandaJoined')) await ctx.cutscene((c) => wandaJoins(c));
       },
     },
     {
@@ -1719,6 +1755,16 @@ const room: RoomDef = {
       every: [200, 200],
       run: async (ctx) => {
         if (!ctx.busy && ctx.flag('chapterDone') && !ctx.flag('c2Started')) await ctx.cutscene((c) => startChapter2(c));
+      },
+    },
+    {
+      // The opening's rest after the player's turn (startChapter2 hands it over).
+      every: [200, 200],
+      run: async (ctx) => {
+        if (!turnTaken(ctx, OPENING_TURN)) return;
+        await ctx.cutscene(async (c) => {
+          await c.once('c2Opening', openingRest);
+        });
       },
     },
     {
@@ -1839,7 +1885,9 @@ export const CLASSROOM: RoomModule = {
     // (the finale runs on into chapter 2, so its intros are all still to come, as in a real game)
     devScene('classroom-finale', 'Classroom · the finale', 'classroom', 'door', { ...BIG, boardFacts: 7, talkDone: true, ...C2_FRESH }, ['phone', 'peanuts']),
     devScene('classroom-end', 'Classroom · to be continued', 'classroom', 'door', { ...BIG, boardFacts: 7, talkDone: true, chapterDone: true, ...C2_FRESH }, I1),
-    devScene('c2-classroom', 'Ch2 · class at the door', 'classroom', 'door', { ...C2, ...C2_FRESH }, I1),
-    devScene('c2-classroom-pointer', 'Ch2 · pointer in hand', 'classroom', 'door', { ...C2, pointerTaken: true, ...C2_FRESH }, I2),
+    devScene('c2-classroom', 'Ch2 · class at the door', 'classroom', 'door', { ...C2, ...C2_FRESH, 'once:c2Opening': true }, I1),
+    devScene('c2-classroom-pointer', 'Ch2 · pointer in hand', 'classroom', 'door', { ...C2, pointerTaken: true, ...C2_FRESH, 'once:c2Opening': true }, I2),
+    // The player's turn after the class has gone: Wanda and the fish still to come.
+    devScene('c2-classroom-quiet', 'Ch2 · the class has gone', 'classroom', 'door', { ...C2, pointerTaken: true, classQuiet: true, ...C2_FRESH, 'once:c2Opening': true }, I2),
   ],
 };

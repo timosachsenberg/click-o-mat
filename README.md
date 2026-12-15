@@ -1667,7 +1667,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (28 suites in
+The engine ships with an end-to-end Playwright harness (29 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -1679,16 +1679,26 @@ screen's New Game/Continue, the developer scene picker (`verify-dev`), and the
 English game (`verify-english`: the German help, every dev scene and the whole
 first chapter — the slowest suite, about 9 minutes) and its second chapter
 (`verify-chapter2`: the handover from chapter 1, every chapter-2 dev scene, the
-chapter played through with the German help on, the phone in every room and how
-long the long scenes take; about 6 minutes, its parts side by side in six tabs).
+chapter played through with the German help on, the phone in every room, the
+player's turns and how long the long scenes take; its parts side by side in
+eight tabs).
 The design asks for every stretch without a click to stay under 60 s at the
-normal text speed. At the English game's reading pace (`readingPace: 3`) the
-long scenes are cut to fit, and three are split by a turn for the player: the
-skating club's arrival at the canal, Wanda joining Kit in the classroom and
-the evening sting start only after the player's next click has played out
-(or after six seconds without one). `verify-chapter2` measures every stretch
-on the game clock, from the click to the moment the player has control again,
-and fails it at 60 s.
+normal text speed, German help off. At the English game's reading pace
+(`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
+for the player: the rest of chapter 2's opening, Wanda joining Kit in the
+classroom (a click on the door or on her in that turn plays her part first),
+Mrs Twigg seen from Mum's bus at the market, the skating club's arrival at the
+canal and the evening sting start only after the player's next click has
+played out, or after six seconds without one. A sentence half built (a verb or
+an item chosen) holds the rest back for up to 18 s, the options menu stops the
+clock, a click whose own scene kept the player watching for more than six
+seconds is followed by a fresh turn, and a reload in the turn gives it again.
+`verify-chapter2` measures the long stretches (its `TIMING` table: the
+handover, the arrivals at the market and the canal, every scene split by a turn
+and the long puzzle scenes) on the game clock, from the click to the moment the
+player has control again, and fails any at 60 s; its turn jobs check the rules
+above. With the German help on, lines stay up longer for the German under
+them, and the long stretches take about one and a half times as long.
 
 ```bash
 npm i                                  # playwright is a devDependency
