@@ -224,8 +224,12 @@ export class UIScene extends Phaser.Scene {
         .setOrigin(0)
         .setStrokeStyle(2, 0x4a4370)
         .setInteractive({ useHandCursor: true });
+      // In the room's corner: during a scene or a dialog a click on it skips
+      // the showing line, like one on the room around it.
       frame.on('pointerdown', () => {
-        if (engine.busy || engine.dialogMode || engine.menuOpen) return;
+        if (engine.menuOpen) return;
+        if (engine.busy || engine.dialogMode) return this.skipLine();
+        if (!engine.clickMayAct) return;
         void engine.switchTo(id);
       });
       this.partyBar.add(frame);
@@ -819,9 +823,12 @@ export class UIScene extends Phaser.Scene {
    *  click on a verb or an inventory slot does then (UIScene's buttons
    *  swallow the click, so the room never sees it). The keys ('.', Space)
    *  skip lines while the player has control too — background chatter — as
-   *  they never walk or act. */
+   *  they never walk or act. Neither skips a line that has only just
+   *  appeared (engine.clickSkipLine: a double-click, a key pressed twice);
+   *  and a click right after a line went doesn't act (engine.clickMayAct:
+   *  the verbs, the slots, the portraits, the choices). */
   private skipLine(fromKey = false): void {
-    if (!engine.menuOpen && (engine.canSkipLine || fromKey)) engine.events.emit('skipLine');
+    if (!engine.menuOpen && (engine.canSkipLine || fromKey)) engine.clickSkipLine();
   }
 
   private toggleDifficulty(): void {
@@ -877,6 +884,7 @@ export class UIScene extends Phaser.Scene {
       t.on('pointerdown', () => {
         if (engine.menuOpen) return;
         if (engine.busy || engine.dialogMode) return this.skipLine();
+        if (!engine.clickMayAct) return;
         engine.setVerb(engine.selectedVerb === verb ? null : verb);
       });
       this.verbTexts.set(verb, t);
@@ -977,6 +985,7 @@ export class UIScene extends Phaser.Scene {
   private onSlotClick(slotIndex: number, pointer?: Phaser.Input.Pointer): void {
     if (engine.menuOpen) return;
     if (engine.busy || engine.dialogMode) return this.skipLine();
+    if (!engine.clickMayAct) return;
     const itemId = this.invSlots[slotIndex].itemId;
     if (!itemId) return;
     const item = engine.items[itemId];
@@ -1047,6 +1056,10 @@ export class UIScene extends Phaser.Scene {
     this.choiceContainer.setVisible(true);
     engine.choicesShowing = true;
     engine.skipping = false; // a fast-forward always stops at a choice
+    // Not picked by a click this soon, however they came up (a line skipped
+    // or timed out, a choice without a line): it was meant for what was
+    // there before, or is the second of a double-click (engine.clickMayAct).
+    engine.guardClicks();
 
     const GAP = 5;
     /** How far a choice's translation tucks up under it (into the line's
@@ -1061,6 +1074,18 @@ export class UIScene extends Phaser.Scene {
 
       const pick = (index: number) => {
         if (!this.choiceResolve || engine.menuOpen) return;
+        // Not within 0.3 s of the choices coming up (engine.clickMayAct): a
+        // click then would pick one nobody has read. Such a click starts
+        // that wait anew, so a burst of clicks (skipping the lines before)
+        // picks nothing until it pauses.
+        if (!engine.clickMayAct) {
+          engine.guardClicks();
+          return;
+        }
+        // Nor does a second click right after the pick act on what comes
+        // up under the pointer (the verbs, once a choice ends the dialog
+        // without a line).
+        engine.guardClicks();
         const r = this.choiceResolve;
         this.choiceResolve = null;
         engine.choicesShowing = false;

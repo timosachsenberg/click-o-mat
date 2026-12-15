@@ -597,12 +597,13 @@ export class RoomScene extends Phaser.Scene {
     if (pointer.y >= ROOM_H) {
       // UI band: its buttons are UIScene's. A click on its bare parts (all
       // of it while a dialog line plays) skips the showing line, like one on
-      // the room — a line waiting for a click must never be stuck.
-      if (engine.canSkipLine) engine.events.emit('skipLine');
+      // the room — a line waiting for a click must never be stuck. (Not one
+      // that has only just appeared: engine.clickSkipLine.)
+      if (engine.canSkipLine) engine.clickSkipLine();
       return;
     }
     if (engine.dialogMode) {
-      engine.events.emit('skipLine');
+      engine.clickSkipLine();
       return;
     }
     // Double-click while the player is auto-walking: break into a run
@@ -619,15 +620,21 @@ export class RoomScene extends Phaser.Scene {
       return;
     }
 
+    if (engine.busy && !engine.interruptible) {
+      // Skip the showing line — unless it has only just appeared (the
+      // second click of a double-click): the click is used up either way.
+      engine.clickSkipLine();
+      return;
+    }
+    // A click right after a scene's last line went (skipped by the first of
+    // two quick clicks, or by itself a moment before a click meant for it)
+    // is used up too: it would walk off or act in the room the scene's end
+    // has only just handed back (engine.clickMayAct).
+    if (!engine.clickMayAct) return;
     if (engine.busy) {
-      if (engine.interruptible) {
-        // Cancel the auto-walk phase of the current interaction...
-        this.player?.stop();
-        engine.interruptible = false;
-      } else {
-        engine.events.emit('skipLine');
-        return;
-      }
+      // Cancel the auto-walk phase of the current interaction...
+      this.player?.stop();
+      engine.interruptible = false;
     }
 
     // Screen → world: in scrolling rooms the camera offsets everything.

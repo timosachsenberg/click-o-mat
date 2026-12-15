@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle } from './helpers.mjs';
+import { makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!" — the English adventure for beginners: the title-screen
 // picker (SPIEL · ENGLISH · DEMO), the English UI, the German help (the DE
@@ -134,19 +134,20 @@ await page.keyboard.press('g');
 await page.waitForTimeout(300);
 
 // --- reading pace: lines stay up three times as long for learners ----------
-// The engine's formula (Engine.lineTime), with GameContent.readingPace. The
-// times are read off the line's own timers: the game clock that runs them
-// smooths its frame times, so a stopwatch on a loaded machine is off by more
-// than the margins here.
+// The engine's formula (Engine.lineTime), with GameContent.readingPace: the
+// English stretched by the pace, the German under it (the children's own
+// language) and the floors by its square root. The times are read off the
+// line's own timers: the game clock that runs them smooths its frame times,
+// so a stopwatch on a loaded machine is off by more than the margins here.
 const lineMs = (text, gloss, speed, pace) => {
-  const len = text.length + (gloss ? gloss.length * 0.8 : 0);
-  const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * Math.sqrt(pace), len * 55 * pace));
+  const len = text.length * pace + (gloss ? gloss.length * 0.8 * Math.sqrt(pace) : 0);
+  const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * Math.sqrt(pace), len * 55));
   return Math.max(600 * Math.sqrt(pace), byLength * (1.75 - 1.5 * speed));
 };
 check('the English game reads at pace 3', await ev(() => window.__engine.readingPace === 3));
 const kitLine = () => ev(() => {
   const a = window.__engine.roomScene.actors.get(window.__engine.state.activeChar);
-  return { text: a.speech?.text ?? null, pose: a.pose, cue: a.holdCue ? +a.holdCue.alpha.toFixed(2) : null, line: a.speechTimer?.delay ?? null, talk: a.talkTimer?.delay ?? null };
+  return { text: a.speech?.text ?? null, pose: a.pose, cue: a.holdCue ? +a.holdCue.alpha.toFixed(2) : null, cueColor: a.holdCue?.style.color ?? null, talkColor: a.def.talkColor, line: a.speechTimer?.delay ?? null, talk: a.talkTimer?.delay ?? null };
 });
 // (Texts the game translates when it loads — look-at lines — so the German is known.)
 for (const [text, glossOn] of [['Ducks.', false], ['A pigeon. Coo, coo!', false], ['A pigeon. Coo, coo!', true]]) {
@@ -160,10 +161,12 @@ for (const [text, glossOn] of [['Ducks.', false], ['A pigeon. Coo, coo!', false]
     `(${Math.round(got.line)} ms, expected ${Math.round(want)}; pace 1 would be ${Math.round(lineMs(text, gloss, speed, 1))})`);
   check('… while the mouth moves only as long as at pace 1, without the German', Math.abs(got.talk - lineMs(text, null, speed, 1)) < 1, `(${Math.round(got.talk)} ms)`);
   if (glossOn) {
-    // Once said, the speaker is quiet and a steady ▼ says a click goes on.
+    // Once said, the speaker is quiet and a steady ▼ says a click goes on:
+    // nearly opaque (outline and all, for busy backgrounds), in a duller
+    // shade of Kit's colour than the blinking one at the click stop.
     await wait(got.talk + 400);
     const said = await kitLine();
-    check('… after it, Kit is idle, the line still up, a still ▼ beside it', said.text === text && said.pose === 'idle' && said.cue === 0.6, JSON.stringify(said));
+    check('… after it, Kit is idle, the line still up, a still ▼ beside it', said.text === text && said.pose === 'idle' && said.cue === 0.9 && said.cueColor !== said.talkColor, JSON.stringify(said));
     await page.screenshot({ path: `${SHOT}/english-pace-cue.png` });
   }
   await ev(() => window.__engine.events.emit('skipLine'));
@@ -220,6 +223,27 @@ const keptEarly = await cardUp();
 await click(480, 200);
 const cardGone = await until(async () => !(await cardUp()) && !(await ev(() => window.__engine.busy)), 2500, 100);
 check('a click ends a timed title card early (but not in its first half second)', keptEarly && cardGone);
+// Up longer than the script asked (600 ms here), the card shows a blinking ▼
+// under it from then on, in its colour; it goes with the card.
+const cardCue = () => ev(() => {
+  const objs = window.__engine.roomScene.children.list.filter((o) => o.type === 'Text' && o.active);
+  const card = objs.find((o) => o.style?.fontSize === '52px');
+  const cue = objs.find((o) => o.text === '▼' && o.style?.fontSize === '26px');
+  return cue ? { x: Math.round(cue.x), below: !!card && cue.y > card.y, color: cue.style.color, alpha: +cue.alpha.toFixed(2) } : null;
+});
+await ev(() => { void window.__engine.runScript(async (ctx) => { await ctx.showTitle('Ducks.', 600); }, ''); });
+await wait(300);
+const cueBefore = await cardCue();
+await wait(600);
+const cueAfter = await cardCue();
+await page.screenshot({ path: `${SHOT}/english-title-cue.png` });
+check('a title card up past its scripted time shows a ▼ under it, in its colour', cueBefore === null && cueAfter?.x === 480 && cueAfter.below && cueAfter.color === '#ffe066', JSON.stringify({ cueBefore, cueAfter }));
+const blinks = new Set();
+for (let i = 0; i < 8; i++) { blinks.add((await cardCue())?.alpha); await wait(150); }
+check('… blinking', blinks.has(1) && blinks.has(0.4), JSON.stringify([...blinks]));
+await click(480, 200);
+const cueGone = await until(async () => !(await cardUp()) && (await cardCue()) === null && !(await ev(() => window.__engine.busy)), 2500, 100);
+check('… and it goes with the card', cueGone);
 check('a title card stays at least as long as its text takes to read', await ev(() => window.__engine.lineTime('JUST ADD WATER!\nChapter 1: A Very Small Problem', 'Kapitel 1: Ein sehr kleines Problem') > 3400 * 3));
 
 await open(withGame('english'));
@@ -266,6 +290,32 @@ for (const s of scenes) {
   inDialog = await ev(() => window.__engine.dialogMode);
   check(`dev scene ${s.id}`, ok !== false && (await room()) === s.room && errors.length === before, errors.slice(before).join(' | '));
 }
+
+// Kit's phone call in the finale: 'phone' with its talking variant
+// 'phonetalk' (ctx.animate's `talk`) — her mouth moves while she says her
+// line and stops once it is said (the pace-1 time), also while the line
+// waits for a click at the text speed's left stop.
+await open(withGame('english', { dev: 'classroom-end' }));
+await click(480, 300);
+await until(() => ev(() => window.__engine.state.currentRoom === 'classroom'), 15000);
+await settleAll();
+await ev(() => window.__engine.setTextSpeed(0));
+const kitAnim = () => ev(() => {
+  const a = window.__engine.roomScene.actors.get(window.__engine.state.activeChar);
+  return { anim: a.sprite.anims.currentAnim?.key ?? null, text: a.speech?.text ?? null };
+});
+await ev(() => { void window.__engine.runScript(async (ctx) => { await ctx.animate('player', 'phone', { talk: 'phonetalk' }); await ctx.playerSay('Hello?'); await ctx.animate('player', null); }, ''); });
+await wait(200);
+const onPhoneTalking = await kitAnim();
+await wait((await ev(() => window.__engine.lineTime('Hello?', null, 1))) + 400);
+const onPhoneSaid = await kitAnim();
+await page.screenshot({ path: `${SHOT}/english-phone-said.png` });
+check('on the phone, Kit talks while she says her line', /-phonetalk-/.test(onPhoneTalking.anim) && onPhoneTalking.text === 'Hello?', JSON.stringify(onPhoneTalking));
+check('… and listens once it is said, while the line waits for a click', /-phone-/.test(onPhoneSaid.anim) && onPhoneSaid.text === 'Hello?', JSON.stringify(onPhoneSaid));
+await ev(() => window.__engine.events.emit('skipLine'));
+await settleAll();
+check('… and is back to normal posing after the call', !/-phone/.test((await kitAnim()).anim));
+await ev(() => window.__engine.setTextSpeed(0.35));
 
 // --- the whole chapter, with German help on ----------------------------------
 // A NEW game from the title screen, played to "TO BE CONTINUED…" through the
@@ -480,14 +530,51 @@ const takeInHand = async (verbId, id) => {
   }
   throw new Error(`could not take ${id} in hand (${verbId})`);
 };
+/** Why spot(id) finds no point: the hotspot missing or hidden, or what the
+ *  room's hit test finds over it instead (and where the characters are). */
+const whyNoSpot = (id) => ev((id) => {
+  const e = window.__engine, rs = e.roomScene;
+  const hs = rs.roomDef.hotspots.find((h) => h.id === id);
+  if (!hs) return 'not in this room';
+  if (hs.visible && !hs.visible(e.state)) return 'hidden (its visible() is false)';
+  let box;
+  if (hs.actor) {
+    const a = rs.actors.get(hs.actor);
+    if (!a) return `its actor ${hs.actor} isn't here`;
+    const b = a.sprite.getBounds();
+    box = { x: b.x, y: b.y, w: b.width, h: b.height };
+  } else if (hs.rect) box = hs.rect;
+  else if (hs.polygon) {
+    const xs = hs.polygon.map((p) => p.x), ys = hs.polygon.map((p) => p.y);
+    box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  } else return 'it has no shape';
+  const hits = {};
+  for (let y = box.y + 1; y < box.y + box.h; y += 3) {
+    for (let x = box.x + 1; x < box.x + box.w; x += 3) {
+      const k = rs.hotspotAt({ x, y })?.id ?? 'nothing';
+      hits[k] = (hits[k] ?? 0) + 1;
+    }
+  }
+  const actors = [...rs.actors.values()].filter((a) => a.sprite.visible && a.x > -100).map((a) => `${a.def.id}@${Math.round(a.x)},${Math.round(a.y)}`);
+  return `the hit test over its box finds ${JSON.stringify(hits)}; characters: ${actors.join(' ')}`;
+}, id);
+/** spot(id), waiting up to 5 s for it (and, with `onScreen`, for it on
+ *  screen): a character skating past can stand in front of a small hotspot
+ *  for a moment — longer when a scene stops her there (Grandma's loop past
+ *  the oven's slit after the kitchen's intro). */
+const spotSoon = async (id, onScreen = false) => {
+  let p = null;
+  await until(async () => { p = await spot(id); return !!p && (!onScreen || p.onScreen); }, 5000, 150);
+  return p;
+};
 /** A verb, an item in hand or nothing, then a click on a hotspot. */
 const onHotspot = async (id, before, label) => {
-  const p0 = await spot(id);
-  if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label})`);
+  const p0 = await spotSoon(id);
+  if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label}): ${await whyNoSpot(id)}`);
   if (!p0.onScreen) await bringOnScreen(p0.x);
   await clickRoom(async () => {
-    const p = await spot(id);
-    if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label})`);
+    const p = await spotSoon(id, true);
+    if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label}): ${p ? `its best point is at ${Math.round(p.x)},${Math.round(p.y)}` : await whyNoSpot(id)}`);
     return p;
   }, label, before);
 };
@@ -545,6 +632,7 @@ const pick = async (text) => {
   await ev(() => window.__engine.uiScene.choiceContainer.list.forEach((o) => (o.__picked = true)));
   const gone = () => ev(() => !window.__engine.choicesShowing || !window.__engine.uiScene.choiceContainer.list.some((o) => o.__picked && o.visible));
   for (let k = 0; k < 3 && !(await gone()); k++) {
+    await untilClickMayAct(page); // (choices take no click in their first 0.3 s)
     await click(c.x, c.y);
     await until(gone, 2500, 100);
   }

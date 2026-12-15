@@ -22,8 +22,25 @@ export const skipLine = (page) => page.evaluate(() => {
 });
 
 /**
+ * Wait until a real click would act (engine.clickMayAct): dialog choices
+ * take no click in their first 0.3 s, nor does anything in the 0.3 s after
+ * a scene's or a dialog's line went by itself or a choice was picked — such
+ * a click is used up, as one meant for what was there before. Call it before
+ * a real click on choices that have just come up (a player reads them
+ * first). Returns false if it waited `timeout` ms in vain.
+ */
+export async function untilClickMayAct(page, timeout = 3000) {
+  for (let waited = 0; waited < timeout; waited += 50) {
+    if (await page.evaluate(() => window.__engine.clickMayAct)) return true;
+    await page.waitForTimeout(50);
+  }
+  return false;
+}
+
+/**
  * Build a suite's `settle()`: wait until the running interaction, cutscene or
- * dialog has finished, skipping speech lines on the way (see `skipLine`).
+ * dialog has finished, skipping speech lines on the way (see `skipLine`), and
+ * a real click would act again (see `untilClickMayAct`).
  * Throws when nothing settles in time.
  *
  *   const settle = makeSettle(page);
@@ -46,7 +63,7 @@ export function makeSettle(page, { stopAtChoices = false, interval = 250, timeou
       st = await page.evaluate((stopAtChoices) => {
         const e = window.__engine;
         const st = { busy: e.busy, interruptible: e.interruptible, dialog: e.dialogMode, choices: e.choicesShowing, room: e.state.currentRoom };
-        const settled = (!st.busy && !st.dialog) || (stopAtChoices && st.choices);
+        const settled = ((!st.busy && !st.dialog) || (stopAtChoices && st.choices)) && e.clickMayAct;
         if (!settled && st.busy && !st.interruptible) e.events.emit('skipLine');
         return { ...st, settled };
       }, stopAtChoices);

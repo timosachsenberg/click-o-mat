@@ -111,7 +111,7 @@ Phaser's own WebGL-first detection.
 | Reveal hotspots | Hold **Tab** — name labels over everything interactive on screen |
 | Use / combine items | **Click an inventory item** to arm it, then click a hotspot ("Use X with…") or another item (combine); **right-click an item** to look at it; **mouse wheel** pages the inventory |
 | Choose a dialog line | **Click** the line; long menus paginate (**"▾ More choices"** or mouse wheel) |
-| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line) |
+| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line, and a click or key in a line's first 0.3 s doesn't skip it, so a double-click skips one line — and a click within 0.3 s of a line going, skipped or timed out, doesn't act, nor does one in dialog choices' first 0.3 s or right after a pick, so it can't pick a choice or walk off unseen) |
 | Text waits for a click | Drag the **text speed** slider all the way left, onto its **▼** stop: a scene's lines stay up until skipped, a **▼** blinks beside them |
 | Quick save / load | **F5** / **F9** (the QUICK slot) |
 | Save slots | **⚙ options menu**: 4 slots showing room + time; Save/Load/✕ per slot, with inline confirmation before overwriting or deleting |
@@ -316,11 +316,13 @@ and, once Kit has seen the canal, the school.
 - **Easy mode** (options ⚙, the row *Hints · Tipps*): Kit says much more clearly
   what to do next.
 - **Time to read:** lines stay up about three times as long as in the other
-  games (about five letters a second at the default text speed, three and a
-  half at the slowest). Once a character has said a line, a dim **▼** beside
-  it shows that a click goes on. With the *Text speed* slider all the way
-  left (options ⚙, its **▼** stop, labelled *Text: click*) a scene's lines
-  wait until the player clicks.
+  games (about five letters a second at the default text speed, a bit over
+  three and a half at the slowest; the German under a line gets less extra
+  time, it is the children's own language). Once a character has said a line, a steady
+  **▼** beside it shows that a click goes on (a timed title card shows a
+  blinking one once its scripted time is over). With the *Text speed* slider
+  all the way left (options ⚙, its **▼** stop, labelled *Text: click*) a
+  scene's lines wait until the player clicks.
 - The English stays close to a first school year: short sentences, mostly the
   simple present and the words and phrases of the class's vocabulary list
   (`src/english/vocabulary.md`). New words (many from primary school, or shown
@@ -884,36 +886,53 @@ export const CONTENT: GameContent = {
   keeps its normal-mode lines subtle.
 - **Reading pace.** `readingPace` (default 1) makes a game's texts stay up
   longer for players who read slowly: speech lines `readingPace` times as long
-  per character, with the caps for long lines stretched alike and the floor
-  for very short ones by its square root (a "Hi!" needs to be found more than
-  read); the text speed slider still works on top (`engine.lineTime(text,
-  gloss)` gives a line's time). The speaker's mouth keeps the engine's own
-  timing (pace 1, without the translation), and once the line is said a dim
-  **▼** beside it shows that a click goes on. Toasts stay up `readingPace`
+  per character, with the caps for long lines stretched alike; the time for
+  the line's translation (glosses on: the player's own language, read faster)
+  and the floor for very short lines only by its square root (a "Hi!" needs
+  to be found more than read); the text speed slider still works on top
+  (`engine.lineTime(text, gloss)` gives a line's time). The speaker's mouth
+  keeps the engine's own timing (pace 1, without the translation), and once
+  the line is said a steady **▼** beside it (in a duller shade of the
+  speaker's colour) shows that a click goes on. Toasts stay up `readingPace`
   times as long (`engine.readingTime(ms)`); a timed title card
-  (`ctx.showTitle(text, ms)`) at least as long as its text takes to read. The
+  (`ctx.showTitle(text, ms)`) at least as long as its text takes to read,
+  with a blinking **▼** under it once its scripted `ms` is over. The
   English game sets 3 (about 5 letters a second at the default text speed,
-  3.5 at the slowest timed one); the demo and the adventure keep 1.
+  3.65 at the slowest timed one); the demo and the adventure keep 1.
 - **Text waits for a click.** The text speed slider's left stop, in every
   game: a speed below 6% of its track snaps to 0, which means "text waits for
-  a click" (`engine.holdLines`; global and remembered, like the text speed —
-  a text speed of 0 saved before, the slider dragged all the way left, now
-  means this stop). A **▼** marks the stop left of the track and blinks while
-  it is set, the slider's label changes (`UIStrings.textSpeedHold`), and
-  entering or leaving it shows a toast (`UIStrings.holdToast`). At the stop,
-  a line said while the player can't act — during a scene or a dialog, the
-  very times a click skips a line (`engine.canSkipLine`) — stays up until it
-  is skipped: a click on the room or the UI band, **.** or Space, or Esc's
-  fast-forward (in a scene; in a dialog, Esc doesn't skip, a click or **.** /
-  Space does). Once the line is said the speaker stops talking and a small
-  **▼** blinks beside it (or its translation). Lines said while the player
-  has control (a line during the walk to a hotspot) and an ambient's lines
-  keep their timer — that of the slowest timed speed, the one at 6% — and a
-  waiting line whose scene ended without it goes at once. Moving the slider
-  re-times the lines on screen at once, also while it is dragged: a line
-  still running gets its time at the new speed, less what it has been up; a
-  line waiting at the stop, when the slider leaves it, its full time at the
-  new speed from then on.
+  a click" (`engine.holdLines`; global and remembered under a key of its own,
+  `pnc-text-hold` — only a stop chosen with this slider means the stop: a text
+  speed of 0 saved by an older version, its slider dragged all the way left,
+  or one below 6% loads as the slowest timed speed). A **▼** marks the stop
+  left of the track and blinks while it is set, the slider's label changes
+  (`UIStrings.textSpeedHold`), and entering or leaving it shows a toast
+  (`UIStrings.holdToast`). At the stop, a line said while the player can't act
+  — during a scene or a dialog, the very times a click skips a line
+  (`engine.canSkipLine`) — stays up until it is skipped: a click on the room
+  (the party portraits in its corner too) or the UI band, **.** or Space, or
+  Esc's fast-forward (in a scene; in a dialog, Esc doesn't skip, a click or
+  **.** / Space does). A click or key within 0.3 s of a line appearing doesn't
+  skip it, but is used up (`engine.canClickSkip`): the second click of a
+  double-click would skip a line nobody has read. Nor does a click act — pick
+  a choice, select a verb or an item, switch characters, walk, use a hotspot
+  (`engine.clickMayAct`) — within 0.3 s of what it would act on coming up
+  (`engine.guardClicks`): a scene's or a dialog's line going, skipped by a
+  click or **.** / Space or timed out (a click meant for it, a moment late,
+  would act on the next choices or the room a scene's end hands back), dialog
+  choices appearing however they came (a choice without a line brings the next
+  ones at once), or a choice being picked (the second click of a double-click
+  would hit the verb under it once the dialog ends without a line). Such a
+  click is used up too; one refused on dialog choices starts the wait anew, so
+  a burst of clicks picks nothing until it pauses. Once the line is said the
+  speaker stops talking and a small **▼** blinks beside it (or its
+  translation). Lines said while the player has control (a line during the
+  walk to a hotspot) and an ambient's lines keep their timer — that of the
+  slowest timed speed, the one at 6% — and a waiting line whose scene ended
+  without it goes at once. Moving the slider re-times the lines on screen at
+  once, also while it is dragged: a line still running gets its time at the
+  new speed, less what it has been up; a line waiting at the stop, when the
+  slider leaves it, its full time at the new speed from then on.
 - **Translations for language learners (glosses).** A game written in the
   language to learn can give the player a translation into their own:
   `gloss: { lookup, button: 'DE' }`. The player switches it on with a button
@@ -1235,6 +1254,12 @@ await ctx.animate('cop', 'traffic', 3200);
 const disco = ctx.animate('cop', 'disco', 3600); // runs while others talk
 await ctx.playerSay('Und ein überraschend ehrgeiziger Discofinger.');
 await disco;
+
+// A scripted pose with a talking variant: the engine shows 'phonetalk' while
+// Kit says a line and 'phone' again once it is said (the English game).
+await ctx.animate('player', 'phone', { talk: 'phonetalk' });
+await ctx.playerSay('Hello?');
+await ctx.animate('player', null); // back to normal posing
 ```
 
 **The demo's toolkit.** `src/game/art/toon.ts` is a small, game-side helper
@@ -1388,7 +1413,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.playerSay(text)` / `ctx.say(actorId, text)` | Show a speech line (await to block until dismissed); it stays up by its length × `readingPace`, adjusted by the text speed — or, in a scene at the text speed's click stop, until skipped |
 | `ctx.walkTo(actorId, x, y)` | Walk an actor along the floor to a point |
 | `ctx.face(actorId, dir)` | Turn an actor (`'up'`/`'down'`/`'left'`/`'right'`) |
-| `ctx.animate(actorId, pose, ms?)` | Play a custom pose (a dance, …); with `ms`, hold it that long, then back to normal |
+| `ctx.animate(actorId, pose, ms?)` / `ctx.animate(actorId, pose, { ms?, talk? })` | Play a custom pose (a dance, …); with `ms`, hold it that long, then back to normal; `null` ends it. `talk`: the pose's talking variant — shown while the actor says a line, swapped back once the line is said (`ctx.animate('player', 'phone', { talk: 'phonetalk' })`, then plain `ctx.playerSay`) |
 | `ctx.place(actorId, x, y, facing?)` | Put an actor somewhere instantly (cutscene staging) |
 | `ctx.cutscene(script)` | Run a script with input locked — for timers/ambients that need a real cutscene |
 | `ctx.wait(ms)` | Pause |
@@ -1408,7 +1433,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself (after 1.8 s × `readingPace`) |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
-| `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long, or after the time its text takes to read if that is longer (await it to wait for that); a click ends it early |
+| `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long, or after the time its text takes to read if that is longer (await it to wait for that); a click ends it early, and past `ms` a blinking **▼** under it says so |
 
 ## Using PNG assets
 

@@ -581,11 +581,11 @@ async function phoneRings(ctx: ScriptContext): Promise<void> {
 }
 
 /** Kit speaks into her phone (the phone poses come with the room, see
- *  KIT_PHONE_CAST), then listens again. */
+ *  KIT_PHONE_CAST), then listens again: 'phone' with 'phonetalk' as its
+ *  talking variant, so the engine stops her mouth once the line is said. */
 async function intoPhone(ctx: ScriptContext, line: string): Promise<void> {
-  await ctx.animate('player', 'phonetalk');
+  await ctx.animate('player', 'phone', { talk: 'phonetalk' });
   await ctx.playerSay(line);
-  await ctx.animate('player', 'phone');
 }
 
 async function finale(ctx: ScriptContext): Promise<void> {

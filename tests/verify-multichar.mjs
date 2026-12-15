@@ -123,6 +123,33 @@ await settle();
 await page.waitForTimeout(500);
 check('switching back loads the other room too', (await sceneRoom()) === 'stairhall', `(scene=${await sceneRoom()})`);
 
+// --- the portraits sit in the room's corner: while a scene's line waits for
+// a click (the text speed's ▼ stop), a click on one skips the line like one
+// on the room around it, and switches nobody; a while later it switches.
+const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
+await page.evaluate(() => window.__engine.setTextSpeed(0)); // text waits for a click
+await page.evaluate(() => { void window.__engine.runScript('x'.repeat(10), ''); }); // a scene's line
+let lineWaits = false;
+for (let i = 0; i < 80 && !lineWaits; i++) {
+  await page.waitForTimeout(100);
+  lineWaits = await page.evaluate(() => window.__engine.roomScene.actors.get('norb')?.speechHeld === true);
+}
+await click(portrait(1).x, portrait(1).y);
+await page.waitForTimeout(500);
+const afterPortrait = await page.evaluate(() => ({
+  line: window.__engine.roomScene.actors.get('norb')?.speech?.text ?? null,
+  busy: window.__engine.busy,
+  active: window.__engine.state.activeChar,
+}));
+check('a click on a portrait skips a line waiting for a click, and switches nobody', lineWaits && !afterPortrait.line && !afterPortrait.busy && afterPortrait.active === 'norb',
+  JSON.stringify({ lineWaits, ...afterPortrait }));
+await page.evaluate(() => window.__engine.setTextSpeed(0.5));
+await page.waitForTimeout(400);
+await click(portrait(1).x, portrait(1).y);
+await settle();
+await page.waitForTimeout(500);
+check('… a click on it a moment later switches to her', (await S()).active === 'pia' && (await sceneRoom()) === 'mountain', `(scene=${await sceneRoom()})`);
+
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');
 if (errors.length) process.exitCode = 1;
 await browser.close();
