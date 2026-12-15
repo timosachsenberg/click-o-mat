@@ -684,7 +684,7 @@ async function firstArrival(ctx: ScriptContext): Promise<void> {
   ctx.face('wanda', 'left');
   await ctx.say('wanda', t('Mrs Twigg is on his head!', 'Frau Twigg sitzt auf seinem Kopf!'));
   ctx.face(kitId, 'left');
-  await ctx.playerSay(t('First: the capsule. Our house is over there! The green door!', 'Zuerst: die Kapsel. Unser Haus ist da drüben! Die grüne Tür!'));
+  await ctx.playerSay(t('The capsule is in our attic. Our house is over there! The green door!', 'Die Kapsel ist auf unserem Dachboden. Unser Haus ist da drüben! Die grüne Tür!'));
   kit.setAlpha(1);
   wanda.setAlpha(1);
   await ctx.followPlayer();
@@ -933,6 +933,18 @@ const C2_DIALOGS_MARKET: Record<string, DialogDef> = {
             },
           },
           {
+            text: t("You're the best statue in London!", 'Sie sind die beste Statue in London!'),
+            if: (s) => on(s, 'steveSadTold'),
+            script: async (ctx) => {
+              await ctx.say('statue', t('The BEST? … In LONDON?', 'Die BESTE? … In LONDON?'));
+              ctx.setFlag('steveHappy');
+              await ctx.repaint();
+              placeVoices(ctx);
+              await ctx.say('statue', t('(whispers) Thank you, Elephant Girl.', '(flüstert) Danke, Elefantenmädchen.'));
+            },
+            end: true,
+          },
+          {
             text: t("Five minutes? It's nine thirty!", 'Fünf Minuten? Es ist neun Uhr dreißig!'),
             if: (s) => !on(s, 'capsuleTraded'),
             script: statueWhispers("I know. I'm sad. Sad statues sit.", 'Ich weiß. Ich bin traurig. Traurige Statuen sitzen.'),
@@ -950,18 +962,6 @@ const C2_DIALOGS_MARKET: Record<string, DialogDef> = {
               await ctx.say('statue', t('(sobs) I KNOW!', '(schluchzt) ICH WEISS!'));
               await ctx.playerSay(t("Sorry! It's a joke. A bad joke.", 'Entschuldigung! Das ist ein Witz. Ein schlechter Witz.'));
             },
-          },
-          {
-            text: t("You're the best statue in London!", 'Sie sind die beste Statue in London!'),
-            if: (s) => on(s, 'steveSadTold'),
-            script: async (ctx) => {
-              await ctx.say('statue', t('The BEST? … In LONDON?', 'Die BESTE? … In LONDON?'));
-              ctx.setFlag('steveHappy');
-              await ctx.repaint();
-              placeVoices(ctx);
-              await ctx.say('statue', t('(whispers) Thank you, Elephant Girl.', '(flüstert) Danke, Elefantenmädchen.'));
-            },
-            end: true,
           },
           { text: t('Bye!', 'Tschüss!'), script: statueWhispers('(whispers) Bye!', '(flüstert) Tschüss!'), end: true },
         ],
@@ -1028,16 +1028,6 @@ const C2_DIALOGS_MARKET: Record<string, DialogDef> = {
       main: {
         choices: [
           {
-            text: t("Sorry! He's my elephant.", 'Entschuldigung! Er ist mein Elefant.'),
-            if: (s) => !on(s, 'stepsFree'),
-            script: bellowsSays('(quietly) Your elephant? … Well. He likes my peanuts. I like him.', '(leise) Dein Elefant? … Na ja. Er mag meine Erdnüsse. Ich mag ihn.'),
-          },
-          {
-            text: t('Why are you so quiet?', 'Warum sind Sie so leise?'),
-            if: (s) => !on(s, 'stepsFree'),
-            script: bellowsSays('(quietly) No peanuts, no shouting.', '(leise) Keine Erdnüsse, kein Rufen.'),
-          },
-          {
             text: t('Can you help me, please?', 'Können Sie mir bitte helfen?'),
             if: (s) => !on(s, 'bellowsAsked'),
             script: async (ctx) => {
@@ -1066,6 +1056,16 @@ const C2_DIALOGS_MARKET: Record<string, DialogDef> = {
               makeWayNext = true;
             },
             end: true,
+          },
+          {
+            text: t("Sorry! He's my elephant.", 'Entschuldigung! Er ist mein Elefant.'),
+            if: (s) => !on(s, 'stepsFree'),
+            script: bellowsSays('(quietly) Your elephant? … Well. He likes my peanuts. I like him.', '(leise) Dein Elefant? … Na ja. Er mag meine Erdnüsse. Ich mag ihn.'),
+          },
+          {
+            text: t('Why are you so quiet?', 'Warum sind Sie so leise?'),
+            if: (s) => !on(s, 'stepsFree'),
+            script: bellowsSays('(quietly) No peanuts, no shouting.', '(leise) Keine Erdnüsse, kein Geschrei.'),
           },
           {
             text: t('Why are you so loud?', 'Warum sind Sie so laut?'),

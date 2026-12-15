@@ -436,11 +436,14 @@ towpath steps**. Steps 1 and 2 in either order.
 2. **Phone the school**: "Can I speak to Grandma Plum, please?" — where? **"At
    the canal, next to the Underground station."** — why? **"There's an
    elephant in the canal."** Grandma's skating club arrives, with the class.
-3. **Ask Wanda "Can I have your mouse, please?"** and **show Number Seven to
-   Peanut**: TOOOOOT! He jumps out of the water onto a crate, and the club
-   makes a ring round him.
+3. **Ask Wanda "Can I have your mouse, please?"** (she offers once the club
+   is here or Mrs Twigg is down) and **show Number Seven to Peanut**:
+   TOOOOOT! He jumps out of the water onto a crate, and the club makes a ring
+   round him.
 4. **Use the capsule peanut on Peanut.** EAT THE PEANUT! … POP! POP! POP!
-   That evening, in the attic, one of Grandpa's other capsules finds the drip
+   HOORAY! — "Kit! Is that my pointer?"
+5. **Give Mrs Twigg her pointer.** Then Mum's bus, the group photo, and that
+   evening, in the attic, one of Grandpa's other capsules finds the drip
    bucket… The evening attic stays playable.
 
 </details>
@@ -990,6 +993,14 @@ export const DEV_SCENES: DevScene[] = [
   answers to "use X with" the same way (and vice versa). Without the option,
   "Use" + an item with its own `use` runs it immediately and use/give are
   strictly separate (the demo).
+- **Quiet UI in scenes.** With `blankSentenceInScenes: true`, the sentence
+  line is blank and no verb or item slot is lit while a scene runs that the
+  player only watches (`engine.busy`, but not the interruptible walk to a
+  hotspot): the command it showed ("Use pointer with Mrs Twigg") is being
+  carried out, and a click now only skips a line. The English game sets it,
+  so a child doesn't keep clicking through a long scene for a command that
+  seems to wait; without it the line keeps showing the last command (the
+  demo, the adventure).
 - **UI strings.** Everything the engine itself writes — verb labels, the
   sentence line (`useWith`/`giveTo`/`walkTo`), the fallback responses for
   unhandled verbs, toasts, the title menu, the options panel and save slots —
@@ -1664,11 +1675,15 @@ first chapter — the slowest suite, about 9 minutes) and its second chapter
 (`verify-chapter2`: the handover from chapter 1, every chapter-2 dev scene, the
 chapter played through with the German help on, the phone in every room and how
 long the long scenes take; about 6 minutes, its parts side by side in six tabs).
+The design asked for every long scene to stay under 60 s; at the English game's
+reading pace (`readingPace: 3`) several take longer, and `verify-chapter2`
+holds each to a regression bound a little above its measured time and prints
+a `WARN` for every scene over 60 s.
 
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~25 min)
+npm test                               # all suites (~35 min)
 node tests/run-all.mjs ink title       # just the suites matching those names
 ```
 

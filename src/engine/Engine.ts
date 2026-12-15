@@ -60,6 +60,12 @@ export interface GameContent {
    *  versa). Off by default: then "Use" + an item with its own `use` runs it
    *  at once, and use/give are strictly separate. */
   forgivingItems?: boolean;
+  /** Blank the sentence line, and light no verb or item slot, while a scene
+   *  runs that the player only watches (`busy`, but not the interruptible
+   *  walk to a hotspot): the command it showed is being carried out, and a
+   *  click now only skips a line. Off by default: the line keeps showing the
+   *  last command. */
+  blankSentenceInScenes?: boolean;
   /** Jump targets for the developer scene picker (`?dev` in the URL): rooms,
    *  and rooms in a particular story state. Omitted, the picker lists every
    *  room once. */
@@ -277,6 +283,7 @@ export class Engine {
     this.startEntry = content.startEntry;
     this.offersEasyMode = !!content.easyMode;
     this.forgivingItems = !!content.forgivingItems;
+    this.blankSentenceInScenes = !!content.blankSentenceInScenes;
     this.contentDevScenes = content.devScenes ?? null;
     this.glossLookup = content.gloss?.lookup ?? null;
     this.glossButton = content.gloss?.button ?? '';
@@ -543,6 +550,8 @@ export class Engine {
   offersEasyMode = false;
   /** See GameContent.forgivingItems. */
   forgivingItems = false;
+  /** See GameContent.blankSentenceInScenes. */
+  blankSentenceInScenes = false;
   easyMode = false;
   private gameId = '';
 

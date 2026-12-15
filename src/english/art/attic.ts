@@ -1545,9 +1545,20 @@ export const MICEGOLD_FRAMES: SvgImageAsset[] = [0, 1, 2, 3].map((f) => ({ key: 
 
 // ---- the singing plant (animation frames) --------------------------------------------------
 
-export const SPROUT_BOX = B(762, 250, 60, 124);
+/** The singing plant's frames: the plant as it is after the sting's last
+ *  drop (`SPROUT_GROW` times as tall, from the frame's bottom), so the evening
+ *  attic shows it the same after a reload. The sting shows it smaller until
+ *  the drop (a transient scale, tweened back to 1). */
+export const SPROUT_BOX = B(762, 230, 60, 144);
+export const SPROUT_GROW = 1.15;
 
 function sproutFrame(f: number): string {
+  const grown = (x: string) => group(x, `translate(0 ${SPROUT_BOX.h}) scale(1 ${SPROUT_GROW}) translate(0 ${-SPROUT_BOX.h + 20})`);
+  return grown(sproutDrawing(f));
+}
+
+/** The plant at its first size, in a 60×124 box. */
+function sproutDrawing(f: number): string {
   const s: string[] = [];
   const cx = 30;
   // The stalk, curving up out of the bucket, two leaves.

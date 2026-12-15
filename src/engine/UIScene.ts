@@ -30,6 +30,12 @@ export class UIScene extends Phaser.Scene {
   private toastTimer: Phaser.Time.TimerEvent | null = null;
   private verbTexts = new Map<VerbId, Phaser.GameObjects.Text>();
   private hoverName: string | null = null;
+  /** With GameContent.blankSentenceInScenes: whether a scene runs that the
+   *  player only watches (a click skips its lines: busy, and not the
+   *  interruptible walk to a hotspot). The sentence line is blank then and
+   *  no verb or item slot is lit: what they showed ("Use pointer with Mrs
+   *  Twigg") is being done, and a click won't act on it. */
+  private watching = false;
 
   private invSlots: Array<{
     bg: Phaser.GameObjects.Rectangle;
@@ -910,7 +916,7 @@ export class UIScene extends Phaser.Scene {
     const t = this.verbTexts.get(id);
     if (!t) return;
     const th = engine.theme;
-    if (engine.selectedVerb === id) t.setColor(th.verbSelected);
+    if (engine.selectedVerb === id && !this.watching) t.setColor(th.verbSelected);
     else t.setColor(hover ? th.verbHover : th.verb);
   }
 
@@ -1201,6 +1207,13 @@ export class UIScene extends Phaser.Scene {
 
   // ---- shared ------------------------------------------------------------
 
+  update(): void {
+    const watching = engine.blankSentenceInScenes && engine.busy && !engine.interruptible;
+    if (watching === this.watching) return;
+    this.watching = watching;
+    this.refresh();
+  }
+
   refresh(): void {
     // Verb colors.
     for (const verb of VERBS) this.styleVerb(verb, false);
@@ -1217,7 +1230,7 @@ export class UIScene extends Phaser.Scene {
       } else {
         slot.icon.setVisible(false);
       }
-      this.styleSlot(slot.bg, !!itemId && engine.pendingItem === itemId);
+      this.styleSlot(slot.bg, !!itemId && engine.pendingItem === itemId && !this.watching);
     });
     this.invPrev.setVisible(this.invPage > 0);
     this.invNext.setVisible(this.invPage < maxPage);
@@ -1225,7 +1238,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private refreshSentence(): void {
-    if (engine.dialogMode) {
+    if (engine.dialogMode || this.watching) {
       this.sentenceText.setText('');
       this.sentenceGloss.setVisible(false);
       return;

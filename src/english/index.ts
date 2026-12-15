@@ -57,6 +57,9 @@ export const CONTENT: GameContent = {
   startItems: ['phone'],
   easyMode: true,
   forgivingItems: true,
+  // A child reading slowly through a long scene shouldn't see "Use pointer
+  // with Mrs Twigg" waiting for a click all the while.
+  blankSentenceInScenes: true,
   // Beginners decoding a foreign language need lines up about three times as
   // long: ~5 characters a second at the default text speed, ~3.65 at the
   // slowest timed one. The German help under a line (their own language)

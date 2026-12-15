@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import { makeSettle } from './helpers.mjs';
+import { makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!", chapter 2 (spec §9.7, items 2–8 and 10; item 9, chapter 1
 // unchanged, is verify-english.mjs): every chapter-2 developer scene; the
@@ -43,20 +43,23 @@ const check = (label, ok, extra = '') => {
 const misses = new Set();
 
 /** The long scenes at the normal text speed, German help off (spec §9.7.8):
- *  the integrator's measurement (s, `ref`), and the bound this suite holds
- *  them to (a little above it). The spec's 60 s predates the reading pace
- *  (`readingPace: 3` keeps every line up three times as long): six of the
- *  nine are longer than that now. */
+ *  regression bounds (s), a little above the times measured when the chapter
+ *  was finished (`ref`). The spec asks for each to stay under 60 s, which
+ *  predates the reading pace (`readingPace: 3` keeps every line up three
+ *  times as long): a scene over 60 s is printed as a WARN, and the accepted
+ *  overshoot is the bound. */
+const SPEC_LIMIT = 60;
 const TIMING = {
-  classLeaves: { ref: 93.0, bound: 100 },
-  'clubArrives (Mrs Twigg still up)': { ref: 61.0, bound: 66 },
-  'clubArrives (Mrs Twigg down: with twiggClass)': { ref: null, bound: 92 }, // no figure before: 84.6 s here
-  'twiggSlides (no club)': { ref: 48.0, bound: 52 },
-  'twiggSlides (club here: with twiggClass)': { ref: 67.4, bound: 73 },
-  mouseScare: { ref: 62.9, bound: 68 },
-  shrink: { ref: 78, bound: 84 },
-  finale: { ref: 89, bound: 96 },
-  sting: { ref: 45.2, bound: 49 },
+  classLeaves: { ref: 86.9, bound: 94 },
+  'clubArrives (Mrs Twigg still up)': { ref: 53.1, bound: 58 },
+  'clubArrives (Mrs Twigg down: with twiggClass)': { ref: 76.8, bound: 83 },
+  'twiggSlides (no club)': { ref: 45.6, bound: 50 },
+  'twiggSlides (club here: with twiggClass)': { ref: 66.0, bound: 72 },
+  mouseScare: { ref: 58.9, bound: 64 },
+  shrink: { ref: 67.5, bound: 73 },
+  smallAgain: { ref: 14.2, bound: 16 },
+  finale: { ref: 83.4, bound: 91 },
+  sting: { ref: 45.3, bound: 49 },
 };
 const timings = [];
 
@@ -296,6 +299,7 @@ async function newDriver(name) {
         const b = window.__engine.uiScene.verbTexts.get(id).getBounds();
         return { x: b.centerX, y: b.centerY };
       }, id);
+      await untilClickMayAct(page);
       await click(p.x, p.y);
       if (await until(() => ev((id) => window.__engine.selectedVerb === id, id), 2500, 100)) return;
     }
@@ -328,6 +332,7 @@ async function newDriver(name) {
       if (await inHand(verbId, id)) return;
       await selectVerb(verbId);
       const p = await slotPoint(id);
+      await untilClickMayAct(page);
       await click(p.x, p.y);
       if (await until(() => inHand(verbId, id), 2500, 100)) return;
     }
@@ -356,6 +361,7 @@ async function newDriver(name) {
     await settle();
     await selectVerb('use');
     const p = await slotPoint(id);
+    await untilClickMayAct(page);
     await click(p.x, p.y);
     if (!(await until(() => ev((id) => window.__engine.busy || !window.__engine.state.inventory.includes(id), id), 4000, 100))) throw new Error(`using ${id} did nothing`);
     await settle();
@@ -364,6 +370,7 @@ async function newDriver(name) {
     await settle();
     await takeInHand('use', a);
     const p = await slotPoint(b);
+    await untilClickMayAct(page);
     await click(p.x, p.y);
     if (!(await until(() => ev(() => window.__engine.busy || !window.__engine.pendingItem), 4000, 100))) throw new Error(`${a} + ${b} did nothing`);
     await settle();
@@ -389,6 +396,7 @@ async function newDriver(name) {
         return { x: b.centerX, y: b.centerY, text: n.text };
       });
       if (!nav) break;
+      await untilClickMayAct(page);
       await click(nav.x, nav.y);
       await wait(200);
     }
@@ -412,6 +420,7 @@ async function newDriver(name) {
         return { x: b.centerX, y: b.centerY };
       });
       if (!nav) break;
+      await untilClickMayAct(page);
       await click(nav.x, nav.y);
       await wait(200);
     }
@@ -419,6 +428,9 @@ async function newDriver(name) {
     await ev(() => window.__engine.uiScene.choiceContainer.list.forEach((o) => (o.__picked = true)));
     const gone = () => ev(() => !window.__engine.choicesShowing || !window.__engine.uiScene.choiceContainer.list.some((o) => o.__picked && o.visible));
     for (let k = 0; k < 3 && !(await gone()); k++) {
+      // Fresh choices (or a page just turned) take no click in their first
+      // 0.3 s, and a refused click starts that wait again.
+      await untilClickMayAct(page);
       await click(c.x, c.y);
       await until(gone, 2500, 100);
     }
@@ -481,7 +493,8 @@ async function newDriver(name) {
     );
     const lim = TIMING[name];
     timings.push({ name, ...(span ?? {}), ...lim });
-    ok(`timing: ${name} under ${lim.bound} s`, !!span && span.game <= lim.bound, span ? `(${span.game.toFixed(1)} s on the game clock, ${span.wall.toFixed(1)} s by the stopwatch; measured before: ${lim.ref ?? '–'} s)` : '(never ended)');
+    ok(`timing: ${name} under ${lim.bound} s (regression bound)`, !!span && span.game <= lim.bound, span ? `(${span.game.toFixed(1)} s on the game clock, ${span.wall.toFixed(1)} s by the stopwatch; measured before: ${lim.ref ?? '–'} s)` : '(never ended)');
+    if (span && span.game > SPEC_LIMIT) console.log(`WARN  [${name}] timing: ${name} takes ${span.game.toFixed(1)} s, over the spec's ${SPEC_LIMIT} s (accepted at the reading pace: bound ${lim.bound} s)`);
     return span;
   };
 
@@ -563,6 +576,7 @@ const isRoom = (r) => (x) => x.k === 'room' && x.room === r;
 const CH2_CARD = 'JUST ADD WATER!\nChapter 2: A Very Big Problem';
 const OPENING_LINE = 'ELEPHANT! ELEPHANT! ELEPHANT!';
 const SMALL_AGAIN = "Peanut! You're small again!";
+const IS_THAT_MY_POINTER = 'Kit! Is that my pointer?';
 const TWIGG_LATE = "Sorry, I'm late.";
 
 // ---- the playthrough ----------------------------------------------------------------------------
@@ -732,22 +746,13 @@ async function playthrough(d) {
   await step('down the towpath steps: the canal lock (canalSeen, once:c2Canal)', (await room()) === 'canal' && (await flag('canalSeen')) === true);
   await noMissing('canal');
   await doVerb('talkto', 'wanda');
-  await pick('Can I have your mouse, please?');
-  await step('Wanda lends Kit Number Seven (+numberseven, mouseOff)', (await has('numberseven')) && (await flag('mouseOff')) === true);
-  m = await mark();
-  await useOn('numberseven', 'giant');
-  await step('refusal: the mouse while Mrs Twigg is on his head', (await said('Not now! Mrs Twigg is on his head. She can fall into the water!', m)) && !(await flag('peanutOut')) && (await has('numberseven')));
+  const arrival = await d.allChoices();
+  await step('on the arrival Wanda does not offer her mouse yet (it would give F3 away)', !arrival.includes('Can I have your mouse, please?'), arrival.join(' | '));
+  await pick(arrival[arrival.length - 1]);
+  await settleAll();
   m = await mark();
   await useOn('peanutcapsule', 'giant');
   await step('refusal: the capsule peanut while he sits in the water (it stays)', (await said("Not in the water! He drinks and drinks. DON'T add water!", m)) && (await has('peanutcapsule')));
-  m = await mark();
-  await doVerb('use', 'steps');
-  await until(async () => (await room()) === 'market', 20000);
-  await settle();
-  await step('refusal: leaving the canal with Number Seven — he goes back to Wanda', (await said('My mouse, please!', m)) && !(await has('numberseven')) && !(await flag('mouseOff')) && (await room()) === 'market');
-  await doVerb('use', 'steps');
-  await until(async () => (await room()) === 'canal', 20000);
-  await settle();
 
   // --- F2 before F1: Mrs Twigg comes down
   await doVerb('talkto', 'twiggtop');
@@ -761,9 +766,20 @@ async function playthrough(d) {
   await step('F2b the rope: BETTY under his trunk, Mrs Twigg slides down (boatMoved, twiggDown)', (await flag('boatMoved')) === true && (await flag('twiggDown')) === true && !(await spot('twiggtop')));
   await doVerb('talkto', 'wanda');
   await pick('Can I have your mouse, please?');
+  await step('Mrs Twigg down: Wanda lends Kit Number Seven (+numberseven, mouseOff)', (await has('numberseven')) && (await flag('mouseOff')) === true);
   m = await mark();
   await useOn('numberseven', 'giant');
   await step('refusal: the mouse before the club is here', (await said("Wait. When he jumps out, he can run away. Into London! I need Grandma's club first.", m)) && !(await flag('peanutOut')));
+  m = await mark();
+  await doVerb('use', 'steps');
+  await until(async () => (await room()) === 'market', 20000);
+  await settle();
+  await step('refusal: leaving the canal with Number Seven — he goes back to Wanda', (await said('My mouse, please!', m)) && !(await has('numberseven')) && !(await flag('mouseOff')) && (await room()) === 'market');
+  await doVerb('use', 'steps');
+  await until(async () => (await room()) === 'canal', 20000);
+  await settle();
+  await doVerb('talkto', 'wanda');
+  await pick('Can I have your mouse, please?');
 
   // --- F1: phone the school
   await useItem('phone');
@@ -785,10 +801,29 @@ async function playthrough(d) {
   await useOn('peanutcapsule', 'giant');
   await until(async () => {
     await settle();
+    return !!(await flag('peanutSmall')) && !(await ev(() => window.__engine.busy));
+  }, 180000);
+  await settle();
+  await step('F4 POP! POP! POP!, HOORAY — and the player has control on the towpath, the pointer still in hand (peanutSmall, +peanut)', (await flag('peanutSmall')) === true && !(await flag('chapter2Done')) && (await room()) === 'canal' && (await said(SMALL_AGAIN, m)) && (await said(IS_THAT_MY_POINTER, m)) && (await has('pointer')) && (await has('peanut')) && !(await has('peanutcapsule')));
+  let m2 = await mark();
+  await doVerb('use', 'steps');
+  await step('refusal: the steps before the pointer is back', (await said("Wait! First Mrs Twigg's pointer.", m2)) && (await room()) === 'canal');
+  m2 = await mark();
+  await doVerb('talkto', 'wanda');
+  await pick('What now, Wanda?');
+  await step('"What now, Wanda?" on the towpath: the pointer', await said("Mrs Twigg's pointer! Give it back, Kit.", m2));
+  if (await d.choicesShowing()) {
+    const left = await d.allChoices();
+    await pick(left[left.length - 1]);
+  }
+  await settleAll();
+  await giveTo('pointer', 'twigg');
+  await until(async () => {
+    await settle();
     return !!(await flag('chapter2Done'));
   }, 180000);
   await settleAll();
-  await step('F4 POP! POP! POP!, the towpath finale, the evening sting in the attic (chapter2Done)', (await flag('peanutSmall')) === true && (await flag('chapter2Done')) === true && (await room()) === 'attic' && (await said(SMALL_AGAIN, m)) && (await said('That evening…', m)));
+  await step('the pointer back to Mrs Twigg: the towpath finale, the evening sting in the attic (chapter2Done)', (await flag('peanutSmall')) === true && (await flag('chapter2Done')) === true && (await room()) === 'attic' && (await said('Thank you, Kit. Tap tap. Good elephant.', m)) && (await said('That evening…', m)));
   const end = await inv();
   await step('… with Peanut (small) back, and the pointer back with Mrs Twigg', end.includes('peanut') && end.includes('peanuts') && end.includes('phone') && !end.includes('pointer') && !end.includes('peanutcapsule') && !end.includes('numberseven'), end.join(','));
   await step('… TO BE CONTINUED… (and its German)', (await said('TO BE CONTINUED…', m)) && (await d.glossedAs('TO BE CONTINUED…')));
@@ -877,14 +912,20 @@ async function timingCanal(d) {
   d.ok('… mouseScare: Peanut on the crate, Number Seven back with Wanda', (await d.flag('peanutOut')) === true && !(await d.has('numberseven')) && !(await d.flag('mouseOff')));
 }
 
-/** shrink, the towpath finale and the evening sting. */
+/** shrink and the HOORAY (to the player's control on the towpath); the
+ *  towpath finale, from the pointer given back to the attic; the evening sting. */
 async function timingFinale(d) {
   await d.start(withGame('english', { dev: 'c2-canal-out' }));
   await d.settleAll();
-  const m = await d.recMark();
+  let m = await d.recMark();
   await d.useOn('peanutcapsule', 'giant', { timed: true });
   await d.measure('shrink', m, is('scene'), isText(SMALL_AGAIN));
-  await d.measure('finale', m, isText(SMALL_AGAIN), isRoom('attic'));
+  await d.measure('smallAgain', m, isText(SMALL_AGAIN), is('idle'));
+  await d.waitIdle();
+  d.ok('… after the HOORAY the player has control on the towpath, the pointer in hand', (await d.flag('peanutSmall')) === true && (await d.room()) === 'canal' && (await d.has('pointer')) && !(await d.flag('chapter2Done')));
+  m = await d.recMark();
+  await d.giveTo('pointer', 'twigg', { timed: true });
+  await d.measure('finale', m, is('scene'), isRoom('attic'));
   await d.measure('sting', m, isText('That evening…'), is('idle'));
   await d.waitIdle();
   d.ok('… the chapter is done in the evening attic', (await d.flag('chapter2Done')) === true && (await d.room()) === 'attic');
@@ -918,6 +959,75 @@ const KEY_LAYERS = {
   'c2-canal-twigg': ['twigghead', 'boat', '-classfar'],
   'c2-canal-down': ['boat2', 'classfar', '-twigghead'],
   'c2-canal-out': ['giantcrate', 'skatering', '-giant'],
+  'c2-canal-small': ['-giantcrate', '-giant', '-skatering'],
+};
+
+/**
+ * Each scene written out from the spec, not read from the game: the items
+ * (§9.4, in order), key flags (§9.4 and §4.5), the start of Wanda's "What
+ * now, Wanda?" line (§4.4: the row that holds, its Normal line in its room,
+ * else its Go line), the music (§9.3) and Wanda's spot (§1.6, feet ±3 px;
+ * null: she is away, in the evening attic). Where a scene's own staging
+ * moves her, its end: in `c2-market` the arrival walks her from the bus door
+ * to (1352, 390); in `c2-canal-small` she stands in the ring round the crate
+ * where the POPs left everybody (966, 416). The kitchen's front-door spot is
+ * (1036, 410), not the spec's (1108, 410): moved and checked in play at the
+ * integration, clear of the door and Grandma's chair.
+ */
+const I1 = ['phone', 'peanuts'];
+const I2 = [...I1, 'pointer'];
+const I3 = [...I2, 'smallagain'];
+const I4 = [...I2, 'peanutcapsule'];
+const IEND = [...I1, 'peanut'];
+const HINT = {
+  r1: 'The class only listens to Mrs Twigg.',
+  r2: 'Mrs Twigg taps the board.',
+  m1: 'Who is very, very loud?',
+  m4: 'Steve is happy now. Tell Mr Bellows!',
+  goHomeMarket: 'The capsule is in your attic. Go home, Kit!',
+  goHomeKitchen: 'The capsule is in your attic. To your room, Kit!',
+  r4: 'You need something long, Kit.',
+  r5: 'Your dad sings?',
+  r6: 'We need light, Kit.',
+  r7: 'One big knot!',
+  r9: "Grandpa's old box…",
+  r10: "The lock needs Grandpa's age.",
+  r12: "Grandpa is your dad's dad.",
+  r13: 'The mice need a new ball.',
+  r14: 'A new ball for the mice!',
+  r17: 'What does Peanut love?',
+  r19: "Your grandma's club!",
+  r20: 'Mrs Twigg loves rules.',
+  r22: 'Elephants and mice…',
+  r23: "He's out of the water.",
+  pointer: "Mrs Twigg's pointer!",
+};
+const EXPECT = {
+  'classroom-end': { items: I1, flags: { chapterDone: true, c2Started: true, pointerTaken: false }, hint: HINT.r1, music: 'school', wanda: [600, 430] },
+  'c2-classroom': { items: I1, flags: { c2Started: true, pointerTaken: false }, hint: HINT.r1, music: 'school', wanda: [600, 430] },
+  'c2-classroom-pointer': { items: I2, flags: { pointerTaken: true, classQuiet: false }, hint: HINT.r2, music: 'school', wanda: [600, 430] },
+  'c2-market': { items: I2, flags: { classQuiet: true, steveSadTold: false, stepsFree: false, 'once:c2Market': true }, hint: HINT.m1, music: 'market', wanda: [1352, 390] },
+  'c2-market-steve': { items: I2, flags: { steveHappy: true, bellowsAsked: true, stepsFree: false }, hint: HINT.m4, music: 'market', wanda: [226, 404] },
+  'c2-market-free': { items: I2, flags: { stepsFree: true, hatchHooked: false, capsuleTraded: false }, hint: HINT.goHomeMarket, music: 'market', wanda: [226, 404] },
+  'c2-kitchen': { items: I2, flags: { classQuiet: true, hatchHooked: false, 'once:c2Kitchen': true }, hint: HINT.goHomeKitchen, music: 'home', wanda: [1036, 410] },
+  'c2-bedroom': { items: I2, flags: { hatchHooked: false, 'once:c2Bedroom': true }, hint: HINT.r4, music: 'home', wanda: [790, 412] },
+  'c2-bedroom-stuck': { items: I1, flags: { hatchHooked: true, hatchOpen: false }, hint: HINT.r5, music: 'home', wanda: [790, 412] },
+  'c2-attic': { items: I2, flags: { hatchOpen: true, lightsTaken: false, 'once:c2Attic': true }, hint: HINT.r6, music: 'attic', wanda: [392, 404] },
+  'c2-attic-knot': { items: [...I2, 'fairylights'], flags: { lightsTaken: true, lightsUntangled: false }, hint: HINT.r7, music: 'attic', wanda: [392, 404] },
+  'c2-attic-lit': { items: I2, flags: { lightsOn: true, trunkFound: false }, hint: HINT.r9, music: 'attic', wanda: [884, 404] },
+  'c2-attic-ghosts': { items: I2, flags: { trunkFound: true, vikingFound: true, pramFound: true, knowsAge: false }, hint: HINT.r10, music: 'attic', wanda: [884, 404] },
+  'c2-attic-trunk': { items: I2, flags: { knowsAge: true, trunkOpen: true, trayOpen: false }, hint: HINT.r12, music: 'attic', wanda: [884, 404] },
+  'c2-attic-tray': { items: I2, flags: { trayOpen: true, ballTaken: false }, hint: HINT.r13, music: 'attic', wanda: [884, 404] },
+  'c2-attic-ball': { items: [...I2, 'goldball'], flags: { ballTaken: true, capsuleTraded: false }, hint: HINT.r14, music: 'attic', wanda: [884, 404] },
+  'c2-market-back': { items: I3, flags: { capsuleTraded: true, stepsFree: false, capsuleReady: false, 'once:c2MarketBack': true }, hint: HINT.m1, music: 'market', wanda: [226, 404] },
+  'c2-canal': { items: I3, flags: { canalSeen: true, capsuleReady: false, clubCalled: false, 'once:c2Canal': true }, hint: HINT.r17, music: 'market', wanda: [262, 406] },
+  'c2-canal-club': { items: I4, flags: { clubHere: true, twiggWants: false, twiggDown: false }, hint: HINT.r20, music: 'finale', wanda: [262, 406] },
+  'c2-canal-twigg': { items: I4, flags: { twiggWants: true, clubCalled: false, twiggDown: false }, hint: HINT.r19, music: 'market', wanda: [262, 406] },
+  'c2-canal-down': { items: I4, flags: { twiggDown: true, clubHere: true, peanutOut: false }, hint: HINT.r22, music: 'finale', wanda: [262, 406] },
+  'c2-canal-out': { items: I4, flags: { peanutOut: true, peanutSmall: false }, hint: HINT.r23, music: 'finale', wanda: [262, 406] },
+  'c2-canal-small': { items: [...I2, 'peanut'], flags: { peanutSmall: true, chapter2Done: false }, hint: HINT.pointer, music: 'finale', wanda: [966, 416] },
+  'c2-evening': { items: IEND, flags: { peanutSmall: true, chapter2Done: true }, hint: null, music: 'attic', wanda: null },
+  'c2-end': { items: IEND, flags: { chapter2Done: true }, hint: null, music: 'attic', wanda: null },
 };
 
 async function devAndSeams(d) {
@@ -962,7 +1072,7 @@ async function devAndSeams(d) {
   await ev(() => window.__engine.setGloss(true));
   await settleAll();
   const scenes = await ev(() => window.__engine.devScenes.filter((s) => s.id.startsWith('c2-') || s.id === 'classroom-end').map((s) => ({ id: s.id, room: s.room, items: s.items ?? [] })));
-  ok('the chapter-2 developer scenes are all listed', Object.keys(KEY_LAYERS).every((id) => scenes.some((s) => s.id === id)) && scenes.length === Object.keys(KEY_LAYERS).length, scenes.map((s) => s.id).join(' '));
+  ok('the chapter-2 developer scenes are all listed', Object.keys(EXPECT).every((id) => scenes.some((s) => s.id === id)) && scenes.length === Object.keys(EXPECT).length, scenes.map((s) => s.id).join(' '));
   for (const s of scenes) {
     const before = d.errors.length;
     const missesBefore = await ev(() => window.__engine.glossMisses.size);
@@ -990,22 +1100,56 @@ async function devAndSeams(d) {
     const items = (await d.inv()).join(',');
     const extra = s.id === 'c2-kitchen' ? await ev(() => window.__engine.roomScene.actors.get('grandma').x < 0) : true;
     const newMisses = (await ev(() => window.__engine.glossMisses.size)) - missesBefore;
+    const x = EXPECT[s.id] ?? {};
+    const live = await ev(async (keys) => {
+      const e = window.__engine, w = e.roomScene.actors.get('wanda'), a = window.__audio.debug();
+      // "What now, Wanda?": the line her first choice says now (c2.ts goalLines).
+      const c2 = await import('/src/english/c2.ts');
+      return {
+        flags: Object.fromEntries(keys.map((k) => [k, !!e.state.getFlag(k)])),
+        hint: c2.goalLines(e.state, e.state.currentRoom).wanda,
+        music: a.state === 'running' ? a.currentMusic : a.pending,
+        wanda: w ? { x: w.x, y: w.y, tex: w.sprite.texture.key } : null,
+      };
+    }, Object.keys(x.flags ?? {}));
+    const wrongFlags = Object.entries(x.flags ?? {}).filter(([k, v]) => live.flags[k] !== v).map(([k]) => k);
+    const hintOk = x.hint === null || live.hint.startsWith(x.hint);
+    const wandaOk = x.wanda === null
+      ? !live.wanda || live.wanda.x < 0
+      : !!live.wanda && Math.abs(live.wanda.x - x.wanda[0]) <= 3 && Math.abs(live.wanda.y - x.wanda[1]) <= 3 && /^wanda-mouse-/.test(live.wanda.tex);
     ok(
       `dev scene ${s.id}`,
-      !err && (await room()) === s.room && d.errors.length === before && layers.length === 0 && bad.length === 0 && newMisses === 0 && items === s.items.join(',') && extra,
-      [err, d.errors.slice(before).join(' | '), layers.length ? `layers wrong: ${layers.join(',')}` : '', bad.join(','), newMisses ? `${newMisses} texts without German` : '', items !== s.items.join(',') ? `items ${items}` : '']
+      !err && (await room()) === s.room && d.errors.length === before && layers.length === 0 && bad.length === 0 && newMisses === 0 && items === (x.items ?? []).join(',') && extra &&
+        wrongFlags.length === 0 && hintOk && live.music === x.music && wandaOk,
+      [
+        err,
+        d.errors.slice(before).join(' | '),
+        layers.length ? `layers wrong: ${layers.join(',')}` : '',
+        bad.join(','),
+        newMisses ? `${newMisses} texts without German` : '',
+        items !== (x.items ?? []).join(',') ? `items ${items}` : '',
+        wrongFlags.length ? `flags wrong: ${wrongFlags.join(',')}` : '',
+        hintOk ? '' : `"What now?" says "${live.hint}", not "${x.hint}…"`,
+        live.music === x.music ? '' : `music ${live.music}, not ${x.music}`,
+        wandaOk ? '' : `Wanda ${JSON.stringify(live.wanda)}, not ${JSON.stringify(x.wanda)}`,
+      ]
         .filter(Boolean)
         .join('; ')
     );
   }
 
-  // --- (d) Esc at the first seam: the chapter-1 finale's last lines
+  // --- (d) Esc at the first seam: the chapter-1 finale's last lines. Its
+  // last spoken line, Kit's "Yes! A VERY BIG problem!", is said in the title
+  // dialog, where Esc does nothing (dialogs are never fast-forwarded); the
+  // scene's last moment after it is the TO BE CONTINUED card. Esc on both.
   await d.start(withGame('english', { dev: 'classroom-finale' }));
   await settle(); // the finale, to its title question
-  await d.pick('A VERY BIG problem.', { timed: true });
   m = await mark();
-  await until(() => said('TO BE CONTINUED…', m), 20000, 100);
+  await d.pick('A VERY BIG problem.', { timed: true });
+  await until(() => said('Yes! A VERY BIG problem!', m), 20000, 50);
   let r0 = await d.recMark();
+  await d.page.keyboard.press('Escape');
+  await until(() => said('TO BE CONTINUED…', m), 30000, 100);
   await d.page.keyboard.press('Escape');
   const escAt = Date.now();
   await until(() => said(CH2_CARD, m), 20000, 100);
@@ -1015,18 +1159,30 @@ async function devAndSeams(d) {
   let evs = (await d.rec()).slice(r0);
   let iCard = evs.findIndex(isText(CH2_CARD));
   let gap = evs.findIndex((x, k) => k < iCard && x.k === 'idle');
+  const iEnd = evs.findIndex(isText('TO BE CONTINUED…'));
   await until(async () => {
     await settle();
     return said(OPENING_LINE, m);
   }, 60000);
   await settleAll();
-  ok('(d) Esc in the chapter-1 finale\'s last lines: its card is cut short, and chapter 2 still starts in a scene of its own (the card shown, the opening plays)', iCard > 0 && gap >= 0 && cardUp && (await flag('c2Started')) === true && (await said(OPENING_LINE, m)), `(card ${cardAfter} ms after Esc; up 1 s later: ${cardUp})`);
+  ok('(d) Esc on the chapter-1 finale\'s last line and on its card: chapter 2 still starts in a scene of its own (the card shown, the opening plays)', iEnd >= 0 && iCard > iEnd && gap >= 0 && cardUp && (await flag('c2Started')) === true && (await said(OPENING_LINE, m)), `(card ${cardAfter} ms after the second Esc; up 1 s later: ${cardUp})`);
 
-  // --- (e) Esc at the second seam: the towpath finale
+  // --- (e) Esc at the second seam. Esc in the POPs plays the shrink to its
+  // end: the HOORAY, then the player has control on the towpath (the pointer
+  // to give back). Esc in the towpath finale (the pointer given back): the
+  // attic, and the sting in a scene of its own.
   await d.jump('c2-canal-out');
   m = await mark();
   await d.useOn('peanutcapsule', 'giant', { timed: true });
-  await d.skipUntilLine(SMALL_AGAIN, m);
+  await d.skipUntilLine('Five… four… three… two… one…', m);
+  await until(() => ev(() => window.__engine.busy && !window.__engine.interruptible && !window.__engine.dialogMode), 5000, 50);
+  await d.page.keyboard.press('Escape');
+  await until(async () => (await flag('peanutSmall')) && !(await ev(() => window.__engine.busy)), 30000, 100);
+  await settle();
+  const towpath = { room: await room(), inv: (await d.inv()).join(','), done: await flag('chapter2Done') };
+  ok('(e) Esc in the POPs: the shrink ends on the towpath, the player has control, the pointer still to give back', towpath.room === 'canal' && towpath.inv.includes('pointer') && towpath.inv.includes('peanut') && !towpath.done, JSON.stringify(towpath));
+  await d.giveTo('pointer', 'twigg', { timed: true });
+  await until(() => said('Mrs Twigg! Your pointer.', m), 20000, 50);
   r0 = await d.recMark();
   await until(() => ev(() => window.__engine.busy && !window.__engine.interruptible && !window.__engine.dialogMode), 5000, 50);
   await d.page.keyboard.press('Escape');
@@ -1080,7 +1236,7 @@ async function phoneAndMore(d) {
     const canal = (await room()) === 'canal';
     await d.useItem('phone');
     const entries = await d.allChoices();
-    const want = ['Grandpa', 'Mum', 'Dad', ...((await flag('canalSeen')) ? ['Hilltop School'] : []), 'Grandma', 'Nobody. Bye!'];
+    const want = [...((await flag('canalSeen')) ? ['Hilltop School'] : []), 'Grandpa', 'Mum', 'Dad', 'Grandma', 'Nobody. Bye!'];
     await pick('Nobody. Bye!');
     const poses = [];
     for (const entry of want.filter((e) => e !== 'Nobody. Bye!')) {
@@ -1105,6 +1261,30 @@ async function phoneAndMore(d) {
   ok('refusal: the school away from the canal — "First I go back to the canal", clubCalled stays false', (await said('Wait. First I go back to the canal. Then I phone the school.', m)) && !(await flag('clubCalled')));
   await phoneRoom('c2-classroom');
   await phoneRoom('c2-kitchen');
+  // At the text speed's click stop, on a call: Kit's mouth moves while she
+  // says her line into the phone ('phone' with 'phonetalk' as its talking
+  // variant) and stops once it is said, while the line waits for a click.
+  await ev(() => window.__engine.setTextSpeed(0));
+  await d.useItem('phone');
+  await pick('Dad', { timed: true });
+  await until(async () => {
+    await ev(() => window.__engine.events.emit('skipLine'));
+    return d.choicesShowing();
+  }, 30000, 300);
+  m = await mark();
+  await pick('Bye, Dad!', { timed: true });
+  const kitAnim = () => ev(() => {
+    const a = window.__engine.roomScene.actors.get(window.__engine.state.activeChar);
+    return { anim: a.sprite.anims.currentAnim?.key ?? null, text: a.speech?.text ?? null };
+  });
+  await until(() => said('Bye, Dad!', m), 5000, 30);
+  const talking = await kitAnim();
+  await d.wait((await ev(() => window.__engine.lineTime('Bye, Dad!', null, 1))) + 500);
+  const listening = await kitAnim();
+  ok('the phone at the click stop: Kit talks into it while she says her line…', /-phonetalk-/.test(talking.anim ?? '') && talking.text === 'Bye, Dad!', JSON.stringify(talking));
+  ok('… and listens once it is said, while the line waits for a click', /-phone-/.test(listening.anim ?? '') && listening.text === 'Bye, Dad!', JSON.stringify(listening));
+  await ev(() => window.__engine.setTextSpeed(0.35));
+  await settleAll();
   await phoneRoom('c2-bedroom');
   await phoneRoom('c2-attic');
   ok('… in the attic Kit walked to the round window for a signal', (await ev(() => window.__engine.roomScene.actors.get(window.__engine.state.activeChar).x)) <= 260);
@@ -1113,6 +1293,11 @@ async function phoneAndMore(d) {
 
   // --- order variant: c2-canal-club → twiggTop + the rope → twiggClass once
   await d.jump('c2-canal-club');
+  await d.doVerb('talkto', 'wanda');
+  await pick('Can I have your mouse, please?');
+  m = await mark();
+  await d.useOn('numberseven', 'giant');
+  ok('refusal (c2-canal-club, Wanda lends her mouse once the club is here): the mouse while Mrs Twigg is on his head', (await said('Not now! Mrs Twigg is on his head. She can fall into the water!', m)) && !(await flag('peanutOut')) && (await d.has('numberseven')));
   m = await mark();
   await d.doVerb('talkto', 'twiggtop');
   await pick('Look at the clock, Mrs Twigg!');

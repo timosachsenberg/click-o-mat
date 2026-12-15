@@ -877,8 +877,10 @@ const LADDER_TOP_Y = 300;
 const LADDER_DEPTH = 352;
 /** The ladder's depth while Kit is on it: she climbs on its front side. */
 const LADDER_CLIMB_DEPTH = 100;
-/** Dad in chapter 2: in the shower downstairs, heard by the door. */
-const DAD_C2 = P(870, 300);
+/** Dad in chapter 2: in the shower downstairs, heard by the door. Low on
+ *  the door, so his lines come from down the stairs, not from the hatch
+ *  up at the top right. */
+const DAD_C2 = P(888, 424);
 /** Where Wanda steps to when Kit goes under the hatch: her door spot
  *  (790, 412) is right in front of the hatch and the ladder's foot. */
 const WANDA_ASIDE = P(700, 414);
@@ -991,7 +993,7 @@ async function hopForCord(ctx: ScriptContext): Promise<void> {
 /** B1: the pointer hooks the ring — the hatch opens a crack and sticks. */
 async function hookHatch(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('hatchOpen')) {
-    await kit(ctx, 'The hatch is open. Up we go!', 'Die Luke ist offen. Rauf!');
+    await kit(ctx, 'The hatch is open. Up we go!', "Die Luke ist offen. Rauf geht's!");
     return;
   }
   await ctx.walkTo('player', UNDER_HATCH.x, UNDER_HATCH.y);
@@ -1136,7 +1138,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
         const st = hatchState(ctx.state);
         if (st === 'shut') await kit(ctx, 'A hatch! The old attic is up there.', 'Eine Dachluke! Da oben ist der alte Dachboden.');
         else if (st === 'cracked') await kit(ctx, "It's open a little bit. But it's stuck. And Mrs Twigg's pointer is in the ring!", 'Sie ist ein bisschen offen. Aber sie klemmt. Und Frau Twiggs Zeigestock steckt im Ring!');
-        else await kit(ctx, 'The hatch is open. Up we go!', 'Die Luke ist offen. Rauf!');
+        else await kit(ctx, 'The hatch is open. Up we go!', "Die Luke ist offen. Rauf geht's!");
       },
       ...Object.fromEntries(
         (['open', 'pull', 'push'] as const).map((verb) => [

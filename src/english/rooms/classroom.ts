@@ -735,7 +735,7 @@ const title: DialogDef = {
 async function useDoor(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('c2Started')) {
     if (!ctx.flag('classQuiet')) return ctx.playerSay(t('The class is in front of the door!', 'Die Klasse steht vor der Tür!'));
-    if (!ctx.flag('pointerTaken')) return ctx.playerSay(t("Wait! Mrs Twigg's pointer. I can bring it back to her.", 'Warte! Frau Twiggs Zeigestock. Ich kann ihn ihr zurückbringen.'));
+    if (!ctx.flag('pointerTaken')) return ctx.playerSay(t("Wait! Mrs Twigg's pointer. I can bring it back to her.", 'Moment! Frau Twiggs Zeigestock. Ich kann ihn ihr zurückbringen.'));
     await ctx.playerSay(EASY.BUS);
     ctx.sfx('open');
     return ctx.goToRoom('market', 'bus');
@@ -933,7 +933,7 @@ const CLASS_ON = (atDoor: boolean): Partial<Record<VerbId, ScriptOrLine>> => ({
   talkto: (ctx) => talkToClass(ctx, atDoor),
   push: t("Twenty-five children? I can't push them.", 'Fünfundzwanzig Kinder? Die kann ich nicht schieben.'),
 });
-const CLASS_POINTER = t("Poke them? No. That isn't nice.", 'Sie pieksen? Nein. Das ist nicht nett.');
+const CLASS_POINTER = t("Poke them? No. That isn't nice.", 'Die Kinder pieksen? Nein. Das ist nicht nett.');
 const CLASS_PEANUTS = t('Forty-nine peanuts for twenty-five children? No.', 'Neunundvierzig Erdnüsse für fünfundzwanzig Kinder? Nein.');
 
 /** CL1: the pointer under Mrs Twigg's desk. */
@@ -1011,27 +1011,27 @@ const teacherKit: DialogDef = {
     main: {
       choices: [
         {
-          text: t("Let's go and see the elephant!", 'Lasst uns den Elefanten anschauen gehen!'),
+          text: t("Let's go and see the elephant!", 'Lasst uns den Elefanten anschauen!'),
           end: true,
           script: async (ctx) => {
             await classSay(ctx, t('YAAAAY! ELEPHANT!', 'JAAAA! ELEFANT!'));
-            await ctx.playerSay(t('Oops. Wrong words.', 'Ups. Falsche Wörter.'));
+            await ctx.playerSay(t('Oops. Wrong words.', 'Ups. Die falschen Worte.'));
           },
         },
         { text: t("Don't run!", 'Nicht rennen!'), end: true, script: runInCircles },
+        {
+          text: t('Open your books at page seven.', 'Schlagt eure Bücher auf Seite sieben auf.'),
+          end: true,
+          script: async () => {
+            teacherDone = true;
+          },
+        },
         {
           text: t('Be quiet, please!', 'Seid bitte leise!'),
           end: true,
           script: async (ctx) => {
             await classSay(ctx, t('WE ARE QUIET!', 'WIR SIND LEISE!'));
             await ctx.playerSay(t('Hmm. Not really.', 'Hm. Nicht wirklich.'));
-          },
-        },
-        {
-          text: t('Open your books at page seven.', 'Schlagt eure Bücher auf Seite sieben auf.'),
-          end: true,
-          script: async () => {
-            teacherDone = true;
           },
         },
       ],
@@ -1125,7 +1125,7 @@ const grandma2: DialogDef = {
         },
         { text: t("Where's Mrs Twigg?", 'Wo ist Frau Twigg?'), script: grandmaSays(t('On your elephant, dear! In the canal, I think.', 'Auf deinem Elefanten, Schätzchen! Im Kanal, glaube ich.')) },
         {
-          text: t('Can you take the class, please?', 'Kannst du bitte die Klasse nehmen?'),
+          text: t('Can you take the class, please?', 'Kannst du bitte die Klasse übernehmen?'),
           script: grandmaSays(t("Twenty-five children? Only when they're quiet, dear!", 'Fünfundzwanzig Kinder? Nur wenn sie still sind, Schätzchen!')),
         },
         { text: t('Bye!', 'Tschüss!'), end: true, script: grandmaSays(t('Bye, dear!', 'Tschüss, Schätzchen!')) },

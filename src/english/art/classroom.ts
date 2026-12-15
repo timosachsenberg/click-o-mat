@@ -1428,23 +1428,32 @@ export function clock9(): string {
 }
 
 /** Far away over the roofs, in the window's upper pane: Peanut's head with
- *  his two ears (they flap: 2 frames) and Mrs Twigg's red umbrella on top,
- *  the window's sash bar hiding the rest of him. */
-export const WINDOW_EARS = { x: 834, y: 118, w: 48, h: 34 };
+ *  his big, floppy elephant ears out to the sides (they flap: 2 frames), his
+ *  trunk curled up with a little water spout, and Mrs Twigg's red umbrella
+ *  on top; the window's sash bar hides the rest of him. */
+export const WINDOW_EARS = { x: 822, y: 114, w: 62, h: 38 };
 function windowEars(f: number): string {
   const bar = CL.window.y + 90;
-  const cx = 858;
+  const cx = 853;
   const s: string[] = [];
   for (const side of [-1, 1]) {
-    const ear = inked('M0 -8q8 0 8 8q0 8 -8 8q-4 -1 -4 -8q0 -7 4 -8z', GREY, 1.1) + path('M1 -4q4 0 4 4q0 4 -4 4', { stroke: EAR, sw: 2.2 });
-    s.push(group(ear, `translate(${cx + side * (11 + (f ? 3 : 0))} ${bar - 10}) scale(${side} 1) rotate(${side * (f ? -14 : 6)})`));
+    // Wide and flat, grey inside (a mouse's would be round and pink).
+    const ear =
+      inked('M0 -4q7 -6 16 -4q5 2 5 8q0 6 -4 9q-8 3 -17 -3z', GREY, 1.1) +
+      path('M3 -2q6 -3 11 -2q3 1 3 5q0 4 -3 6q-5 1 -10 -2z', { fill: GREY_SHADE, opacity: 0.6 });
+    s.push(group(ear, `translate(${cx + side * 8} ${bar - 11}) scale(${side} 1) rotate(${f ? -12 : 4})`));
   }
-  s.push(inked(`M${cx - 10} ${bar}q0 -15 10 -15q10 0 10 15z`, GREY, 1.2));
-  s.push(path(`M${cx - 6} ${bar - 11}q6 -4 12 0`, { stroke: GREY_LIGHT, sw: 1.2, opacity: 0.9 }));
-  s.push(circle(cx - 4, bar - 6, 1.3, { fill: INK }) + circle(cx + 4, bar - 6, 1.3, { fill: INK }));
+  s.push(inked(`M${cx - 11} ${bar}q0 -18 11 -18q11 0 11 18z`, GREY, 1.2));
+  s.push(path(`M${cx - 6} ${bar - 14}q6 -4 12 0`, { stroke: GREY_LIGHT, sw: 1.2, opacity: 0.9 }));
+  s.push(circle(cx - 5, bar - 11, 1.3, { fill: INK }) + circle(cx + 5, bar - 11, 1.3, { fill: INK }));
+  // The trunk, curled up at its tip, and a little spout of canal water.
+  const trunk = `M${cx} ${bar - 6}q-2 -3 -7 -4q-6 -1 -6 -7q0 -4 4 -4`;
+  s.push(path(trunk, { stroke: INK, sw: 4.6 }) + path(trunk, { stroke: GREY, sw: 2.6 }));
+  const drops: Array<[number, number]> = f ? [[-8, -22], [-12, -25], [-5, -26]] : [[-9, -21], [-11, -27], [-6, -24]];
+  for (const [dx, dy] of drops) s.push(circle(cx + dx, bar + dy, 1.2, { fill: '#7ec8f0', stroke: INK, sw: 0.5 }));
   // The umbrella: a red dot on a stick.
-  s.push(path(`M${cx + 2} ${bar - 15}v-7`, { stroke: INK, sw: 1.1 }));
-  s.push(inked(`M${cx - 5} ${bar - 21}q7 -10 14 0z`, '#d8322a', 1.1));
+  s.push(path(`M${cx + 4} ${bar - 18}v-7`, { stroke: INK, sw: 1.1 }));
+  s.push(inked(`M${cx - 3} ${bar - 24}q7 -10 14 0z`, '#d8322a', 1.1));
   return local(WINDOW_EARS.x, WINDOW_EARS.y, s.join(''));
 }
 /** The two frames of `windowears` (2 fps). */
