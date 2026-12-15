@@ -594,6 +594,7 @@ export class RoomScene extends Phaser.Scene {
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     if (engine.menuOpen) return; // options menu captures all input
+    if (!this.roomDef) return; // the first room is still loading (after the title)
     if (pointer.y >= ROOM_H) {
       // UI band: its buttons are UIScene's. A click on its bare parts (all
       // of it while a dialog line plays) skips the showing line, like one on

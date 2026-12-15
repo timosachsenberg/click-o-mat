@@ -926,8 +926,14 @@ export const CONTENT: GameContent = {
   choices appearing however they came (a choice without a line brings the next
   ones at once), or a choice being picked (the second click of a double-click
   would hit the verb under it once the dialog ends without a line). Such a
-  click is used up too; one refused on dialog choices starts the wait anew, so
-  a burst of clicks picks nothing until it pauses. Once the line is said the
+  click is used up too, and so is one on dialog choices within 0.2 s of a
+  click refused there (`engine.clickHeldBack`), so a burst of clicks picks
+  nothing until it pauses, while a deliberate click a moment after a refused
+  one picks. Turning up another page of choices (▾ More choices, the mouse
+  wheel) or switching the translations on or off while they show (which lays
+  them out anew) guards the clicks like choices coming up. A line going while the
+  choices are already showing (a song's lyric in a dialog) brings nothing new
+  up and doesn't hold back the next click. Once the line is said the
   speaker stops talking and a small **▼** blinks beside it (or its
   translation). Lines said while the player has control (a line during the
   walk to a hotspot) and an ambient's lines keep their timer — that of the

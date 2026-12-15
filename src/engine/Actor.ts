@@ -365,8 +365,9 @@ export class Actor {
       // A scene's or a dialog's line going by itself hands the click on to
       // what comes next (the next choices, the room a scene's end hands
       // back): a click meant for the line, a moment late, mustn't act on
-      // that unseen (engine.clickMayAct).
-      if (this.speechHoldable && engine.canSkipLine) engine.guardClicks();
+      // that unseen (engine.clickMayAct). Not while dialog choices are
+      // showing already (a song's lyric in a dialog): nothing new comes up.
+      if (this.speechHoldable && engine.canSkipLine && !engine.choicesShowing) engine.guardClicks();
       this.dismissSpeech();
       return;
     }

@@ -135,6 +135,10 @@ export const HOLD_STOP = 0.06;
  *  this soon after what it would act on has only just come up act
  *  (Engine.clickMayAct). */
 const CLICK_SKIP_GRACE_MS = 300;
+/** A click on dialog choices this soon after one refused there is part of a
+ *  burst (a player hammering through the lines, a double-click) and refused
+ *  too (Engine.clickHeldBack). A deliberate second click comes later. */
+const CLICK_BURST_MS = 200;
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
 const GLOSS_KEY = 'pnc-gloss-';
@@ -466,20 +470,39 @@ export class Engine {
    *  a dialog's line (or a title card) went — skipped by a click or a key
    *  (clickSkipLine) or by itself (Actor), handing the click on to what
    *  comes next, the next choices or the room a scene's end hands back —;
-   *  dialog choices came up, or one was picked; or a click on choices was
-   *  refused for this (UIScene.presentChoices: a burst of clicks picks
-   *  nothing until it pauses). */
+   *  dialog choices came up, one was picked, or another page of them was
+   *  turned up. A line going while choices are showing brings nothing new
+   *  under the click and guards nothing (a song's lyric in a dialog). */
   guardClicks(): void {
     this.clickGuardAt = performance.now();
+  }
+
+  /** When a click on dialog choices was last refused (refuseClick). */
+  private clickRefusedAt = -Infinity;
+
+  /** Note a click refused on dialog choices (UIScene.presentChoices). The
+   *  next one within CLICK_BURST_MS is refused too (clickHeldBack), so a
+   *  burst of clicks picks nothing until it pauses. The wait for what came
+   *  up (clickMayAct) still counts from when it came up, so a deliberate
+   *  click a moment after a refused one picks. */
+  refuseClick(): void {
+    this.clickRefusedAt = performance.now();
+  }
+
+  /** Whether a click on dialog choices comes within CLICK_BURST_MS of one
+   *  refused there: part of a burst (refuseClick). */
+  get clickHeldBack(): boolean {
+    return performance.now() - this.clickRefusedAt < CLICK_BURST_MS;
   }
 
   /** What a click (or '.' / Space) does to the showing line(s): skip them,
    *  unless the newest has only just appeared (canClickSkip). One that
    *  dismisses something while a click would skip lines (canSkipLine: a
-   *  scene, a dialog) guards the clicks after it (guardClicks). */
+   *  scene, a dialog) guards the clicks after it (guardClicks) — unless
+   *  dialog choices are showing already: nothing new comes up then. */
   clickSkipLine(): void {
     if (!this.canClickSkip) return;
-    if (this.canSkipLine && this.events.listenerCount('skipLine') > 0) this.guardClicks();
+    if (this.canSkipLine && !this.choicesShowing && this.events.listenerCount('skipLine') > 0) this.guardClicks();
     this.events.emit('skipLine');
   }
 

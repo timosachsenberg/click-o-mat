@@ -370,8 +370,11 @@ await settle();
 // the timer) doesn't pick one of the choices that came up after it, nor walk
 // off in the room a scene's end hands back. Dialog choices take no click in
 // their first 0.3 s however they came up (a choice without a line brings the
-// next ones at once); a click refused so starts that wait anew, so a burst
-// of clicks picks nothing until it pauses; and the second click of a
+// next ones at once); a click within 0.2 s of one refused there is refused
+// too, so a burst of clicks picks nothing until it pauses, while a lone
+// early click doesn't hold back a deliberate one a moment later (the wait
+// still counts from when the choices came up); a line going while the choices are up already (a song's lyric in a
+// dialog) holds back no click on them; and the second click of a
 // double-click on a choice that ends the dialog without a line doesn't act
 // on the verb under it.
 await page.evaluate(() => {
@@ -439,12 +442,77 @@ await waitChoices();
 await page.waitForTimeout(400);
 const tell2 = await spot('Tell me');
 await page.evaluate(() => { window.__lines = 0; window.__countLine = () => { window.__lines++; }; window.__engine.events.on('sceneLine', window.__countLine); });
-for (const end = Date.now() + 2400; Date.now() < end; await page.waitForTimeout(150)) if (tell2) await click(tell2.x, tell2.y);
+for (const end = Date.now() + 2400; Date.now() < end; await page.waitForTimeout(100)) if (tell2) await click(tell2.x, tell2.y);
 await page.waitForTimeout(500);
 const burstLines = await page.evaluate(() => { window.__engine.events.off('sceneLine', window.__countLine); return window.__lines; });
 const afterBurst = await choiceState();
-check('a burst of clicks every 150 ms on a choice picks it once, then nothing while the burst goes on', burstLines === 1 && afterBurst.showing && afterBurst.line === null,
+check('a burst of clicks every 100 ms on a choice picks it once, then nothing while the burst goes on', burstLines === 1 && afterBurst.showing && afterBurst.line === null,
   JSON.stringify({ burstLines, showing: afterBurst.showing, line: afterBurst.line }));
+const menuOf = (st) => st.choices.map((o) => o.text).join();
+await page.waitForTimeout(400);
+const tell3 = await spot('Tell me');
+const more3 = await spot('More');
+if (tell3) await click(tell3.x, tell3.y);
+const lateSaid = await waitLine(TIMED);
+const went3 = await lineWent();
+await page.waitForTimeout(80);
+if (more3) await click(more3.x, more3.y); // refused: the choices have only just come back
+const gapEarly = await downAfter(went3);
+await page.waitForTimeout(40);
+const early3 = await choiceState();
+await page.waitForTimeout(220);
+if (more3) await click(more3.x, more3.y); // a deliberate second click, 0.26 s later
+const gapLate = await downAfter(went3);
+await page.waitForTimeout(300);
+const after3 = await choiceState();
+check('a lone click refused on choices that just came back doesn\'t hold back a deliberate one 0.26 s later', lateSaid && gapEarly < 300 && menuOf(early3) === 'Tell me,Bye,More' && gapLate >= 300 && menuOf(after3) === 'Back,Nothing,Bye',
+  JSON.stringify({ lateSaid, gapEarly, early: menuOf(early3), gapLate, after: menuOf(after3) }));
+await clickChoice('Back');
+await waitChoices();
+await page.waitForTimeout(400);
+const more4 = await spot('More');
+const LYRIC = 'la la la, a song in the background';
+await page.evaluate((line) => { void window.__engine.makeContext().say('norb', line); }, LYRIC);
+const lyricSaid = await waitLine(LYRIC);
+const went4 = await lineWent();
+await page.waitForTimeout(80);
+if (more4) await click(more4.x, more4.y);
+const gap4 = await downAfter(went4);
+await page.waitForTimeout(300);
+const after4 = await choiceState();
+check('a line that goes by itself while the choices are up doesn\'t hold back a click on them 80 ms later', lyricSaid && gap4 < 300 && menuOf(after4) === 'Back,Nothing,Bye',
+  JSON.stringify({ lyricSaid, gap4, after: menuOf(after4) }));
+await clickChoice('Back');
+await waitChoices();
+// The same when a click skipping the line brought the choices up (here at
+// the stop, where the line waits for it): the click refused 0.1 s later
+// doesn't hold back a deliberate one 0.25 s after it.
+await page.waitForTimeout(400);
+const tell5 = await spot('Tell me');
+const more5 = await spot('More');
+await page.evaluate(() => window.__engine.setTextSpeed(0));
+if (tell5) await click(tell5.x, tell5.y);
+const skipSaid = await waitLine(TIMED);
+await page.waitForTimeout(500); // past the line's first 0.3 s, so a click skips it
+if (more5) await click(more5.x, more5.y); // skips the line: the choices come back under it
+const t5 = await page.evaluate(() => window.__downAt);
+const skipped5 = (await norbLine()).text === null;
+await page.waitForTimeout(80);
+if (more5) await click(more5.x, more5.y); // refused: 0.1 s after the skip
+const gapRefused5 = await downAfter(t5);
+await page.waitForTimeout(40);
+const early5 = await choiceState();
+await page.waitForTimeout(200);
+if (more5) await click(more5.x, more5.y); // a deliberate click
+const gapLate5 = await downAfter(t5);
+await page.waitForTimeout(300);
+const after5 = await choiceState();
+await page.evaluate(() => window.__engine.setTextSpeed(1));
+check('choices a click brought up (skipping the line): a click refused 0.1 s later doesn\'t hold back a deliberate one 0.25 s after it',
+  skipSaid && skipped5 && gapRefused5 < 300 && menuOf(early5) === 'Tell me,Bye,More' && gapLate5 >= 300 && gapLate5 - gapRefused5 >= 200 && menuOf(after5) === 'Back,Nothing,Bye',
+  JSON.stringify({ skipSaid, skipped5, gapRefused5, early: menuOf(early5), gapLate5, after: menuOf(after5) }));
+await clickChoice('Back');
+await waitChoices();
 await page.waitForTimeout(400);
 const bye = await spot('Bye');
 const verbUnder = bye && (await page.evaluate(({ x, y }) => {
@@ -459,6 +527,64 @@ const afterBye = await page.evaluate(() => ({ dialog: window.__engine.dialogMode
 check('a double-click on a choice that ends the dialog without a line: the verb under it isn\'t selected', !!verbUnder && !afterBye.dialog && afterBye.verb === null,
   JSON.stringify({ verbUnder, ...afterBye }));
 await page.evaluate(() => window.__engine.setVerb(null));
+await settle();
+// Turning up another page of choices puts others under the pointer: a click
+// 0.1 s after "▾ More choices" doesn't pick one, a click a moment later does.
+await page.evaluate(() => {
+  const e = window.__engine;
+  window.__picked = null;
+  const choices = [];
+  for (let i = 1; i <= 12; i++) choices.push({ text: `Option ${i}`, say: false, end: true, script: async () => { window.__picked = `Option ${i}`; } });
+  e.dialogs['qol-pages'] = { id: 'qol-pages', start: 'root', nodes: { root: { choices } } };
+  void e.runScript(async (ctx) => { await ctx.dialog('qol-pages'); }, '');
+});
+await waitChoices();
+await page.waitForTimeout(400);
+const page1 = await choiceState();
+const nav = await page.evaluate(() => {
+  const n = window.__engine.uiScene.choiceContainer.list.find((o) => o.type === 'Text' && o.visible && o.text.includes('▾'));
+  if (!n) return null;
+  const b = n.getBounds();
+  return { x: b.centerX, y: b.centerY };
+});
+const first = page1.choices[0] ?? null;
+if (nav) await click(nav.x, nav.y);
+await page.waitForTimeout(80);
+if (first) await click(first.x, first.y); // where the next page's first choice now is
+await page.waitForTimeout(40);
+const flipped = await choiceState();
+const pickedEarly = await page.evaluate(() => window.__picked);
+await page.waitForTimeout(400);
+if (first) await click(first.x, first.y);
+await page.waitForTimeout(300);
+const pickedLate = await page.evaluate(() => window.__picked);
+const page2First = flipped.choices[0]?.text ?? null;
+check('a click 0.1 s after turning up the next page of choices doesn\'t pick one; a click a moment later does',
+  !!nav && !!first && page2First !== null && page2First !== first.text && pickedEarly === null && pickedLate === page2First,
+  JSON.stringify({ nav: !!nav, page1: first?.text, page2First, pickedEarly, pickedLate }));
+await settle();
+// Switching the translations on or off lays the choices out anew (in a game
+// with German help they move): the same wait after it.
+await page.evaluate(() => {
+  window.__picked = null;
+  void window.__engine.runScript(async (ctx) => { await ctx.dialog('qol-pages'); }, '');
+});
+await waitChoices();
+await page.waitForTimeout(400);
+const firstG = (await choiceState()).choices[0] ?? null;
+await page.evaluate(() => window.__engine.setGloss(!window.__engine.glossOn)); // what G / the DE button do
+await page.waitForTimeout(80);
+if (firstG) await click(firstG.x, firstG.y);
+await page.waitForTimeout(40);
+const pickedEarlyG = await page.evaluate(() => window.__picked);
+await page.waitForTimeout(400);
+const firstG2 = (await choiceState()).choices[0] ?? null;
+if (firstG2) await click(firstG2.x, firstG2.y);
+await page.waitForTimeout(300);
+const pickedLateG = await page.evaluate(() => window.__picked);
+check('a click 0.1 s after the translations were switched (the choices laid out anew) doesn\'t pick one; a click a moment later does',
+  !!firstG && pickedEarlyG === null && pickedLateG === firstG2?.text,
+  JSON.stringify({ first: firstG?.text, pickedEarlyG, pickedLateG }));
 await settle();
 const stood5 = await norbAt();
 const floorX5 = stood5.x > 400 ? 200 : 580; // bare floor, away from Norb
