@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle } from './helpers.mjs';
+import { makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // The engine-demo suites run the demo (the page's other game is the adventure).
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173/?game=demo';
@@ -73,6 +73,7 @@ check('page-2 choices also inside the band + no overlap',
 // Pick a choice on page 2 → resolves with its ORIGINAL index.
 const target = p2.choices[0];
 const origIndex = CHOICES.findIndex((t) => `● ${t}` === target.text);
+await untilClickMayAct(page); // (a page just turned up takes no click in its first 0.3 s)
 await page.mouse.click(gx(target.cx), gy(target.cy));
 await page.waitForTimeout(200);
 const picked = await page.evaluate(() => window.__pick);

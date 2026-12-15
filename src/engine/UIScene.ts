@@ -114,7 +114,13 @@ export class UIScene extends Phaser.Scene {
     });
     engine.events.on('ui', () => this.refresh());
     engine.events.on('gloss', () => {
-      this.choiceRebuild?.();
+      if (this.choiceRebuild) {
+        this.choiceRebuild();
+        // Laid out anew (with or without the translations), other choices
+        // are under the pointer: not picked by a click this soon
+        // (engine.clickMayAct), as after a page turn.
+        engine.guardClicks();
+      }
       this.refreshGloss();
     });
 
@@ -1075,11 +1081,12 @@ export class UIScene extends Phaser.Scene {
       const pick = (index: number) => {
         if (!this.choiceResolve || engine.menuOpen) return;
         // Not within 0.3 s of the choices coming up (engine.clickMayAct): a
-        // click then would pick one nobody has read. Such a click starts
-        // that wait anew, so a burst of clicks (skipping the lines before)
-        // picks nothing until it pauses.
-        if (!engine.clickMayAct) {
-          engine.guardClicks();
+        // click then would pick one nobody has read. Nor within 0.2 s of a
+        // click refused so (engine.clickHeldBack): a burst of clicks
+        // (skipping the lines before) picks nothing until it pauses, while a
+        // deliberate click a moment after a refused one picks.
+        if (!engine.clickMayAct || engine.clickHeldBack) {
+          engine.refuseClick();
           return;
         }
         // Nor does a second click right after the pick act on what comes
@@ -1189,6 +1196,9 @@ export class UIScene extends Phaser.Scene {
           if (!multi) return;
           page = (page + dir + pages.length) % pages.length;
           render();
+          // Other choices under the pointer now: not picked by a click this
+          // soon (engine.clickMayAct).
+          engine.guardClicks();
         };
         nav.on('pointerdown', () => changePage(1));
         this.choiceChangePage = changePage; // wheel paging (see wheel handler)
