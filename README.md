@@ -1681,8 +1681,8 @@ English game (`verify-english`: the German help, every dev scene and the whole
 first chapter — the slowest suite, about 9 minutes) and its second chapter
 (`verify-chapter2`: the handover from chapter 1, every chapter-2 dev scene, the
 chapter played through with the German help on, the phone in every room, the
-player's turns and how long the long scenes take; its parts side by side in
-eight tabs).
+player's turns and how long the long scenes take, and that Wanda is in the
+picture for every line of hers; its parts side by side in eight tabs).
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn

@@ -53,6 +53,9 @@ const SOCKET_SPOT = P(326, 390);
 const MICE_SPOT = P(1240, 404);
 const TREE_SPOT = P(1157, 380);
 const TRUNK_SPOT = P(1060, 390);
+/** Where Wanda steps forward to on the first entry, into the picture of the
+ *  dark half (the camera then shows x 480–1440). */
+const WANDA_PEEK = P(580, 404);
 /** Where the voices of the room stand: their lines start 120 px above. */
 const MICE_VOICE = P(1350, 300);
 const SPROUT_VOICE = P(794, 330);
@@ -158,6 +161,12 @@ async function blink(ctx: ScriptContext, ids: number[], opts = {}): Promise<void
 async function firstEntry(ctx: ScriptContext): Promise<void> {
   await kit(ctx, t("Wow. Grandpa's old attic!", 'Wow. Opas alter Dachboden!'));
   await wanda(ctx, t("It's very dark over there.", 'Da drüben ist es sehr dunkel.'));
+  // The camera looks into the dark; Wanda (she likes mice) steps forward
+  // with it, into the picture (its left edge is at x 480), so her greeting
+  // has a speaker on screen. Kit stays by the hatch: her EEK is off screen.
+  const w = ctx.actor('wanda');
+  const home = { x: w.x, y: w.y, facing: w.facing };
+  const forward = ctx.walkTo('wanda', WANDA_PEEK.x, WANDA_PEEK.y);
   await ctx.panCamera(960, undefined, 1400);
   await ctx.wait(300);
   const door = layer(ctx, 'doorglow');
@@ -165,11 +174,17 @@ async function firstEntry(ctx: ScriptContext): Promise<void> {
   await ctx.wait(250);
   await blink(ctx, [5]);
   await kit(ctx, EEK);
+  await forward;
+  ctx.face('wanda', 'right');
   await wanda(ctx, t('Mice! Hello, mice!', 'Mäuse! Hallo, Mäuse!'));
   await mice(ctx, SQUEAK);
   await ctx.tween(door, { alpha: 0.75 }, 300);
+  // Back to Kit (and her spot) while the camera does.
+  const back = ctx.walkTo('wanda', home.x, home.y);
   await ctx.followPlayer(1200);
   await kit(ctx, t("Mice. Phew. But I can't see the floor over there. Not in the dark!", 'Mäuse. Puh. Aber da drüben sehe ich den Boden nicht. Nicht im Dunkeln!'));
+  await back;
+  ctx.face('wanda', home.facing);
   await easy(ctx, EASY.A1_LIGHTS);
 }
 

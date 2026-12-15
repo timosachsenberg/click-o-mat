@@ -103,6 +103,14 @@ async function newDriver(name) {
   const gatherMisses = async () => {
     for (const m of (await ev(() => [...(window.__engine?.glossMisses ?? [])]).catch(() => [])) ?? []) misses.add(m);
   };
+  /** Wanda's lines of the pages this tab has left (see `listen`), and of the
+   *  page it shows: each with where she stood in the picture. */
+  const wandaLinesBefore = [];
+  const wandaLines = async () => [...wandaLinesBefore, ...((await ev(() => window.__wandaLines ?? []).catch(() => [])) ?? [])];
+  const gatherPage = async () => {
+    await gatherMisses();
+    wandaLinesBefore.push(...((await ev(() => window.__wandaLines ?? []).catch(() => [])) ?? []));
+  };
   const flag = (k) => ev((k) => window.__engine.state.getFlag(k), k);
   const inv = () => ev(() => [...window.__engine.state.inventory]);
   const has = async (id) => (await inv()).includes(id);
@@ -135,12 +143,26 @@ async function newDriver(name) {
           // The suite notes its own timed clicks (`stamp`) and reads the clock.
           window.__stamp = () => push({ k: 'click' });
           window.__clock = () => R.t;
+          window.__wandaLines = [];
+          const WANDA_COLOR = e.actors.wanda.talkColor;
           rs.sys.events.on('addedtoscene', (o) => {
             if (o.type !== 'Text' || !o.text) return;
             if (o.style?.fontStyle === 'italic') window.__glossed.push({ text: o.text, room: e.state.currentRoom });
             else {
               window.__heard.push(o.text);
               push({ k: 'text', text: o.text });
+              // A line of Wanda's (her colour: the actor `wanda` or, in
+              // chapter 1's classroom, her voice over the drawn class; not
+              // the ▼ of a held line): where its speaker stands in the
+              // picture as it appears. The speaker holds the text as its
+              // `speech` once `add.text` has returned, so look a moment later.
+              if (o.style?.color === WANDA_COLOR && o.text !== '▼') {
+                const room = e.state.currentRoom, pan = !!rs.cameraReleased;
+                queueMicrotask(() => {
+                  const a = [...rs.actors.values()].find((x) => x.speech === o), v = rs.cameras.main.worldView;
+                  window.__wandaLines.push({ text: o.text, room, who: a?.def.id ?? null, x: a ? Math.round(a.x - v.x) : null, view: Math.round(v.width), pan });
+                });
+              }
             }
           });
           const WATCH = ['c2Started', 'chapterDone', 'classQuiet', 'clubHere', 'twiggDown', 'peanutOut', 'peanutSmall', 'chapter2Done'];
@@ -204,7 +226,7 @@ async function newDriver(name) {
   /** Open the game at `url` and start it from the title (with no save to
    *  continue, a click off the game picker is NEW GAME, or the `?dev` scene). */
   const start = async (url) => {
-    await gatherMisses();
+    await gatherPage();
     for (let k = 0; k < 3; k++) {
       await page.goto(url, { timeout: 90000 }); // a busy machine can take a while to serve the dev build
       // The canvas comes once the game's chunk is in: with every tab busy and
@@ -617,6 +639,10 @@ async function newDriver(name) {
   const shot = (n) => page.screenshot({ path: `${SHOT}/chapter2-${name}-${n}.png` }).catch(() => {});
   const close = async () => {
     await gatherMisses();
+    // A line of Wanda's while the camera does not show her has no speaker
+    // on screen (it is drawn at the screen's edge).
+    const off = (await wandaLines()).filter((l) => l.x === null || l.x < 0 || l.x > l.view);
+    ok('Wanda is in the picture for every line of hers', off.length === 0, off.slice(0, 6).map((l) => `${l.room}, ${l.who}: "${l.text.slice(0, 40)}" at screen x ${l.x}${l.pan ? ' (camera panned)' : ''}`).join(' | '));
     ok('no page errors', errors.length === 0, errors.slice(0, 6).join(' | '));
     await page.close();
   };
@@ -624,7 +650,7 @@ async function newDriver(name) {
   return {
     name, page, errors, ok, settle, settleAll, ev, wait, until, flag, inv, has, room, click, start, listen, heard, mark, said, count, glossedAs,
     glossedLines, lastLines, rec, recMark, clock, gameWait, untilGame, spot, floorNear, clickRoom, walkTo, selectVerb, takeInHand, doVerb, useOn, giveTo, useItem, combine, choiceList, allChoices, pick,
-    choicesShowing, choicesGlossed, deButton, skipUntilLine, waitIdle, measure, missingTextures, kitPose, jump, shot, close, gatherMisses,
+    choicesShowing, choicesGlossed, deButton, skipUntilLine, waitIdle, measure, missingTextures, kitPose, jump, shot, close, gatherMisses, wandaLines,
   };
 }
 
@@ -1154,15 +1180,31 @@ function turnTools(d) {
       const list = evs.map((x) => `${x.k}${what(x)}@${((x.t - t0) / 1000).toFixed(1)}`).join(' ');
       return `notes: ${list} (game time to now ${((now - t0) / 1000).toFixed(1)} s; stopwatch over the notes ${((evs[evs.length - 1].w - evs[0].w) / 1000).toFixed(1)} s)`;
     },
-    /** Quick save (F5) and quick load (F9), as a player does it. */
+    /** Quick save (F5) and quick load (F9), as a player does it; throws
+     *  unless both took effect — F5 wrote the quick slot anew (its time
+     *  changed: the tab may hold an older quick save, which an F9 after a
+     *  refused F5 would load), F9 put a new game state in place and rebuilt
+     *  the room (a new player actor). Without the load, a turn's rest would
+     *  still come by itself, and a reload check would pass on nothing. */
     saveLoad: async () => {
+      const quickWhen = () => ev(() => window.__engine.listSaves()[0]?.when ?? null);
+      const when0 = await quickWhen();
       await d.page.keyboard.press('F5');
-      if (!(await until(() => ev(() => window.__engine.canLoad(0)), 3000, 100))) throw new Error('F5 saved nothing');
+      if (!(await until(async () => (await quickWhen()) !== when0, 3000, 100))) throw new Error('F5 saved nothing (the quick slot is unchanged)');
       await d.wait(600);
-      const s0 = await ev(() => window.__engine.roomScene.roomSeq ?? null);
+      await ev(() => {
+        const e = window.__engine;
+        window.__preLoad = { state: e.state, player: e.roomScene.actors.get(e.state.activeChar) };
+      });
       await d.page.keyboard.press('F9');
-      await d.wait(1500);
-      return s0;
+      const loaded = () =>
+        ev(() => {
+          const e = window.__engine, pre = window.__preLoad;
+          const player = e.roomScene.actors.get(e.state.activeChar);
+          return e.state !== pre.state && !!player && player !== pre.player;
+        });
+      if (!(await until(loaded, 15000, 100))) throw new Error('F9 loaded nothing (the game state and the room are the old ones)');
+      await ev(() => delete window.__preLoad);
     },
     /** Open (true) or close (false) the options menu with the gear. */
     menu: async (open) => {
@@ -1875,6 +1917,51 @@ async function phoneAndMore(d) {
     for (const line of (await d.heard()).slice(h0)) if (/\blate\b|school/i.test(line) && !LEGIT.some((re) => re.test(line))) offTurn.push(`${id}: ${line}`);
   }
   ok('no chapter-1 line about school or being late in the revisited rooms (every Look at, every plain line)', offTurn.length === 0, offTurn.join(' | '));
+
+  // --- Wanda's word gags only with her in the picture
+  await wordGagsInView(d);
+}
+
+/** Wanda's word gags only while she is in the picture (c2.ts wandaInView):
+ *  from her spot by the green door the market's steps are far out of the
+ *  picture for her, and so is the canal's far lock gate from her spot by the
+ *  steps. The word then waits — its once key unset — and comes when she is
+ *  on screen. */
+async function wordGagsInView(d) {
+  const { ok, ev, flag, said, mark, room, until, settleAll } = d;
+  const STEPS_LOOK = 'Steps down to the canal. "TOWPATH."';
+  const TOWPATH_Q = '"Towpath"? What\'s a towpath?';
+  const LOCK_Q = 'A "lock"? Like on Grandpa\'s box?';
+  /** Where Wanda stood (screen x) when she said `line` since `since` (an
+   *  index into d.wandaLines()); null if she did not say it. */
+  const whereSaid = async (line, since) => (await d.wandaLines()).slice(since).find((l) => l.text === line)?.x ?? null;
+  const inPicture = (x) => x !== null && x >= 0 && x <= 960;
+  const unset = async (...keys) => ev((keys) => keys.forEach((k) => window.__engine.state.setFlag(k, false)), keys);
+
+  // --- the market, come in by the green door: Wanda by the door, the steps far right
+  await d.jump('c2-market-free');
+  await unset('once:wordTowpath');
+  let h = await mark();
+  await d.doVerb('lookat', 'steps');
+  ok('word gag (market, by the green door): Look at the steps — Kit\'s line, no towpath gag with Wanda out of the picture, once:wordTowpath still unset', (await said(STEPS_LOOK, h)) && !(await said(TOWPATH_Q, h)) && (await flag('once:wordTowpath')) !== true);
+
+  // --- the canal: the far gate without her, the near one with her; then up the steps (Wanda at the top)
+  await d.jump('c2-canal-down');
+  await unset('once:wordLock2', 'once:wordTowpath');
+  h = await mark();
+  await d.doVerb('lookat', 'gatesright');
+  ok('word gag (canal): Look at the far lock gate — no lock gag with Wanda out of the picture, once:wordLock2 still unset', (await said(/^Big wooden gates/, h)) && !(await said(LOCK_Q, h)) && (await flag('once:wordLock2')) !== true);
+  let w = (await d.wandaLines()).length;
+  await d.doVerb('lookat', 'gates');
+  let x = await whereSaid(LOCK_Q, w);
+  ok('… then the near gate: the lock gag, Wanda on screen as she asks (once:wordLock2)', inPicture(x) && (await flag('once:wordLock2')) === true, `(Wanda at screen x ${x})`);
+  await d.doVerb('use', 'steps');
+  await until(async () => (await room()) === 'market', 15000);
+  await settleAll();
+  w = (await d.wandaLines()).length;
+  await d.doVerb('lookat', 'steps');
+  x = await whereSaid(TOWPATH_Q, w);
+  ok('… up the steps to the market: Look at the steps — the towpath gag now, Wanda on screen as she asks (once:wordTowpath)', (await room()) === 'market' && inPicture(x) && (await flag('once:wordTowpath')) === true, `(Wanda at screen x ${x})`);
 }
 
 // ---- greps over the chapter's text (spec §9.7.10) ------------------------------------------

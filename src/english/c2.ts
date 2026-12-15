@@ -281,12 +281,32 @@ export async function sevenSay(ctx: ScriptContext, text: string = SQUEAK): Promi
   ctx.place('seven', AWAY.x, AWAY.y);
 }
 
+/** How far inside the camera's view Wanda's feet must be for `wandaInView`
+ *  (room px: about half her width). */
+const WANDA_VIEW_EDGE = 50;
+
+/**
+ * Whether Wanda is in the picture: her feet inside the camera's view, by at
+ * least `WANDA_VIEW_EDGE`. In the scrolling rooms Kit can look at something
+ * far from Wanda's spot (the market's steps from the green door, the canal's
+ * far lock gate); a line of Wanda's then would have no speaker on screen
+ * (it is drawn at the screen's edge).
+ */
+export function wandaInView(ctx: ScriptContext): boolean {
+  const v = ctx.scene.cameras.main.worldView;
+  const x = ctx.actor('wanda').x;
+  return x >= v.x + WANDA_VIEW_EDGE && x <= v.right - WANDA_VIEW_EDGE;
+}
+
 /**
  * Wanda's word gag, once per word (spec §1.8): `key` is the once key without
  * `once:` (`'wordHatch'`), `wanda` her line, `kit` Kit's answer (if any; all
- * three are `t()` strings). Returns whether it played.
+ * three are `t()` strings). Returns whether it played. Only with Wanda in the
+ * picture (`wandaInView`): else the word waits for a later moment — the once
+ * key stays unset.
  */
 export async function wordGag(ctx: ScriptContext, key: string, wanda: string, kit?: string): Promise<boolean> {
+  if (!wandaInView(ctx)) return false;
   return ctx.once(key, async () => {
     await ctx.say('wanda', wanda);
     if (kit) await ctx.playerSay(kit);

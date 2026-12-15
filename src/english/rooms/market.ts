@@ -1227,8 +1227,9 @@ const TOO_FAR = () => t("He's too far away.", 'Er ist zu weit weg.');
 const STEPS_BLOCKED = () => t("The people are on the steps. I can't go down.", 'Die Leute stehen auf der Treppe. Ich komme nicht runter.');
 
 /** Look at the towpath steps: the sign, and Wanda's word gag about it (the
- *  first time): she asks about the English word, Kit explains it in English,
- *  and Wanda finds the German one — so rare that even she wonders. */
+ *  first time she is in the picture: not from her spot by the green door):
+ *  she asks about the English word, Kit explains it in English, and Wanda
+ *  finds the German one — so rare that even she wonders. */
 async function lookAtSteps(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t('Steps down to the canal. "TOWPATH."', 'Eine Treppe runter zum Kanal. „TOWPATH“.'));
   if (await wordGag(ctx, 'wordTowpath', t(`"Towpath"? What's a towpath?`, '„Towpath“? Was ist ein „Towpath“?'), t('The path next to the canal!', 'Der Weg neben dem Kanal!'))) {
