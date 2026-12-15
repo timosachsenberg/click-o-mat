@@ -5,7 +5,7 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { C2, C2_FRESH, CANTEEN_DONE, I1, I2, devScene } from '../dev';
-import { EASY, easy, placeWanda, sevenSay, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { EASY, closeTurn, easy, giveTurn, placeWanda, sevenSay, turnOpen, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { KIT_PHONE_CAST } from '../art/cast/kit';
 import { PEANUT_CAT } from '../art/cast/peanut';
 import { TWIGG_ACTOR } from '../art/cast/twigg';
@@ -736,6 +736,11 @@ async function useDoor(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('c2Started')) {
     if (!ctx.flag('classQuiet')) return ctx.playerSay(t('The class is in front of the door!', 'Die Klasse steht vor der Tür!'));
     if (!ctx.flag('pointerTaken')) return ctx.playerSay(t("Wait! Mrs Twigg's pointer. I can bring it back to her.", 'Moment! Frau Twiggs Zeigestock. Ich kann ihn ihr zurückbringen.'));
+    // Straight to the door after the class has gone: Wanda and the fish first.
+    if (turnOpen(ctx, WANDA_TURN)) {
+      closeTurn(WANDA_TURN);
+      await wandaJoins(ctx);
+    }
     await ctx.playerSay(EASY.BUS);
     ctx.sfx('open');
     return ctx.goToRoom('market', 'bus');
@@ -1046,10 +1051,15 @@ async function sayWalking(ctx: ScriptContext, id: string, line: string, to: Vec2
   await Promise.all([said, ctx.walkTo(id, to.x, to.y)]);
 }
 
-/** The class goes skating with Grandma; Wanda puts the fish back and comes
- *  along (spec §5.2, with shorter lines: at the reading pace it takes about
- *  90 s at the default text speed). The movement runs under the lines, the
- *  class's cheer under Grandma's next line. */
+/** The turn between `classLeaves` and `wandaJoins`. */
+const WANDA_TURN = 'wandaJoins';
+
+/** The class goes skating with Grandma (spec §5.2, with shorter lines). The
+ *  movement runs under the lines, the class's cheer under Grandma's next
+ *  line. Then the player has a turn in the empty classroom before Wanda puts
+ *  the fish back and comes along (`wandaJoins`, from the room's ambient, or
+ *  first thing at the door): in one piece the two would run about 90 s
+ *  without a click at the learners' reading pace (spec §9.7.8). */
 async function classLeaves(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('classQuiet');
   fishStaged = true;
@@ -1064,7 +1074,7 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
   await ctx.say('grandma', t("Kit! You're a teacher!", 'Kit! Du bist ja eine Lehrerin!'));
   await ctx.playerSay(t("No, Grandma. I'm a girl with a very big problem.", 'Nein, Oma. Ich bin ein Mädchen mit einem sehr großen Problem.'));
   ctx.face('grandma', 'up');
-  await ctx.say('grandma', t('OK, children! In-line skating in the playground!', 'Okay, Kinder! Inlineskaten auf dem Schulhof!'));
+  await ctx.say('grandma', t('OK, children! In-line skating!', 'Okay, Kinder! Inlineskaten!'));
   // The class cheers while she turns back to Kit (the cheer at the desks,
   // her line over her head: side by side).
   const cheer = ctx.say('classvoice', t('YAAAAY!', 'JAAAA!'));
@@ -1084,7 +1094,14 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
   kidsStaged = false;
   await ctx.repaint();
   kids.setAlpha(1);
-  // Wanda and the fish: the vase's water into the tank, then the fish from the mug.
+  giveTurn(ctx, WANDA_TURN);
+}
+
+/** Wanda puts the fish back and comes along (spec §5.2, the end of the
+ *  class's exit): the vase's water into the tank, then the fish from the
+ *  mug, her mouse, "Can I come with you, Kit?". The fish stay in the mug
+ *  (`fishStaged`) until her "Plop! Plop!". */
+async function wandaJoins(ctx: ScriptContext): Promise<void> {
   faceTo(ctx, 'wanda', 'player');
   await sayWalking(ctx, 'wanda', t('Wait! Fish and Chips!', 'Moment! Fish und Chips!'), P(156, 398));
   ctx.face('wanda', 'up');
@@ -1671,6 +1688,7 @@ const room: RoomDef = {
   async onEnter(ctx) {
     stage = 0;
     fishStaged = false;
+    closeTurn(WANDA_TURN);
     kidsStaged = false;
     classTalks = 0;
     placeActors(ctx);
@@ -1686,6 +1704,13 @@ const room: RoomDef = {
     }
   },
   ambients: [
+    {
+      // Wanda and the fish after the player's turn (classLeaves hands it over).
+      every: [200, 200],
+      run: async (ctx) => {
+        if (turnTaken(ctx, WANDA_TURN)) await ctx.cutscene((c) => wandaJoins(c));
+      },
+    },
     {
       // The chapter-2 starter (spec §1.3): once chapter 1 has ended and
       // nothing else runs, the handover in a cutscene of its own (so an Esc

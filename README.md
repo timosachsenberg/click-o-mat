@@ -1675,10 +1675,14 @@ first chapter — the slowest suite, about 9 minutes) and its second chapter
 (`verify-chapter2`: the handover from chapter 1, every chapter-2 dev scene, the
 chapter played through with the German help on, the phone in every room and how
 long the long scenes take; about 6 minutes, its parts side by side in six tabs).
-The design asked for every long scene to stay under 60 s; at the English game's
-reading pace (`readingPace: 3`) several take longer, and `verify-chapter2`
-holds each to a regression bound a little above its measured time and prints
-a `WARN` for every scene over 60 s.
+The design asks for every stretch without a click to stay under 60 s at the
+normal text speed. At the English game's reading pace (`readingPace: 3`) the
+long scenes are cut to fit, and three are split by a turn for the player: the
+skating club's arrival at the canal, Wanda joining Kit in the classroom and
+the evening sting start only after the player's next click has played out
+(or after six seconds without one). `verify-chapter2` measures every stretch
+on the game clock, from the click to the moment the player has control again,
+and fails it at 60 s.
 
 ```bash
 npm i                                  # playwright is a devDependency

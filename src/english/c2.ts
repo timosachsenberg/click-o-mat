@@ -25,7 +25,7 @@ import { t } from './lang';
  * art, its cutscenes) it hands in through `c2Hooks` at import time:
  *
  *   import { c2Hooks } from '../c2';
- *   c2Hooks.clubArrives = clubArrives;
+ *   c2Hooks.untangle = untangle;
  *
  * The rule of all chapter-2 dialogs (spec §5): no cutscene and no second
  * dialog inside a dialog choice. A choice that needs one ends the dialog and
@@ -42,12 +42,6 @@ export const AWAY: Vec2 = P(-300, 430);
 // ---- hooks: what the rooms stage for the shared code ----------------------------------------
 
 export interface C2Hooks {
-  /** canal (required): the arrival of Grandma's club (spec §5.11). `phoneUse`
-   *  runs it after the school call, and the canal's `onEnter` after a reload
-   *  (both through `clubArrives(ctx)` below). It must `setFlag('clubHere')`
-   *  first and repaint at its end. The canal module sets it when it is
-   *  imported; `clubArrives(ctx)` throws if it is missing. */
-  clubArrives?: Script;
   /** canal, optional: replaces the default `afterSchoolCall` (Wanda's
    *  "Mrs Dollop loves elephants…" and Kit's "Shhh!"), e.g. to stage it. */
   afterSchoolCall?: Script;
@@ -647,10 +641,11 @@ export async function phoneUse(ctx: ScriptContext): Promise<void> {
     await phonePose(ctx, false);
   }
   // 4. What the call set off, now that no dialog is open (Esc works again).
+  // The club comes after the player's turn (the canal's ambient polls it).
   if (sing.done) await highNote(ctx);
   if (pick === 'school' && ctx.state.getFlag('clubCalled') && !ctx.state.getFlag('clubHere')) {
     await afterSchoolCall(ctx);
-    await clubArrives(ctx);
+    giveTurn(ctx, CLUB_TURN);
   }
 }
 
@@ -665,8 +660,11 @@ async function grandpaCall(ctx: ScriptContext): Promise<void> {
 export async function mumPhone(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
   await ctx.say('mumvoice', t("Kit? I'm at a bus stop! Quick!", 'Kit? Ich stehe an einer Haltestelle! Schnell!'));
-  if (on(s, 'peanutSmall')) {
-    // The chapter is won (the towpath, the evening): nothing left to tip.
+  if (on(s, 'peanutSmall') && s.currentRoom === 'attic') {
+    // The evening: Kit at home, Mum still on her bus; she saw tiny Peanut.
+    await ctx.say('mumvoice', t('Good night, Kit! And good night, Peanut!', 'Gute Nacht, Kit! Und gute Nacht, Peanut!'));
+  } else if (on(s, 'peanutSmall')) {
+    // The towpath after the HOORAY: nothing left to tip.
     await ctx.say('mumvoice', t('Peanut is small again? Good! See you at home!', 'Peanut ist wieder klein? Gut! Bis nachher zu Hause!'));
   } else if (!on(s, 'stepsFree')) {
     await ctx.say('mumvoice', t("People on the steps? Ask Mr Bellows. He's the loudest man in London!", 'Leute auf der Treppe? Frag Herrn Bellows. Er ist der lauteste Mann in London!'));
@@ -782,19 +780,75 @@ async function hatchDrops(ctx: ScriptContext): Promise<void> {
 }
 
 /** After the school call (spec §5.11): Wanda and Kit's two lines. Run by
- *  `phoneUse`, and by the canal's `onEnter` after a reload; only ever in the
- *  canal. `c2Hooks.afterSchoolCall` replaces it if set. */
+ *  `phoneUse`, only ever in the canal; then the player has a turn before the
+ *  club comes (`CLUB_TURN`). `c2Hooks.afterSchoolCall` replaces it if set. */
 export async function afterSchoolCall(ctx: ScriptContext): Promise<void> {
   if (c2Hooks.afterSchoolCall) return c2Hooks.afterSchoolCall(ctx);
   await ctx.say('wanda', t("Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.", 'Frau Dollop liebt Elefanten. Aber sie hat Angst vor Mäusen. Und ich habe eine Maus.'));
   await ctx.playerSay(t('Shhh!', 'Pssst!'));
 }
 
-/** The club arrives at the canal: `c2Hooks.clubArrives` (the canal's scene).
- *  Run by `phoneUse` and the canal's `onEnter`; only ever in the canal. */
-export async function clubArrives(ctx: ScriptContext): Promise<void> {
-  if (!c2Hooks.clubArrives) throw new Error('c2Hooks.clubArrives is not set (the canal module is not loaded)');
-  await c2Hooks.clubArrives(ctx);
+// ---- the player's turn ------------------------------------------------------------------------
+
+/** How long a scene that waits for the player's turn waits for a click
+ *  before it starts anyway (ms of control, nothing running). */
+export const TURN_MS = 6000;
+/** The turn after the school call: the canal's ambient brings the club then. */
+export const CLUB_TURN = 'clubArrives';
+/** The turn handed over (one at a time; not saved): what waits for it, in
+ *  which room, and its clock. */
+let turn: { key: string; room: string; ready: boolean; acted: boolean; quiet: number; at: number } | null = null;
+
+/**
+ * Hand the player a turn before the rest of a long story beat. At the
+ * learners' reading pace (`readingPace: 3`) a beat in one piece would run
+ * well over a minute without a click (spec §9.7.8 asks for under 60 s), so
+ * it is split: the first part ends with `giveTurn(ctx, key)`, and a room
+ * ambient polls `turnTaken(ctx, key)` (every 200 ms) and plays the rest in a
+ * cutscene of its own once it is true. Not saved: after a reload the room
+ * hands the turn over again where its flags call for it.
+ */
+export function giveTurn(ctx: ScriptContext, key: string): void {
+  turn = { key, room: ctx.state.currentRoom, ready: false, acted: false, quiet: 0, at: ctx.scene.time.now };
+}
+
+/** Whether a turn for `key` is open in this room (not yet taken). */
+export function turnOpen(ctx: ScriptContext, key: string): boolean {
+  return !!turn && turn.key === key && turn.room === ctx.state.currentRoom;
+}
+
+/**
+ * Whether the player has had the turn `giveTurn(ctx, key)` handed over: the
+ * scene that handed it over has ended, and then either a click of the
+ * player's has played out (an interaction, a walk or a dialog, and 300 ms
+ * of quiet after it) or TURN_MS of control went by without one. The options
+ * menu stops the clock. True once; the turn is closed then.
+ */
+export function turnTaken(ctx: ScriptContext, key: string): boolean {
+  if (!turn || !turnOpen(ctx, key)) return false;
+  const now = ctx.scene.time.now;
+  const dt = Math.min(500, Math.max(0, now - turn.at));
+  turn.at = now;
+  const busy = ctx.busy || engine.dialogMode;
+  if (!turn.ready) {
+    turn.ready = !busy;
+    return false;
+  }
+  if (engine.menuOpen) return false;
+  if (busy) {
+    turn.acted = true;
+    turn.quiet = 0;
+    return false;
+  }
+  turn.quiet += dt;
+  if (turn.quiet < (turn.acted ? 300 : TURN_MS)) return false;
+  turn = null;
+  return true;
+}
+
+/** Close the turn for `key` without waiting (a door plays the rest first). */
+export function closeTurn(key: string): void {
+  if (turn?.key === key) turn = null;
 }
 
 // ---- the finale (spec §6.1) ---------------------------------------------------------------

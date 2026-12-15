@@ -738,7 +738,9 @@ async function talkToBellows(ctx: ScriptContext): Promise<void> {
   await makeWay(ctx);
 }
 
-/** Steve minds the stall, and Mr Bellows clears the steps (about 25 s). */
+/** Steve minds the stall, and Mr Bellows clears the steps (under a minute
+ *  at the learners' reading pace, spec §9.7.8: Steve's, Mr Bellows' and
+ *  Kit's lines are shorter than the spec's). */
 async function makeWay(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('stepsFree');
   const kitId = ctx.state.activeChar;
@@ -748,8 +750,8 @@ async function makeWay(ctx: ScriptContext): Promise<void> {
   stall.setAlpha(0).setVisible(true);
   await Promise.all([ctx.tween(statue, { alpha: 0 }, 600), ctx.tween(stall, { alpha: 1 }, 600)]);
   placeVoices(ctx);
-  await ctx.say('statue', t("(whispers) I can stand here and watch. All day. I'm good at that.", '(flüstert) Ich kann hier stehen und aufpassen. Den ganzen Tag. Darin bin ich gut.'));
-  await ctx.say('bellows', t('(quietly) A statue at my stall? … A STATUE AT MY STALL! FANTASTIC!', '(leise) Eine Statue an meinem Stand? … EINE STATUE AN MEINEM STAND! FANTASTISCH!'));
+  await ctx.say('statue', t('(whispers) I can stand here and watch. All day.', '(flüstert) Ich kann hier stehen und aufpassen. Den ganzen Tag.'));
+  await ctx.say('bellows', t('(quietly) A statue? … A STATUE AT MY STALL!', '(leise) Eine Statue? … EINE STATUE AN MEINEM STAND!'));
   // Out from behind the counter, and off to the steps. Kit follows him there
   // while he walks and shouts (awaited before she answers him).
   const b = ctx.actor('bellows');
@@ -776,7 +778,7 @@ async function makeWay(ctx: ScriptContext): Promise<void> {
   await ctx.say('bellows', t('THE STEPS ARE FREE, KIT!', 'DIE TREPPE IST FREI, KIT!'));
   await ctx.playerSay(t('Thank you, Mr Bellows!', 'Danke, Herr Bellows!'));
   if (!ctx.flag('capsuleTraded')) {
-    await ctx.playerSay(t('But first: the capsule. Our house is over there!', 'Aber zuerst: die Kapsel. Unser Haus ist da drüben!'));
+    await ctx.playerSay(t('But first: the capsule!', 'Aber zuerst: die Kapsel!'));
   }
   ctx.place('bellows', BELLOWS_STEPS.x, BELLOWS_STEPS.y, 'down');
   await ctx.repaint();

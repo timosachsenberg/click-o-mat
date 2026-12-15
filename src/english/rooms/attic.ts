@@ -2,7 +2,7 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import * as A from '../art/attic';
-import { AWAY, EASY, c2Hooks, easy, finaleItems, placeWanda, sevenSay, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { AWAY, EASY, c2Hooks, closeTurn, easy, finaleItems, giveTurn, placeWanda, sevenSay, turnOpen, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { C2_CANAL, C2_HOUSE, C2_LIT, I2, IEND, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
@@ -29,8 +29,10 @@ import type { RoomModule } from '../module';
  *   (`capsuleTraded`).
  *
  * In the evening (`peanutSmall`) the room is blue, Wanda has gone home, and
- * an ambient starts the sting (`sting`, spec §6.3) that ends the chapter
- * (`chapter2Done`: the singing plant in the drip bucket).
+ * an ambient shows the "That evening…" card (`eveningCard`); after the
+ * player's turn (c2.ts `giveTurn`) another starts the sting (`sting`, spec
+ * §6.3) that ends the chapter (`chapter2Done`: the singing plant in the drip
+ * bucket).
  *
  * Durable state is flags only (spec §4.5); the module variables below are
  * staging. Lines spoken by Wanda go through `wanda()`, which is silent in the
@@ -560,10 +562,31 @@ async function rockHorse(ctx: ScriptContext): Promise<void> {
 
 // ---- the sting (spec §6.3) ----------------------------------------------------------------
 
-async function sting(ctx: ScriptContext): Promise<void> {
+/** The turn between the "That evening…" card and the sting. */
+const STING_TURN = 'sting';
+/** The card has been shown this visit (staging, reset in `onEnter`). */
+let eveningShown = false;
+
+/** "That evening…": the first moment of the evening, started by an attic
+ *  ambient right after the towpath finale (spec §6.1). Then the player has a
+ *  turn in the evening attic before the sting: the finale, the card and the
+ *  sting in one piece would run over two minutes without a click at the
+ *  learners' reading pace (spec §9.7.8). */
+async function eveningCard(ctx: ScriptContext): Promise<void> {
+  eveningShown = true;
   await ctx.showTitle(t('That evening…', 'Am Abend …'), 2000);
   finaleItems(ctx);
-  ctx.place('player', HATCH_SPOT.x, HATCH_SPOT.y, 'right');
+  giveTurn(ctx, STING_TURN);
+}
+
+/** The sting (spec §6.3), after the player's turn: Kit goes back to the
+ *  hatch (she has been looking round the evening attic, or has just walked
+ *  there) and says good night, then one of Grandpa's capsules rolls into the
+ *  drip bucket. */
+async function sting(ctx: ScriptContext): Promise<void> {
+  finaleItems(ctx);
+  if (Math.hypot(ctx.player.x - HATCH_SPOT.x, ctx.player.y - HATCH_SPOT.y) > 4) await ctx.walkTo('player', HATCH_SPOT.x, HATCH_SPOT.y);
+  ctx.face('player', 'right');
   ctx.place('peanutonkit', HATCH_SPOT.x, HATCH_SPOT.y + 1, 'right');
   await kit(ctx, t('What a day! Good night, attic!', 'Was für ein Tag! Gute Nacht, Dachboden!'));
   await ctx.say('peanutonkit', TOOT);
@@ -1009,6 +1032,16 @@ function box(id: string, name: string, r: [number, number, number, number], walk
 
 async function leave(ctx: ScriptContext): Promise<void> {
   if (on(ctx.state, 'chapter2Done')) return kit(ctx, t("That's chapter three. Not now!", 'Das ist Kapitel drei. Nicht jetzt!'));
+  // The evening before the sting: not down yet — this click is the player's
+  // turn, and the sting starts at once (where Kit already stands at the
+  // hatch, the click would be over before the turn's poll could see it).
+  if (evening(ctx.state)) {
+    if (turnOpen(ctx, STING_TURN)) {
+      closeTurn(STING_TURN);
+      await sting(ctx);
+    }
+    return;
+  }
   // Down she goes: the reverse of the rise-in.
   const p = ctx.player.sprite;
   await ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500);
@@ -1303,6 +1336,7 @@ const room: RoomDef = {
   ],
   async onEnter(ctx) {
     darkSaid = false;
+    eveningShown = false;
     tinOpened = false;
     fetchPick = null;
     // Staging pivots: the horse rocks on its rockers, the eyes blink round
@@ -1322,7 +1356,7 @@ const room: RoomDef = {
       await ctx.tween(p, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 600);
       p.setAlpha(1);
     }
-    if (evening(ctx.state)) return; // the sting starter takes over (or just the evening room)
+    if (evening(ctx.state)) return; // the card and the sting starters take over (or just the evening room)
     await ctx.once('c2Attic', firstEntry);
   },
   ambients: [
@@ -1389,10 +1423,16 @@ const room: RoomDef = {
       },
     },
     {
-      // The sting starter (spec §6.1): its own cutscene, after the finale's.
+      // The evening's starters (spec §6.1), each a cutscene of its own: the
+      // card right after the finale's, the sting after the player's turn.
       every: [200, 200],
       run: async (ctx) => {
-        if (!ctx.busy && on(ctx.state, 'peanutSmall') && !on(ctx.state, 'chapter2Done')) await ctx.cutscene((c) => sting(c));
+        if (!on(ctx.state, 'peanutSmall') || on(ctx.state, 'chapter2Done')) return;
+        if (!eveningShown) {
+          if (!ctx.busy) await ctx.cutscene((c) => eveningCard(c));
+        } else if (turnTaken(ctx, STING_TURN)) {
+          await ctx.cutscene((c) => sting(c));
+        }
       },
     },
   ],

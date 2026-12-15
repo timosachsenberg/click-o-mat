@@ -281,10 +281,14 @@ for (const s of scenes) {
   await settle();
   // Two scenes start a scene of their own from a room ambient, a moment
   // after the room is in (on a cold load, more than a second): the handover
-  // to chapter 2 (classroom-end) and the evening sting (c2-evening). Until
-  // it has run, the next jump would be refused.
+  // to chapter 2 (classroom-end) and the evening (c2-evening: the card, then
+  // after the player's turn the sting). Until it has run, the next jump
+  // would be refused (or come in the middle of it).
   if (await selfStarting()) {
-    await until(async () => !(await selfStarting()), 60000);
+    await until(async () => {
+      await settle();
+      return !(await selfStarting());
+    }, 90000);
     await settle();
   }
   inDialog = await ev(() => window.__engine.dialogMode);

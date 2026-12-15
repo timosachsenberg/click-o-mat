@@ -18,7 +18,8 @@ import { makeSettle, untilClickMayAct } from './helpers.mjs';
 // The jobs below run side by side, each in a tab of its own (a new browser
 // context: no saves, no settings): the timing jobs mostly wait for scenes to
 // play at their real speed, so they run next to the playthrough instead of
-// after it. C2_PARALLEL=<n> runs at most n at a time. A scene's time is
+// after it. C2_PARALLEL=<n> runs at most n at a time, C2_JOBS=<names> only
+// the jobs named (see JOBS at the end). A scene's time is
 // measured on the game clock (the sum of the frame times the scene's timers
 // and tweens run on), so a busy machine does not stretch it; the stopwatch
 // time is printed next to it.
@@ -42,24 +43,26 @@ const check = (label, ok, extra = '') => {
 /** Every text shown without its German while the help was on, over all tabs. */
 const misses = new Set();
 
-/** The long scenes at the normal text speed, German help off (spec §9.7.8):
- *  regression bounds (s), a little above the times measured when the chapter
- *  was finished (`ref`). The spec asks for each to stay under 60 s, which
- *  predates the reading pace (`readingPace: 3` keeps every line up three
- *  times as long): a scene over 60 s is printed as a WARN, and the accepted
- *  overshoot is the bound. */
+/** The long stretches without a click, at the normal text speed and the
+ *  English game's reading pace (`readingPace: 3`), German help off (spec
+ *  §9.7.8): each from the player's click (or the start of a scene that
+ *  comes after the player's turn) to the moment the player has control
+ *  again, and each under 60 s. The times measured when the scenes were cut
+ *  and split to fit (s), for comparison. */
 const SPEC_LIMIT = 60;
 const TIMING = {
-  classLeaves: { ref: 86.9, bound: 94 },
-  'clubArrives (Mrs Twigg still up)': { ref: 53.1, bound: 58 },
-  'clubArrives (Mrs Twigg down: with twiggClass)': { ref: 76.8, bound: 83 },
-  'twiggSlides (no club)': { ref: 45.6, bound: 50 },
-  'twiggSlides (club here: with twiggClass)': { ref: 66.0, bound: 72 },
-  mouseScare: { ref: 58.9, bound: 64 },
-  shrink: { ref: 67.5, bound: 73 },
-  smallAgain: { ref: 14.2, bound: 16 },
-  finale: { ref: 83.4, bound: 91 },
-  sting: { ref: 45.3, bound: 49 },
+  'classLeaves (the last word to the turn)': 52.5,
+  'wandaJoins (after the turn)': 36.8,
+  'makeWay ("Steve can watch your stall!" to control)': 52.4,
+  'the school call (its last answer to the turn)': 39.0,
+  'clubArrives (Mrs Twigg still up)': 44.4,
+  'clubArrives (Mrs Twigg down: with twiggClass)': 53.3,
+  'twiggSlides (no club)': 47.5,
+  'twiggSlides (club here: with twiggClass)': 52.4,
+  mouseScare: 55.3,
+  'shrink and the HOORAY (to the pointer question)': 52.8,
+  'finale (the pointer to the evening card, to the turn)': 54.0,
+  'sting (after the turn)': 41.7,
 };
 const timings = [];
 
@@ -120,6 +123,9 @@ async function newDriver(name) {
           window.__rec = [];
           const R = { t: 0, busy: null, scene: null, room: null, flags: {} };
           const push = (x) => window.__rec.push({ ...x, t: R.t, w: performance.now() });
+          // The suite notes its own timed clicks (`stamp`) and reads the clock.
+          window.__stamp = () => push({ k: 'click' });
+          window.__clock = () => R.t;
           rs.sys.events.on('addedtoscene', (o) => {
             if (o.type !== 'Text' || !o.text) return;
             if (o.style?.fontStyle === 'italic') window.__glossed.push({ text: o.text, room: e.state.currentRoom });
@@ -266,6 +272,7 @@ async function newDriver(name) {
       await camSettle();
       const p = await point();
       const s0 = await seq();
+      if (timed) await ev(() => window.__stamp?.());
       await click(p.sx, p.sy);
       if (await until(async () => (await seq()) !== s0, 4000, 100)) {
         if (timed) return;
@@ -431,6 +438,7 @@ async function newDriver(name) {
       // Fresh choices (or a page just turned) take no click in their first
       // 0.3 s, and a refused click starts that wait again.
       await untilClickMayAct(page);
+      if (timed) await ev(() => window.__stamp?.());
       await click(c.x, c.y);
       await until(gone, 2500, 100);
     }
@@ -475,26 +483,43 @@ async function newDriver(name) {
   const waitIdle = async (ms = 240000) => {
     if (!(await until(() => ev(() => !window.__engine.busy && !window.__engine.dialogMode), ms, 250))) throw new Error('the scene never ended');
   };
-  /** Time a scene from the clock notes since `since`: from the first note
-   *  `from` matches to the first one after it that `to` matches (waiting,
-   *  lines not skipped, until both are there). */
+  /** Time a stretch from the clock notes since `since`: from the first note
+   *  `from` matches (CLICK: the suite's last timed click before the first
+   *  line after it) to the first one after it that `to` matches (CONTROL:
+   *  the player has control again — nothing runs, and nothing starts within
+   *  a second; a scene an ambient starts at once, like the evening card
+   *  after the towpath finale, is part of the stretch). Waits, lines not
+   *  skipped, until both are there. */
   const measure = async (name, since, from, to, ms = 300000) => {
     let span = null;
     await until(
       async () => {
         const evs = (await rec()).slice(since);
-        const i = evs.findIndex(from);
-        const j = i < 0 ? -1 : evs.findIndex((x, k) => k > i && to(x));
+        const now = await ev(() => window.__clock?.() ?? 0);
+        let i = evs.findIndex(from === CLICK ? is('click') : from);
+        if (i >= 0 && from === CLICK) {
+          const line = evs.findIndex((x, k) => k > i && x.k === 'text');
+          for (let k = i + 1; k < evs.length && (line < 0 || k < line); k++) if (evs[k].k === 'click') i = k;
+        }
+        let j = -1;
+        for (let k = i + 1; i >= 0 && k < evs.length && j < 0; k++) {
+          if (to !== CONTROL) {
+            if (to(evs[k])) j = k;
+            continue;
+          }
+          if (evs[k].k !== 'idle') continue;
+          const b = evs.findIndex((x, n) => n > k && x.k === 'busy');
+          if (b >= 0 ? evs[b].t - evs[k].t >= 1000 : now - evs[k].t >= 1000) j = k;
+        }
         if (j >= 0) span = { game: (evs[j].t - evs[i].t) / 1000, wall: (evs[j].w - evs[i].w) / 1000 };
         return !!span;
       },
       ms,
       250
     );
-    const lim = TIMING[name];
-    timings.push({ name, ...(span ?? {}), ...lim });
-    ok(`timing: ${name} under ${lim.bound} s (regression bound)`, !!span && span.game <= lim.bound, span ? `(${span.game.toFixed(1)} s on the game clock, ${span.wall.toFixed(1)} s by the stopwatch; measured before: ${lim.ref ?? '–'} s)` : '(never ended)');
-    if (span && span.game > SPEC_LIMIT) console.log(`WARN  [${name}] timing: ${name} takes ${span.game.toFixed(1)} s, over the spec's ${SPEC_LIMIT} s (accepted at the reading pace: bound ${lim.bound} s)`);
+    const ref = TIMING[name];
+    timings.push({ name, ...(span ?? {}), ref });
+    ok(`timing: ${name} under ${SPEC_LIMIT} s`, !!span && span.game < SPEC_LIMIT, span ? `(${span.game.toFixed(1)} s on the game clock, ${span.wall.toFixed(1)} s by the stopwatch; measured before: ${ref ?? '–'} s)` : '(never ended)');
     return span;
   };
 
@@ -568,6 +593,8 @@ async function job(name, body) {
 }
 
 // Clock-note matchers for `measure`.
+const CLICK = 'click';
+const CONTROL = 'control';
 const is = (k) => (x) => x.k === k;
 const isText = (text) => (x) => x.k === 'text' && x.text === text;
 const isFlag = (f) => (x) => x.k === 'flag' && x.f === f && x.v;
@@ -625,14 +652,16 @@ async function playthrough(d) {
   await pick('Be quiet, please!');
   await step('CL2 "Be quiet, please!" is wrong: WE ARE QUIET!', (await said('WE ARE QUIET!', m)) && !(await flag('classQuiet')));
   await useOn('pointer', 'board');
+  const mCL2 = await mark();
   await pick('Open your books at page seven.');
-  await step('CL2 "Open your books at page seven.": the class goes skating with Grandma (classQuiet)', (await flag('classQuiet')) === true && !(await spot('classdoor')) && !(await spot('grandmaclass')) && (await has('pointer')));
+  await step('CL2 "Open your books at page seven.": the class goes skating with Grandma (classQuiet); then the player has a turn, Wanda and the fish still to come', (await flag('classQuiet')) === true && !(await spot('classdoor')) && !(await spot('grandmaclass')) && (await has('pointer')) && !(await said('Wait! Fish and Chips!', mCL2)));
 
-  // --- to the market by Mum's bus
+  // --- to the market by Mum's bus (Wanda's part first, if the turn is still open)
   await doVerb('use', 'door');
   await until(async () => (await room()) === 'market', 20000);
   await until(() => flag('once:c2Market'), 20000);
   await settle();
+  await step('… Wanda puts the fish back and comes along before Kit leaves (wandaJoins)', (await said('Plop! Plop!', mCL2)) && (await said('Yes! Of course!', mCL2)));
   await step('by bus 30 to the market: Mum sees the giant (once:c2Market)', (await room()) === 'market' && (await flag('once:c2Market')) === true);
   await noMissing('market');
   m = await mark();
@@ -791,8 +820,12 @@ async function playthrough(d) {
   await pick('At the canal, next to the Underground station.');
   m = await mark();
   await pick("There's an elephant in the canal.");
-  await settle();
-  await step('F1 the club arrives (clubCalled, clubHere), and Mrs Twigg\'s class comes to her once (twiggClass)', (await flag('clubCalled')) === true && (await flag('clubHere')) === true && (await count(TWIGG_LATE, m)) === 1 && (await flag('once:twiggClass')) === true);
+  await step('F1 the school is called (clubCalled), Wanda\'s "Shhh!" — then the player has a turn before the club comes', (await flag('clubCalled')) === true && !(await flag('clubHere')) && (await said('Shhh!', m)) && !(await ev(() => window.__engine.busy)));
+  await until(async () => {
+    await settle();
+    return !!(await flag('clubHere')) && !(await ev(() => window.__engine.busy));
+  }, 90000);
+  await step('F1 after the turn the club arrives (clubHere), and Mrs Twigg\'s class comes to her once (twiggClass)', (await flag('clubCalled')) === true && (await flag('clubHere')) === true && (await said('Ten minutes later…', m)) && (await count(TWIGG_LATE, m)) === 1 && (await flag('once:twiggClass')) === true);
 
   // --- F3, F4
   await useOn('numberseven', 'giant');
@@ -841,18 +874,25 @@ async function playthrough(d) {
 
 // ---- the long scenes, at their real speed -----------------------------------------------------
 // German help off, the normal text speed (a new profile), nothing skipped
-// while a scene is timed.
+// while a stretch is timed. A scene that comes after the player's turn
+// (c2.ts giveTurn) starts by itself here, TURN_MS after control came back.
 
-/** classLeaves; clubArrives with Mrs Twigg still up; twiggSlides with the club here. */
+/** classLeaves, the turn, wandaJoins; the school call, the turn, clubArrives
+ *  with Mrs Twigg still up; twiggSlides with the club here. */
 async function timingClassAndClub(d) {
   await d.start(withGame('english', { dev: 'c2-classroom-pointer' }));
   await d.settleAll();
   d.ok('timing tab: normal text speed, German help off', await d.ev(() => window.__engine.textSpeed === 0.35 && !window.__engine.glossOn));
   await d.useOn('pointer', 'board');
   let m = await d.recMark();
+  let h = await d.mark();
   await d.pick('Open your books at page seven.', { timed: true });
-  await d.measure('classLeaves', m, isFlag('classQuiet'), is('idle'));
+  await d.measure('classLeaves (the last word to the turn)', m, CLICK, CONTROL);
+  d.ok('… then the player has a turn: the class has gone, Wanda and the fish still to come', (await d.flag('classQuiet')) === true && !(await d.said('Wait! Fish and Chips!', h)));
+  m = await d.recMark();
+  await d.measure('wandaJoins (after the turn)', m, is('scene'), CONTROL);
   await d.waitIdle();
+  d.ok('… after the turn Wanda puts the fish back and comes along', (await d.said('Plop! Plop!', h)) && (await d.said('Yes! Of course!', h)));
   // F1 first: the club comes while Mrs Twigg is still on his head. The scene
   // (spec §9.4) leaves twiggClass seen, as BASE does every once key it does not
   // name; this test wants to see it, so it switches it back on.
@@ -863,10 +903,12 @@ async function timingClassAndClub(d) {
   await d.pick('Can I speak to Grandma Plum, please?');
   await d.pick('At the canal, next to the Underground station.');
   m = await d.recMark();
-  let h = await d.mark();
+  h = await d.mark();
   await d.pick("There's an elephant in the canal.", { timed: true });
-  await d.skipUntilLine('Ten minutes later…', h);
-  await d.measure('clubArrives (Mrs Twigg still up)', m, isText('Ten minutes later…'), is('idle'));
+  await d.measure('the school call (its last answer to the turn)', m, CLICK, CONTROL);
+  d.ok('… then the player has a turn: the club is called, not here yet', (await d.flag('clubCalled')) === true && !(await d.flag('clubHere')) && (await d.said('Shhh!', h)));
+  m = await d.recMark();
+  await d.measure('clubArrives (Mrs Twigg still up)', m, isText('Ten minutes later…'), CONTROL);
   await d.waitIdle();
   d.ok('… the club is here, Mrs Twigg still up: no twiggClass yet', (await d.flag('clubHere')) === true && (await d.count(TWIGG_LATE, h)) === 0 && !(await d.flag('once:twiggClass')));
   // Then F2: she slides down to her class.
@@ -876,20 +918,27 @@ async function timingClassAndClub(d) {
   m = await d.recMark();
   h = await d.mark();
   await d.doVerb('pull', 'rope', { timed: true });
-  await d.measure('twiggSlides (club here: with twiggClass)', m, is('scene'), is('idle'));
+  await d.measure('twiggSlides (club here: with twiggClass)', m, CLICK, CONTROL);
   await d.waitIdle();
   d.ok('… Mrs Twigg is down, and twiggClass plays once', (await d.flag('twiggDown')) === true && (await d.count(TWIGG_LATE, h)) === 1 && (await d.flag('once:twiggClass')) === true);
 }
 
-/** Order variant 1 (c2-canal-twigg → the rope → phone the school): twiggSlides
- *  without the club; clubArrives with twiggClass; mouseScare. */
+/** makeWay; order variant 1 (c2-canal-twigg → the rope → phone the school):
+ *  twiggSlides without the club; clubArrives with twiggClass; mouseScare. */
 async function timingCanal(d) {
-  await d.start(withGame('english', { dev: 'c2-canal-twigg' }));
+  await d.start(withGame('english', { dev: 'c2-market-steve' }));
   await d.settleAll();
+  await d.doVerb('talkto', 'bellows');
   let m = await d.recMark();
+  await d.pick('Steve can watch your stall!', { timed: true });
+  await d.measure('makeWay ("Steve can watch your stall!" to control)', m, CLICK, CONTROL);
+  await d.waitIdle();
+  d.ok('… the steps are free (stepsFree)', (await d.flag('stepsFree')) === true);
+  await d.jump('c2-canal-twigg');
+  m = await d.recMark();
   let h = await d.mark();
   await d.doVerb('pull', 'rope', { timed: true });
-  await d.measure('twiggSlides (no club)', m, is('scene'), is('idle'));
+  await d.measure('twiggSlides (no club)', m, CLICK, CONTROL);
   await d.waitIdle();
   d.ok('… Mrs Twigg is down; no class, so no twiggClass', (await d.flag('twiggDown')) === true && (await d.count(TWIGG_LATE, h)) === 0 && (await d.said(/^My class isn't here\./, h)));
   await d.doVerb('talkto', 'wanda');
@@ -898,35 +947,38 @@ async function timingCanal(d) {
   await d.pick('Hilltop School');
   await d.pick('Can I speak to Grandma Plum, please?');
   await d.pick('At the canal, next to the Underground station.');
-  m = await d.recMark();
   h = await d.mark();
   await d.pick("There's an elephant in the canal.", { timed: true });
-  await d.skipUntilLine('Ten minutes later…', h);
-  await d.measure('clubArrives (Mrs Twigg down: with twiggClass)', m, isText('Ten minutes later…'), is('idle'));
+  await d.skipUntilLine('Shhh!', h);
+  m = await d.recMark();
+  await d.measure('clubArrives (Mrs Twigg down: with twiggClass)', m, isText('Ten minutes later…'), CONTROL);
   await d.waitIdle();
   d.ok('variant c2-canal-twigg → rope → school: twiggClass plays once', (await d.flag('clubHere')) === true && (await d.count(TWIGG_LATE, h)) === 1 && (await d.flag('once:twiggClass')) === true);
   m = await d.recMark();
   await d.useOn('numberseven', 'giant', { timed: true });
-  await d.measure('mouseScare', m, is('scene'), is('idle'));
+  await d.measure('mouseScare', m, CLICK, CONTROL);
   await d.waitIdle();
   d.ok('… mouseScare: Peanut on the crate, Number Seven back with Wanda', (await d.flag('peanutOut')) === true && !(await d.has('numberseven')) && !(await d.flag('mouseOff')));
 }
 
 /** shrink and the HOORAY (to the player's control on the towpath); the
- *  towpath finale, from the pointer given back to the attic; the evening sting. */
+ *  towpath finale, from the pointer given back to the evening card in the
+ *  attic; the player's turn there, then the evening sting. */
 async function timingFinale(d) {
   await d.start(withGame('english', { dev: 'c2-canal-out' }));
   await d.settleAll();
   let m = await d.recMark();
+  let h = await d.mark();
   await d.useOn('peanutcapsule', 'giant', { timed: true });
-  await d.measure('shrink', m, is('scene'), isText(SMALL_AGAIN));
-  await d.measure('smallAgain', m, isText(SMALL_AGAIN), is('idle'));
+  await d.measure('shrink and the HOORAY (to the pointer question)', m, CLICK, CONTROL);
   await d.waitIdle();
-  d.ok('… after the HOORAY the player has control on the towpath, the pointer in hand', (await d.flag('peanutSmall')) === true && (await d.room()) === 'canal' && (await d.has('pointer')) && !(await d.flag('chapter2Done')));
+  d.ok('… after the HOORAY the player has control on the towpath, the pointer in hand', (await d.flag('peanutSmall')) === true && (await d.room()) === 'canal' && (await d.has('pointer')) && !(await d.flag('chapter2Done')) && (await d.said(SMALL_AGAIN, h)) && (await d.said(IS_THAT_MY_POINTER, h)));
   m = await d.recMark();
   await d.giveTo('pointer', 'twigg', { timed: true });
-  await d.measure('finale', m, is('scene'), isRoom('attic'));
-  await d.measure('sting', m, isText('That evening…'), is('idle'));
+  await d.measure('finale (the pointer to the evening card, to the turn)', m, CLICK, CONTROL);
+  d.ok('… then the player has a turn in the evening attic: the card shown, the sting still to come', (await d.room()) === 'attic' && (await d.said('That evening…', h)) && !(await d.flag('chapter2Done')));
+  m = await d.recMark();
+  await d.measure('sting (after the turn)', m, is('scene'), CONTROL);
   await d.waitIdle();
   d.ok('… the chapter is done in the evening attic', (await d.flag('chapter2Done')) === true && (await d.room()) === 'attic');
 }
@@ -1392,6 +1444,8 @@ function greps() {
 // ---- run ------------------------------------------------------------------------------------
 
 greps();
+// C2_JOBS=<name,…> runs only those jobs (while working on one part).
+const only = process.env.C2_JOBS?.split(',').map((x) => x.trim()).filter(Boolean);
 const JOBS = [
   ['timing-finale', timingFinale],
   ['timing-canal', timingCanal],
@@ -1399,7 +1453,7 @@ const JOBS = [
   ['playthrough', playthrough],
   ['dev-seams', devAndSeams],
   ['phone', phoneAndMore],
-];
+].filter(([name]) => !only?.length || only.includes(name));
 const limit = Math.max(1, Number(process.env.C2_PARALLEL ?? JOBS.length));
 let next = 0;
 await Promise.all(
@@ -1411,8 +1465,8 @@ await Promise.all(
   })
 );
 
-console.log('\nTIMING (normal text speed, German help off; game clock / stopwatch; bound; measured before):');
-for (const t of timings) console.log(`  ${t.name.padEnd(48)} ${t.game?.toFixed(1) ?? '–'} s / ${t.wall?.toFixed(1) ?? '–'} s  (≤ ${t.bound} s; before ${t.ref ?? '–'} s)`);
+console.log(`\nTIMING (normal text speed, German help off; game clock / stopwatch; each under ${SPEC_LIMIT} s; measured before):`);
+for (const t of timings) console.log(`  ${t.name.padEnd(56)} ${t.game?.toFixed(1) ?? '–'} s / ${t.wall?.toFixed(1) ?? '–'} s  (before ${t.ref ?? '–'} s)`);
 check('no text without its German (dev scenes, playthrough, phone)', misses.size === 0, [...misses].slice(0, 6).join(' | '));
 console.log(`  (the suite took ${Math.round((Date.now() - suiteT0) / 1000)} s)`);
 await browser.close();
