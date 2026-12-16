@@ -22,6 +22,7 @@ import {
   vignette,
   type Pt,
 } from '../../game/art/toon';
+import { BELLOWS_ACTOR } from './cast/bellows';
 
 /**
  * Crumpet Street Market on a sunny Monday morning, 8:20 — a London high
@@ -1894,7 +1895,6 @@ export function footprintsArt(): string {
 export const SOLDOUT = { x: 560, y: 172, w: 180, h: 130 };
 export function soldoutArt(): string {
   const s: string[] = [];
-  const { x, y, w, h } = MK.sign;
   const shelf = MK.stall.counter - 8;
   // The crate on its side at the right of the shelf: its open side to us.
   s.push(group([
@@ -1913,8 +1913,15 @@ export function soldoutArt(): string {
   for (const [sx, sy, r] of [[580, shelf - 3, 20], [596, shelf - 2, -30], [612, shelf - 3, 60], [700, shelf - 31, 10], [612, MK.stall.counter + 3, -15], [660, MK.stall.counter + 4, 35], [690, MK.stall.counter + 3, -50]] as Array<[number, number, number]>) {
     s.push(shell(sx, sy, r));
   }
-  // The cardboard sign, taped over the chalkboard.
-  s.push(group([
+  s.push(soldOutCard());
+  return cut(SOLDOUT.x, SOLDOUT.y, s.join(''));
+}
+
+/** The cardboard sign "PEANUTS: SOLD OUT!", taped over the chalkboard (and
+ *  `more` on it, in its own coordinates: the sign's centre is 0, 0). */
+function soldOutCard(more = ''): string {
+  const { x, y, w, h } = MK.sign;
+  return group([
     path(`M${-w / 2 - 4} ${-h / 2 - 4}h${w + 8}l-2 ${h + 8}h${-w - 4}z`, { fill: '#a8804c', opacity: 0.35 }),
     inked(`M${-w / 2 - 5} ${-h / 2 - 5}h${w + 10}l-2 ${h + 8}h${-w - 6}z`, '#d8b07a', 2),
     path(`M${-w / 2 + 6} ${-h / 2 + 2}l22 -2M${w / 2 - 30} ${h / 2}l20 1`, { stroke: '#b8905a', sw: 1.2 }),
@@ -1922,8 +1929,8 @@ export function soldoutArt(): string {
     rect(w / 2 - 6, -h / 2 - 8, 16, 6, { fill: '#f4ecc8', opacity: 0.85 }, 1),
     text(0, -3, 'PEANUTS:', { size: 11, fill: INK, family: HAND, weight: 700, spacing: 1 }),
     text(0, 13, 'SOLD OUT!', { size: 15, fill: '#d8322a', family: HAND, weight: 700, spacing: 0.6 }),
-  ], `translate(${x + w / 2} ${y + h / 2}) rotate(-3)`));
-  return cut(SOLDOUT.x, SOLDOUT.y, s.join(''));
+    more,
+  ], `translate(${x + w / 2} ${y + h / 2}) rotate(-3)`);
 }
 
 /** The towpath steps at the left end of the railing (both chapters): a gap
@@ -2028,4 +2035,448 @@ export const STEVE_STALL_FEET = { x: 640, y: MK.stall.front - 11 };
 export function steveStallArt(): string {
   const { x, y } = STEVE_STALL_FEET;
   return cut(STEVE_STALL.x, STEVE_STALL.y, scaledAt(x, y, STEVE_K * 0.9, silverMan(x, y, false, true)));
+}
+
+// ---- chapter 3 (chapter3-spec §2.6): Saturday, 9:30, the plant sings ----------------------
+
+/** Steve's head on his box, in the room: the standing figure's head is at
+ *  (x, y − 122) from his feet, its top at y − 136, times `STEVE_K`. */
+export const STEVE_HEAD = { x: MK.statue.x, y: n1(MK.statue.box - 122 * STEVE_K), top: n1(MK.statue.box - 136 * STEVE_K) };
+
+/** An arm as a fat inked tube (a stroke of `fill` over a wider ink stroke). */
+function tube(d: string, fill: string, w: number): string {
+  return path(d, { stroke: INK, sw: w + 3.4 }) + path(d, { stroke: fill, sw: w });
+}
+
+/** A silver jazz hand: the palm at (x, y), five fingers spread, turned by `rot`. */
+function jazzHand(x: number, y: number, rot: number): string {
+  const fingers = [-56, -28, 0, 28, 56]
+    .map((a) => {
+      const r = ((a - 90) * Math.PI) / 180;
+      return `M${n1(Math.cos(r) * 3)} ${n1(Math.sin(r) * 3)}L${n1(Math.cos(r) * (a === 0 ? 10 : 8.6))} ${n1(Math.sin(r) * (a === 0 ? 10 : 8.6))}`;
+    })
+    .join('');
+  return group([path(fingers, { stroke: INK, sw: 4.4 }), path(fingers, { stroke: SILVER, sw: 2.2 }), circle(0, 0, 5, { fill: SILVER, stroke: INK, sw: 1.6 }), circle(-1.6, -1.4, 1.4, { fill: SILVER_HI })], `translate(${x} ${y}) rotate(${rot})`);
+}
+
+/**
+ * Steve dancing (chapter 3): no top hat (it lies upside down on the pavement
+ * for the coins), his hair painted silver, jazz hands, one knee up, the coat
+ * tails flying; worried eyebrows and an "o" of a mouth, sweat flying off. Feet
+ * at (x, y) on the box, unscaled like `silverMan`. Frame 1 is the other way
+ * round (the body mirrored; the face stays, so the blink still fits his eyes).
+ */
+function silverDancer(x: number, y: number, f: number): string {
+  const s: string[] = [];
+  const body: string[] = [];
+  // The standing leg and its shoe.
+  body.push(inked(`M${x - 15} ${y - 3}L${x - 12} ${y - 58}h11L${x - 4} ${y - 3}z`, SILVER, 2));
+  body.push(path(`M${x - 11} ${y - 52}l-2 44`, { stroke: SILVER_HI, sw: 1.8, opacity: 0.8 }));
+  body.push(inked(`M${x - 19} ${y}v-6h17v6z`, SILVER_SH, 1.6));
+  // The other knee up and out, the shoe pointing down.
+  body.push(inked(`M${x + 2} ${y - 60}L${x + 27} ${y - 53}L${x + 30} ${y - 42}L${x + 7} ${y - 46}z`, SILVER_SH, 2));
+  body.push(inked(`M${x + 19} ${y - 47}L${x + 30} ${y - 45}L${x + 26} ${y - 20}L${x + 16} ${y - 21}z`, SILVER, 2));
+  body.push(inked(`M${x + 13} ${y - 15}l1 -7h18l-1 7z`, SILVER_SH, 1.6));
+  // Motion lines by the kicking foot.
+  body.push(path(`M${x + 37} ${y - 31}q4 6 2 12M${x + 42} ${y - 38}q6 8 3 17`, { stroke: INK, sw: 1.4, opacity: 0.75 }));
+  // The coat, its tails swinging out.
+  body.push(inked(`M${x - 26} ${y - 42}L${x - 16} ${y - 104}H${x + 16}L${x + 28} ${y - 50}Q${x + 2} ${y - 37} ${x - 26} ${y - 42}Z`, SILVER, 2.2));
+  body.push(path(`M${x + 4} ${y - 104}H${x + 16}L${x + 28} ${y - 50}Q${x + 17} ${y - 44} ${x + 6} ${y - 43}Z`, { fill: SILVER_SH, opacity: 0.6 }));
+  body.push(path(`M${x} ${y - 104}V${y - 45}`, { stroke: INK, sw: 1.2 }));
+  for (const by of [y - 92, y - 78, y - 64]) body.push(circle(x - 4, by, 1.6, { fill: SILVER_HI, stroke: INK, sw: 0.8 }));
+  body.push(path(`M${x - 12} ${y - 100}l-6 46`, { stroke: SILVER_HI, sw: 2, opacity: 0.8 }));
+  // Jazz hands: one arm up high, the other out to the side.
+  body.push(tube(`M${x - 12} ${y - 98}L${x - 29} ${y - 118}L${x - 25} ${y - 142}`, SILVER, 6));
+  body.push(tube(`M${x + 12} ${y - 98}L${x + 31} ${y - 96}L${x + 40} ${y - 112}`, SILVER, 6));
+  body.push(path(`M${x - 27} ${y - 122}l2 -14`, { stroke: SILVER_HI, sw: 1.6, opacity: 0.9 }));
+  body.push(jazzHand(x - 24, y - 149, -10));
+  body.push(jazzHand(x + 42, y - 119, 34));
+  // Sparkles on the silver.
+  for (const [sx, sy] of [[x - 34, y - 96], [x + 30, y - 70]] as Pt[]) body.push(path(`M${sx} ${sy - 5}v10M${sx - 5} ${sy}h10`, { stroke: '#ffffff', sw: 1.6 }));
+  s.push(f ? group(body, `translate(${2 * x} 0) scale(-1 1)`) : body.join(''));
+  // Neck and bow tie.
+  s.push(inked(`M${x - 5} ${y - 104}v-8h10v8z`, SILVER_SH, 1.4));
+  s.push(path(`M${x - 6} ${y - 104}l6 14l6 -14`, { stroke: INK, sw: 1.3 }));
+  s.push(inked(`M${x} ${y - 103}l-7 -4v8zM${x} ${y - 103}l7 -4v8z`, SILVER_SH, 1.2));
+  // The head: silver-painted hair, worried brows, an "o" of a mouth.
+  s.push(ellipse(x, y - 122, 12, 14, { fill: SILVER, stroke: INK, sw: 2 }));
+  s.push(path(`M${x + 4} ${y - 134}q8 8 4 22`, { stroke: SILVER_SH, sw: 4, opacity: 0.6 }));
+  s.push(path(`M${x - 11} ${y - 128}q2 -10 11 -9q9 -1 11 9q-4 -5 -11 -5q-7 0 -11 5z`, { fill: SILVER_SH, stroke: INK, sw: 1.2 }));
+  s.push(path(`M${x - 9} ${y - 127}l6 -3M${x + 8} ${y - 127}l-6 -3`, { stroke: INK, sw: 1.4 }));
+  s.push(circle(x - 5, y - 124, 1.6, { fill: INK }) + circle(x + 4, y - 124, 1.6, { fill: INK }));
+  s.push(path(`M${x + 1} ${y - 125}q4 5 -1 7`, { stroke: INK, sw: 1.3 }));
+  s.push(ellipse(x - 0.5, y - 113.6, 2.6, 3.2, { fill: '#4a3a54', stroke: INK, sw: 1.2 }));
+  s.push(path(`M${x - 8} ${y - 126}q-2 6 1 10`, { stroke: SILVER_HI, sw: 2 }));
+  // Sweat flying off.
+  const drops: Pt[] = f ? [[x - 18, y - 136], [x + 20, y - 128]] : [[x + 18, y - 138], [x - 20, y - 126]];
+  for (const [dx, dy] of drops) s.push(path(`M${dx} ${dy - 4}q3 4 0 6q-3 -2 0 -6z`, { fill: '#bfe6ff', stroke: INK, sw: 0.9 }));
+  return s.join('');
+}
+
+/** Steve dancing on his box (the `statue` layer in chapter 3, and frame 1 on
+ *  `statueB`), in the `STATUE` rect. */
+export function statueDancing(f: number): string {
+  const x = MK.statue.x;
+  const b = MK.statue.box;
+  return scaledAt(x, b, STEVE_K, silverDancer(x, b, f));
+}
+
+/** His top hat upside down on the pavement for the coins, and his cane
+ *  leaning on the box (chapter 3: he dances without them). */
+export const TOPHAT = { x: 860, y: 292, w: 124, h: 58 };
+export function topHatArt(): string {
+  const x = MK.statue.x - 44;
+  const y = MK.pave + 6;
+  const s: string[] = [];
+  s.push(path(`M963 ${MK.pave + 6}L975 302q2 -7 -5 -7`, { stroke: INK, sw: 4.4 }) + path(`M963 ${MK.pave + 6}L975 302q2 -7 -5 -7`, { stroke: SILVER_HI, sw: 2.2 }));
+  s.push(shadow(x + 3, y + 1, 17, 3.4, 0.25));
+  s.push(inked(`M${x - 11} ${y - 2}L${x - 12} ${y - 20}h24L${x + 11} ${y - 2}q-11 4 -22 0z`, SILVER, 1.8));
+  s.push(path(`M${x + 3} ${y - 20}h9L${x + 11} ${y - 2}q-4 1.6 -8 1.8z`, { fill: SILVER_SH, opacity: 0.6 }));
+  s.push(rect(x - 12, y - 16, 24, 4, { fill: SILVER_SH }));
+  s.push(path(`M${x - 8} ${y - 17}v12`, { stroke: SILVER_HI, sw: 2 }));
+  s.push(ellipse(x, y - 21, 17, 4.4, { fill: SILVER_SH, stroke: INK, sw: 1.6 }));
+  s.push(ellipse(x, y - 21.4, 11.6, 2.8, { fill: '#3a3a44', stroke: INK, sw: 1 }));
+  s.push(circle(x - 4, y - 22.6, 2.4, { fill: GOLD, stroke: INK, sw: 0.8 }) + circle(x + 3, y - 23.4, 2.4, { fill: '#d8dce4', stroke: INK, sw: 0.8 }) + circle(x + 7.6, y - 21.6, 2, { fill: GOLD, stroke: INK, sw: 0.8 }));
+  return cut(TOPHAT.x, TOPHAT.y, s.join(''));
+}
+
+/** Mr Bellows' brown flat cap (his cast's `capFront`), in his head's
+ *  coordinates: its middle is near (0.8, −18.8), the peak's edge at y −10. */
+const CAP = '#7a5232';
+const CAP_SH = '#553820';
+function flatCap(): string {
+  return (
+    path('M-13.4 -15.6Q-14 -24.4 -2 -26Q12 -27.4 14.6 -19Q15 -16.4 12.6 -15.2Q0 -13.4 -13.4 -15.6Z', { fill: CAP, stroke: INK, sw: 2.2 }) +
+    path('M2 -25.4Q11 -25.6 13.6 -19.4Q12 -17 9.4 -16.4Q8.4 -21.4 2 -25.4Z', { fill: CAP_SH }) +
+    path('M-9 -23.4Q-1 -26 8 -23.6', { stroke: '#9a6a44', sw: 1.1 }) +
+    path('M-12.6 -15.8Q0 -13 13 -15.6Q12.6 -11 0 -10.2Q-12.2 -11 -12.6 -15.8Z', { fill: CAP_SH, stroke: INK, sw: 2.2 }) +
+    circle(1, -25.6, 1.6, { fill: CAP_SH, stroke: INK, sw: 1 }) +
+    [[-8, -20], [-2, -22], [5, -21], [9, -18.4], [-5, -17.6]].map(([x, y]) => circle(x, y, 0.5, { fill: '#a87a50' })).join('')
+  );
+}
+
+/** Mr Bellows' size in the room behind his counter (0.9 × his 1.1). */
+const BELLOWS_K = 0.99;
+/** Where his frame's top left is behind the counter (feet at 520, 346; frame 108 × 130). */
+const BELLOWS_FRAME = { x: n1(520 - 54 * BELLOWS_K), y: n1(346 - 130 * BELLOWS_K) };
+/** His cap on his head in the room: its middle, and its tilt. */
+export const CAP_ON_BELLOWS = { x: n1(520 + 0.8 * BELLOWS_K), y: n1(346 - (130 - 37 + 18.8) * BELLOWS_K), angle: 9 };
+/** His cap on Steve's silver head (a size too big for him), its middle and tilt. */
+export const CAP_ON_STEVE = { x: n1(STEVE_HEAD.x + 0.8 * BELLOWS_K), y: n1(STEVE_HEAD.top + 16.3 - 18.8 * BELLOWS_K), angle: -10 };
+
+/** The cap on Steve (from the BOING on): over the `statue` layer. */
+export const STEVE_CAP = { x: 906, y: 172, w: 50, h: 32 };
+export function steveCapArt(): string {
+  const c = CAP_ON_STEVE;
+  return cut(STEVE_CAP.x, STEVE_CAP.y, group(flatCap(), `translate(${c.x} ${c.y}) rotate(${c.angle}) scale(${BELLOWS_K}) translate(-0.8 18.8)`));
+}
+
+/** The flying cap (staging): its middle is the layer's middle. */
+export const CAP_FLY = { w: 40, h: 28 };
+export function capFlyArt(): string {
+  return group(flatCap(), `translate(${CAP_FLY.w / 2} ${CAP_FLY.h / 2}) scale(${BELLOWS_K}) translate(-0.8 18.8)`);
+}
+
+/** The TURBO HAIR capsule lying on a bald head (head coordinates). */
+function capsuleOnHead(): string {
+  return group([
+    ellipse(0, 0, 8, 4, { fill: '#f2902a', stroke: INK, sw: 1.4 }),
+    path('M0 -4v8', { stroke: '#b85a10', sw: 1 }),
+    path('M0.6 -3.9a8 4 0 0 1 7.4 3.9a8 4 0 0 1 -7.4 3.9z', { fill: '#c86a18', opacity: 0.55 }),
+    path('M-5.6 -1.4h3.6', { stroke: '#ffffff', sw: 1.2, opacity: 0.85 }),
+  ], 'translate(-1 -22.6) rotate(-6)');
+}
+
+/**
+ * Mr Bellows with his cap off (staging for TURBO HAIR, spec §6.12d): his
+ * cast's talk frame with the open hand up (frame 1), the cap moved from his
+ * head into that hand, and the orange capsule on his shiny bald head. Shown
+ * over his actor (which is hidden meanwhile) for a moment.
+ */
+export const CAP_OFF = { x: 456, y: 196, w: 140, h: 152 };
+export function capOffArt(withCapsule = true): string {
+  let art = BELLOWS_ACTOR.draw('front', 'talk', 1);
+  const m = /<g transform="rotate\(9 0 -16\)">[\s\S]*?<\/g>/.exec(art);
+  let cap = '';
+  if (m) {
+    art = art.replace(m[0], withCapsule ? capsuleOnHead() : shine());
+    cap = group(m[0], 'translate(86 52) rotate(-24) translate(0 12)');
+  }
+  return cut(CAP_OFF.x, CAP_OFF.y, group(art + cap, `translate(${BELLOWS_FRAME.x} ${BELLOWS_FRAME.y}) scale(${BELLOWS_K})`));
+}
+
+/** The shine on his bald head ("My head is SHINY", spec §6.12b): a white
+ *  highlight and a four-pointed twinkle (frame coordinates, as the cap's). */
+function shine(): string {
+  const star = (x: number, y: number, r: number) =>
+    path(`M${x} ${y - r}Q${x + r * 0.18} ${y - r * 0.18} ${x + r} ${y}Q${x + r * 0.18} ${y + r * 0.18} ${x} ${y + r}Q${x - r * 0.18} ${y + r * 0.18} ${x - r} ${y}Q${x - r * 0.18} ${y - r * 0.18} ${x} ${y - r}z`, { fill: '#ffffff', stroke: INK, sw: 1 });
+  return group([
+    path('M-6 -22q4 -3.4 9 -3.4', { stroke: '#ffffff', sw: 2, opacity: 0.75 }),
+    circle(6.4, -24.6, 1.1, { fill: '#ffffff', opacity: 0.75 }),
+    star(10, -31, 7),
+    star(-14, -27, 3.6),
+  ]);
+}
+
+/**
+ * Mr Bellows drinks the flask (staging, spec §6.12c): his forearm comes up
+ * from behind the counter (over his hand on his hip), the red tartan flask
+ * upside down at his mouth.
+ */
+export const FLASK_DRINK = { x: 500, y: 220, w: 76, h: 84 };
+export function flaskDrinkArt(): string {
+  const s: string[] = [];
+  const SKIN_B = '#f4c09a';
+  const SKIN_B_SH = '#d48f6a';
+  // The forearm, the rolled-up sleeve at the counter.
+  s.push(tube('M557 300L543 262', SKIN_B, 9));
+  s.push(path('M553 296L543 266', { stroke: SKIN_B_SH, sw: 2.4, opacity: 0.6 }));
+  s.push(inked('M548 302l2 -10q8 -2 13 2l-1 9z', '#f7f4ec', 1.6));
+  // The flask, upside down, its cup off: the neck at his mouth.
+  s.push(group([
+    `<clipPath id="mkFlaskClip"><path d="M-9 -9q0 -2 2 -2h14q2 0 2 2v22q0 4 -4 4h-10q-4 0 -4 -4z"/></clipPath>`,
+    path('M-9 -9q0 -2 2 -2h14q2 0 2 2v22q0 4 -4 4h-10q-4 0 -4 -4z', { fill: '#d8352a' }),
+    group([
+      path('M-12 -4h24M-12 8h24', { stroke: '#1e3a5a', sw: 3.4, opacity: 0.75 }),
+      path('M-4 -14v32M5 -14v32', { stroke: '#1e3a5a', sw: 3.4, opacity: 0.6 }),
+      path('M-12 1h24M-12 13h24M0 -14v32', { stroke: '#ffd34a', sw: 0.9, opacity: 0.85 }),
+      path('M3 -12h8v32h-8z', { fill: '#7a1a14', opacity: 0.35 }),
+    ], undefined, 'clip-path="url(#mkFlaskClip)"'),
+    path('M-9 -9q0 -2 2 -2h14q2 0 2 2v22q0 4 -4 4h-10q-4 0 -4 -4z', { stroke: INK, sw: 1.8 }),
+    inked('M-5 -11v-5h10v5z', '#c8ccd4', 1.4),
+    path('M-6 -6v14', { stroke: '#ffffff', sw: 1.4, opacity: 0.45 }),
+  ], 'translate(537 252) rotate(-148)'));
+  // His fist round the flask.
+  s.push(inked('M534 260q-2 -8 6 -9q7 0 7 7q0 6 -7 6q-5 0 -6 -4z', SKIN_B, 1.6));
+  s.push(path('M536 254q4 -1 7 1M535 258q4 -1 8 1', { stroke: SKIN_B_SH, sw: 1 }));
+  return cut(FLASK_DRINK.x, FLASK_DRINK.y, s.join(''));
+}
+
+/** Grandma's pink watering can, held up by its handle (staging for the one
+ *  drop, spec §6.12e). The handle's grip is at `CAN_GRIP`, the spout's tip at
+ *  `CAN_TIP` (layer coordinates). */
+export const CAN = { w: 76, h: 54 };
+export const CAN_GRIP = { x: 22, y: 12 };
+export const CAN_TIP = { x: 72, y: 6 };
+export function canArt(): string {
+  const PINK = '#f27aa8';
+  const PINK_SH = '#d0588a';
+  const s: string[] = [];
+  s.push(tube('M40 34L68 10', PINK, 4.6));
+  s.push(inked('M64 9l7 -6l5 8l-7 4z', PINK_SH, 1.6));
+  s.push(path('M71 4l3 6', { stroke: '#fbd0e0', sw: 1.2 }));
+  s.push(tube('M10 22Q16 2 36 18', PINK, 4.4));
+  s.push(inked('M6 22h32l3 24q0 4 -4 4h-30q-4 0 -4 -4z', PINK, 2.2));
+  s.push(path('M28 22h10l3 24q0 4 -4 4h-7z', { fill: PINK_SH, opacity: 0.7 }));
+  s.push(ellipse(21, 22, 15, 3, { fill: '#fbd0e0', stroke: INK, sw: 1.4 }));
+  for (const [x, y] of [[12, 30], [20, 36], [29, 30], [13, 42], [23, 45], [32, 40]] as Pt[]) s.push(circle(x, y, 2.2, { fill: '#ffffff' }));
+  s.push(path('M10 26v18', { stroke: '#ffffff', sw: 1.8, opacity: 0.5 }));
+  return s.join('');
+}
+
+/** One drop of water (staging): its bottom at the layer's bottom middle. */
+export const DROP = { w: 12, h: 16 };
+export function dropArt(): string {
+  return path('M6 2q6 8 4.6 11q-1.4 2.6 -4.6 2.6q-3.2 0 -4.6 -2.6q-1.4 -3 4.6 -11z', { fill: '#8ad0f0', stroke: INK, sw: 1.4 }) + path('M4.4 9q-0.8 2 0.4 3.4', { stroke: '#ffffff', sw: 1.2 });
+}
+
+/** The street clock at 9:30 (chapter 3). */
+export function clockC3Art(): string {
+  return clockFaceArt(9, 30);
+}
+
+/** A small slate with a price in chalk, stuck in the fruit. */
+function slateTag(x: number, y: number, t: string): string {
+  return path(`M${x} ${y + 12}v10`, { stroke: '#8a6a3a', sw: 1.4 }) + inked(`M${x - 13} ${y}h26v13h-26z`, '#a8743c', 1.2) + rect(x - 11, y + 2, 22, 9, { fill: '#2e3a36' }) + text(x, y + 9.6, t, { size: 8, fill: '#f8f6ee', family: HAND, weight: 700 });
+}
+
+/** A crate of oranges on the bags shelf (chapter 3, where the peanut bags
+ *  stood), with a "75p" slate. */
+export const ORANGES = { x: 570, y: 236, w: 90, h: 56 };
+export function orangesArt(): string {
+  const s: string[] = [];
+  const x = 578;
+  const w = 72;
+  const bottom = 289;
+  s.push(inked(`M${x} ${bottom}L${x + 4} ${bottom - 22}H${x + w - 4}L${x + w} ${bottom}Z`, '#c89458', 2));
+  s.push(path(`M${x + 2} ${bottom - 9}H${x + w - 2}`, { stroke: '#8a5a2a', sw: 1.4 }));
+  s.push(path(`M${x + w - 14} ${bottom - 22}H${x + w - 4}L${x + w} ${bottom}H${x + w - 12}Z`, { fill: '#5a3018', opacity: 0.2 }));
+  const r = rng(75);
+  for (let row = 0; row < 3; row++) {
+    const n = 5 - row;
+    for (let c = 0; c < n; c++) {
+      const ox = x + 12 + c * 12 + row * 6 + (r() - 0.5) * 2;
+      const oy = bottom - 24 - row * 8 + (r() - 0.5) * 2;
+      s.push(circle(ox, oy, 6.6, { fill: '#f28a2a', stroke: INK, sw: 1.3 }));
+      s.push(path(`M${ox + 2} ${oy - 5}a6 6 0 0 1 3 8`, { stroke: '#c8641a', sw: 1.6, opacity: 0.7 }));
+      s.push(circle(ox - 2.2, oy - 2.2, 1.8, { fill: '#ffd0a0' }));
+      s.push(circle(ox + 0.6, oy - 6, 0.9, { fill: '#5a7a2a' }));
+    }
+  }
+  s.push(path(`M${x + 50} ${bottom - 46}q6 -6 12 -2q-6 4 -12 2z`, { fill: '#5aa83a', stroke: INK, sw: 1 }));
+  s.push(slateTag(x + w / 2 + 2, bottom - 58, '75p'));
+  return cut(ORANGES.x, ORANGES.y, s.join(''));
+}
+
+/** The A-frame price board in front of the stall's left end, in chalk; the
+ *  chalk on its ledge until Kit has it. */
+export const CHALKBOARD = { x: 296, y: 290, w: 64, h: 62 };
+export function chalkboardArt(withChalk: boolean): string {
+  const s: string[] = [];
+  const x0 = 302;
+  const x1 = 354;
+  const top = 298;
+  const foot = MK.pave + 10;
+  s.push(shadow(328, foot, 28, 3.4, 0.25));
+  // The back legs, then the front frame.
+  s.push(path(`M${x0 + 8} ${top}L${x0 + 2} ${foot}M${x1 - 8} ${top}L${x1 - 2} ${foot}`, { stroke: INK, sw: 4.4 }) + path(`M${x0 + 8} ${top}L${x0 + 2} ${foot}M${x1 - 8} ${top}L${x1 - 2} ${foot}`, { stroke: '#7a5232', sw: 2.4 }));
+  s.push(inked(`M${x0} ${foot}L${x0 + 4} ${top}H${x1 - 4}L${x1} ${foot}h-5L${x1 - 7} ${top + 6}H${x0 + 7}L${x0 + 5} ${foot}z`, '#a8743c', 1.8));
+  s.push(inked(`M${x0 + 5} ${top + 3}H${x1 - 5}L${x1 - 4} ${top + 38}H${x0 + 4}z`, '#2e3a36', 1.6));
+  s.push(path(`M${x0 + 8} ${top + 30}q14 -3 24 0`, { stroke: '#ffffff', sw: 1, opacity: 0.14 }));
+  const chalk = { fill: '#f8f6ee', family: HAND, weight: 700 } as const;
+  s.push(text(328, top + 13, 'BANANAS 20p', { size: 6.6, ...chalk }));
+  s.push(text(328, top + 23, 'APPLES 50p', { size: 6.6, ...chalk }));
+  s.push(text(328, top + 33, 'ORANGES 75p', { size: 6.6, fill: '#ffe680', family: HAND, weight: 700 }));
+  // The ledge, and the chalk on it.
+  s.push(inked(`M${x0 + 2} ${top + 38}h${x1 - x0 - 4}v4h-${x1 - x0 - 4}z`, '#c89458', 1.2));
+  if (withChalk) s.push(group(inked('M0 0h11v-3.4h-11z', '#ffffff', 1.1) + path('M1 -2.4h7', { stroke: '#e0dccc', sw: 0.8 }), `translate(${x0 + 30} ${top + 38}) rotate(-6)`));
+  return cut(CHALKBOARD.x, CHALKBOARD.y, s.join(''));
+}
+
+/** "SOLD OUT. STILL.": the chapter-2 cardboard sign over the chalkboard,
+ *  and a strip of paper taped under it. */
+export const SOLDOUT3 = { x: 572, y: 170, w: 160, h: 76 };
+export function soldout3Art(): string {
+  const strip = group([
+    inked('M-26 -8h52l-1 16h-50z', '#fffbe8', 1.6),
+    rect(-30, -11, 10, 5, { fill: '#f4ecc8', opacity: 0.85 }, 1),
+    rect(20, -11, 10, 5, { fill: '#f4ecc8', opacity: 0.85 }, 1),
+    text(0, 5, 'STILL.', { size: 12, fill: '#d8322a', family: HAND, weight: 700, spacing: 1 }),
+  ], 'translate(42 30) rotate(7)');
+  return cut(SOLDOUT3.x, SOLDOUT3.y, soldOutCard(strip));
+}
+
+/** A paper sign in the toy shop window: a child's drawing of a big blue
+ *  elephant, "LOST: BIG BLUE ELEPHANT". */
+export const TOY_SIGN = { x: 794, y: 164, w: 84, h: 82 };
+export function toySignArt(): string {
+  const crayon = (d: string, col: string, w = 1.8) => path(d, { stroke: col, sw: w });
+  const s: string[] = [];
+  s.push(path('M3 3h64l-1 66h-63z', { fill: '#5a3a20', opacity: 0.18 }));
+  s.push(inked('M0 0h64l-1 66h-63z', '#ffffff', 1.6));
+  s.push(rect(-4, -3, 14, 6, { fill: '#f4ecc8', opacity: 0.9 }, 1) + rect(54, -3, 14, 6, { fill: '#f4ecc8', opacity: 0.9 }, 1));
+  s.push(text(32, 12, 'LOST:', { size: 10, fill: '#d8322a', family: HAND, weight: 700 }));
+  // The elephant, in blue crayon: big body, trunk, ear, four legs, a smile.
+  s.push(path('M14 44q-2 -16 16 -18q14 -1 18 8q4 -8 10 -2q-6 4 -8 10q2 6 -4 8h-30q-4 -2 -2 -6z', { fill: '#7ab4ff', opacity: 0.55 }));
+  s.push(crayon('M14 44q-2 -16 16 -18q14 -1 18 8q2 6 -2 12h-30q-4 -2 -2 -2z', '#2a62b8'));
+  s.push(crayon('M48 34q6 -8 10 -2q2 6 -4 12', '#2a62b8'));
+  s.push(crayon('M30 30q-6 4 -2 10q6 2 6 -6', '#2a62b8', 1.4));
+  s.push(crayon('M18 46v6M24 46v7M38 46v7M44 46v6', '#2a62b8', 2.2));
+  s.push(circle(42, 34, 1.4, { fill: INK }) + crayon('M39 39q3 2 6 0', INK, 1));
+  s.push(text(32, 62, 'BIG BLUE ELEPHANT', { size: 6, fill: '#d8322a', family: HAND, weight: 700 }));
+  return cut(TOY_SIGN.x, TOY_SIGN.y, group(s, 'translate(800 170) rotate(-4)'));
+}
+
+/** Three people on the bridge (chapter 3), facing us, their hands on their
+ *  ears; one wears a tea cosy as a hat. The parapet in front of their legs. */
+export function earPeopleArt(): string {
+  const s: string[] = [];
+  const { deck } = bridgePath();
+  const people: Array<[number, string, string, boolean]> = [
+    [1136, '#3a5a8a', '#8a5a2a', false],
+    [1170, '#c87ab0', '#e8e0d0', true],
+    [1206, '#5a8a5a', '#2a1a12', false],
+  ];
+  people.forEach(([x, coat, hair, cosy], k) => {
+    const top = deck(x);
+    const skin = SKIN[(k + 1) % SKIN.length];
+    const sy = top - 16;
+    const hy = sy - 9;
+    s.push(inked(`M${x - 10} ${top + 6}L${x - 9} ${sy}Q${x} ${sy - 4} ${x + 9} ${sy}L${x + 10} ${top + 6}Z`, coat, 1.6));
+    // Elbows out, the hands on the ears.
+    for (const sg of [-1, 1]) {
+      const d = `M${x + sg * 8} ${sy + 3}L${x + sg * 16} ${sy - 4}L${x + sg * 8.4} ${hy}`;
+      s.push(path(d, { stroke: INK, sw: 4.6 }) + path(d, { stroke: coat, sw: 2.6 }));
+    }
+    s.push(circle(x, hy, 7, { fill: skin, stroke: INK, sw: 1.4 }));
+    for (const sg of [-1, 1]) s.push(circle(x + sg * 7.6, hy, 2.6, { fill: skin, stroke: INK, sw: 1 }));
+    // Eyes squeezed shut, a wobbly grimace.
+    s.push(path(`M${x - 4.4} ${hy - 1.6}l2.4 1l-2.4 1M${x + 4.4} ${hy - 1.6}l-2.4 1l2.4 1`, { stroke: INK, sw: 0.9 }));
+    s.push(path(`M${x - 3} ${hy + 3.6}l1.5 -1l1.5 1l1.5 -1l1.5 1`, { stroke: INK, sw: 0.9 }));
+    if (cosy) {
+      // The tea cosy: knitted, striped, a pompom, and a hole for the spout.
+      s.push(inked(`M${x - 9} ${hy - 3}q0 -12 9 -12q9 0 9 12z`, '#e8602a', 1.2));
+      s.push(path(`M${x - 8} ${hy - 7}h16M${x - 6} ${hy - 11}h12`, { stroke: '#ffd84a', sw: 1.4 }));
+      s.push(ellipse(x + 6, hy - 6, 1.6, 2, { fill: '#5a3a20', stroke: INK, sw: 0.6 }));
+      s.push(circle(x, hy - 16, 2.6, { fill: '#ffd84a', stroke: INK, sw: 0.8 }));
+    } else {
+      s.push(path(`M${x - 7} ${hy - 2}q7 -10 14 0q-7 -3 -14 0z`, { fill: hair, stroke: INK, sw: 1 }));
+    }
+  });
+  s.push(parapet(MK.bridge.x0 + 6, MK.bridge.x1 - 6));
+  return defs(bricks('mkBridgeBrick3', '#c06a4c', '#e2a888', '#7a2a1c')) + s.join('');
+}
+
+/**
+ * The flower seller behind her buckets (chapter 3), her hands pressed on her
+ * ears, eyes shut: the plant's song is too much. On her head a tea cosy.
+ * The buckets are drawn again in front of her.
+ */
+export const FLOWER_LADY = { x: 710, y: 214, w: 84, h: 140 };
+export function flowerLadyArt(): string {
+  const s: string[] = [];
+  const x = 752;
+  const y = MK.pave - 4;
+  const skin = SKIN[0];
+  const sh = y - 76;
+  const hy = sh - 15;
+  // Legs (mostly behind the buckets), skirt, cardigan, green apron.
+  s.push(inked(`M${x - 8} ${y}V${y - 30}h7V${y}z`, '#5a4a5a', 1.4) + inked(`M${x + 1} ${y}V${y - 30}h7V${y}z`, '#5a4a5a', 1.4));
+  s.push(inked(`M${x - 17} ${y - 26}L${x - 13} ${sh + 4}Q${x} ${sh - 4} ${x + 13} ${sh + 4}L${x + 17} ${y - 26}Q${x} ${y - 20} ${x - 17} ${y - 26}Z`, '#9a7ac8', 2));
+  s.push(path(`M${x + 4} ${sh + 2}Q${x + 12} ${sh + 4} ${x + 13} ${sh + 6}L${x + 17} ${y - 26}Q${x + 10} ${y - 23} ${x + 6} ${y - 23}Z`, { fill: '#5a3a8a', opacity: 0.35 }));
+  s.push(inked(`M${x - 10} ${sh + 22}h20l2 ${y - 30 - sh - 18}h-24z`, '#4aa84a', 1.6));
+  s.push(path(`M${x - 10} ${sh + 22}l-4 -16M${x + 10} ${sh + 22}l4 -16`, { stroke: '#2f7a3a', sw: 1.6 }));
+  s.push(inked(`M${x - 5} ${sh + 30}h10v7h-10z`, '#3a8a3a', 1));
+  // Arms bent up, elbows out, hands on her ears.
+  for (const sg of [-1, 1]) {
+    const d = `M${x + sg * 11} ${sh + 6}L${x + sg * 22} ${sh - 6}L${x + sg * 11} ${hy - 1}`;
+    s.push(path(d, { stroke: INK, sw: 8 }) + path(d, { stroke: '#9a7ac8', sw: 5 }));
+    s.push(circle(x + sg * 10.6, hy - 1, 4, { fill: skin, stroke: INK, sw: 1.2 }));
+  }
+  // Head: eyes squeezed shut, a wobbly grimace, round cheeks.
+  s.push(rect(x - 3, sh - 6, 6, 7, { fill: skin, stroke: INK, sw: 1 }));
+  s.push(ellipse(x, hy, 9, 10, { fill: skin, stroke: INK, sw: 1.6 }));
+  s.push(ellipse(x - 5, hy + 3, 2.6, 1.8, { fill: '#ea6a64', opacity: 0.6 }) + ellipse(x + 5, hy + 3, 2.6, 1.8, { fill: '#ea6a64', opacity: 0.6 }));
+  s.push(path(`M${x - 6} ${hy - 2}l3 1.4l-3 1.4M${x + 6} ${hy - 2}l-3 1.4l3 1.4`, { stroke: INK, sw: 1.2 }));
+  s.push(path(`M${x - 4} ${hy + 5.6}l2 -1.4l2 1.4l2 -1.4l2 1.4`, { stroke: INK, sw: 1.1 }));
+  s.push(path(`M${x + 1} ${hy - 1}q3 3 -1 4`, { stroke: INK, sw: 1 }));
+  // The tea cosy: knitted, striped, a pompom; a hole for the spout with a curl of hair.
+  s.push(inked(`M${x - 11} ${hy - 4}q0 -16 11 -16q11 0 11 16q-11 3 -22 0z`, '#e8602a', 1.6));
+  s.push(path(`M${x - 10} ${hy - 9}h20M${x - 8} ${hy - 14}h16`, { stroke: '#ffd84a', sw: 1.8 }));
+  s.push(path(`M${x - 6} ${hy - 6}v-3M${x - 2} ${hy - 6}v-3M${x + 2} ${hy - 6}v-3`, { stroke: '#b8401a', sw: 0.8 }));
+  s.push(ellipse(x + 7.6, hy - 9, 2.2, 2.8, { fill: '#5a3a20', stroke: INK, sw: 0.8 }));
+  s.push(path(`M${x + 8} ${hy - 9}q4 -4 2 -7`, { stroke: '#6a4a2a', sw: 1.4 }));
+  s.push(circle(x, hy - 21, 3.4, { fill: '#ffd84a', stroke: INK, sw: 1 }));
+  // Her buckets again, in front of her.
+  s.push(flowers());
+  return cut(FLOWER_LADY.x, FLOWER_LADY.y, s.join(''));
+}
+
+/**
+ * Chapter 3: a new paper sign taped over the station's "CLOSED TODAY." (spec
+ * §2.6: the Underground is closed on Saturdays too).
+ */
+export const SAT_SIGN = { x: 1232, y: 206, w: 88, h: 54 };
+export function saturdaySignArt(): string {
+  const cx = MK.station.x + 38 + 74 / 2 + 4;
+  const cy = MK.station.y + 60;
+  return cut(SAT_SIGN.x, SAT_SIGN.y, group([
+    shadow(2, 18, 36, 3, 0.18),
+    inked('M-38 -18h76l-1 36h-74z', '#fffbe6', 1.4),
+    rect(-31, -21, 11, 5, { fill: '#e8e0b0', opacity: 0.9 }),
+    rect(20, -21, 11, 5, { fill: '#e8e0b0', opacity: 0.9 }),
+    text(0, -6, 'CLOSED ON', { size: 7.6, fill: '#d8322a', family: HAND, weight: 700 }),
+    text(0, 4, 'SATURDAYS.', { size: 7.6, fill: '#d8322a', family: HAND, weight: 700 }),
+    text(0, 14.5, 'SORRY!', { size: 8.6, fill: '#2a2030', family: HAND, weight: 700 }),
+  ], `translate(${cx} ${cy}) rotate(3)`));
 }
