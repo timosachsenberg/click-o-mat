@@ -17,6 +17,13 @@ const KIT = '#ffd36e';
 const PEANUT = '#d3dbe4';
 const GRANDMA = '#ff9fcf';
 const WANDA = '#9fd8ff';
+const DAD = '#86c9ff';
+
+/** Dad's stage-fright idle on `dad-viking` (art/cast/dad.ts names the pose). */
+const DAD_SHY = 'shy';
+
+/** Whether a texture set's art is loaded (its first front idle frame). */
+const loaded = (set: string): boolean => !!engine.roomScene?.textures.exists(`${set}-front-idle-0`);
 
 export const ACTORS: Record<string, ActorDef> = {
   /** Kit Plum, 11. Tie and scarf show once she wears them (flags tieOn and
@@ -117,7 +124,7 @@ export const ACTORS: Record<string, ActorDef> = {
   // ---- voices ----
   peanutvoice: voice('peanutvoice', t('Peanut', 'Peanut'), PEANUT),
   grandmavoice: voice('grandmavoice', t('Grandma', 'Oma'), GRANDMA),
-  dadvoice: voice('dadvoice', t('Dad', 'Papa'), '#86c9ff'),
+  dadvoice: voice('dadvoice', t('Dad', 'Papa'), DAD),
   mumvoice: voice('mumvoice', t('Mum', 'Mama'), '#ffab8a'),
   drivervoice: voice('drivervoice', t('bus driver', 'Busfahrer'), '#e6e6e6'),
   crowdvoice: voice('crowdvoice', t('people', 'Leute'), '#e8dcc0'),
@@ -143,4 +150,35 @@ export const ACTORS: Record<string, ActorDef> = {
   echovoice: voice('echovoice', t('echo', 'Echo'), '#c8c8d8'),
   /** The dog asleep on BETTY's roof. */
   dog: voice('dog', t('dog', 'Hund'), '#d9b48a'),
+
+  // ---- chapter 3 (spec §2.2) ----
+  /** Dad (Mr Plum), out of the shower: in his bathrobe and pink shower cap
+   *  (`dad`), and from THE VIKING on with the woolly gold trousers, the beard
+   *  and the horned helmet (`dad-viking`, flag c3DadReady). The art is
+   *  `art/cast/dad.ts` (`DAD_CAST`, loaded by the rooms that show him: the
+   *  kitchen and the roof). Anywhere a set is not loaded he falls back to
+   *  the other one, and with neither to the blank `voice` set, so a room
+   *  without his art shows nothing rather than a missing-texture box. */
+  dad: {
+    id: 'dad',
+    name: t('Dad', 'Papa'),
+    talkColor: DAD,
+    get textureSet() {
+      const viking = !!engine.state?.getFlag('c3DadReady');
+      const sets = viking ? ['dad-viking', 'dad'] : ['dad', 'dad-viking'];
+      return sets.find(loaded) ?? 'voice';
+    },
+    /** Stage fright on the roof: from THE VIKING until Grandma's shower his
+     *  knees knock (`dad-viking`'s shy idle). Only where the pose exists. */
+    stance(s) {
+      if (!s.getFlag('c3DadReady') || s.getFlag('c3DadWatered')) return undefined;
+      return engine.roomScene?.anims.exists(`${ACTORS.dad.textureSet}-${DAD_SHY}-front`) ? DAD_SHY : undefined;
+    },
+    baseScale: 1.0,
+  },
+  /** The attic's talking cuckoo clock (the bird pops out of the clock's door). */
+  cuckoo: voice('cuckoo', t('cuckoo', 'Kuckuck'), '#f2c46d'),
+  /** Mr Bellows stuck in the round window on the roof (his puppet is not on
+   *  the terrace then; the roof's `bellowsstuck` layer shows him). */
+  bellowsvoice: voice('bellowsvoice', t('Mr Bellows', 'Herr Bellows'), '#ffb36b'),
 };

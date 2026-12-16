@@ -5,7 +5,7 @@ import type { DevScene } from '../engine/types';
  * `?dev=<id>` starts right in a scene). Each room module lists its own scenes
  * with `devScene()`.
  *
- * Every scene starts from `BASE`: all story flags of both chapters, switched
+ * Every scene starts from `BASE`: all story flags of all three chapters, switched
  * off, and the room intros already seen. A scene then turns on what it shows,
  * so it looks the same whatever was jumped to before. A scene flag missing
  * from `BASE` throws; a once key missing from it would leak between scenes.
@@ -40,6 +40,26 @@ export const C2_ONCE_KEYS = [
   'wordTowpath',
   'wordLock2',
   'wordCushion',
+] as const;
+
+/** Chapter 3's once keys (spec §4.5), the same way: BASE has them all seen,
+ *  `C3_FRESH` switches them all back on. Add a new chapter-3 key here. */
+export const C3_ONCE_KEYS = [
+  // first entries (and the opening's rest after the player's turn)
+  'c3Cuckoo',
+  'c3Bedroom',
+  'c3Kitchen',
+  'c3Market',
+  'c3Canal',
+  // one-time lines and scenes
+  'c3Bubbles',
+  'c3TwiggMouse',
+  'c3PhotoEasy',
+  // Wanda's word gags (German false friends, spec §1.5)
+  'wordHose',
+  'wordBecome',
+  'wordGift',
+  'wordFive',
 ] as const;
 
 export const BASE: Record<string, unknown> = {
@@ -127,6 +147,63 @@ export const BASE: Record<string, unknown> = {
   peanutOut: false,
   peanutSmall: false,
   chapter2Done: false,
+
+  // ---- chapter 3, "A Very Loud Problem" (spec §4.5) ----
+  // Its once keys here, after chapter 2's flags: a save from before chapter 3
+  // has none of what follows.
+  ...Object.fromEntries(C3_ONCE_KEYS.map((k) => [`once:${k}`, true])),
+  /** Set straight after the chapter card (the evening attic's hatch starts it). */
+  c3Started: false,
+  // attic
+  c3CardRead: false,
+  c3Ticklish: false,
+  /** Dad's box opened in chapter 3 (it also sets the chapter-2 `dadBoxSeen`). */
+  c3BoxOpened: false,
+  /** The band photo unfolded: Kit knows the whole band. */
+  c3BandKnown: false,
+  c3HairTaken: false,
+  c3HatchFree: false,
+  /** The cuckoo told about the TALK-A-LOT capsule (its dialog). */
+  c3TalkALot: false,
+  // kitchen
+  c3CanTaken: false,
+  /** Wanda has come in (the kitchen arrival, part 2): she is in every room from now on. */
+  c3WandaHere: false,
+  c3BoilerSeen: false,
+  c3DadOut: false,
+  c3TrousersRipped: false,
+  c3TrousersWoolly: false,
+  /** THE VIKING: Dad has joined the band (texture `dad-viking`). */
+  c3DadReady: false,
+  c3FlaskTaken: false,
+  // market
+  c3BellowsWhisper: false,
+  c3BellowsPhoto: false,
+  c3BellowsVoice: false,
+  c3CapsuleOn: false,
+  /** Mr Bellows' hair is back (texture `bellows-hair`); with his voice he has joined. */
+  c3BellowsHair: false,
+  // canal
+  c3TwiggSeen: false,
+  c3ChalkTaken: false,
+  c3TwiggStopped: false,
+  c3TwiggPhoto: false,
+  c3TwiggWords: false,
+  c3DrumKnown: false,
+  /** Mrs Twigg has joined the band (and taken the toy elephant). */
+  c3TwiggJoined: false,
+  // roof
+  c3RoofArrived: false,
+  c3BellowsOut: false,
+  c3StageFright: false,
+  c3DadWatered: false,
+  /** The right words sung so far (0–4). */
+  c3Verse: 0,
+  c3SongSung: false,
+  c3HighNoteFailed: false,
+  c3PlantAsleep: false,
+  c3Tagged: false,
+  chapter3Done: false,
 };
 
 /** One picker row: `flags` on top of `BASE`. */
@@ -209,3 +286,50 @@ export const I2 = [...I1, 'pointer'];
 export const I3 = [...I2, 'smallagain'];
 export const I4 = [...I2, 'peanutcapsule'];
 export const IEND = [...I1, 'peanut'];
+
+// ---- chapter 3 (spec §9.4) ----------------------------------------------------------------------
+// All values true unless given. Combine them: `{ ...C3_ATTIC, 'once:c3Bedroom': false }`.
+
+/** The end of chapter 2: the evening attic after TO BE CONTINUED… (the dev
+ *  scene `c2-end`), where the hatch starts chapter 3. */
+export const CH2_DONE = {
+  ...C2_CANAL,
+  canalSeen: true,
+  capsuleReady: true,
+  clubCalled: true,
+  clubHere: true,
+  twiggWants: true,
+  boatMoved: true,
+  twiggDown: true,
+  peanutOut: true,
+  peanutSmall: true,
+  chapter2Done: true,
+};
+/** Chapter 3 has started: the morning attic. */
+export const C3 = { ...CH2_DONE, c3Started: true };
+/** The attic is done: the card read, the band known, TURBO HAIR taken, the hatch free. */
+export const C3_ATTIC = { ...C3, c3CardRead: true, c3BoxOpened: true, c3BandKnown: true, c3HairTaken: true, c3Ticklish: true, c3HatchFree: true };
+/** The kitchen arrival is done: Kit has the watering can, Wanda is here. */
+export const C3_KITCHEN = { ...C3_ATTIC, c3CanTaken: true, c3WandaHere: true };
+/** Dad is out of the shower (Kit has his soap). */
+export const C3_DAD = { ...C3_KITCHEN, c3BoilerSeen: true, c3DadOut: true };
+/** THE VIKING: Dad has joined the band. */
+export const C3_DADREADY = { ...C3_DAD, c3TrousersRipped: true, c3TrousersWoolly: true, c3DadReady: true };
+/** The kitchen is done: Grandma's flask is with Kit. */
+export const C3_FLASK = { ...C3_DADREADY, c3FlaskTaken: true };
+/** Mr Bellows has joined (the market's chain). Add it to any later state. */
+export const C3_BELLOWS = { c3BellowsWhisper: true, c3BellowsPhoto: true, c3BellowsVoice: true, c3CapsuleOn: true, c3BellowsHair: true };
+/** Mrs Twigg has joined (the canal's chain). Add it to any later state. */
+export const C3_TWIGG = { c3TwiggSeen: true, c3ChalkTaken: true, c3TwiggStopped: true, c3TwiggPhoto: true, c3TwiggWords: true, c3DrumKnown: true, c3TwiggJoined: true };
+/** The band is complete and on the roof: Mr Bellows stuck in the window. */
+export const C3_ROOF = { ...C3_FLASK, ...C3_BELLOWS, ...C3_TWIGG, c3RoofArrived: true };
+/** Every chapter-3 once key switched back on (BASE has them seen). */
+export const C3_FRESH: Record<string, boolean> = Object.fromEntries(C3_ONCE_KEYS.map((k) => [`once:${k}`, false]));
+
+/** Item lists of the chapter-3 scenes (dev jumps only add items, never remove
+ *  them; the rooms' `c3Items` repairs the rest from the flags on entry). */
+export const I3A = [...IEND, 'goldtrousers', 'bandphoto', 'turbohair']; // the attic done
+export const I3K = [...I3A, 'wateringcan']; // the kitchen arrival done
+export const I3D = [...IEND, 'bandphoto', 'turbohair', 'wateringcan', 'soap']; // Dad ready
+export const I3F = [...I3D, 'flask']; // the kitchen done
+export const I3R = [...IEND, 'bandphoto', 'wateringcan', 'soap']; // the band complete

@@ -3,6 +3,7 @@ import { UI_IMAGES, UI_THEME } from '../game/art/ui';
 import { ACTORS } from './actors';
 import { EN_CAST } from './art/cast';
 import { C2_DIALOGS } from './c2';
+import { C3_ICONS, C3_ITEMS } from './c3';
 import { german } from './lang';
 import { mergeModules } from './module';
 import { EN_MUSIC } from './music';
@@ -14,6 +15,7 @@ import { CANTEEN } from './rooms/canteen';
 import { CLASSROOM } from './rooms/classroom';
 import { ATTIC } from './rooms/attic';
 import { CANAL } from './rooms/canal';
+import { ROOF } from './rooms/roof';
 // The UI font, bundled (OFL) rather than fetched from a font CDN.
 import '@fontsource/fredoka/500.css';
 import '@fontsource/fredoka/700.css';
@@ -27,21 +29,26 @@ import '@fontsource/fredoka/700.css';
  * kitchen, the market, the school canteen and the classroom. Each room is one
  * module (`rooms/*.ts`), merged here. Chapter 2, "A Very Big Problem",
  * revisits four of them and adds the attic and the canal; what its rooms
- * share (Wanda, the phone, "What now?") lives in `c2.ts`.
+ * share (Wanda, the phone, "What now?") lives in `c2.ts`. Chapter 3, "A
+ * Very Loud Problem", revisits the attic, bedroom, kitchen, market and canal
+ * and adds the roof; its shared code and its eight new items are in `c3.ts`.
  */
-const MODULES = mergeModules([BEDROOM, KITCHEN, MARKET, CANTEEN, CLASSROOM, ATTIC, CANAL]);
+const MODULES = mergeModules([BEDROOM, KITCHEN, MARKET, CANTEEN, CLASSROOM, ATTIC, CANAL, ROOF]);
 
 for (const id of Object.keys(C2_DIALOGS)) {
   if (id in MODULES.dialogs) throw new Error(`english: dialog "${id}" is defined twice`);
+}
+for (const id of Object.keys(C3_ITEMS)) {
+  if (id in MODULES.items) throw new Error(`english: item "${id}" is defined twice`);
 }
 
 export const CONTENT: GameContent = {
   id: 'english',
   rooms: MODULES.rooms,
-  items: MODULES.items,
+  items: { ...MODULES.items, ...C3_ITEMS },
   actors: { ...ACTORS, ...MODULES.actors },
   dialogs: { ...MODULES.dialogs, ...C2_DIALOGS },
-  assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...UI_IMAGES] },
+  assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...C3_ICONS, ...UI_IMAGES] },
   theme: UI_THEME,
   strings: {
     ...EN_STRINGS,
