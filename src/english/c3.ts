@@ -237,7 +237,17 @@ export const C3_ROWS: C3Row[] = [
     go: goKitchen,
   },
   // The market.
-  { id: '9', when: not('c3BellowsWhisper'), room: 'market', normal: t('Mr Bellows plays the guitar. Talk to him!', 'Herr Bellows spielt Gitarre. Sprich mit ihm!'), go: goMarket },
+  // Row 9 is met by the first talk, or by any later step of his chain: the
+  // photo and the flask also work without a talk (§6.12b, §6.12c), and that
+  // player must not be sent back to talk to him (spec §4.4 says only
+  // `!c3BellowsWhisper`; a correction of the foundation's).
+  {
+    id: '9',
+    when: (s) => !on(s, 'c3BellowsWhisper') && !on(s, 'c3BellowsPhoto') && !on(s, 'c3BellowsVoice'),
+    room: 'market',
+    normal: t('Mr Bellows plays the guitar. Talk to him!', 'Herr Bellows spielt Gitarre. Sprich mit ihm!'),
+    go: goMarket,
+  },
   {
     id: '10',
     when: not('c3BellowsVoice'),
@@ -481,7 +491,11 @@ export function giveRoofTurn(ctx: ScriptContext): void {
 export const roofStarter: AmbientDef = {
   every: [200, 200],
   run: async (ctx) => {
-    if (ctx.busy || !roofDue(ctx.state)) return;
+    if (!roofDue(ctx.state)) return;
+    // Polled while busy too, as every chapter-2 starter is: `turnTaken` is
+    // false then, but it counts how long the player's own action keeps them
+    // watching, so a long one earns a fresh turn (TURN_WATCH_MS) instead of
+    // `startRoof` right after it (spec §9.7.8).
     if (turnTaken(ctx, ROOF_TURN)) await ctx.cutscene(startRoof);
   },
 };

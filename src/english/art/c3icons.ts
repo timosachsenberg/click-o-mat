@@ -18,45 +18,55 @@ const GOLD = '#f2c230';
 const GOLD_DARK = '#c8901a';
 const GOLD_LIGHT = '#fff0a0';
 
-/** The band photo, folded once: the back of its other half peeks out behind,
- *  the corners are bent, and on the visible half a young Viking with tiny
- *  gold horns. */
+/** The band photo, folded once and half open like a card: the front half
+ *  shows a young Viking with tiny gold horns (Bellows' guitar neck pokes out
+ *  at the crease), the other half is folded back and shows the old paper of
+ *  its back, shaded darker by the crease; two corners are bent. */
 function iconBandPhoto(): string {
+  const PAPER = '#f6eedb';
+  const BACK = '#e6d8b4';
+  const BACK_SHADE = '#c9b78e';
   return [
-    shadow(32, 18),
+    shadow(31, 19),
     group([
-      // The folded-back half, behind (its white back, a bit darker).
-      inked('M-14 -12h28l1 25h-28z', '#e2d6b8', 1.6),
-      // The front half: the white border and the picture.
-      inked('M-17 -15h29l1 3v24l-2 2h-28z', '#f6eedb', 2.2),
-      path('M-14 -12h23v17h-23z', { fill: '#4a3a5a' }),
-      path('M-14 -1h23v6h-23z', { fill: '#3a2c48' }),
-      // The garage light behind them.
-      ellipse(-1, -6, 9, 5, { fill: '#7a5a8a', opacity: 0.7 }),
-      // A second Viking at the fold, half cut off.
+      // The back half, folded away behind the crease (x 7): the paper's back,
+      // receding, a darker cel band along the crease, and its bent far corner
+      // (bottom) showing a sliver of the picture side.
+      inked('M7 -15L20 -12.4V8.2L15.2 13.4L7 15Z', BACK, 2),
+      path('M7 -15L11.6 -14.1V14.1L7 15Z', { fill: BACK_SHADE }),
+      path('M14 -10.4h4M14 -7.6h3', { stroke: '#b8a47c', sw: 0.9 }),
+      inked('M20 8.2L15.2 13.4L14.8 7.6Z', '#4a3a5a', 1.1),
+      // The front half: the white border (its top left corner bent over).
+      inked('M-11 -15H7V15H-17V-9Z', PAPER, 2.2),
+      // The picture, cut off by the crease: the garage, its light.
+      path('M-14 -12H7V7H-14Z', { fill: '#4a3a5a' }),
+      path('M-14 0H7V7H-14Z', { fill: '#3a2c48' }),
+      ellipse(-3, -5, 8, 5, { fill: '#7a5a8a', opacity: 0.7 }),
+      // Mr Bellows' guitar neck from the hidden half.
+      path('M7 -2.4L1.4 1.6', { stroke: '#8a5a2a', sw: 1.8 }),
+      path('M7 -2.4L1.4 1.6', { stroke: INK, sw: 0.5, opacity: 0.6 }),
+      // The Viking: a mullet, the helmet, the tiny gold horns.
       group([
-        circle(0, 0, 3.4, { fill: '#e8b890', stroke: INK, sw: 0.9 }),
-        path('M-3.6 -0.6q3.6 -5 7.2 0', { fill: '#a8b0bc', stroke: INK, sw: 0.8 }),
-      ], 'translate(-11 -1)'),
-      // The Viking in front: a mullet, the helmet, the tiny gold horns.
-      group([
-        path('M-5 1q-1 5 -3 7h16q-2 -2 -3 -7z', { fill: '#3a6ac8', stroke: INK, sw: 0.9 }),
+        path('M-5.4 1.4q-1 4.6 -3 5.6h16.8q-2 -1 -3 -5.6z', { fill: '#3a6ac8', stroke: INK, sw: 0.9 }),
         path('M-4.6 -2q-1.4 6 -3 7l3 -1z', { fill: '#7a4a2a' }),
         circle(0, -2, 4.4, { fill: '#f2c8a0', stroke: INK, sw: 1 }),
-        path('M-4.6 -3q4.6 -6.4 9.2 0z', { fill: '#a8b0bc', stroke: INK, sw: 0.9 }),
-        path('M-4.4 -3.4q-3.6 -1 -3.4 -5.6q1.6 2.6 3.8 3.4', { fill: GOLD, stroke: INK, sw: 0.8 }),
-        path('M4.4 -3.4q3.6 -1 3.4 -5.6q-1.6 2.6 -3.8 3.4', { fill: GOLD, stroke: INK, sw: 0.8 }),
+        path('M-4.8 -3q4.8 -6.6 9.6 0z', { fill: '#a8b0bc', stroke: INK, sw: 0.9 }),
+        path('M-4.4 -3.8q-5 -1 -4.8 -7.6q2.2 3.6 5.4 4.6', { fill: GOLD, stroke: INK, sw: 0.8 }),
+        path('M4.4 -3.8q5 -1 4.8 -7.6q-2.2 3.6 -5.4 4.6', { fill: GOLD, stroke: INK, sw: 0.8 }),
+        path('M-5.6 -6.2q-1 -1.8 -1.2 -3.6M6.4 -5.6q1 -1.8 1.4 -3.8', { stroke: GOLD_LIGHT, sw: 0.7 }),
         circle(-1.6, -1.6, 0.6, { fill: INK }),
         circle(1.6, -1.6, 0.6, { fill: INK }),
         path('M-1.4 0.6q1.4 1.2 2.8 0', { stroke: INK, sw: 0.7 }),
-      ], 'translate(0 0)'),
-      // The fold line and a bent corner (top right).
-      path('M9 -15v29', { stroke: '#c8b894', sw: 1.2 }),
-      inked('M8 -15l4 0l-3 4z', '#fffaf0', 1),
-      // A scribble on the bottom border, a highlight on the paper.
-      path('M-12 9.6q3 -1.4 6 0t6 0', { stroke: '#6a5a7a', sw: 0.9 }),
-      path('M-15 -13h10', { stroke: '#ffffff', sw: 1.2, opacity: 0.8 }),
-    ], 'translate(33 24) rotate(-7)'),
+      ], 'translate(-4 0)'),
+      // The bent top left corner: its back shows, with a shadow under it.
+      path('M-11 -15L-17 -9L-10 -8Z', { fill: '#000000', opacity: 0.25 }),
+      inked('M-11 -15L-17 -9L-11 -9Z', BACK, 1.2),
+      // The crease: a dark fold line, a light edge on the front half.
+      path('M7 -15V15', { stroke: INK, sw: 1.8 }),
+      path('M5.6 -14V14', { stroke: '#ffffff', sw: 0.9, opacity: 0.7 }),
+      // A scribble on the bottom border.
+      path('M-13 10.6q3 -1.4 6 0t6 0', { stroke: '#6a5a7a', sw: 0.9 }),
+    ], 'translate(30 25) rotate(-6)'),
   ].join('');
 }
 
@@ -205,7 +215,8 @@ function iconFlask(): string {
 /** A piece of chalk: a white stick, one end used, a little dust. */
 function iconChalk(): string {
   return [
-    shadow(32, 18),
+    // The shadow lies along the stick, just under it.
+    ellipse(0, 0, 19, 3.4, { fill: '#000000', opacity: 0.28, extra: 'transform="translate(32.3 32.1) rotate(-18)"' }),
     group([
       inked('M-16 -4h27q4 0 6 2q1 2 0 4q-2 2 -6 2h-27q-2 0 -2 -4q0 -4 2 -4z', '#f6f4ee', 2.2),
       path('M-16 1.6h28q3 0 4 -1', { fill: 'none', stroke: '#d6d2c8', sw: 2.4 }),
