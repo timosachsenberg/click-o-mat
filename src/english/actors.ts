@@ -64,7 +64,23 @@ export const ACTORS: Record<string, ActorDef> = {
     baseScale: 0.85,
     speed: 220,
   },
-  bellows: { id: 'bellows', name: t('Mr Bellows', 'Herr Bellows'), talkColor: '#ffb36b', textureSet: 'bellows', baseScale: 1.1 },
+  /** Mr Bellows. Chapter 3: his TURBO HAIR (`bellows-hair`) from
+   *  `c3BellowsHair` on — room-only, so only where the room loaded it
+   *  (BELLOWS_HAIR_ACTOR), else his cap. */
+  bellows: {
+    id: 'bellows',
+    name: t('Mr Bellows', 'Herr Bellows'),
+    talkColor: '#ffb36b',
+    get textureSet() {
+      return engine.state?.getFlag('c3BellowsHair') && engine.roomScene?.textures.exists('bellows-hair-front-idle-0') ? 'bellows-hair' : 'bellows';
+    },
+    /** The mane starts a little lower in its frame than his cap does: speech
+     *  as close above it. */
+    get headroom() {
+      return this.textureSet === 'bellows-hair' ? 8 : 0;
+    },
+    baseScale: 1.1,
+  },
   /** Mrs Dollop: scared on the bench (`dollop-eek`: knees together, ladle
    *  up, shaking — idle and talk alike) from the canteen intro until Peanut is
    *  in the pencil case. A texture set rather than a stance, because a stance
@@ -106,10 +122,36 @@ export const ACTORS: Record<string, ActorDef> = {
     id: 'twigg',
     name: t('Mrs Twigg', 'Frau Twigg'),
     talkColor: '#a6ecc6',
+    /** Chapter 3 (the canal, the roof): her tracksuit — jogging
+     *  (`twigg-jog`), puffing once she has stopped at the canal
+     *  (`twigg-puff`, `c3TwiggStopped`), on her flower pot from the drum
+     *  scene on (`twigg-sit`, `c3TwiggJoined`). Each only where the room
+     *  loaded it (TWIGG_JOG_CAST), else the one before. */
     get textureSet() {
       const s = engine.state;
+      const has = (set: string) => !!engine.roomScene?.textures.exists(`${set}-front-idle-0`);
+      if (s?.getFlag('c3Started') && has('twigg-jog')) {
+        if (s.getFlag('c3TwiggJoined')) return has('twigg-sit') ? 'twigg-sit' : 'twigg-jog';
+        if (s.getFlag('c3TwiggStopped')) return has('twigg-puff') ? 'twigg-puff' : 'twigg-jog';
+        return 'twigg-jog';
+      }
       const bare = !!s?.getFlag('twiggDown') && s.inventory.includes('pointer');
-      return bare && engine.roomScene?.textures.exists('twigg-bare-front-idle-0') ? 'twigg-bare' : 'twigg';
+      return bare && has('twigg-bare') ? 'twigg-bare' : 'twigg';
+    },
+    /** She drums while the band plays (the roof's music: from
+     *  `c3StageFright` to `c3PlantAsleep`). Without her posture sets the
+     *  jog set's `puff` and `sit` stand in for idle. */
+    stance(s) {
+      const set = this.textureSet;
+      if (set !== 'twigg-jog' && set !== 'twigg-puff' && set !== 'twigg-sit') return undefined;
+      if (s.getFlag('c3TwiggJoined')) return s.getFlag('c3StageFright') && !s.getFlag('c3PlantAsleep') ? 'drum' : set === 'twigg-jog' ? 'sit' : undefined;
+      return s.getFlag('c3TwiggStopped') && set === 'twigg-jog' ? 'puff' : undefined;
+    },
+    /** Bent over or sitting, her head is lower in the frame: speech right
+     *  above it. */
+    get headroom() {
+      const set = this.textureSet;
+      return set === 'twigg-puff' ? 36 : set === 'twigg-sit' ? 26 : 0;
     },
     baseScale: 1.0,
   },

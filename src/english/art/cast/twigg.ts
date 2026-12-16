@@ -160,12 +160,29 @@ interface HeadP {
   brows: number;
 }
 
-function pencils(bx: number, by: number, side: boolean): string {
+/** Chapter 3's jogging head (`twigg-jog`): the sweatband, the pencils left in
+ *  the bun, the glasses chain's swing (-1…1) and, side view, where the chain
+ *  hangs to when she bends over (head-local offset from the ear). */
+interface JogHead {
+  pencils: number;
+  chain: number;
+  hang?: Pt;
+}
+
+/** The white towelling sweatband over her forehead: its outline `d` and the
+ *  shade line along its lower edge (head-local). */
+function sweatband(d: string, shade: string): string {
+  return path(d, { fill: '#ffffff' }) + path(shade, { stroke: '#d5dbe3', sw: 1.2 }) + path(d, { stroke: INK, sw: 1.4 });
+}
+
+function pencils(bx: number, by: number, side: boolean, count = 3): string {
   let s = '';
-  // Three pencils jabbed into the bun, any old how.
-  const set: Array<[number, number, number, number]> = side
+  // Three pencils jabbed into the bun, any old how (`count` 1: only the
+  // middle one, while she drums with the other two).
+  const all: Array<[number, number, number, number]> = side
     ? [[-3, -6, -62, 12], [0.6, -11, -14, 10], [3, -4, 40, 11]]
     : [[-4, -6, -50, 12], [1.4, -11.4, 20, 9], [4, -4, 64, 11]];
+  const set = count === 1 ? [all[1]] : all;
   for (const [dx, dy, a, len] of set) {
     const base: Pt = [bx + dx, by + dy];
     const ang = ((a - 90) * Math.PI) / 180;
@@ -186,7 +203,7 @@ function bun(bx: number, by: number, id: string): string {
   );
 }
 
-function catEyes(xs: number[], y: number, side: boolean): string {
+export function catEyes(xs: number[], y: number, side: boolean): string {
   let s = '';
   for (const x of xs) {
     const out = side ? 1 : Math.sign(x);
@@ -198,11 +215,11 @@ function catEyes(xs: number[], y: number, side: boolean): string {
   return s;
 }
 
-function headFront(h: HeadP, id: (n: string) => string): string {
+function headFront(h: HeadP, id: (n: string) => string, jog?: JogHead): string {
   const s: string[] = [];
   // Hair behind, pulled tight up to the bun.
   s.push(bun(0, -14, id('bun')));
-  s.push(pencils(0, -14, false));
+  s.push(pencils(0, -14, false, jog?.pencils));
   s.push(path(blob([[-11.6, 4], [-12.4, -6], [-9, -14], [0, -16.6], [9, -14], [12.4, -6], [11.6, 4], [8, 0], [0, -2], [-8, 0]]), { fill: HAIR_SH, stroke: INK, sw: OUT }));
   for (const x of [-10.4, 10.4]) s.push(ellipse(x, 1.6, 2.4, 3.6, { fill: SKIN, stroke: INK, sw: 1.4 }));
   s.push(shaded(blob(FACE), SKIN, SKIN_SH, id('face'), 2.4, 1));
@@ -212,6 +229,7 @@ function headFront(h: HeadP, id: (n: string) => string): string {
   s.push(path(hd, { fill: HAIR }));
   s.push(clipped(id('hair'), ellipse(10, -6, 4, 10, { fill: HAIR_SH }) + path('M-2 -10Q-6 -12.6 -10 -6M2 -10Q6 -12.6 10 -6M-4 -12Q-1 -14.6 0 -15', { stroke: HAIR_SH, sw: 0.8 }) + path('M-8 -9.4Q-4 -13.4 -1 -14', { stroke: HAIR_HI, sw: 1.3 })));
   s.push(path(hd, { stroke: INK, sw: OUT }));
+  if (jog) s.push(sweatband('M-12 -6.6Q0 -15.2 12 -6.6L11.8 -2.8Q0 -11.2 -11.8 -2.8Z', 'M-11.4 -3.6Q0 -11.8 11.4 -3.6'));
   // Eyes behind the cat-eye glasses; brows arched high.
   for (const x of [-4.8, 4.8]) {
     if (h.happy || h.blink) s.push(path(`M${x - 2.4} ${h.happy ? 0.6 : 0}Q${x} ${h.happy ? -2 : 1.6} ${x + 2.4} ${h.happy ? 0.6 : 0}`, { stroke: INK, sw: 1.5 }));
@@ -229,8 +247,11 @@ function headFront(h: HeadP, id: (n: string) => string): string {
   // A long thin nose.
   s.push(path('M0.4 1.4Q1.6 6 2 7.6Q0.8 8.8 -1 8', { stroke: INK, sw: 1.4 }) + path('M1.2 2.6Q2 5.6 2 7.2', { stroke: SKIN_SH, sw: 1 }));
   s.push(mouthFront(h.mouth));
-  // The glasses chain loops down from the frames.
-  s.push(path('M-10.8 -0.8Q-12.6 10 -9.4 16M10.8 -0.8Q12.6 10 9.4 16', { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
+  // The glasses chain loops down from the frames (bouncing while she jogs).
+  if (jog) {
+    const c = jog.chain;
+    s.push(path(`M-10.8 -0.8Q${r1(-12.6 + c * 2)} ${r1(10 - Math.abs(c) * 2)} ${r1(-9.4 + c * 3)} ${r1(16 - Math.abs(c) * 3)}M10.8 -0.8Q${r1(12.6 + c * 2)} ${r1(10 - Math.abs(c) * 2)} ${r1(9.4 + c * 3)} ${r1(16 - Math.abs(c) * 3)}`, { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
+  } else s.push(path('M-10.8 -0.8Q-12.6 10 -9.4 16M10.8 -0.8Q12.6 10 9.4 16', { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
   return s.join('');
 }
 
@@ -245,7 +266,7 @@ function mouthFront(m: TMouth): string {
   return path('M-2.8 10.4Q-1.4 9.6 0 10Q1.4 9.6 2.8 10.4Q1.4 11.4 0 11.3Q-1.4 11.4 -2.8 10.4Z', { fill: LIP, stroke: INK, sw: 0.9 }) + path('M-2.4 10.4H2.4', { stroke: '#7a2a3a', sw: 0.6 });
 }
 
-function headBack(id: (n: string) => string): string {
+function headBack(id: (n: string) => string, jog?: JogHead): string {
   const s: string[] = [];
   for (const x of [-10.4, 10.4]) s.push(ellipse(x, 1.6, 2.4, 3.6, { fill: SKIN, stroke: INK, sw: 1.4 }));
   // The back of her head is all hair, combed up from the nape into the bun.
@@ -267,16 +288,18 @@ function headBack(id: (n: string) => string): string {
   );
   s.push(path(curve(outer), { stroke: INK, sw: OUT }));
   s.push(path(curve([[5.6, 10.2], ...nape, [-5.6, 10.2]]), { stroke: HAIR_SH, sw: 0.9 }));
+  if (jog) s.push(sweatband('M-12 -6.8Q0 -3.2 12 -6.8L11.8 -3Q0 0.8 -11.8 -3Z', 'M-11.6 -3.8Q0 0 11.6 -3.8'));
   // A shadow where the bun sits on the skull.
   s.push(ellipse(0, -10.4, 7.6, 2.6, { fill: HAIR_SH, stroke: INK, sw: 1 }));
   s.push(bun(0, -14, id('bun')));
-  s.push(pencils(0, -14, false));
+  s.push(pencils(0, -14, false, jog?.pencils));
   return s.join('');
 }
 
 /** Seen from behind, the glasses chain hangs from her ears down behind the
  *  neck and collar (drawn before them, so only its two strands show). */
-function chainBack(): string {
+function chainBack(swing = 0): string {
+  if (swing) return path(`M-10.2 3.6Q${r1(-9.4 + swing * 2)} ${r1(15.4 - Math.abs(swing) * 2)} ${r1(swing * 3)} ${r1(19 - Math.abs(swing) * 3)}Q${r1(9.4 + swing * 2)} ${r1(15.4 - Math.abs(swing) * 2)} 10.2 3.6`, { stroke: CHAIN, sw: 0.9, extra: 'stroke-dasharray="1 0.8"' });
   return path('M-10.2 3.6Q-9.4 15.4 0 19Q9.4 15.4 10.2 3.6', { stroke: CHAIN, sw: 0.9, extra: 'stroke-dasharray="1 0.8"' });
 }
 
@@ -295,10 +318,10 @@ const PROFILE: Pt[] = [
   [-10, 2],
 ];
 
-function headSide(h: HeadP, id: (n: string) => string): string {
+function headSide(h: HeadP, id: (n: string) => string, jog?: JogHead): string {
   const s: string[] = [];
   s.push(bun(-5.4, -12.4, id('bun')));
-  s.push(pencils(-5.4, -12.4, true));
+  s.push(pencils(-5.4, -12.4, true, jog?.pencils));
   s.push(shaded(blob(PROFILE), SKIN, SKIN_SH, id('face'), -2.4, 1));
   // A long pointed nose, held high.
   s.push(path(blob([[9.6, -1.6], [16.4, 5.2], [15.6, 6.8], [9.8, 6.4]]), { fill: SKIN, stroke: INK, sw: 1.4 }));
@@ -320,8 +343,14 @@ function headSide(h: HeadP, id: (n: string) => string): string {
   s.push(path(hd, { fill: HAIR }));
   s.push(clipped(id('hair'), ellipse(-9, 0, 4, 12, { fill: HAIR_SH }) + path('M7 -10Q0 -12 -8 -8M6 -7Q0 -9 -6 -4', { stroke: HAIR_SH, sw: 0.8 }) + path('M-4 -12.6Q1 -14.6 6 -12', { stroke: HAIR_HI, sw: 1.3 })));
   s.push(path(hd, { stroke: INK, sw: OUT }));
+  if (jog) s.push(sweatband('M-10.4 -5.6Q-1 -14.4 10.2 -8.4L10.6 -4.4Q-1 -10.4 -10.6 -1.8Z', 'M-10.4 -2.6Q-1 -11.2 10.4 -5.2'));
   s.push(ellipse(-2.6, 1.6, 2.2, 3.4, { fill: SKIN, stroke: INK, sw: 1.3 }));
-  s.push(path('M-4 0.6Q-6 10 -3 16', { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
+  if (jog) {
+    // The chain swings (and hangs straight down when she bends: `hang`).
+    const c = jog.chain;
+    const end: Pt = jog.hang ? [-4 + jog.hang[0], 0.6 + jog.hang[1]] : [-3 + c * 3, 16 - Math.abs(c) * 2.4];
+    s.push(path(`M-4 0.6Q${r1((-4 + end[0]) / 2 - 2 + c * 1.6)} ${r1((0.6 + end[1]) / 2 + 2)} ${P(end)}`, { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
+  } else s.push(path('M-4 0.6Q-6 10 -3 16', { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
   return s.join('');
 }
 
@@ -832,3 +861,676 @@ export const TWIGG_BARE_ACTOR: SvgActorAsset = {
   },
   draw: (variant, pose, f) => draw(variant, pose, f, true),
 };
+
+// ---- chapter 3: the tracksuit (`twigg-jog`) --------------------------------------------
+
+/*
+ * Saturday is her running day: the same puppet in a green tracksuit with two
+ * white stripes down the arms and legs, white trainers and a white sweatband,
+ * the bun with its three pencils, the glasses chain bouncing.
+ *
+ * Poses: idle = jogging on the spot (4), walk = jogging (4), talk (2, still
+ * jogging on the spot), `puff` (2: hands on knees, bent over, puffing like a
+ * train, steam from her mouth), `drum` (2: sitting on an upturned flower
+ * pot — part of the frame — drumming with two pencils from her bun, one left
+ * in it) and `sit` (2: on the same pot between songs, the two pencils resting
+ * on her knees). `pufftalk`, `drumtalk` and `sittalk` are their talking
+ * variants. Frames are W×H like her other sets (the actor's hotspot keeps
+ * its width).
+ */
+
+const TRACK = '#2f9a56';
+const TRACK_SH = '#1f6e3c';
+const TRACK_HI = '#5cc47e';
+const STRIPE = '#ffffff';
+const TRAINER = '#f6f6f1';
+const TRAINER_SH = '#c9ced8';
+const TRAINER_SOLE = '#aeb5c0';
+const POT = '#d2733e';
+const POT_SH = '#a4512a';
+const POT_HI = '#eb9a64';
+const STEAM = '#ffffff';
+/** `drum` / `sit`: the seat (the pot's upturned bottom) above the frame bottom. */
+export const TWIGG_POT_SEAT = 27;
+/** `drum`, frame px: where her pencils come down (facing right, and in the
+ *  front view to screen right) — about 42 px above her feet, near the
+ *  frame's right edge. Room art puts the drum's skin there. */
+export const TWIGG_DRUM_HIT: Pt = [89, 120];
+
+type JHand = 'fist' | 'knee' | 'pencil' | 'finger';
+
+interface JPose {
+  hip: Pt;
+  legs: [LegJ, LegJ];
+  /** Torso lean (radians): side view tips forward (toward +x); front view
+   *  foreshortens the torso (bending toward us). */
+  lean: number;
+  /** Side: [far, near]; front/back: [screen-left, screen-right]. */
+  hands: [Pt, Pt];
+  kinds: [JHand, JHand];
+  /** Pencil (or raised finger) direction per hand. */
+  angs: [number, number];
+  /** Elbow bend direction per arm (ik), default: outward. */
+  bends?: [number, number];
+  /** Front view: the forearms come toward us (running arms), drawn short. */
+  foreshorten?: boolean;
+  mouth: TMouth;
+  blink: boolean;
+  look: Pt;
+  brows: number;
+  tilt: number;
+  headDy: number;
+  /** Head offset forward/up from the neck (side view, bent over). */
+  headDx?: number;
+  chain: number;
+  pencils: number;
+  sit: boolean;
+  /** Puffs of breath in front of her mouth (0 = none). */
+  steam: number;
+}
+
+/** A point `len` px from p at angle `a` from straight down (+ = toward +x). */
+const down = (p: Pt, len: number, a: number): Pt => [p[0] + Math.sin(a) * len, p[1] + Math.cos(a) * len];
+
+/** Two white stripes along a limb (`side` +1/-1: which edge, in screen x;
+ *  0: down its middle). */
+function stripes(joints: Pt[], w: number, side: number, isFar: boolean): string {
+  let s = '';
+  const c = isFar ? far(STRIPE) : STRIPE;
+  for (let i = 0; i < joints.length - 1; i++) {
+    const a = joints[i];
+    const b = joints[i + 1];
+    const ang = dirOf(a, b);
+    let n = ang + Math.PI / 2;
+    if (side && Math.cos(n) * side < 0) n += Math.PI;
+    const offs = side ? [w * 0.16, w * 0.36] : [-w * 0.15, w * 0.15];
+    for (const o of offs) {
+      const a2 = toward(toward(a, n, o), ang, i === 0 ? 1.4 : -0.4);
+      const b2 = toward(toward(b, n, o), ang, i === joints.length - 2 ? -1.6 : 0.4);
+      s += seg(a2, b2, c, 0.95, 'butt');
+    }
+  }
+  return s;
+}
+
+/** A pencil in her fist: from the grip along `ang`, point first. */
+function heldPencil(g: Pt, ang: number, isFar: boolean): string {
+  const tail = toward(g, ang + Math.PI, 4.4);
+  const tip = toward(g, ang, 10.6);
+  const wood = toward(g, ang, 8);
+  const y = isFar ? far(PENCIL) : PENCIL;
+  return (
+    seg(tail, tip, INK, 4.2) +
+    seg(toward(tail, ang, 2.2), wood, y, 2.2, 'butt') +
+    seg(tail, toward(tail, ang, 2.2), ERASER, 2.2, 'butt') +
+    seg(toward(tail, ang, 2), toward(tail, ang, 2.9), '#c8ccd4', 2.4, 'butt') +
+    seg(wood, toward(tip, ang, -0.6), '#f4d6a8', 2, 'butt') +
+    seg(toward(tip, ang, -1.4), tip, INK, 1.4)
+  );
+}
+
+function trackArm(shoulder: Pt, hand: Pt, bend: number, kind: JHand, isFar: boolean, shadeSide: number, ang: number, lens: [number, number] = [UPPER, FORE]): { art: string; hand: string; end: Pt } {
+  const { mid, end } = ik(shoulder, hand, lens[0], lens[1], bend);
+  const c = isFar ? far(TRACK) : TRACK;
+  const cs = isFar ? far(TRACK_SH) : TRACK_SH;
+  const sk = isFar ? far(SKIN) : SKIN;
+  let s = limb([shoulder, mid, end], [6.8, 6], [c, c], [cs, cs], shadeSide);
+  // The stripes run down the outside of the arm (away from the elbow's bend).
+  const outer = Math.sign(mid[0] - (shoulder[0] + end[0]) / 2) || shadeSide;
+  s += stripes([shoulder, mid, end], 6.4, outer, isFar);
+  const dir = dirOf(mid, end);
+  // The ribbed cuff.
+  s += seg(toward(end, dir, -2.2), toward(end, dir, 0.4), INK, 7.6, 'butt') + seg(toward(end, dir, -1.8), toward(end, dir, 0), cs, 5.6, 'butt');
+  const hp = toward(end, dir, 3.2);
+  let h: string;
+  if (kind === 'knee') h = mitt(hp, dir, 3, sk, SKIN_SH, shadeSide);
+  else if (kind === 'finger') h = fingerHand(hp, ang, 2.8, sk);
+  else if (kind === 'pencil') h = heldPencil(hp, ang, isFar) + fist(hp, ang - Math.PI / 2, 2.9, sk, SKIN_SH);
+  else h = fist(hp, dir, 2.9, sk, SKIN_SH);
+  return { art: s + h, hand: h, end: hp };
+}
+
+function trainerFront(ankle: Pt, toe: number, back: boolean): string {
+  return group(
+    path(blob([[-3.6, -2.6], [3.6, -2.6], [4.6, 1.6], [4.4, 5.2], [-4.4, 5.2], [-4.6, 1.6]]), { fill: TRAINER, stroke: INK, sw: 1.3 }) +
+      path('M-4.2 3.4H4.2', { stroke: TRAINER_SOLE, sw: 1.6 }) +
+      (back ? path('M-2 -1.4h4', { stroke: TRAINER_SH, sw: 1 }) : path('M-1.8 -1.2l3.6 0.8M-1.8 0.4l3.6 0.8', { stroke: TRAINER_SH, sw: 0.8 }) + path('M-3.8 1.6l1.6 -2.2', { stroke: TRACK, sw: 1 })),
+    `translate(${P(ankle)}) rotate(${r1(toe)})`
+  );
+}
+
+function trainerSide(ankle: Pt, rotRad: number, isFar: boolean): string {
+  const c = isFar ? far(TRAINER) : TRAINER;
+  return group(
+    path('M-4 -2.8Q2 -3.2 6.6 -0.4Q10 1.4 10 4.4H-4.4Q-5.4 1 -4 -2.8Z', { fill: c, stroke: INK, sw: 1.3 }) +
+      path('M-4.6 3.2H9.8', { stroke: isFar ? far(TRAINER_SOLE) : TRAINER_SOLE, sw: 1.8 }) +
+      path('M-1 -1.8l2.6 3M1.6 -2l2.4 3', { stroke: isFar ? far(TRACK) : TRACK, sw: 1 }) +
+      path('M4.4 -1.2l1 1.4', { stroke: TRAINER_SH, sw: 0.8 }),
+    `translate(${P(ankle)}) rotate(${r1((rotRad * 180) / Math.PI)})`
+  );
+}
+
+/** A tracksuit leg: baggy thigh and shin, the stripes, a ribbed ankle cuff. */
+function trackLeg(l: LegJ, isFar: boolean, stripeSide: number): string {
+  const c = isFar ? far(TRACK) : TRACK;
+  const cs = isFar ? far(TRACK_SH) : TRACK_SH;
+  let s = limb([l.hip, l.knee, l.ankle], [9, 7.6], [c, c], [cs, cs], stripeSide || 1);
+  s += stripes([l.hip, l.knee, l.ankle], 8, stripeSide, isFar);
+  const dir = dirOf(l.knee, l.ankle);
+  s += seg(toward(l.ankle, dir, -3), toward(l.ankle, dir, -0.6), INK, 9.4, 'butt') + seg(toward(l.ankle, dir, -2.6), toward(l.ankle, dir, -0.9), cs, 7.4, 'butt');
+  return s;
+}
+
+/** The upturned terracotta flower pot she sits on (`drum`). */
+function potArt(cx: number): string {
+  const top = SOLE - TWIGG_POT_SEAT;
+  const d = `M${r1(cx - 10)} ${r1(top)}L${r1(cx + 10)} ${r1(top)}L${r1(cx + 13.4)} ${r1(SOLE - 6)}L${r1(cx - 13.4)} ${r1(SOLE - 6)}Z`;
+  return (
+    path(d, { fill: POT, stroke: INK, sw: OUT }) +
+    path(`M${r1(cx + 5)} ${r1(top + 1)}L${r1(cx + 8)} ${r1(SOLE - 7)}`, { stroke: POT_SH, sw: 3 }) +
+    path(`M${r1(cx - 6)} ${r1(top + 2)}L${r1(cx - 8)} ${r1(SOLE - 8)}`, { stroke: POT_HI, sw: 1.6 }) +
+    // The rim, on the ground.
+    path(`M${r1(cx - 15)} ${r1(SOLE - 7)}H${r1(cx + 15)}V${r1(SOLE - 0.6)}H${r1(cx - 15)}Z`, { fill: POT, stroke: INK, sw: OUT }) +
+    path(`M${r1(cx + 6)} ${r1(SOLE - 6)}H${r1(cx + 14)}`, { stroke: POT_SH, sw: 2.4 }) +
+    // The drainage hole on top, under her.
+    ellipse(cx, top, 10, 2, { fill: POT_SH, stroke: INK, sw: 1.2 })
+  );
+}
+
+/** Her puffs of breath: small white clouds ahead of her mouth (room for
+ *  them is inside the frame: `at` is where the first one sits). */
+function steamArt(at: Pt, n: number, dir: number): string {
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const c: Pt = [at[0] + dir * i * 6, at[1] - i * 3.4];
+    const r = 2.6 + i * 0.9;
+    s += circle(c[0], c[1], r + 0.9, { fill: '#9ab4c8' }) + circle(c[0], c[1], r, { fill: STEAM }) + circle(c[0] + dir * r * 0.5, c[1] - r * 0.4, r * 0.62, { fill: '#9ab4c8' }) + circle(c[0] + dir * r * 0.5, c[1] - r * 0.4, r * 0.62 - 0.9, { fill: STEAM });
+  }
+  return s;
+}
+
+/** The tracksuit top, front (or back): the jacket's cut, a zip, a ribbed hem. */
+function jogTorsoFront(p: JPose, back: boolean, id: (n: string) => string): { art: string; neck: Pt } {
+  const hip = p.hip;
+  const k = Math.cos(p.lean);
+  const at = (list: Pt[]) => list.map(([x, y]) => [hip[0] + x * (y < -8 ? 1 : 1.06), hip[1] + y * k] as Pt);
+  const s: string[] = [];
+  // The trousers' seat, under the top's hem.
+  if (!p.sit) {
+    const seat = blob([[hip[0] - 9.6, hip[1] - 5], [hip[0] + 9.6, hip[1] - 5], [hip[0] + 10.6, hip[1] + 4], [hip[0] + 4, hip[1] + 7], [hip[0], hip[1] + 8.4], [hip[0] - 4, hip[1] + 7], [hip[0] - 10.6, hip[1] + 4]]);
+    s.push(path(seat, { fill: TRACK, stroke: INK, sw: OUT }));
+  }
+  const body: Pt[] = [[-11, -40.4], [-3.4, -41.6], [3.4, -41.6], [11, -40.4], [12.6, -36], [11, -24], [10.4, -12], [11.6, 2], [0, 3.4], [-11.6, 2], [-10.4, -12], [-11, -24], [-12.6, -36]];
+  const d = blob(at(body));
+  s.push(`<defs><clipPath id="${id('top')}"><path d="${d}"/></clipPath></defs>`);
+  s.push(path(d, { fill: TRACK }));
+  s.push(clipped(id('top'), ellipse(hip[0] + (back ? -12 : 12), hip[1] - 18 * k, 5, 26 * k, { fill: TRACK_SH }) + path(`M${r1(hip[0] - 9)} ${r1(hip[1] - 36 * k)}Q${r1(hip[0] - 10)} ${r1(hip[1] - 24 * k)} ${r1(hip[0] - 8.4)} ${r1(hip[1] - 12 * k)}`, { stroke: TRACK_HI, sw: 1.3 })));
+  // The ribbed hem.
+  s.push(clipped(id('top'), path(`M${r1(hip[0] - 13)} ${r1(hip[1] - 2 * k)}H${r1(hip[0] + 13)}`, { stroke: TRACK_SH, sw: 3.4 }) + path(`M${r1(hip[0] - 8)} ${r1(hip[1] - 3.4 * k)}v3M${r1(hip[0] - 4)} ${r1(hip[1] - 3.4 * k)}v3M${r1(hip[0] + 4)} ${r1(hip[1] - 3.4 * k)}v3M${r1(hip[0] + 8)} ${r1(hip[1] - 3.4 * k)}v3`, { stroke: TRACK_HI, sw: 0.7 })));
+  s.push(path(d, { stroke: INK, sw: OUT }));
+  const neck: Pt = [hip[0], hip[1] - 41.6 * k];
+  if (back) {
+    s.push(path(`M${r1(hip[0] - 7)} ${r1(neck[1] + 6)}Q${r1(hip[0])} ${r1(neck[1] + 8)} ${r1(hip[0] + 7)} ${r1(neck[1] + 6)}`, { stroke: TRACK_SH, sw: 1.1 }));
+    return { art: s.join(''), neck };
+  }
+  // The zip down the middle, and a white stripe of piping either side of it.
+  s.push(path(`M${r1(hip[0])} ${r1(neck[1] + 2)}V${r1(hip[1] + 2.4)}`, { stroke: '#dfe4ea', sw: 1.3 }) + path(`M${r1(hip[0])} ${r1(neck[1] + 2)}V${r1(hip[1] + 2.4)}`, { stroke: INK, sw: 0.5, extra: 'stroke-dasharray="0.8 0.8"' }));
+  // A pocket each side.
+  for (const sg of [-1, 1]) s.push(path(`M${r1(hip[0] + sg * 3.6)} ${r1(hip[1] - 12 * k)}L${r1(hip[0] + sg * 8.6)} ${r1(hip[1] - 9 * k)}`, { stroke: TRACK_SH, sw: 1.2 }));
+  return { art: s.join(''), neck };
+}
+
+function jogTorsoSide(p: JPose, id: (n: string) => string): { art: string; neck: Pt } {
+  const hip = p.hip;
+  const ca = Math.cos(p.lean);
+  const sa = Math.sin(p.lean);
+  const rotP = ([x, y]: Pt): Pt => [hip[0] + x * ca - y * sa, hip[1] + x * sa + y * ca];
+  const s: string[] = [];
+  if (!p.sit) {
+    const seat = blob(([[-8.4, -4], [6.4, -4], [8.6, 4], [2, 8], [-6, 8], [-10, 4]] as Pt[]).map(rotP));
+    s.push(path(seat, { fill: TRACK, stroke: INK, sw: OUT }));
+  }
+  const pts: Pt[] = [[-7, -40.4], [1.4, -42], [6.6, -39], [8.4, -30], [7, -20], [6.6, -10], [8, 2], [7.6, 4], [-1, 5], [-8.8, 3.6], [-8.4, -6], [-7, -20], [-8.6, -32]];
+  const d = blob(pts.map(rotP));
+  s.push(`<defs><clipPath id="${id('top')}"><path d="${d}"/></clipPath></defs>`);
+  s.push(path(d, { fill: TRACK }));
+  const hemA = rotP([-12, 0.6]);
+  const hemB = rotP([12, 0.6]);
+  s.push(clipped(id('top'), group(ellipse(-8, -16, 4, 26, { fill: TRACK_SH }), `translate(${P(hip)}) rotate(${r1((p.lean * 180) / Math.PI)})`) + seg(hemA, hemB, TRACK_SH, 3.4, 'butt')));
+  s.push(path(d, { stroke: INK, sw: OUT }));
+  // The zip at the front edge, the collar's piping.
+  const z0 = rotP([6, -38]);
+  const z1 = rotP([7.2, 2]);
+  s.push(seg(z0, z1, '#dfe4ea', 1.2));
+  // A pocket.
+  s.push(seg(rotP([1, -12]), rotP([5.4, -9.6]), TRACK_SH, 1.2));
+  return { art: s.join(''), neck: rotP([1, -41.6]) };
+}
+
+/** The long neck in the tracksuit's stand-up collar (white piping, zip pull). */
+function jogNeck(neck: Pt, headC: Pt, side: boolean): string {
+  const top: Pt = side ? [headC[0] - 2, headC[1] + 10] : [headC[0], headC[1] + 10];
+  const n: Pt = side ? [neck[0] + 0.4, neck[1] + 2] : [neck[0], neck[1] + 2];
+  return (
+    seg(top, n, INK, 7.6 + OUT * 2) +
+    seg(top, n, SKIN, 7.6) +
+    seg([top[0] + (side ? -1.6 : 1.8), top[1] + 1], [n[0] + (side ? -1.6 : 1.8), n[1] - 3], SKIN_SH, 2.2) +
+    path(`M${r1(n[0] - 6)} ${r1(n[1] - 0.6)}Q${r1(n[0])} ${r1(n[1] + 2)} ${r1(n[0] + 6)} ${r1(n[1] - 0.6)}L${r1(n[0] + 5.4)} ${r1(n[1] - 5.4)}Q${r1(n[0])} ${r1(n[1] - 3.4)} ${r1(n[0] - 5.4)} ${r1(n[1] - 5.4)}Z`, { fill: TRACK, stroke: INK, sw: 1.2 }) +
+    path(`M${r1(n[0] - 5.2)} ${r1(n[1] - 4.4)}Q${r1(n[0])} ${r1(n[1] - 2.4)} ${r1(n[0] + 5.2)} ${r1(n[1] - 4.4)}`, { stroke: STRIPE, sw: 1 }) +
+    (side ? '' : path(`M${r1(n[0])} ${r1(n[1] - 2.6)}V${r1(n[1] + 2.4)}`, { stroke: '#dfe4ea', sw: 1.2 }) + path(`M${r1(n[0] - 0.9)} ${r1(n[1] + 1.4)}h1.8v2.6h-1.8Z`, { fill: SILVER, stroke: INK, sw: 0.6 }))
+  );
+}
+
+// ---- jog poses ----------------------------------------------------------------------
+
+function jogBase(view: View): JPose {
+  const { hip, legs } = standLegs(view);
+  return {
+    hip,
+    legs,
+    lean: 0,
+    hands: [[hip[0] - 12, hip[1] - 20], [hip[0] + 12, hip[1] - 20]],
+    kinds: ['fist', 'fist'],
+    angs: [0, 0],
+    mouth: 'firm',
+    blink: false,
+    look: [0, 0.2],
+    brows: 0,
+    tilt: 0,
+    headDy: 0,
+    chain: 0,
+    pencils: 3,
+    sit: false,
+    steam: 0,
+  };
+}
+
+/** Jogging on the spot: knees up in turn (f 0 and 2), landing in between
+ *  (f 1 and 3) with the knees bent; the arms pump the other way. */
+function jogSpot(view: View, f: number): JPose {
+  const p = jogBase(view);
+  const up = f === 0 ? 0 : f === 2 ? 1 : -1; // which leg is up (-1: none)
+  const land = up < 0;
+  const hipY = ANKLE - (THIGH + SHIN - 0.4) - (land ? -2.2 : 0.8);
+  if (view === 'side') {
+    p.hip = [CX - 1, hipY];
+    p.legs = [0, 1].map((i) => {
+      const h: Pt = [CX - 1 + (i ? 1.2 : -1.2), hipY];
+      if (i === up) {
+        const knee = down(h, THIGH, 1.15);
+        const ankle = down(knee, SHIN, -0.35);
+        return { hip: h, knee, ankle, rot: 0.25, lift: ANKLE - ankle[1] };
+      }
+      const ankle: Pt = [CX - 1.6 + (i ? 1.6 : -1.6), ANKLE];
+      return { hip: h, knee: ik(h, ankle, THIGH, SHIN, 1).mid, ankle, rot: 0, lift: 0 };
+    }) as [LegJ, LegJ];
+    const sy = hipY - TORSO;
+    // Bent arms: the arm on the far side forward when the near knee is up.
+    const fw = up === 1 ? 1 : up === 0 ? -1 : 0;
+    p.hands = [[p.hip[0] + 4 + fw * 6, sy + 22 - fw * 2], [p.hip[0] + 4 - fw * 6, sy + 22 + fw * 2]];
+    p.bends = [-1, -1];
+    p.tilt = -3;
+  } else {
+    p.hip = [CX, hipY];
+    p.legs = [-1, 1].map((side, i) => {
+      const h: Pt = [CX + side * 4.4, hipY];
+      if (i === up) {
+        // The knee comes up toward us: a short thigh, the shin hanging.
+        const knee: Pt = [h[0] + side * 0.6, hipY + 15];
+        const ankle: Pt = [h[0] + side * 0.2, ANKLE - 9];
+        return { hip: h, knee, ankle, rot: 0, lift: 9 };
+      }
+      const ankle: Pt = [CX + side * 4.6, ANKLE];
+      const knee: Pt = [(h[0] + ankle[0]) / 2 + side * (land ? 1.6 : 0.6), (h[1] + ankle[1]) / 2];
+      return { hip: h, knee, ankle, rot: 0, lift: 0 };
+    }) as [LegJ, LegJ];
+    const sy = hipY - TORSO;
+    // Running arms, forearms toward us: the fist up and in when it swings
+    // forward, down and out when it swings back.
+    const sw = up === 0 ? 1 : up === 1 ? -1 : 0;
+    const fist = (side: number, fwd: number): Pt => [p.hip[0] + side * (10.4 - fwd * 2.2), sy + 20 - fwd * 4.4];
+    p.hands = [fist(-1, -sw), fist(1, sw)];
+    p.foreshorten = true;
+    p.tilt = sw * 1.4;
+  }
+  p.chain = [0.8, 0, -0.8, 0][f];
+  p.headDy = land ? 0.8 : 0;
+  p.mouth = f % 2 ? 'firm' : 'o';
+  p.look = [0.4, 0.2];
+  return p;
+}
+
+function jogTalk(view: View, f: number): JPose {
+  const p = jogSpot(view, f * 2);
+  p.mouth = f ? 'e' : 'a';
+  p.brows = f ? 0.6 : 1.6;
+  p.look = view === 'side' ? [0.6, 0] : [0.2, 0.1];
+  return p;
+}
+
+function jogRun(view: View, f: number): JPose {
+  const p = jogBase(view);
+  p.look = [0.6, 0.1];
+  p.mouth = f % 2 ? 'o' : 'firm';
+  if (view === 'side') {
+    // Long, springy strides, leaning in, the arms pumping (elbows bent).
+    const w = walkSide(CX - 3, ANKLE, THIGH, SHIN, f, 4, 0.6, 1.45, 1.4);
+    p.hip = [CX - 3, w.hipY - 1.6 * Math.abs(Math.cos(w.phase))];
+    p.legs = w.legs.map((l) => ({ ...l, hip: [l.hip[0], p.hip[1]] as Pt, knee: [l.knee[0], l.knee[1] - (w.hipY - p.hip[1])] as Pt, ankle: [l.ankle[0], l.ankle[1] - (w.hipY - p.hip[1])] as Pt })) as [LegJ, LegJ];
+    p.lean = 0.16;
+    const sw = Math.sin(w.phase);
+    const sy = p.hip[1] - TORSO;
+    p.hands = [[p.hip[0] + 8 - sw * 10, sy + 22 + sw * 3], [p.hip[0] + 8 + sw * 10, sy + 22 - sw * 3]];
+    p.bends = [-1, -1];
+    p.tilt = -2;
+    p.headDx = 3;
+    p.chain = -0.6 + Math.cos(w.phase) * 0.4;
+  } else {
+    const w = walkFront(CX, ANKLE, THIGH + SHIN - 0.4, 4.4, f, 4, 8.4, 2.6, 4.8);
+    p.hip = [CX, w.hipY];
+    p.legs = w.legs.map((l) => (l.lift > 1 ? { ...l, knee: [l.knee[0], l.knee[1] - l.lift * 0.5] as Pt } : l)) as [LegJ, LegJ];
+    const sw = Math.sin(w.phase);
+    const sy = p.hip[1] - TORSO;
+    const fist = (side: number, fwd: number): Pt => [p.hip[0] + side * (10.4 - fwd * 2.4), sy + 20 - fwd * 5];
+    p.hands = [fist(-1, sw), fist(1, -sw)];
+    p.foreshorten = true;
+    p.tilt = sw * 1.6;
+    p.chain = sw * 0.9;
+  }
+  return p;
+}
+
+/** Stopped: hands on knees, bent over, puffing like a train. */
+function puffPose(view: View, f: number, talk: boolean): JPose {
+  const p = jogBase(view);
+  p.mouth = talk ? (f ? 'e' : 'a') : f ? 'o' : 'a';
+  p.steam = talk ? 0 : f ? 2 : 1;
+  p.brows = talk ? 1.4 : 2;
+  p.blink = !talk && f === 1;
+  p.look = [0.5, -0.4];
+  const breath = f ? 1.2 : 0;
+  if (view === 'side') {
+    // Hips back over the heels, knees bent forward, so the bent-over torso
+    // and the head looking ahead stay inside the frame.
+    const hip: Pt = [CX - 23, ANKLE - 41 + breath * 0.2];
+    p.hip = hip;
+    p.legs = [0, 1].map((i) => {
+      const h: Pt = [hip[0] + (i ? 1 : -1), hip[1]];
+      const ankle: Pt = [CX - 8 + (i ? 1.6 : -2), ANKLE];
+      return { hip: h, knee: ik(h, ankle, THIGH, SHIN, 1).mid, ankle, rot: 0, lift: 0 };
+    }) as [LegJ, LegJ];
+    p.lean = 0.86 - breath * 0.04;
+    const knee = p.legs[1].knee;
+    p.hands = [[knee[0] + 1, knee[1] - 3.4], [knee[0] + 2.4, knee[1] - 2]];
+    p.kinds = ['knee', 'knee'];
+    p.bends = [-1, -1];
+    // Head up, looking ahead (the neck tips back up from the bent torso).
+    p.tilt = -6;
+    p.headDx = 2;
+    p.headDy = -2 - breath;
+    p.chain = 0;
+  } else {
+    // Knees bent and out, hands on them, elbows out; the torso bends
+    // toward us, so the head comes down in front of her chest.
+    const hip: Pt = [CX, ANKLE - 39 + breath * 0.2];
+    p.hip = hip;
+    p.legs = [-1, 1].map((side) => {
+      const h: Pt = [CX + side * 5, hip[1]];
+      const ankle: Pt = [CX + side * 8.4, ANKLE];
+      return { hip: h, knee: [CX + side * 12, (h[1] + ankle[1]) / 2 - 1.6] as Pt, ankle, rot: 0, lift: 0 };
+    }) as [LegJ, LegJ];
+    p.lean = 1.12;
+    p.hands = [[p.legs[0].knee[0] + 1.6, p.legs[0].knee[1] - 3.4], [p.legs[1].knee[0] - 1.6, p.legs[1].knee[1] - 3.4]];
+    p.kinds = ['knee', 'knee'];
+    p.tilt = f ? 2 : -2;
+    p.headDy = 3 - breath * 0.6;
+    p.chain = 0;
+  }
+  return p;
+}
+
+/** Drumming, sitting on the upturned flower pot, two pencils from her bun
+ *  (one is left in it): up (f 0), down on the drum (f 1). */
+function drumPose(view: View, f: number, talk: boolean): JPose {
+  const p = jogBase(view);
+  p.sit = true;
+  p.pencils = 1;
+  p.mouth = talk ? (f ? 'e' : 'a') : f ? 'o' : 'firm';
+  p.brows = f ? 1.6 : 0.6;
+  p.look = [0.8, 0.5];
+  p.kinds = ['pencil', 'pencil'];
+  const seat = SOLE - TWIGG_POT_SEAT;
+  const hit = TWIGG_DRUM_HIT;
+  if (view === 'side') {
+    const hip: Pt = [CX - 3, seat - 3];
+    p.hip = hip;
+    p.legs = [0, 1].map((i) => {
+      const h: Pt = [hip[0] + (i ? 1 : -1), hip[1]];
+      const knee: Pt = [h[0] + THIGH - 1, h[1] - 1.4];
+      const ankle: Pt = [knee[0] + 3 + (i ? 1 : -1.6), ANKLE];
+      return { hip: h, knee, ankle, rot: 0, lift: 0 };
+    }) as [LegJ, LegJ];
+    p.lean = 0.2;
+    p.bends = [-1, -1];
+    if (f) {
+      p.hands = [[hit[0] - 12.6, hit[1] - 7], [hit[0] - 8.6, hit[1] - 8.4]];
+      p.angs = [0.5, 0.78];
+    } else {
+      p.hands = [[hit[0] - 15, hit[1] - 18], [hit[0] - 11.6, hit[1] - 20]];
+      p.angs = [-0.5, -0.24];
+    }
+    p.tilt = f ? 3 : -2;
+    p.headDx = 2;
+  } else {
+    const hip: Pt = [CX, seat - 3];
+    p.hip = hip;
+    p.legs = [-1, 1].map((side) => {
+      const h: Pt = [CX + side * 5, hip[1]];
+      const knee: Pt = [CX + side * 11, hip[1] + 3];
+      const ankle: Pt = [CX + side * 12.6, ANKLE];
+      return { hip: h, knee, ankle, rot: 0, lift: 0 };
+    }) as [LegJ, LegJ];
+    p.bends = [1, 1];
+    if (f) {
+      p.hands = [[hit[0] - 20, hit[1] - 7], [hit[0] - 9.6, hit[1] - 8]];
+      p.angs = [0.42, 0.8];
+    } else {
+      p.hands = [[hit[0] - 22, hit[1] - 17], [hit[0] - 12, hit[1] - 20]];
+      p.angs = [-0.42, -0.2];
+    }
+    p.tilt = f ? 4 : 1;
+  }
+  return p;
+}
+
+/** On her pot between songs: the pencils rest on her knees (talking, one
+ *  of them wags like a pointer). */
+function sitPose(view: View, f: number, talk: boolean): JPose {
+  const p = drumPose(view, 0, talk);
+  p.mouth = talk ? (f ? 'e' : 'a') : 'firm';
+  p.brows = talk ? (f ? 1.2 : 0.2) : 0.4;
+  p.look = talk ? [0.5, 0] : [0.6, 0.3];
+  p.headDy = talk ? 0 : -f * 0.6;
+  const wag = f ? 0.25 : -0.2;
+  if (view === 'side') {
+    const kf = p.legs[0].knee;
+    const kn = p.legs[1].knee;
+    p.hands = [[kf[0] - 6, kf[1] - 3.4], talk ? [kn[0] - 3, kn[1] - 15] : [kn[0] - 3.4, kn[1] - 3.2]];
+    p.angs = [-0.5, talk ? -1 + wag : -0.3];
+    p.tilt = talk ? (f ? 2 : -1) : f;
+    p.headDx = 1;
+  } else {
+    const hy = p.hip[1];
+    p.hands = [[CX - 10, hy - 1.6], talk ? [CX + 15, hy - 15] : [CX + 10, hy - 1.6]];
+    p.angs = [-2.04, talk ? -1.3 + wag : -1.1];
+    p.tilt = talk ? (f ? 3 : -1) : f;
+  }
+  return p;
+}
+
+// ---- jog assembly ---------------------------------------------------------------------
+
+function jogHead(p: JPose, view: View, id: (n: string) => string): string {
+  const h: HeadP = { mouth: p.mouth, blink: p.blink, happy: false, look: p.look, brows: p.brows };
+  const jog: JogHead = { pencils: p.pencils, chain: p.chain };
+  if (view === 'side' && p.lean > 0.6) jog.hang = [-p.tilt * 0.3 + 1, 12];
+  if (view === 'back') return headBack(id, jog);
+  return view === 'side' ? headSide(h, id, jog) : headFront(h, id, jog);
+}
+
+function drawJogFront(p: JPose, back: boolean, id: (n: string) => string): string {
+  const s: string[] = [];
+  const [ll, rl] = p.legs;
+  if (p.sit) s.push(potArt(CX));
+  s.push(trackLeg(ll, false, -1), trackLeg(rl, false, 1));
+  s.push(trainerFront(ll.ankle, p.sit ? -10 : -4, back), trainerFront(rl.ankle, p.sit ? 10 : 4, back));
+  const tor = jogTorsoFront(p, back, id);
+  const k = Math.cos(p.lean);
+  const sy = p.hip[1] - TORSO * k + 1;
+  const shL: Pt = [p.hip[0] - 10.4, sy];
+  const shR: Pt = [p.hip[0] + 10.4, sy];
+  const bends = p.bends ?? [-1, 1];
+  const lens: [number, number] = p.foreshorten ? [17, 10] : [UPPER, FORE];
+  const aL = trackArm(shL, p.hands[0], bends[0], p.kinds[0], false, 1, p.angs[0], lens);
+  const aR = trackArm(shR, p.hands[1], bends[1], p.kinds[1], false, 1, p.angs[1], lens);
+  const hc: Pt = [p.hip[0], tor.neck[1] - 25.4 * (p.lean > 0.6 ? 0.62 : 1) + p.headDy];
+  const head = group(jogHead(p, back ? 'back' : 'front', id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
+  if (back) {
+    s.push(aL.art, aR.art, tor.art, group(chainBack(p.chain), `translate(${P(hc)}) rotate(${r1(p.tilt)})`), jogNeck(tor.neck, hc, false), head);
+    return s.join('');
+  }
+  s.push(tor.art);
+  if (p.lean < 0.6) {
+    // The whistle on its string (it swings out of sight when she bends over).
+    const wc: Pt = [p.hip[0] - 4.6, p.hip[1] - 23 * k];
+    s.push(path(`M${r1(tor.neck[0] - 3.6)} ${r1(tor.neck[1] + 1)}Q${r1(wc[0] - 2)} ${r1(wc[1] - 8)} ${r1(wc[0] - 2.4)} ${r1(wc[1] - 1.2)}M${r1(tor.neck[0] + 3.6)} ${r1(tor.neck[1] + 1)}Q${r1(wc[0] + 2)} ${r1(wc[1] - 10)} ${r1(wc[0] - 2.2)} ${r1(wc[1] - 1.2)}`, { stroke: '#e2302a', sw: 0.8 }));
+    s.push(whistle(wc, 74));
+    s.push(jogNeck(tor.neck, hc, false));
+    s.push(head, aL.art, aR.art);
+  } else {
+    // Bent over toward us: the head comes down in front of the collar,
+    // the straight arms down to her knees beside it.
+    s.push(aL.art, aR.art, jogNeck(tor.neck, hc, false), head);
+  }
+  if (p.steam) s.push(steamArt([hc[0] + 8, hc[1] + 12], p.steam, 1));
+  return s.join('');
+}
+
+function drawJogSide(p: JPose, id: (n: string) => string): string {
+  const s: string[] = [];
+  const [fl, nl] = p.legs;
+  if (p.sit) s.push(potArt(CX - 4));
+  const tor = jogTorsoSide(p, id);
+  const ca = Math.cos(p.lean);
+  const sa = Math.sin(p.lean);
+  const shoulderAt = (x: number, y: number): Pt => [p.hip[0] + x * ca - y * sa, p.hip[1] + x * sa + y * ca];
+  const shF = shoulderAt(-1.4, -TORSO + 1.4);
+  const shN = shoulderAt(0.6, -TORSO + 0.6);
+  const bends = p.bends ?? [-1, -1];
+  const aF = trackArm(shF, p.hands[0], bends[0], p.kinds[0], true, -1, p.angs[0]);
+  const aN = trackArm(shN, p.hands[1], bends[1], p.kinds[1], false, -1, p.angs[1]);
+  const bentOver = p.lean > 0.6;
+  // Bent over, the head sits forward of the neck (she looks up and ahead).
+  const hc: Pt = bentOver ? [tor.neck[0] + 9 + (p.headDx ?? 0), tor.neck[1] - 13 + p.headDy] : [tor.neck[0] + 2.4 + (p.headDx ?? 0), tor.neck[1] - 24.6 + p.headDy];
+  s.push(aF.art);
+  s.push(trackLeg(fl, true, 0), trainerSide(fl.ankle, fl.rot, true));
+  s.push(trackLeg(nl, false, 0), trainerSide(nl.ankle, nl.rot, false));
+  s.push(tor.art);
+  s.push(jogNeck(tor.neck, hc, true));
+  if (!bentOver) {
+    const wc: Pt = shoulderAt(8.4, -25);
+    s.push(path(`M${r1(tor.neck[0] + 2)} ${r1(tor.neck[1] + 1)}Q${r1(wc[0])} ${r1(wc[1] - 8)} ${r1(wc[0] - 0.4)} ${r1(wc[1] - 1.4)}`, { stroke: '#e2302a', sw: 0.8 }));
+    s.push(whistle(wc, 80));
+  }
+  s.push(group(jogHead(p, 'side', id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
+  s.push(aN.art);
+  if (p.steam) s.push(steamArt([hc[0] + 13, hc[1] + 15], p.steam, 1));
+  return s.join('');
+}
+
+/** Seen from behind: the front pose mirrored about the centre line. */
+function jogMirrored(p: JPose): JPose {
+  const m = (q: Pt): Pt => [2 * CX - q[0], q[1]];
+  const leg = (l: LegJ): LegJ => ({ ...l, hip: m(l.hip), knee: m(l.knee), ankle: m(l.ankle) });
+  return {
+    ...p,
+    hip: m(p.hip),
+    legs: [leg(p.legs[1]), leg(p.legs[0])],
+    hands: [m(p.hands[1]), m(p.hands[0])],
+    kinds: [p.kinds[1], p.kinds[0]],
+    angs: [Math.PI - p.angs[1], Math.PI - p.angs[0]],
+    bends: p.bends ? [-p.bends[1], -p.bends[0]] : undefined,
+    tilt: -p.tilt,
+    chain: -p.chain,
+    steam: 0,
+  };
+}
+
+function jogPoseFor(view: View, pose: string, f: number): JPose {
+  switch (pose) {
+    case 'walk':
+      return jogRun(view, f);
+    case 'talk':
+      return jogTalk(view, f);
+    case 'puff':
+      return puffPose(view, f, false);
+    case 'pufftalk':
+      return puffPose(view, f, true);
+    case 'drum':
+      return drumPose(view, f, false);
+    case 'drumtalk':
+      return drumPose(view, f, true);
+    case 'sit':
+      return sitPose(view, f, false);
+    case 'sittalk':
+      return sitPose(view, f, true);
+    default:
+      return jogSpot(view, f);
+  }
+}
+
+function drawJog(key: string, map: Record<string, string> = {}) {
+  return (variant: ActorVariant, pose: string, f: number): string => {
+    const id = idsFor(key, variant, pose, f);
+    const view: View = variant;
+    const p = jogPoseFor(view, map[pose] ?? pose, f);
+    if (view === 'back') return drawJogFront(jogMirrored(p), true, id);
+    return view === 'side' ? drawJogSide(p, id) : drawJogFront(p, false, id);
+  };
+}
+
+const JOG_POSES = {
+  idle: { frames: 4, frameRate: 8 },
+  walk: { frames: 4, frameRate: 9 },
+  talk: { frames: 2, frameRate: 6 },
+  puff: { frames: 2, frameRate: 3 },
+  pufftalk: { frames: 2, frameRate: 5 },
+  drum: { frames: 2, frameRate: 4 },
+  drumtalk: { frames: 2, frameRate: 5 },
+  sit: { frames: 2, frameRate: 2 },
+  sittalk: { frames: 2, frameRate: 5 },
+};
+const PUFF_POSES = { puff: JOG_POSES.puff, pufftalk: JOG_POSES.pufftalk };
+const SEAT_POSES = { drum: JOG_POSES.drum, drumtalk: JOG_POSES.drumtalk, sit: JOG_POSES.sit, sittalk: JOG_POSES.sittalk };
+
+/** Mrs Twigg in her tracksuit (chapter 3): idle = jogging on the spot,
+ *  walk = jogging, talk; `puff` / `pufftalk`, `drum` / `drumtalk` and
+ *  `sit` / `sittalk` for `ctx.animate(…, { talk })` and as stances. */
+export const TWIGG_JOG_ACTOR: SvgActorAsset = { key: 'twigg-jog', width: W, height: H, poses: JOG_POSES, draw: drawJog('twigg-jog') };
+
+/**
+ * Her two chapter-3 postures as texture sets, so they hold while she talks
+ * (a stance only replaces idle: she would jog again for every line — the
+ * reason Mrs Dollop's `dollop-eek` is a set):
+ * - `twigg-puff` (idle = puff, talk = pufftalk) once she has stopped at the
+ *   canal; it carries `puff` / `pufftalk` too;
+ * - `twigg-sit` (idle = sit, talk = sittalk) on her pot, from the drum scene
+ *   at the canal on; it carries `drum` / `drumtalk` / `sit` / `sittalk`, and
+ *   `drum` is her stance while the band plays (the actor's getter).
+ * Both jog to walk.
+ */
+export const TWIGG_PUFF_ACTOR: SvgActorAsset = { key: 'twigg-puff', width: W, height: H, poses: { idle: JOG_POSES.puff, walk: JOG_POSES.walk, talk: JOG_POSES.pufftalk, ...PUFF_POSES }, draw: drawJog('twigg-puff', { idle: 'puff', talk: 'pufftalk' }) };
+export const TWIGG_SIT_ACTOR: SvgActorAsset = { key: 'twigg-sit', width: W, height: H, poses: { idle: JOG_POSES.sit, walk: JOG_POSES.walk, talk: JOG_POSES.sittalk, ...SEAT_POSES }, draw: drawJog('twigg-sit', { idle: 'sit', talk: 'sittalk' }) };
+
+/** Everything the canal and the roof load for Mrs Twigg in chapter 3. */
+export const TWIGG_JOG_CAST: SvgActorAsset[] = [TWIGG_JOG_ACTOR, TWIGG_PUFF_ACTOR, TWIGG_SIT_ACTOR];
