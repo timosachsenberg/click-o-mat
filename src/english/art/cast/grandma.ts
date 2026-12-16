@@ -65,8 +65,10 @@ interface GPose {
   /** Hand targets (side: [far, near]; front/back: [screen-left, screen-right]). */
   hands: [Pt, Pt];
   /** 'both': knitting with both hands; 'wag': one hand holds the knitting,
-   *  the other wags a needle (talk). */
-  knit: 'both' | 'wag';
+   *  the other wags a needle (talk); 'can': both hands on the watering can
+   *  (chapter 3's `water` pose, `can` says where). */
+  knit: 'both' | 'wag' | 'can';
+  can?: CanPose;
   click: number;
   wag: number;
   mouth: GMouth;
@@ -565,6 +567,8 @@ function drawFront(p: GPose, back: boolean, id: (n: string) => string): string {
   // A wagging arm bends its elbow down and out (in the back view the pose is
   // mirrored: the left arm wags).
   const wag = p.knit === 'wag';
+  // The hand on the can's handle reaches in across her chest: its elbow
+  // hangs down too (her right arm; the left one from behind).
   const armL = arm(shL, p.hands[0], back && wag ? 1 : -1, false, 1);
   const armR = arm(shR, p.hands[1], !back && wag ? -1 : 1, false, 1);
   let knitBack = '';
@@ -574,6 +578,12 @@ function drawFront(p: GPose, back: boolean, id: (n: string) => string): string {
     const k = knitBoth(armL.end, armR.end, p.click, id('strip'));
     knitBack = k.back;
     knitFront = k.front;
+  } else if (p.knit === 'can' && p.can) {
+    // The can up in front of her chest, spout to her left (mirrored from
+    // behind, where her body hides all but the spout and the water).
+    knitBack = wateringCan(p.can, back, id('can'));
+    const r = waterRose(p, back);
+    knitFront = canDrops(r.at, r.ang, p.click);
   } else {
     // One hand holds the strip on its needle, the other wags a needle.
     const h = armL.end;
@@ -587,6 +597,8 @@ function drawFront(p: GPose, back: boolean, id: (n: string) => string): string {
   const hc: Pt = [p.hip[0], sy - 15.6 + p.headDy];
   const head = group(HEAD_FRONT_SLOT, `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
   if (back) {
+    // Held out in front of her: behind her body from here.
+    if (p.knit === 'can') s.push(knitBack, knitFront);
     // Mirrored pose: the wagging hand is the screen-left one now.
     if (p.knit === 'wag') {
       const w = armL.end;
@@ -631,6 +643,10 @@ function drawSide(p: GPose, id: (n: string) => string): string {
       strip([h[0] - 3.8, h[1] + 0.6], [h[0] + 3, h[1] - 0.2], 18, -1.6, id('strip')) +
       needle([armF.end[0] - 3, armF.end[1] + 2.6], [armF.end[0] + 6, armF.end[1] - 12 + c]) +
       needle([h[0] + 3, h[1] + 2.6], [h[0] - 6.4, h[1] - 12 - c]);
+  } else if (p.knit === 'can' && p.can) {
+    // Both hands on the handle: the far one behind the near one (drawn with
+    // its arm, over everything).
+    knit = wateringCan(p.can, false, id('can')) + fist(armF.end, armF.dir, 3.4, far(SKIN), SKIN_SH);
   } else {
     const h = armF.end;
     knit = strip([h[0] - 3.4, h[1] + 0.6], [h[0] + 3.4, h[1]], 17, -1, id('strip')) + needle([h[0] - 3.6, h[1] + 2.6], [h[0] + 9, h[1] - 3]);
@@ -650,6 +666,11 @@ function drawSide(p: GPose, id: (n: string) => string): string {
   s.push(legSide(fl, true), skateSide(fl.ankle, fl.rot, true));
   s.push(legSide(nl, false), skateSide(nl.ankle, nl.rot, false));
   s.push(rot(upper, p.lean, hip));
+  if (p.can) {
+    // The water flies on from the rose turned with her body about the hip.
+    const r = waterRose(p, false);
+    s.push(canDrops(r.at, r.ang, p.click));
+  }
   if (p.whoosh) {
     const y0 = hip[1] - 20;
     for (let i = 0; i < 3; i++) {
@@ -810,7 +831,142 @@ function skatePose(view: View, f: number): GPose {
 function mirrored(p: GPose): GPose {
   const mx = (q: Pt): Pt => [2 * CX - q[0], q[1]];
   const ml = (l: LegJ): LegJ => ({ ...l, hip: mx(l.hip), knee: mx(l.knee), ankle: mx(l.ankle) });
-  return { ...p, hip: mx(p.hip), legs: [ml(p.legs[1]), ml(p.legs[0])], hands: [mx(p.hands[1]), mx(p.hands[0])], tilt: -p.tilt };
+  const m: GPose = { ...p, hip: mx(p.hip), legs: [ml(p.legs[1]), ml(p.legs[0])], hands: [mx(p.hands[1]), mx(p.hands[0])], tilt: -p.tilt };
+  if (p.can) m.can = { ...p.can, c: mx(p.can.c) };
+  return m;
+}
+
+// ---- chapter 3: the watering can ---------------------------------------------------
+
+const CAN = '#ff4f9e';
+const CAN_SH = '#c92f76';
+const CAN_HI = '#ffb0d4';
+const WATER = '#8fd8ff';
+const WATER_HI = '#e8f8ff';
+/** The can is drawn in its own units, upright with the spout to +x and the
+ *  body's centre at 0 0, and scaled to her size. */
+const CAN_SCALE = 0.9;
+/** Can points: the top of its handle, the back of the body and the face of
+ *  the rose the water comes out of. */
+const CAN_GRIP: Pt = [-0.8, -13.4];
+const CAN_BACK: Pt = [-8.8, 0.6];
+const CAN_ROSE: Pt = [16.4, -8.6];
+
+interface CanPose {
+  /** The body's centre. */
+  c: Pt;
+  /** How far it is tipped forward (degrees). */
+  ang: number;
+}
+
+/** A can point in frame coordinates (`flip`: the can seen mirrored). */
+function canAt(cp: CanPose, q: Pt, flip: boolean): Pt {
+  const a = (cp.ang * Math.PI) / 180;
+  const x = q[0] * CAN_SCALE;
+  const y = q[1] * CAN_SCALE;
+  const rx = x * Math.cos(a) - y * Math.sin(a);
+  return [cp.c[0] + (flip ? -rx : rx), cp.c[1] + x * Math.sin(a) + y * Math.cos(a)];
+}
+
+/** Grandma's pink watering can with white dots and a long spout. */
+function wateringCan(cp: CanPose, flip: boolean, id: string): string {
+  const s: string[] = [];
+  // The arched handle over the top: its ends tuck under the body's rim.
+  const arch = 'M-6.6 -5.4C-6.8 -16.6 5.4 -16.6 5.2 -5.8';
+  s.push(path(arch, { stroke: INK, sw: 5 }), path(arch, { stroke: CAN, sw: 2.6 }), path('M-4.6 -10.6Q-2.6 -13.6 1 -13.4', { stroke: CAN_HI, sw: 0.9 }));
+  // The long spout from low on the front up to the rose.
+  s.push(path('M5.4 -0.6L12.6 -8.6L14.8 -6L6.8 4.4Z', { fill: CAN, stroke: INK, sw: 1.5 }));
+  s.push(path('M7 1.4L13.4 -5.6', { stroke: CAN_SH, sw: 1.1 }));
+  s.push(path('M6.4 -0.2L12.4 -7', { stroke: CAN_HI, sw: 0.8 }));
+  // The rose: a flared sprinkler head with its holes.
+  s.push(group(path('M-0.6 -2L3 -4.4Q4.6 0 3 4.4L-0.6 2Z', { fill: CAN_SH, stroke: INK, sw: 1.3 }) + ellipse(3.2, 0, 1.2, 4.2, { fill: CAN, stroke: INK, sw: 1.1 }) + circle(3.4, -2, 0.45, { fill: INK }) + circle(3.5, 0, 0.45, { fill: INK }) + circle(3.4, 2, 0.45, { fill: INK }), 'translate(13.8 -7.4) rotate(-42)'));
+  // The round body, shaded at the front and bottom, with its white dots.
+  const body = blob([[-7.4, -6.6], [0, -7.4], [7, -6.6], [8.2, 0], [7.8, 6.4], [0, 7.2], [-8, 6.4], [-8.4, 0]]);
+  s.push(`<defs><clipPath id="${id}"><path d="${body}"/></clipPath></defs>`);
+  s.push(path(body, { fill: CAN }));
+  let inner = ellipse(7.4, 3.4, 6.4, 9.6, { fill: CAN_SH }) + path('M-10 4.6Q0 7.6 10 4.6V10H-10Z', { fill: CAN_SH });
+  for (const [x, y] of [[-4.8, -3.2], [0.6, -4.4], [4.8, -1.8], [-2, 0.8], [2.6, 2.8], [-5.6, 3.6], [6, 4.6], [-0.8, 5.4]] as Pt[]) inner += circle(x, y, 1.25, { fill: '#ffffff' });
+  s.push(clipped(id, inner));
+  s.push(path(body, { stroke: INK, sw: OUT }));
+  s.push(path('M-5.6 -3.8Q-6.4 0 -5 3.4', { stroke: '#ffffff', sw: 1.2, opacity: 0.75 }));
+  // The filler hole on top.
+  s.push(ellipse(-2, -7, 3.4, 1.4, { fill: CAN_SH, stroke: INK, sw: 1.2 }));
+  return group(s, `translate(${P(cp.c)})${flip ? ' scale(-1 1)' : ''} rotate(${r1(cp.ang)}) scale(${CAN_SCALE})`);
+}
+
+/** The rose's face turned by the can's tip: the water leaves it at this
+ *  angle (radians, screen y down; the can upright puts it 42 deg up). */
+function roseAngle(cp: CanPose, flip: boolean): number {
+  const a = ((cp.ang - 42) * Math.PI) / 180;
+  return flip ? Math.PI - a : a;
+}
+
+/** The water out of the rose: a fan of spray and three drops flying out
+ *  forward and up along the arc a throw makes, within the frame. */
+function canDrops(rose: Pt, ang: number, f: number): string {
+  const s: string[] = [];
+  const dir = Math.cos(ang) < 0 ? -1 : 1;
+  for (const da of [-0.3, 0, 0.3]) {
+    const a = ang + da;
+    s.push(path(`M${P(toward(rose, a, 1.4))}L${P(toward(rose, a, 7 - Math.abs(da) * 5))}`, { stroke: WATER, sw: 1.7 }));
+  }
+  // The arc: up at the launch angle, bending down. Room left to the frame
+  // edge limits how far out the drops go.
+  const slope = Math.tan(ang) * dir;
+  const room = (dir > 0 ? W - 2.4 - rose[0] : rose[0] - 2.4) - 2.2;
+  const k = -slope / (2 * room);
+  const at = (d: number): Pt => [rose[0] + dir * d, rose[1] + slope * d + k * d * d];
+  const drop = 'M-4 0C-2.2 -0.9 -1 -2.2 0.4 -2.2A2.2 2.2 0 0 1 0.4 2.2C-1 2.2 -2.2 0.9 -4 0Z';
+  for (const u of f ? [0.68, 1] : [0.52, 0.86]) {
+    const d = u * room;
+    // Each drop's tail points back along its flight.
+    const va = Math.atan2(slope + 2 * k * d, dir);
+    s.push(group(path(drop, { fill: WATER, stroke: INK, sw: 0.9 }) + circle(0.9, -0.7, 0.6, { fill: WATER_HI }), `translate(${P(at(d))}) rotate(${r1((va * 180) / Math.PI)})`));
+  }
+  // A speck between them.
+  s.push(circle(...at((f ? 0.4 : 0.26) * room + 2), 0.9, { fill: WATER, stroke: INK, sw: 0.6 }));
+  return s.join('');
+}
+
+/** Chapter 3 (the roof): both arms forward, the can held up high and
+ *  swung, the water flying out forward and up — and she is DELIGHTED.
+ *  2 frames: the spout up, then tipped a little more. */
+function waterPose(view: View, f: number): GPose {
+  const p = base(view);
+  const sy = p.hip[1] - TORSO;
+  p.knit = 'can';
+  p.click = f;
+  p.breath = f;
+  p.headDy = -f * 0.6;
+  p.mouth = f ? 'a' : 'grin';
+  const ang = f ? 10 : 2;
+  if (view === 'side') {
+    // Up in front of her chest, both hands on the handle; she leans back.
+    p.lean = -6;
+    const cp: CanPose = { c: [p.hip[0] + 9.4, sy + 7 + f * 0.6], ang };
+    const g = canAt(cp, CAN_GRIP, false);
+    p.can = cp;
+    p.hands = [[g[0] - 2.6, g[1] + 1.2], g];
+    p.tilt = -4;
+  } else {
+    // In front of her chest: one hand on the handle, the other on the back.
+    const cp: CanPose = { c: [p.hip[0] + 5, sy + 15 + f * 0.6], ang };
+    p.can = cp;
+    p.hands = [canAt(cp, CAN_BACK, false), canAt(cp, CAN_GRIP, false)];
+    p.tilt = 3 + f * 2;
+  }
+  return p;
+}
+
+/** The rose of the pose's can in frame coordinates, and the water's
+ *  launch angle — in the side view turned with her lean about the hip. */
+function waterRose(p: GPose, flip: boolean): { at: Pt; ang: number } {
+  const cp = p.can as CanPose;
+  const r = canAt(cp, CAN_ROSE, flip);
+  if (p.view !== 'side') return { at: r, ang: roseAngle(cp, flip) };
+  const a = (p.lean * Math.PI) / 180;
+  const d: Pt = [r[0] - p.hip[0], r[1] - p.hip[1]];
+  return { at: [p.hip[0] + d[0] * Math.cos(a) - d[1] * Math.sin(a), p.hip[1] + d[0] * Math.sin(a) + d[1] * Math.cos(a)], ang: roseAngle(cp, flip) + a };
 }
 
 // ---- texture sets ----------------------------------------------------------------
@@ -819,7 +975,7 @@ function figure(glasses: boolean, key: string) {
   return (variant: ActorVariant, pose: string, f: number): string => {
     const id = idsFor(key, variant, pose, f);
     const view: View = variant;
-    const p = pose === 'walk' ? skatePose(view, f) : pose === 'talk' ? talkPose(view, f) : idlePose(view, f);
+    const p = pose === 'walk' ? skatePose(view, f) : pose === 'talk' ? talkPose(view, f) : pose === 'water' ? waterPose(view, f) : idlePose(view, f);
     const ho: HeadOpts = { glasses, blink: p.blink, mouth: p.mouth };
     if (view === 'side') return drawSide(p, id).replace(HEAD_SIDE_SLOT, headSide(ho, id));
     if (view === 'back') return drawFront(mirrored(p), true, id).replace(HEAD_FRONT_SLOT, headBack(ho, id));
@@ -837,3 +993,28 @@ export const GRANDMA_CAST: SvgActorAsset[] = [
   { key: 'grandma', width: W, height: H, poses: POSES, draw: figure(false, 'grandma') },
   { key: 'grandma-glasses', width: W, height: H, poses: POSES, draw: figure(true, 'grandma-glasses') },
 ];
+
+/** Chapter 3's `water` pose on both of her sets (2 frames: the can held up
+ *  with the spout up, then tipped a little more; the water flies out of the
+ *  rose forward and up, `GRANDMA_WATER_ROSE` says where). Room-only: a room that needs it
+ *  loads this in its `assets.svgActors` — the frames she has from boot are
+ *  kept, only the new pose is drawn. */
+export const GRANDMA_WATER_CAST: SvgActorAsset[] = GRANDMA_CAST.map((a) => ({ ...a, poses: { ...POSES, water: { frames: 2, frameRate: 4 } } }));
+
+/** `water`, frame px: where the water leaves the can's rose — per variant
+ *  (`side` facing right, `front` to screen right, `back` to screen left) and
+ *  frame — and the angle it flies off at (radians, screen y down: about
+ *  40 deg up). The roof's `waterarc` takes the shower on from there: room
+ *  x = her x + (fx − 38) × s (mirrored, − , when she faces left), room
+ *  y = her y − (130 − fy) × s, with s her scale (baseScale 0.85 times the
+ *  roof's scaling at her feet). */
+export const GRANDMA_WATER_ROSE: Record<View, { at: Pt; ang: number }[]> = {
+  front: [0, 1].map((f) => roseOut(waterPose('front', f), false)),
+  side: [0, 1].map((f) => roseOut(waterPose('side', f), false)),
+  back: [0, 1].map((f) => roseOut(mirrored(waterPose('back', f)), true)),
+};
+
+function roseOut(p: GPose, flip: boolean): { at: Pt; ang: number } {
+  const r = waterRose(p, flip);
+  return { at: [r1(r.at[0]), r1(r.at[1])], ang: Math.round(r.ang * 100) / 100 };
+}
