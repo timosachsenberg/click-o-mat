@@ -1667,3 +1667,48 @@ export function dadPeek(open: boolean): string {
   if (open) s.push(path(`M${cx + 36} 226v-10l6 -2v10M${cx + 36} 226a2 1.6 0 1 1 -0.1 0M${cx + 42} 224a2 1.6 0 1 1 -0.1 0`, { stroke: INK, sw: 1.3 }));
   return box(DADPEEK_BOX.x, DADPEEK_BOX.y, s.join(''));
 }
+
+// ---- chapter 3 -------------------------------------------------------------------------------
+
+/** Chapter 3 (chapter3-spec.md §2.4): a curly green shoot of the giant
+ *  plant hangs down through the open hatch, left of the ladder, with two
+ *  leaves and a small yellow note stuck to it. It sways round the hatch's
+ *  edge (`TENDRIL3_PIVOT`, an ambient). */
+export const TENDRIL3_BOX = { x: 724, y: 30, w: 70, h: 164 };
+export const TENDRIL3_PIVOT = { x: 764, y: 40 };
+const PLANT = '#4aa84a';
+const PLANT_DARK = '#2f7a36';
+const PLANT_LIGHT = '#8ee07a';
+
+/** A leaf from its base, `len` long, pointing at `deg` (0 = right, 90 = down). */
+function plantLeaf(x: number, y: number, len: number, deg: number): string {
+  const w = len * 0.38;
+  const d = `M0 0Q${len * 0.45} ${-w} ${len} 0Q${len * 0.45} ${w} 0 0Z`;
+  return group(
+    [
+      inked(d, '#5ac85a', 1.6),
+      path(`M0 0Q${len * 0.45} ${w} ${len} 0Q${len * 0.5} ${w * 0.25} 0 0Z`, { fill: PLANT_DARK, opacity: 0.45 }),
+      path(`M0 0L${len * 0.9} 0`, { stroke: PLANT_DARK, sw: 1 }),
+      path(`M${len * 0.15} ${-w * 0.5}Q${len * 0.45} ${-w * 0.9} ${len * 0.75} ${-w * 0.45}`, { stroke: PLANT_LIGHT, sw: 1.4, opacity: 0.9 }),
+    ],
+    `translate(${x} ${y}) rotate(${deg})`
+  );
+}
+
+export function tendril3(): string {
+  const s: string[] = [];
+  const d = 'M764 36C768 58 752 72 756 96C760 118 744 128 750 148C754 160 762 164 760 174';
+  s.push(path(d, { stroke: INK, sw: 8.4 }) + path(d, { stroke: PLANT, sw: 5 }) + group(path(d, { stroke: PLANT_LIGHT, sw: 1.4, opacity: 0.85 }), 'translate(-1.4 0)'));
+  // The curl at its end, and a side tendril.
+  const curl = 'M760 174c-1 9 -13 10 -14 2c-1 -6 7 -8 9 -3';
+  const side = 'M754 104q-14 0 -16 -10q-1 -8 7 -7';
+  for (const c of [curl, side]) s.push(path(c, { stroke: INK, sw: 4.2 }) + path(c, { stroke: PLANT, sw: 2.2 }));
+  s.push(plantLeaf(757, 86, 26, 150));
+  s.push(plantLeaf(752, 140, 24, 30));
+  // A small yellow music note, stuck to it.
+  s.push(group([
+    inked('M0 0v-12q5 2 6 6q-3 -2 -4 -2v8', '#ffd23a', 1.2),
+    group(inked('M0 0m-3.6 0a3.6 2.7 0 1 0 7.2 0a3.6 2.7 0 1 0 -7.2 0', '#ffd23a', 1.2), 'translate(-2.6 0) rotate(-20)'),
+  ], 'translate(768 128) rotate(10)'));
+  return box(TENDRIL3_BOX.x, TENDRIL3_BOX.y, s.join(''));
+}
