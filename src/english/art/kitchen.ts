@@ -1271,6 +1271,363 @@ export function sunbeam(): string {
   );
 }
 
+// ---- chapter 3: Saturday breakfast (chapter3-spec.md §2.5) ------------------------------------
+// Eight o'clock on a Saturday: the plant has grown through the roof and one
+// of its tendrils sings at the back window; Grandma's pink watering can waits
+// on her chair; the little door under the stairs opens onto the boiler. The
+// rest are staging layers for the scenes (the soap, the knitting whirl, the
+// woolly trousers and beard, the front door open, the flask).
+
+const PINK = '#f27aa8';
+const PINK_SHADE = '#d0588a';
+const PINK_LIGHT = '#fbd0e0';
+const GOLD = '#f2c230';
+const GOLD_SHADE = '#c8901a';
+const GOLD_LIGHT = '#ffe680';
+const LEAF = '#5ab84a';
+const LEAF_LIGHT = '#8ad05a';
+const LEAF_SHADE = '#3a7a2a';
+
+/** The plant's tendril at the back window (the frames of the anim
+ *  `kitchen-tendril`): it hangs down from above the window, outside, in
+ *  front of the garden, and ends in a small yellow flower with a face — a
+ *  little copy of the big one on the roof — whose mouth opens and shuts.
+ *  The layer lies under the backdrop, so only what is behind the glass
+ *  shows. Frame `TENDRIL_BOX`, at its room position. */
+export const TENDRIL_BOX = { x: 700, y: 60, w: 150, h: 140 };
+/** Where the tendril hangs from, in its frame: it sways round that point. */
+export const TENDRIL_PIVOT = { x: 60, y: 0 };
+/** The flower's face, in room coordinates. */
+export const TENDRIL_FACE = { x: TENDRIL_BOX.x + 58, y: TENDRIL_BOX.y + 112 };
+
+/** A leaf pointing right from its stalk at (0, 0), as long as `k` × 26. */
+function plantLeaf(x: number, y: number, rot: number, k: number): string {
+  return group(
+    [
+      inked('M0 0C6 -11 20 -13 27 0C20 11 6 11 0 0Z', LEAF, 1.8),
+      path('M2 -1C8 -8 18 -9 24 -1Z', { fill: LEAF_LIGHT, opacity: 0.8 }),
+      path('M2 0H23M9 0l4 -4M15 0l4 -4M9 0l4 4M15 0l4 4', { stroke: LEAF_SHADE, sw: 1.1 }),
+    ],
+    `translate(${x} ${y}) rotate(${rot}) scale(${k})`
+  );
+}
+
+/** A music note (for the singing flower). */
+function note(x: number, y: number, rot: number): string {
+  return group(
+    [
+      path('M3 0V-14l9 -3V-3', { stroke: INK, sw: 1.8 }),
+      ellipse(0, 0, 3.6, 2.6, { fill: INK, extra: 'transform="rotate(-20)"' }),
+      ellipse(9, -3, 3.6, 2.6, { fill: INK, extra: 'transform="rotate(-20 9 -3)"' }),
+    ],
+    `translate(${x} ${y}) rotate(${rot})`
+  );
+}
+
+function tendril(f: number): string {
+  const s: string[] = [];
+  const cx = 58;
+  const cy = 112;
+  // The shoot: fat, green, lit from the left, curling down from above.
+  const shoot = 'M60 -6C50 20 47 40 57 62S70 90 59 102';
+  s.push(path(shoot, { stroke: INK, sw: 15 }), path(shoot, { stroke: LEAF, sw: 11 }));
+  s.push(path('M55 -6C45 20 43 40 53 62S65 88 55 100', { stroke: LEAF_LIGHT, sw: 3, opacity: 0.85 }));
+  s.push(path('M64 0C54 24 52 44 62 62', { stroke: LEAF_SHADE, sw: 2.4, opacity: 0.6 }));
+  // Its leaves and a curly little tendril.
+  s.push(plantLeaf(60, 52, -28, 1.1), plantLeaf(54, 70, 200, 1), plantLeaf(64, 86, 18, 0.8));
+  const curl = 'M62 78q16 -2 18 8q2 10 -8 10q-6 0 -5 -6q1 -4 5 -3';
+  s.push(path(curl, { stroke: INK, sw: 3.6 }), path(curl, { stroke: LEAF_LIGHT, sw: 1.6 }));
+  // The flower: yellow petals round an orange face.
+  const petals: string[] = [];
+  for (let k = 0; k < 10; k++) {
+    const a = k * 36 + (f ? 6 : 0);
+    petals.push(ellipse(cx, cy - 17, 6.4, 11, { fill: k % 2 ? '#ffd34a' : '#ffe066', stroke: INK, sw: 1.6, extra: `transform="rotate(${a} ${cx} ${cy})"` }));
+  }
+  s.push(group(petals));
+  s.push(circle(cx, cy, 13, { fill: '#f8a23a', stroke: INK, sw: 2 }));
+  s.push(path(`M${cx - 9} ${cy - 5}q5 -7 12 -6`, { stroke: '#ffd08a', sw: 2.2, opacity: 0.9 }));
+  // The face: eyes shut (it sings with feeling), pink cheeks, the mouth.
+  s.push(path(`M${cx - 8} ${cy - 3}q2.6 -3 5.2 0M${cx + 2.8} ${cy - 3}q2.6 -3 5.2 0`, { stroke: INK, sw: 1.6 }));
+  s.push(circle(cx - 8, cy + 2, 2.2, { fill: '#ff7a7a', opacity: 0.7 }), circle(cx + 8, cy + 2, 2.2, { fill: '#ff7a7a', opacity: 0.7 }));
+  if (f) {
+    s.push(ellipse(cx, cy + 5, 4.6, 5.4, { fill: '#8a1a2a', stroke: INK, sw: 1.4 }), ellipse(cx, cy + 8, 2.6, 1.6, { fill: '#ff8aa0' }));
+    s.push(note(cx - 36, cy - 30, -12), note(cx - 24, cy - 52, 8));
+  } else {
+    s.push(ellipse(cx, cy + 4, 2.6, 2, { fill: '#8a1a2a', stroke: INK, sw: 1.2 }));
+    s.push(note(cx - 30, cy - 40, 6));
+  }
+  return s.join('');
+}
+
+export const TENDRIL_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `kitchen-tendril-${f}`, width: TENDRIL_BOX.w, height: TENDRIL_BOX.h, svg: tendril(f) }));
+
+/** Bubbles in chapter 3: the same two frames, but with his fins pressed to
+ *  his head (over his ears: the plant sings ALL the time) and his eyes
+ *  squeezed shut. */
+function goldfishEars(f: number): string {
+  const tail = f ? 'M10 14L1 6L3 14L1 22Z' : 'M10 14L2 9L4 14L2 19Z';
+  return [
+    inked(tail, '#f08a2c', 1.4),
+    // The far fin, up over the top of his head.
+    inked('M26 6q3 -6 8 -4q-2 4 -7 6z', '#e2601a', 1),
+    inked('M9 14q4 -9 14 -9q10 0 13 9q-3 9 -13 9q-10 0 -14 -9z', '#ff9a2a', 1.6),
+    path('M14 8q4 -5 8 -3', { fill: '#f2701a', stroke: INK, sw: 1.2 }),
+    path('M14 11q6 -4 10 -3', { stroke: '#ffd08a', sw: 1.6 }),
+    // Squeezed-shut eyes and a wobbly mouth.
+    path('M27.4 10.4l3 1.8l-3 1.8', { stroke: INK, sw: 1.4 }),
+    path(f ? 'M32.6 17q1.2 -1 2.4 0' : 'M32.6 17.4q1.2 1 2.4 0', { stroke: INK, sw: 1 }),
+    // The near fin, pressed to where his ear would be.
+    inked('M19 19q-1 -9 4 -14q4 2 2 9q-2 4 -6 5z', '#f2701a', 1.2),
+    path('M21 16q0 -5 2.4 -8', { stroke: '#ffd08a', sw: 0.9 }),
+    f ? circle(38, 7, 1.6, { stroke: '#ffffff', sw: 0.8 }) : '',
+  ].join('');
+}
+
+export const FISH_EARS_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `kitchen-bubbles3-${f}`, width: FISH.w, height: FISH.h, svg: goldfishEars(f) }));
+
+/** A green garden hose, coiled on the lawn behind the window (for Wanda's
+ *  "Hose", §6.9b: Grandma can see it). Room coordinates. */
+export const HOSE_BOX = { x: 724, y: 206, w: 70, h: 34 };
+export function gardenHose(): string {
+  const s: string[] = [];
+  const cx = 750;
+  const cy = 226;
+  s.push(ellipse(cx + 2, cy + 6, 22, 5, { fill: '#2a6a1a', opacity: 0.35 }));
+  // The coils, the outer one first, inked as one hose.
+  const coils: [number, number][] = [
+    [19, 8],
+    [14, 6],
+    [9, 4],
+  ];
+  for (const [rx, ry] of coils) s.push(ellipse(cx, cy, rx, ry, { stroke: INK, sw: 5.6 }));
+  for (const [rx, ry] of coils) s.push(ellipse(cx, cy, rx, ry, { stroke: '#3fae4a', sw: 3.2 }));
+  for (const [rx, ry] of coils) s.push(path(`M${cx - rx + 2} ${cy - 2}q${rx - 2} ${-ry} ${rx * 1.6} ${-ry * 0.6}`, { stroke: '#a8f0a0', sw: 1, opacity: 0.8 }));
+  // The end: out of the coil, across the grass, with a brass nozzle.
+  const tail = `M${cx + 18} ${cy + 3}q10 4 18 -2`;
+  s.push(path(tail, { stroke: INK, sw: 5.6 }), path(tail, { stroke: '#3fae4a', sw: 3.2 }));
+  s.push(inked(`M${cx + 35} ${cy - 2}l6 -3l2 4l-6 3z`, '#e8c050', 1.2));
+  return s.join('');
+}
+
+/** Grandma's pink watering can with white dots: base centre at (0, 0), the
+ *  long spout up to the left, the handle over the top (about 50 × 40). */
+function wateringCan(): string {
+  return [
+    path('M-10 -8L-29 -29', { stroke: INK, sw: 6 }),
+    path('M-10 -8L-29 -29', { stroke: PINK, sw: 3.4 }),
+    path('M-12 -10L-28 -27', { stroke: PINK_LIGHT, sw: 1, opacity: 0.8 }),
+    inked('M-35 -33l7 -4l5 7l-7 4z', PINK_SHADE, 1.6),
+    path('M-31.4 -35l4.4 6.4', { stroke: PINK_LIGHT, sw: 1 }),
+    path('M-12 -21q5 -19 22 -7', { stroke: INK, sw: 6 }),
+    path('M-12 -21q5 -19 22 -7', { stroke: PINK, sw: 3.4 }),
+    inked('M-14 -22h24l2 20q0 3 -3 3h-22q-3 0 -3 -3z', PINK, 2.2),
+    path('M3 -22h7l2 20q0 3 -3 3h-5z', { fill: PINK_SHADE, opacity: 0.7 }),
+    ellipse(-2, -22, 12, 2.6, { fill: PINK_LIGHT, stroke: INK, sw: 1.4 }),
+    ...[[-9, -15], [-2, -11], [5, -16], [-9, -6], [-1, -3], [6, -7]].map(([x, y]) => circle(x, y, 2, { fill: '#ffffff' })),
+    path('M-11 -18v14', { stroke: '#ffffff', sw: 1.6, opacity: 0.5 }),
+  ].join('');
+}
+
+/** The can on Grandma's chair, in front of her knitting (until Kit has it). Room coordinates. */
+export const CAN_BOX = { x: 914, y: 262, w: 78, h: 54 };
+export function canOnChair(): string {
+  return ellipse(958, 311, 15, 3, { fill: '#7a2040', opacity: 0.3 }) + group(wateringCan(), 'translate(958 310) scale(0.95)');
+}
+
+/** The can in Grandma's hand (arrival staging; the frame's origin is the handle). */
+export const CANHAND = { w: 62, h: 48, ox: 37, oy: 12 };
+export function canInHand(): string {
+  return group(wateringCan(), 'translate(36 45)');
+}
+
+/** The little door under the stairs open, the boiler at the back: an old
+ *  white boiler with a big red switch, HOT WATER: ON (OFF from `c3DadOut`).
+ *  In front, the mop and the old ball. Room coordinates. */
+export const BOILER_BOX = { x: 26, y: 236, w: 108, h: 108 };
+export function boilerOpen(off: boolean): string {
+  const s: string[] = [];
+  s.push(defs(linear('kiCupboard', 0, 250, 0, 332, [[0, '#4a3020'], [1, '#1e120c']]), radial('kiPilot', 81, 267, 9, [[0, '#fff2a0', 1], [1, '#ff9a20', 0]])));
+  // The dark inside, its planks, a cobweb.
+  s.push(inked('M60 333V250h50V333z', 'url(#kiCupboard)', 2));
+  s.push(path('M60 272H110M60 296H110', { stroke: '#120a06', sw: 1, opacity: 0.6 }));
+  s.push(path('M110 251l-12 9M110 251l-5 14M110 251l-16 2M100 252q2 4 6 3M103 258q-3 2 -2 6', { stroke: '#ffffff', sw: 0.7, opacity: 0.55 }));
+  // The boiler: white enamel, copper pipes up into the stairs, a gauge.
+  s.push(path('M80 256V246M96 256V246', { stroke: INK, sw: 5 }) + path('M80 256V246M96 256V246', { stroke: '#d0783a', sw: 3 }));
+  s.push(inked('M70 322V264q0 -8 8 -8h20q8 0 8 8V322z', '#f4f2ea', 2));
+  s.push(path('M96 258q8 0 8 8V320h-8z', { fill: '#c8c4b8', opacity: 0.8 }));
+  s.push(path('M74 266V316', { stroke: '#ffffff', sw: 2, opacity: 0.8 }));
+  s.push(circle(81, 267, 4.6, { fill: off ? '#2a3a5a' : '#5a2a0a', stroke: INK, sw: 1.4 }));
+  if (!off) s.push(circle(81, 267, 9, { fill: 'url(#kiPilot)' }), path('M81 270q-3 -3 0 -7q3 4 0 7z', { fill: '#ffd040', stroke: '#e86a10', sw: 0.8 }));
+  s.push(circle(97, 267, 5, { fill: '#ffffff', stroke: INK, sw: 1.4 }) + line([97, 267], off ? [94, 270] : [100, 263], RED, 1.4));
+  // The switch: HOT WATER, a big red lever, ON or OFF.
+  s.push(inked('M71 277h34v31h-34z', '#fbf8ee', 1.6));
+  s.push(rect(71, 277, 34, 9, { fill: RED, stroke: INK, sw: 1.2 }));
+  s.push(text(88, 284, 'HOT WATER', { size: 5.2, fill: '#ffffff' }));
+  const tip: Pt = off ? [80, 305] : [80, 289];
+  s.push(circle(80, 297, 4.4, { fill: '#3a3a44', stroke: INK, sw: 1.2 }));
+  s.push(line([80, 297], tip, INK, 3.6) + line([80, 297], tip, CHROME, 1.6));
+  s.push(circle(tip[0], tip[1], 3.8, { fill: RED, stroke: INK, sw: 1.2 }) + circle(tip[0] - 1, tip[1] - 1.2, 1.2, { fill: '#ff9a8a' }));
+  s.push(text(off ? 95.6 : 95, 300.6, off ? 'OFF' : 'ON', { size: off ? 6.2 : 7.6, fill: off ? RED : '#2a9a3a' }));
+  // The mop, leaning; the old ball (a bit flat).
+  s.push(path('M64 258L72 324', { stroke: INK, sw: 4.4 }) + path('M64 258L72 324', { stroke: WOOD_LIGHT, sw: 2.4 }));
+  s.push(inked(blob([[62, 324], [74, 318], [84, 326], [80, 333], [64, 333]]), '#c8c0b0', 1.6));
+  s.push(path('M66 326l-2 7M70 325l0 8M74 324l2 9M78 326l2 7', { stroke: '#8a8070', sw: 1.2 }));
+  s.push(ellipse(99, 326, 9, 7.4, { fill: '#e84a3a', stroke: INK, sw: 1.6 }));
+  s.push(path('M91 325q8 -5 16 0M95 320q4 6 3 13', { stroke: '#ffffff', sw: 2.2 }));
+  s.push(circle(96, 322, 1.6, { fill: '#ffb0a0' }));
+  // The door, swung open towards us on its hinges at the left.
+  s.push(ellipse(46, 340, 16, 3, { fill: '#5a2020', opacity: 0.25 }));
+  s.push(inked('M60 250L36 242V341L60 334Z', '#e2b878', 2));
+  s.push(path('M56 258L40 253V331L56 327Z', { stroke: '#b98a4a', sw: 1.4 }));
+  s.push(path('M48 279q-3 -6 -6 -2q-2 5 6 12q7 -6 6 -11q-2 -5 -6 1z', { fill: '#7a4a2a', stroke: INK, sw: 1 }));
+  s.push(circle(40, 296, 2.4, { fill: '#c8a040', stroke: INK, sw: 1 }));
+  return s.join('');
+}
+
+/** Dad's lemon soap, sliding (frame 34×26, centre at its middle). */
+export const SOAP_BOX = { w: 34, h: 26 };
+export function soapBar(): string {
+  return [
+    ellipse(17, 19, 13, 5.6, { fill: '#e0b020', stroke: INK, sw: 1.8 }),
+    ellipse(17, 16, 13, 5.6, { fill: '#ffe066', stroke: INK, sw: 1.8 }),
+    path('M8 14q6 -3 13 -2', { stroke: '#fff8c8', sw: 1.6 }),
+    inked('M13 16q0 -3 4.4 -3q4.4 0 4.4 3q0 3 -4.4 3q-4.4 0 -4.4 -3z', '#f8d020', 1),
+    path('M18 13q2 -3 4.4 -1.6q-2 1.6 -4.4 1.6z', { fill: '#5ab83a', stroke: INK, sw: 0.6 }),
+    circle(28, 6, 4, { fill: '#e8f6ff', stroke: '#7ab8e0', sw: 1, opacity: 0.85 }),
+    path('M26.4 4.4q1 -1.2 2.6 -1', { stroke: '#ffffff', sw: 1 }),
+  ].join('');
+}
+
+/** Gold wool loops flying round Grandma as she knits (frame 150×130, centre at its middle; it spins). */
+export const KNITFLY_BOX = { w: 150, h: 130 };
+export function knitFly(): string {
+  const s: string[] = [];
+  const cx = KNITFLY_BOX.w / 2;
+  const cy = KNITFLY_BOX.h / 2;
+  const r = rng(77);
+  const loop = 'M0 0q7 -12 14 -3q4 9 -7 9q-7 -2 -2 -9q5 -6 12 0';
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + r() * 0.3;
+    const rad = k % 2 ? 50 : 40;
+    const x = n1(cx + Math.cos(a) * rad);
+    const y = n1(cy + Math.sin(a) * rad * 0.8);
+    const rot = Math.round((a * 180) / Math.PI + 90);
+    s.push(group([path(loop, { stroke: INK, sw: 5 }), path(loop, { stroke: k % 3 ? GOLD : GOLD_LIGHT, sw: 2.8 })], `translate(${x} ${y}) rotate(${rot})`));
+  }
+  // Speed lines and sparkles.
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.4;
+    const x0 = cx + Math.cos(a) * 58;
+    const y0 = cy + Math.sin(a) * 46;
+    const x1 = cx + Math.cos(a + 0.5) * 62;
+    const y1 = cy + Math.sin(a + 0.5) * 50;
+    s.push(path(`M${n1(x0)} ${n1(y0)}Q${n1(cx + Math.cos(a + 0.25) * 66)} ${n1(cy + Math.sin(a + 0.25) * 54)} ${n1(x1)} ${n1(y1)}`, { stroke: '#ffffff', sw: 2, opacity: 0.8 }));
+  }
+  for (const [x, y] of [[cx - 30, cy - 46], [cx + 44, cy - 20], [cx - 50, cy + 24], [cx + 20, cy + 46]] as Pt[]) {
+    s.push(path(`M${x} ${y - 6}l1.6 4.4l4.4 1.6l-4.4 1.6l-1.6 4.4l-1.6 -4.4l-4.4 -1.6l4.4 -1.6z`, { fill: GOLD_LIGHT, stroke: INK, sw: 0.8 }));
+  }
+  return s.join('');
+}
+
+/** The woolly gold trousers (frame 56×56, centre at its middle): knitted,
+ *  with a pink patch where the hole was. */
+export const WOOLLY_BOX = { w: 56, h: 56 };
+export function woollyTrousers(): string {
+  const legs = 'M12 12L7 52h16l5 -25l5 25h16l-5 -40z';
+  const s: string[] = [inked(legs, GOLD, 2.2)];
+  s.push(`<clipPath id="kiWool"><path d="${legs}"/></clipPath>`);
+  const stitch: string[] = [];
+  for (let y = 16; y < 54; y += 5) for (let x = 7; x < 50; x += 5) stitch.push(`M${x} ${y}l2.5 3l2.5 -3`);
+  s.push(group([path(stitch.join(''), { stroke: GOLD_SHADE, sw: 1 }), path('M30 12h20v42h-20z', { fill: GOLD_SHADE, opacity: 0.35 })], undefined, 'clip-path="url(#kiWool)"'));
+  s.push(path(legs, { stroke: INK, sw: 2.2 }));
+  s.push(inked('M10 6h36v8h-36z', GOLD_SHADE, 2));
+  for (let x = 13; x < 45; x += 4) s.push(path(`M${x} 7v6`, { stroke: GOLD_LIGHT, sw: 1 }));
+  s.push(inked('M22 26q6 -6 12 0q2 7 -6 9q-8 -2 -6 -9z', '#f28bb8', 1.4));
+  s.push(path('M24 28l8 4M32 27l-7 5', { stroke: '#cf6596', sw: 0.9 }));
+  s.push(path('M13 18l-3 28', { stroke: GOLD_LIGHT, sw: 1.6, opacity: 0.8 }));
+  return s.join('');
+}
+
+/** Grandma's woolly gold beard with its two ear loops (frame 50×46, centre at its middle). */
+export const BEARD_BOX = { w: 50, h: 46 };
+export function woollyBeard(): string {
+  const beard = 'M6 10q0 28 19 33q19 -5 19 -33q-6 9 -19 9q-13 0 -19 -9z';
+  const s: string[] = [];
+  s.push(path('M7 10q-5 -10 3 -9M43 10q5 -10 -3 -9', { stroke: INK, sw: 3.4 }) + path('M7 10q-5 -10 3 -9M43 10q5 -10 -3 -9', { stroke: GOLD, sw: 1.6 }));
+  s.push(inked(beard, GOLD, 2.2));
+  const r = rng(41);
+  for (let k = 0; k < 9; k++) {
+    const x = 11 + r() * 28;
+    const y = 18 + r() * 18;
+    s.push(path(`M${n1(x)} ${n1(y)}q3 -3 5 0q1 3 -2 3`, { stroke: GOLD_SHADE, sw: 1.2 }));
+  }
+  s.push(path('M28 22q6 6 4 16', { fill: 'none', stroke: GOLD_SHADE, sw: 3, opacity: 0.5 }));
+  s.push(path('M12 16q4 4 10 4', { stroke: GOLD_LIGHT, sw: 1.6 }));
+  return s.join('');
+}
+
+/** The front door open: the sunny street outside and the door swung in
+ *  towards us (Wanda rings, §6.6b). Room coordinates. */
+export const DOOROPEN_BOX = { x: 1108, y: 136, w: 160, h: 230 };
+export function doorOpen(): string {
+  const { x: dx, y: dy, w: dw } = KI.door;
+  const s: string[] = [];
+  s.push(defs(linear('kiStreet', 0, dy, 0, BASE, [[0, '#6ac0f0'], [0.55, '#c8ecff'], [1, '#e8f4e8']])));
+  s.push(`<clipPath id="kiDoorway"><path d="M${dx} ${dy}H${dx + dw}V${BASE}H${dx}Z"/></clipPath>`);
+  const out: string[] = [];
+  out.push(rect(dx, dy, dw, BASE - dy, { fill: 'url(#kiStreet)' }));
+  out.push(path(puff(dx + 30, dy + 22, 16, 5, 4, 51), { fill: '#ffffff', opacity: 0.9 }));
+  // The house across the street: red bricks, a white window, a blue door.
+  out.push(inked(`M${dx - 4} 206H${dx + dw + 4}V300H${dx - 4}Z`, '#c8604a', 1.6));
+  for (let y = 214; y < 300; y += 8) out.push(path(`M${dx} ${y}H${dx + dw}`, { stroke: '#a8402a', sw: 1, opacity: 0.6 }));
+  out.push(inked(`M${dx + 12} 222h28v26h-28z`, '#cfe8f4', 1.6) + path(`M${dx + 26} 222v26M${dx + 12} 235h28`, { stroke: '#ffffff', sw: 2 }));
+  out.push(inked(`M${dx + 54} 246h24v54h-24z`, '#3a6ab8', 1.6) + circle(dx + 74, 274, 1.6, { fill: '#e8c050' }));
+  out.push(inked(`M${dx - 4} 198H${dx + dw + 4}V206H${dx - 4}Z`, '#5a3a3a', 1.4));
+  // The pavement, the kerb, the sun on it.
+  out.push(rect(dx, 300, dw, BASE - 300, { fill: '#c8c4bc' }));
+  out.push(path(`M${dx} 312H${dx + dw}`, { stroke: '#8a867e', sw: 2 }));
+  out.push(path(`M${dx + 30} 300l-8 34M${dx + 64} 300l-4 34`, { stroke: '#a8a49c', sw: 1.2 }));
+  out.push(rect(dx, dy, dw, BASE - dy, { fill: '#fff4c0', opacity: 0.18 }));
+  s.push(group(out, undefined, 'clip-path="url(#kiDoorway)"'));
+  // The sunlight falling in across the doormat.
+  s.push(path(`M${dx} ${BASE}H${dx + dw}L${dx + dw + 14} 362H${dx - 18}Z`, { fill: '#fff6c8', opacity: 0.45 }));
+  // The door, open towards us on its hinges at the left: its inside face.
+  const leaf = `M${dx} ${dy}L${dx - 42} ${dy - 12}V${BASE + 12}L${dx} ${BASE}Z`;
+  s.push(inked(leaf, GREEN, 2.6));
+  s.push(path(`M${dx - 6} ${dy + 10}L${dx - 34} ${dy + 2}V${dy + 84}L${dx - 6} ${dy + 88}ZM${dx - 6} ${dy + 104}L${dx - 34} ${dy + 100}V${dy + 178}L${dx - 6} ${dy + 178}Z`, { stroke: GREEN_SHADE, sw: 2.2 }));
+  s.push(path(`M${dx - 38} ${dy - 4}V${BASE + 6}`, { stroke: GREEN_LIGHT, sw: 2.4, opacity: 0.7 }));
+  s.push(circle(dx - 34, 238, 4, { fill: '#e8c050', stroke: INK, sw: 1.4 }));
+  s.push(inked(`M${dx - 30} 258l18 2v8l-18 -2z`, '#e8c050', 1.4));
+  return s.join('');
+}
+
+/** Grandma's tartan flask, open (frame 36×56, centre at its middle): the
+ *  tea with honey steams out of it. */
+export const FLASK_BOX = { w: 36, h: 56 };
+export function flaskOpen(): string {
+  const BODY = 'M6 20q0 -3 3 -3h18q3 0 3 3v28q0 5 -5 5h-14q-5 0 -5 -5z';
+  return [
+    `<clipPath id="kiFlask"><path d="${BODY}"/></clipPath>`,
+    path(BODY, { fill: RED }),
+    group(
+      [
+        path('M2 26h32M2 41h32', { stroke: '#1e3a5a', sw: 4, opacity: 0.75 }),
+        path('M13 14v42M23 14v42', { stroke: '#1e3a5a', sw: 4, opacity: 0.6 }),
+        path('M2 32h32M2 47h32M18 14v42', { stroke: '#ffd34a', sw: 1, opacity: 0.85 }),
+        path('M23 15h9v42h-9z', { fill: '#7a1a1a', opacity: 0.35 }),
+        path('M10 21v26', { stroke: '#ffffff', sw: 2, opacity: 0.5 }),
+      ],
+      undefined,
+      'clip-path="url(#kiFlask)"'
+    ),
+    path(BODY, { stroke: INK, sw: 2.2 }),
+    // The open neck: a silver ring, the dark tea inside, the steam.
+    inked('M10 12h16v6h-16z', CHROME, 1.8),
+    ellipse(18, 12, 8, 2.4, { fill: '#5a3a1a', stroke: INK, sw: 1.4 }),
+    path('M14 9q-3 -4 1 -7M21 9q3 -3 0 -7', { stroke: '#ffffff', sw: 2, opacity: 0.8 }),
+  ].join('');
+}
+
 // ---- inventory icons (64×48) -------------------------------------------------------------------
 
 const shadow = (cx: number, rx: number) => ellipse(cx, 42, rx, 3.2, { fill: '#000000', opacity: 0.28 });
