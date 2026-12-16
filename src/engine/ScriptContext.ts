@@ -46,6 +46,21 @@ export class ScriptContext {
     return this.eng.skipping;
   }
 
+  /** How many actions the player has set going so far (Engine.playerActs):
+   *  note it, and a different number later means the player acted in
+   *  between, even if that action is over already. */
+  get playerActs(): number {
+    return this.eng.playerActs;
+  }
+
+  /** The game clock in ms (Engine.gameTime): the clock the room's ambients,
+   *  waits, tweens and lines run on. Take differences of it to time
+   *  something the way the game's own timers do (a busy machine slows it
+   *  with the game, unlike the wall clock). */
+  get gameTime(): number {
+    return this.eng.gameTime;
+  }
+
   /** The player picked the easy mode in the options (games that offer one:
    *  GameContent.easyMode). Use it to give more explicit hints. */
   get easyMode(): boolean {
@@ -155,10 +170,14 @@ export class ScriptContext {
    *  actor, overriding idle/walk/talk. With `ms`, holds it that long (skip-
    *  aware) and then returns to normal posing; without, it holds until
    *  `animate(actorId, null)` or the room reloads. Transient staging — for a
-   *  pose that must last, use ActorDef.stance + flags. */
-  async animate(actorId: string, pose: string | null, ms?: number): Promise<void> {
+   *  pose that must last, use ActorDef.stance + flags. Options instead of
+   *  `ms`: `{ ms?, talk? }` — `talk` is the pose's talking variant (a phone
+   *  call: 'phone' and 'phonetalk'), which the engine shows while the actor
+   *  says a line and swaps back once it is said, as it does talk and idle. */
+  async animate(actorId: string, pose: string | null, msOrOpts?: number | { ms?: number; talk?: string }): Promise<void> {
+    const { ms, talk } = typeof msOrOpts === 'number' ? { ms: msOrOpts, talk: undefined } : (msOrOpts ?? {});
     const a = this.actor(actorId);
-    a.setOverride(pose);
+    a.setOverride(pose, talk ?? null);
     if (pose === null || ms === undefined) return;
     await this.wait(ms);
     // A load or room change during the wait destroyed this actor: nothing
@@ -350,7 +369,8 @@ export class ScriptContext {
    *  with `ms`, it fades out after that long (await it to wait for that) —
    *  or after the time its text (and translation) takes to read, if that is
    *  longer (Engine.lineTime: slow readers, the text speed). A click (or
-   *  '.', Space) ends such a card early, once it has popped up. */
+   *  '.', Space) ends such a card early, once it has popped up; a card that
+   *  stays past `ms` shows a blinking ▼ from then on, saying so. */
   async showTitle(text: string, ms?: number): Promise<void> {
     const t = this.eng.roomScene.add
       .text(GAME_W / 2, ROOM_H / 2, text, {
@@ -390,10 +410,52 @@ export class ScriptContext {
         .setScrollFactor(0));
     }
     if (ms === undefined) return;
-    await this.titleWait(Math.max(ms, this.eng.lineTime(text, gloss)));
+    const readMs = Math.max(ms, this.eng.lineTime(text, gloss));
+    // Up longer than the script asked (slow readers, the text speed): once
+    // its own time is over, a ▼ says that a click goes on.
+    const bottom = gloss ? card[1].y + card[1].height : ROOM_H / 2 + (t.height * fit) / 2;
+    let stopCue = (): void => {};
+    const cueTimer =
+      readMs > ms
+        ? this.scene.time.delayedCall(ms, () => {
+            if (t.active) stopCue = this.titleCue(card, bottom);
+          })
+        : null;
+    await this.titleWait(readMs);
+    cueTimer?.remove();
+    stopCue(); // (the ▼ still fades with the card)
     if (!t.active) return; // the room changed meanwhile
     await this.tween(card, { alpha: 0 }, 500);
     for (const o of card) o.destroy();
+  }
+
+  /** The ▼ under a timed title card that stays past its scripted time: at
+   *  the card's bottom centre, in its colour, blinking from bright like the
+   *  ▼ beside a line that waits for a click. It joins the card (fades and
+   *  goes with it). Returns what ends its blinking. */
+  private titleCue(card: Phaser.GameObjects.Text[], bottom: number): () => void {
+    const cue = this.eng.roomScene.add
+      .text(GAME_W / 2, Math.min(bottom + 6, ROOM_H - 34), '▼', {
+        fontFamily: this.eng.theme.font,
+        fontSize: '26px',
+        color: '#ffe066',
+        stroke: '#000000',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5, 0)
+      .setDepth(20000)
+      .setScrollFactor(0);
+    card.push(cue);
+    const since = this.scene.time.now;
+    const blink = this.scene.time.addEvent({
+      delay: 50,
+      loop: true,
+      callback: () => {
+        if (!cue.active) blink.remove();
+        else cue.setAlpha(Math.floor((this.scene.time.now - since) / 450) % 2 ? 0.4 : 1);
+      },
+    });
+    return () => blink.remove();
   }
 
   /** A timed title card's wait: `ms`, or until a click skips it — what skips

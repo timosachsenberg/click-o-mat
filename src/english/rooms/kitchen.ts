@@ -7,7 +7,7 @@ import { group } from '../../game/art/toon';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 import { BEDROOM_DONE, C2_SCHOOL, I2, devScene } from '../dev';
-import { placeWanda, talkToDad as talkToDad2, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
+import { placeWanda, talkToDad as talkToDad2, wandaHotspot, wandaInView, withC2Actors, withC2Casts } from '../c2';
 import {
   BASKET_BOX,
   FISH,
@@ -1388,7 +1388,9 @@ const C2_LINES: Record<string, Record<string, ScriptOrLine>> = {
   goldfish: {
     talkto: async (ctx) => {
       await ctx.playerSay(t('Hi, Bubbles.', 'Hallo, Bubbles.'));
-      await ctx.say('wanda', t('A goldfish! Like Fish and Chips!', 'Ein Goldfisch! Wie Fish und Chips!'));
+      // A gag: only with Wanda in the picture (not from her spot by the
+      // front door, out of the picture from the fish bowl).
+      if (wandaInView(ctx)) await ctx.say('wanda', t('A goldfish! Like Fish and Chips!', 'Ein Goldfisch! Wie Fish und Chips!'));
     },
   },
   photos: { lookat: t('My family. Mum, Dad, Grandma, Grandpa and me. … And now Peanut too!', 'Meine Familie. Mama, Papa, Oma, Opa und ich. … Und jetzt auch Peanut!') },

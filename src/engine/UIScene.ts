@@ -30,6 +30,12 @@ export class UIScene extends Phaser.Scene {
   private toastTimer: Phaser.Time.TimerEvent | null = null;
   private verbTexts = new Map<VerbId, Phaser.GameObjects.Text>();
   private hoverName: string | null = null;
+  /** With GameContent.blankSentenceInScenes: whether a scene runs that the
+   *  player only watches (a click skips its lines: busy, and not the
+   *  interruptible walk to a hotspot). The sentence line is blank then and
+   *  no verb or item slot is lit: what they showed ("Use pointer with Mrs
+   *  Twigg") is being done, and a click won't act on it. */
+  private watching = false;
 
   private invSlots: Array<{
     bg: Phaser.GameObjects.Rectangle;
@@ -114,7 +120,13 @@ export class UIScene extends Phaser.Scene {
     });
     engine.events.on('ui', () => this.refresh());
     engine.events.on('gloss', () => {
-      this.choiceRebuild?.();
+      if (this.choiceRebuild) {
+        this.choiceRebuild();
+        // Laid out anew (with or without the translations), other choices
+        // are under the pointer: not picked by a click this soon
+        // (engine.clickMayAct), as after a page turn.
+        engine.guardClicks();
+      }
       this.refreshGloss();
     });
 
@@ -199,7 +211,10 @@ export class UIScene extends Phaser.Scene {
       this.input.keyboard?.on(`keydown-${key}`, () => {
         if (engine.busy || engine.dialogMode || engine.menuOpen) return;
         const id = engine.state.party[i];
-        if (id) void engine.switchTo(id);
+        if (id && id !== engine.state.activeChar) {
+          engine.playerActs++;
+          void engine.switchTo(id);
+        }
       });
     });
     this.rebuildPartyBar();
@@ -224,8 +239,13 @@ export class UIScene extends Phaser.Scene {
         .setOrigin(0)
         .setStrokeStyle(2, 0x4a4370)
         .setInteractive({ useHandCursor: true });
+      // In the room's corner: during a scene or a dialog a click on it skips
+      // the showing line, like one on the room around it.
       frame.on('pointerdown', () => {
-        if (engine.busy || engine.dialogMode || engine.menuOpen) return;
+        if (engine.menuOpen) return;
+        if (engine.busy || engine.dialogMode) return this.skipLine();
+        if (!engine.clickMayAct || id === engine.state.activeChar) return;
+        engine.playerActs++;
         void engine.switchTo(id);
       });
       this.partyBar.add(frame);
@@ -819,9 +839,12 @@ export class UIScene extends Phaser.Scene {
    *  click on a verb or an inventory slot does then (UIScene's buttons
    *  swallow the click, so the room never sees it). The keys ('.', Space)
    *  skip lines while the player has control too — background chatter — as
-   *  they never walk or act. */
+   *  they never walk or act. Neither skips a line that has only just
+   *  appeared (engine.clickSkipLine: a double-click, a key pressed twice);
+   *  and a click right after a line went doesn't act (engine.clickMayAct:
+   *  the verbs, the slots, the portraits, the choices). */
   private skipLine(fromKey = false): void {
-    if (!engine.menuOpen && (engine.canSkipLine || fromKey)) engine.events.emit('skipLine');
+    if (!engine.menuOpen && (engine.canSkipLine || fromKey)) engine.clickSkipLine();
   }
 
   private toggleDifficulty(): void {
@@ -877,6 +900,7 @@ export class UIScene extends Phaser.Scene {
       t.on('pointerdown', () => {
         if (engine.menuOpen) return;
         if (engine.busy || engine.dialogMode) return this.skipLine();
+        if (!engine.clickMayAct) return;
         engine.setVerb(engine.selectedVerb === verb ? null : verb);
       });
       this.verbTexts.set(verb, t);
@@ -902,7 +926,7 @@ export class UIScene extends Phaser.Scene {
     const t = this.verbTexts.get(id);
     if (!t) return;
     const th = engine.theme;
-    if (engine.selectedVerb === id) t.setColor(th.verbSelected);
+    if (engine.selectedVerb === id && !this.watching) t.setColor(th.verbSelected);
     else t.setColor(hover ? th.verbHover : th.verb);
   }
 
@@ -977,6 +1001,7 @@ export class UIScene extends Phaser.Scene {
   private onSlotClick(slotIndex: number, pointer?: Phaser.Input.Pointer): void {
     if (engine.menuOpen) return;
     if (engine.busy || engine.dialogMode) return this.skipLine();
+    if (!engine.clickMayAct) return;
     const itemId = this.invSlots[slotIndex].itemId;
     if (!itemId) return;
     const item = engine.items[itemId];
@@ -1047,6 +1072,10 @@ export class UIScene extends Phaser.Scene {
     this.choiceContainer.setVisible(true);
     engine.choicesShowing = true;
     engine.skipping = false; // a fast-forward always stops at a choice
+    // Not picked by a click this soon, however they came up (a line skipped
+    // or timed out, a choice without a line): it was meant for what was
+    // there before, or is the second of a double-click (engine.clickMayAct).
+    engine.guardClicks();
 
     const GAP = 5;
     /** How far a choice's translation tucks up under it (into the line's
@@ -1061,6 +1090,19 @@ export class UIScene extends Phaser.Scene {
 
       const pick = (index: number) => {
         if (!this.choiceResolve || engine.menuOpen) return;
+        // Not within 0.3 s of the choices coming up (engine.clickMayAct): a
+        // click then would pick one nobody has read. Nor within 0.2 s of a
+        // click refused so (engine.clickHeldBack): a burst of clicks
+        // (skipping the lines before) picks nothing until it pauses, while a
+        // deliberate click a moment after a refused one picks.
+        if (!engine.clickMayAct || engine.clickHeldBack) {
+          engine.refuseClick();
+          return;
+        }
+        // Nor does a second click right after the pick act on what comes
+        // up under the pointer (the verbs, once a choice ends the dialog
+        // without a line).
+        engine.guardClicks();
         const r = this.choiceResolve;
         this.choiceResolve = null;
         engine.choicesShowing = false;
@@ -1164,6 +1206,9 @@ export class UIScene extends Phaser.Scene {
           if (!multi) return;
           page = (page + dir + pages.length) % pages.length;
           render();
+          // Other choices under the pointer now: not picked by a click this
+          // soon (engine.clickMayAct).
+          engine.guardClicks();
         };
         nav.on('pointerdown', () => changePage(1));
         this.choiceChangePage = changePage; // wheel paging (see wheel handler)
@@ -1175,6 +1220,13 @@ export class UIScene extends Phaser.Scene {
   }
 
   // ---- shared ------------------------------------------------------------
+
+  update(): void {
+    const watching = engine.blankSentenceInScenes && engine.busy && !engine.interruptible;
+    if (watching === this.watching) return;
+    this.watching = watching;
+    this.refresh();
+  }
 
   refresh(): void {
     // Verb colors.
@@ -1192,7 +1244,7 @@ export class UIScene extends Phaser.Scene {
       } else {
         slot.icon.setVisible(false);
       }
-      this.styleSlot(slot.bg, !!itemId && engine.pendingItem === itemId);
+      this.styleSlot(slot.bg, !!itemId && engine.pendingItem === itemId && !this.watching);
     });
     this.invPrev.setVisible(this.invPage > 0);
     this.invNext.setVisible(this.invPage < maxPage);
@@ -1200,7 +1252,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private refreshSentence(): void {
-    if (engine.dialogMode) {
+    if (engine.dialogMode || this.watching) {
       this.sentenceText.setText('');
       this.sentenceGloss.setVisible(false);
       return;

@@ -67,23 +67,23 @@ import { PEANUT_CAT } from '../art/cast/peanut';
 import { TWIGG_ACTOR, TWIGG_BARE_ACTOR } from '../art/cast/twigg';
 import {
   AWAY,
+  CLUB_TURN,
   EASY,
-  afterSchoolCall,
-  c2Hooks,
-  clubArrives as runClubArrives,
+  dropTurn,
   easy,
   finaleItems,
+  giveTurn,
   goalLines,
   mouseBack,
-  phoneChoice,
   placeWanda,
   sevenSay,
+  turnTaken,
   wandaHotspot,
   withC2Actors,
   withC2Casts,
   wordGag,
 } from '../c2';
-import { C2_CANAL, I3, I4, devScene } from '../dev';
+import { C2_CANAL, I2, I3, I4, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 
@@ -95,7 +95,8 @@ import type { RoomModule } from '../module';
  * umbrella), and the back of the Underground station with its clock and the
  * seven fruit crates on the right.
  *
- * The puzzles: phone the school (F1, `school2` → `clubArrives`), tell Mrs
+ * The puzzles: phone the school (F1, `school2`; after the player's turn
+ * `clubArrives`), tell Mrs
  * Twigg the time and pull BETTY under the trunk (F2, `twiggTop` →
  * `twiggSlides`), show Peanut a mouse (F3, `mouseScare`), give him the
  * capsule peanut (F4, `shrink`) — then the towpath finale (§6.2), which ends
@@ -139,6 +140,8 @@ const GATHER: Record<string, Vec2> = {
   bellows: P(810, 412),
 };
 const FINALE_SPOT = P(1150, 410);
+/** Where Kit gives Mrs Twigg her pointer back (spec §6.2 row 8): right of
+ *  her, clear of Wanda on her left. */
 const POINTER_SPOT = P(1100, 410);
 /** The crate's top (Peanut's feet, small and cat-sized), and where the giant
  *  layer is anchored while it shrinks (the top of the crate stays put). */
@@ -149,6 +152,8 @@ const CRATE_TOP = P(1206, 318);
 const SCARE_CRATE = 900;
 const SCARE_BOLLARD = 620;
 const SCARE_RING = 820;
+/** The camera (centre x) on the steps end: the club coming down, Mrs Twigg on his head. */
+const STEPS_VIEW = 480;
 
 /** The scaling band of the room (spec §2.8). */
 function scaleAt(y: number): number {
@@ -197,7 +202,6 @@ const TOOT = t('Toot!', 'Töröö!');
 const TOOT_DOT = t('Toot.', 'Töröö.');
 const TOOT_Q = t('Toot?', 'Töröö?');
 const TOOT_UNSURE = t('Toot…?', 'Töröö …?');
-const TOOT_BIG = t('TOOT!', 'TÖRÖÖ!');
 const TOOOOT = t('TOOOOT!', 'TÖRÖÖÖÖ!');
 const NO_WATER = t('No, Peanut! NO WATER!', 'Nein, Peanut! KEIN WASSER!');
 const DRINK = t("DON'T drink the canal, Peanut!", 'Trink NICHT den Kanal leer, Peanut!');
@@ -211,6 +215,11 @@ const CLUB_CATCH = t('My club and I can catch an elephant!', 'Mein Klub und ich 
 const STATION_CLOSED = t('The station is closed.', 'Die Station ist geschlossen.');
 const HEAVY_GATES = t("They're very heavy. I can't push them.", 'Die sind sehr schwer. Die kann ich nicht schieben.');
 const VERY_BIG = t("He's very big. I'm very small.", 'Er ist sehr groß. Ich bin sehr klein.');
+const SMALL_AGAIN = t("Peanut! You're small again!", 'Peanut! Du bist wieder klein!');
+const IS_THAT_MY_POINTER = t('Kit! Is that my pointer?', 'Kit! Ist das mein Zeigestock?');
+/** On the towpath between the HOORAY and the pointer going back (`smallAgain`). */
+const pointerDueState = (s: GameState): boolean => !!s.getFlag('peanutSmall') && s.inventory.includes('pointer');
+const pointerDue = (ctx: ScriptContext): boolean => pointerDueState(ctx.state);
 
 // ---- small helpers -------------------------------------------------------------------------
 
@@ -260,6 +269,12 @@ function placeVoices(ctx: ScriptContext): void {
 }
 
 function placeCast(ctx: ScriptContext): void {
+  for (const id of ['peanut', 'peanutcat', 'peanutonkit', 'mouse']) ctx.place(id, AWAY.x, AWAY.y);
+  if (ctx.flag('peanutSmall')) {
+    // Round the crate, as the POPs left them (the towpath before the pointer goes back).
+    for (const [id, p] of Object.entries(GATHER)) ctx.place(id, p.x, p.y, id === 'grandma' ? 'left' : 'right');
+    return;
+  }
   const club = ctx.flag('clubHere');
   const spot = (id: string, p: Vec2, f: Facing) => (club ? ctx.place(id, p.x, p.y, f) : ctx.place(id, AWAY.x, AWAY.y));
   spot('grandma', GRANDMA_SPOT, 'right');
@@ -267,7 +282,6 @@ function placeCast(ctx: ScriptContext): void {
   spot('bellows', BELLOWS_SPOT, 'right');
   if (ctx.flag('twiggDown')) ctx.place('twigg', TWIGG_SPOT.x, TWIGG_SPOT.y, 'left');
   else ctx.place('twigg', AWAY.x, AWAY.y);
-  for (const id of ['peanut', 'peanutcat', 'peanutonkit', 'mouse']) ctx.place(id, AWAY.x, AWAY.y);
 }
 
 /** Tween a puppet through the air (a hop), keeping its sprite in step. */
@@ -376,12 +390,6 @@ async function firstEntry(ctx: ScriptContext): Promise<void> {
   await twiggSays(ctx, t("Kit Plum! Your elephant is VERY big. … DON'T drink the canal, Peanut!", 'Kit Plum! Dein Elefant ist SEHR groß. … Trink NICHT den Kanal leer, Peanut!'));
   await ctx.playerSay(t('Mrs Twigg! Please come down!', 'Frau Twigg! Bitte kommen Sie runter!'));
   await twiggSays(ctx, FAVOURITE);
-  await wordGag(
-    ctx,
-    'wordTowpath',
-    t(`What's "Treidelpfad" in English? … Is that even a German word?`, 'Was heißt „Treidelpfad“ auf Englisch? … Ist das überhaupt ein deutsches Wort?'),
-    t(`"Towpath"! The path next to the canal.`, '„Towpath“! Der Weg neben dem Kanal.')
-  );
   await ctx.playerSay(t("Grandma's plan: When you need help, phone the school!", 'Omas Plan: Wenn du Hilfe brauchst, ruf in der Schule an!'));
   await easy(ctx, EASY.CANAL);
 }
@@ -392,13 +400,16 @@ async function clubArrives(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('clubHere');
   ctx.playMusic('finale');
   await ctx.showTitle(t('Ten minutes later…', 'Zehn Minuten später …'), 1500);
+  // Over to the steps end (Kit is mostly by the station when the call ends):
+  // the club comes down the steps there, and Mrs Twigg is still in view.
+  await ctx.panCamera(STEPS_VIEW, undefined, 1000);
   ctx.place('classvoice', V.classFar.x, V.classFar.y);
-  await ctx.say('classvoice', WHEEE);
-  // The class rolls up along the far bank; Grandma, Mrs Dollop and Mr Bellows come down the steps.
+  // The class rolls up along the far bank, shouting while it comes;
+  // Grandma, Mrs Dollop and Mr Bellows come down the steps.
   const far = ctx.layerObj('classfar');
   far.setAlpha(0);
   await ctx.repaint();
-  const walks: Promise<void>[] = [ctx.tween(far, { alpha: 1 }, 900)];
+  const walks: Promise<void>[] = [ctx.tween(far, { alpha: 1 }, 900), ctx.say('classvoice', WHEEE)];
   for (const [id, spot] of [['grandma', GRANDMA_SPOT], ['dollop', DOLLOP_SPOT], ['bellows', BELLOWS_SPOT]] as Array<[string, Vec2]>) {
     ctx.place(id, STEPS_SPOT.x, STEPS_SPOT.y, 'right');
     const s = ctx.actor(id).sprite;
@@ -412,12 +423,14 @@ async function clubArrives(ctx: ScriptContext): Promise<void> {
   far.setAlpha(1);
   await ctx.say('grandma', t("Sorry, we're late!", 'Entschuldigung, dass wir zu spät kommen!'));
   await twiggSays(ctx, t("That's OK… DON'T RUN!", 'Schon in Ordnung … NICHT RENNEN!'));
-  await ctx.say('classvoice', t("We aren't running. We're SKATING!", 'Wir rennen nicht. Wir SKATEN!'));
-  await ctx.say('dollop', t("I'm here too, dear! I want to see the elephant!", 'Ich bin auch da, Schätzchen! Ich will den Elefanten sehen!'));
+  // (Spec §5.11's lines are cut short for time at the learners' reading pace,
+  // spec §9.7.8: the class's "We aren't running. We're SKATING!" and Peanut's
+  // "TOOT!" line go, Mrs Dollop's and Grandma's lines are shorter; he still
+  // toots at his best customer.)
+  await ctx.say('dollop', t("I'm here too, dear!", 'Ich bin auch da, Schätzchen!'));
   await ctx.say('bellows', t("WHERE'S MY BEST CUSTOMER?", 'WO IST MEIN BESTER KUNDE?'));
   ctx.sfx('toot');
-  await ctx.say('peanutvoice', TOOT_BIG);
-  await ctx.say('grandma', t("Hilltop School In-line Skating Club! We're ready, Kit!", 'Inliner-Klub der Hilltop School! Wir sind bereit, Kit!'));
+  await ctx.say('grandma', t('The In-line Skating Club is ready, Kit!', 'Der Inliner-Klub ist bereit, Kit!'));
   if (!ctx.flag('twiggDown')) {
     await twiggSays(ctx, t("My class?! Why aren't you at school?", 'Meine Klasse?! Warum seid ihr nicht in der Schule?'));
     await ctx.say('classvoice', t('Hello, Mrs Twigg!', 'Hallo, Frau Twigg!'));
@@ -425,19 +438,21 @@ async function clubArrives(ctx: ScriptContext): Promise<void> {
     await twiggClass(ctx);
   }
   await ctx.repaint();
+  await ctx.followPlayer(800);
   await nextEasy(ctx);
 }
 
 /** Mrs Twigg's class has come to her (spec §5.11): once, at the end of
- *  whichever of `clubArrives` / `twiggSlides` brings the two together. */
+ *  whichever of `clubArrives` / `twiggSlides` brings the two together.
+ *  Shorter than the spec's six lines (the books are cut, for time at the
+ *  reading pace): her "Sorry, I'm late." and their "Sit down, please!", the
+ *  other way round from chapter 1. */
 async function twiggClass(ctx: ScriptContext): Promise<void> {
   await ctx.once('twiggClass', async () => {
     ctx.face('twigg', 'up');
     await ctx.say('twigg', t("Sorry, I'm late.", 'Entschuldigung, dass ich zu spät komme.'));
     await ctx.say('classvoice', t("That's OK, Mrs Twigg! Sit down, please!", 'Schon in Ordnung, Frau Twigg! Setzen Sie sich bitte!'));
-    await ctx.say('twigg', t("Let's start. Open your books at page seven.", 'Fangen wir an. Schlagt eure Bücher auf Seite sieben auf.'));
-    await ctx.say('classvoice', t("We haven't got our books!", 'Wir haben unsere Bücher nicht dabei!'));
-    await ctx.say('twigg', t("… Then let's watch the elephant.", '… Dann schauen wir eben dem Elefanten zu.'));
+    await ctx.say('twigg', t("… Let's watch the elephant.", '… Schauen wir dem Elefanten zu.'));
     await ctx.say('classvoice', YES);
     ctx.face('twigg', 'left');
   });
@@ -597,7 +612,7 @@ async function mouseScare(ctx: ScriptContext): Promise<void> {
   await hide;
   ctx.face('bellows', 'right');
   await ctx.say('bellows', t('(quietly) Help.', '(leise) Hilfe.'));
-  await ctx.playerSay(t('Sorry, Number Seven! Back to Wanda.', 'Entschuldigung, Nummer Sieben! Zurück zu Wanda.'));
+  await ctx.playerSay(t('Sorry, Number Seven!', 'Entschuldigung, Nummer Sieben!'));
   await ctx.animate('player', null);
   mouseOff(ctx);
   if (ctx.hasItem('numberseven')) ctx.removeItem('numberseven');
@@ -606,10 +621,13 @@ async function mouseScare(ctx: ScriptContext): Promise<void> {
   await ctx.say('wanda', t('My brave mouse!', 'Meine mutige Maus!'));
   await sevenSay(ctx);
   await ctx.say('grandma', t('Club! Make a circle!', 'Klub! Macht einen Kreis!'));
-  // Back to the crate (Grandma still in view): the club skates round him.
+  // Back to the crate (Grandma still in view): the club skates round him,
+  // shouting under Grandma's line (the class at the ring, she at the bollard
+  // end: side by side).
   await Promise.all([ctx.panCamera(SCARE_RING, undefined, 800), ctx.tween(ring, { alpha: 1 }, 800)]);
-  await ctx.say('classvoice', WHEEE);
+  const cheer = ctx.say('classvoice', WHEEE);
   await ctx.say('grandma', CLUB_CATCH);
+  await cheer;
   await ctx.playerSay(MOUSE_NICE);
   await ctx.say('peanutvoice', TOOT_UNSURE);
   // Everybody calms down; the camera goes back to Kit.
@@ -640,20 +658,19 @@ async function shrink(ctx: ScriptContext): Promise<void> {
   nut.setPosition(ctx.player.x + 20, 318).setAlpha(1);
   await ctx.tween(nut, { x: 1082, y: 156, ease: 'Sine.easeInOut' }, 700);
   await ctx.say('peanutvoice', TOOT_Q);
-  await ctx.playerSay(t('Eat it, Peanut! Please!', 'Iss sie, Peanut! Bitte!'));
   await Promise.all(gather);
   for (const id of ['twigg', 'wanda', 'dollop', 'bellows']) ctx.face(id, 'right');
   ctx.face('grandma', 'left');
-  await ctx.say('wanda', t("He's afraid. It smells like medicine.", 'Er hat Angst. Sie riecht nach Medizin.'));
+  // (Spec §4.2 F4 is cut short for time at the learners' reading pace, spec
+  // §9.7.8: the shrink and the HOORAY are one stretch without a click. Kit's
+  // "Eat it, Peanut! Please!", Wanda's "He's afraid…", the class's "There's
+  // no rule number six!" with Mrs Twigg's "There is NOW!", Kit's "Now: wait.
+  // And DON'T add water!" and Grandma's "No water for Peanut!" go.)
   await ctx.say('twigg', t('Rule number six: EAT THE PEANUT!', 'Regel Nummer sechs: ISS DIE ERDNUSS!'));
-  await ctx.say('classvoice', t("There's no rule number six!", 'Es gibt keine Regel Nummer sechs!'));
-  await ctx.say('twigg', t('There is NOW!', 'JETZT schon!'));
   await ctx.say('everybody', t('EAT THE PEANUT! EAT THE PEANUT!', 'ISS DIE ERDNUSS! ISS DIE ERDNUSS!'));
   await ctx.tween(nut, { x: 1104, y: 196, alpha: 0, ease: 'Quad.easeIn' }, 300);
   nut.setAlpha(0);
   await ctx.say('peanutvoice', t('Crunch!', 'Knack!'));
-  await ctx.playerSay(t("Now: wait. And DON'T add water!", 'Jetzt: warten. Und KEIN Wasser dazugeben!'));
-  await ctx.say('grandma', t('No water for Peanut!', 'Kein Wasser für Peanut!'));
   await ctx.say('everybody', t('Five… four… three… two… one…', 'Fünf … vier … drei … zwei … eins …'));
   // From here on the finale is Esc-safe (spec §6.1).
   ctx.setFlag('peanutSmall');
@@ -681,19 +698,48 @@ async function shrink(ctx: ScriptContext): Promise<void> {
     ctx.place('peanut', CRATE_TOP.x, CRATE_TOP.y, 'left');
   });
   ctx.place('peanutvoice', AWAY.x, AWAY.y);
-  await ctx.say('peanut', TOOT);
+  // (His "Toot!" is the one in Kit's hair, under the HOORAY: smallAgain.)
 }
 
-async function finale(ctx: ScriptContext): Promise<void> {
+/** Peanut is small again (spec §6.2 rows 1–3): into Kit's hair, HOORAY. Then
+ *  the player has control again: the pointer goes back to Mrs Twigg with a
+ *  click of theirs (`finale`), so the end of the chapter is not one long
+ *  stretch without a click, and an Esc in the POPs cannot skip her lines. */
+async function smallAgain(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo('player', FINALE_SPOT.x, FINALE_SPOT.y);
   ctx.face('player', 'right');
-  await ctx.playerSay(t("Peanut! You're small again!", 'Peanut! Du bist wieder klein!'));
+  await ctx.playerSay(SMALL_AGAIN);
   ctx.face('player', 'down');
   await peanutHopsToKit(ctx);
   // He toots, and everybody cheers with him.
   void ctx.say('peanutonkit', TOOT);
   await ctx.wait(300);
   await ctx.say('everybody', t('HOORAY!', 'HURRA!'));
+  // Tiny Peanut is in her hair now (the item); he shows there when he speaks.
+  peanutOffKit(ctx);
+  finaleItems(ctx, true);
+  ctx.face('twigg', 'right');
+  await ctx.say('twigg', IS_THAT_MY_POINTER);
+  await nextEasy(ctx);
+}
+
+/** The pointer back to Mrs Twigg (spec §6.2 rows 8–18; Mum's bus, rows 4–7,
+ *  comes after her lines): the photo, then the evening attic. Run by giving
+ *  or using the pointer on her once Peanut is small. */
+async function finale(ctx: ScriptContext): Promise<void> {
+  await ctx.playerSay(t('Mrs Twigg! Your pointer.', 'Frau Twigg! Ihr Zeigestock.'));
+  if (ctx.hasItem('pointer')) ctx.removeItem('pointer');
+  ctx.sfx('pickup');
+  // She has her pointer again (her texture set follows the inventory).
+  await ctx.repaint();
+  peanutOnKit(ctx);
+  void ctx.animate('twigg', 'point', 900);
+  await ctx.say('twigg', t('Thank you, Kit. Tap tap. Good elephant.', 'Danke, Kit. Tapp tapp. Braver Elefant.'));
+  await ctx.say('twigg', t('Your talk: ten out of ten. Very… exciting.', 'Dein Vortrag: zehn von zehn Punkten. Sehr … aufregend.'));
+  // (Spec §6.2 rows 11–14 — rule number four, "Maybe on Fridays", "We can
+  // hear you" — are cut for time at the learners' reading pace, spec §9.7.8:
+  // the towpath finale and the "That evening…" card are one stretch without
+  // a click, and must stay under 60 s.)
   // Bus thirty on the bridge: Mum. The camera goes over while the bus glides in.
   const bus = ctx.layerObj('bus');
   bus.setPosition(-BUS.w, BUS.y).setAlpha(1);
@@ -703,35 +749,21 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await ctx.wait(400);
   await ctx.say('mumvoice', t('… Is that a mouse in your hair?', '… Ist das eine Maus in deinen Haaren?'));
   await busIn;
-  // Back to Kit for her answer; the bus drives on, out of the picture.
+  // Back to Kit for her answer.
   await ctx.followPlayer(800);
   await ctx.playerSay(t("No, Mum. It's an elephant.", 'Nein, Mama. Das ist ein Elefant.'));
-  await ctx.say('peanutonkit', TOOT);
+  // He toots under her "Beep beep!" (side by side: he in Kit's hair, she at
+  // the left edge). Both end before the bus drives on, out of the picture (a
+  // line left running would outlive the bus where lines wait for a click).
   ctx.sfx('toot');
-  void ctx.say('mumvoice', t('Beep beep!', 'Hup hup!'));
-  const busOut = ctx.tween(bus, { x: 150, alpha: 0, ease: 'Sine.easeIn' }, 1400);
-  // The pointer goes back to Mrs Twigg.
-  peanutOffKit(ctx);
-  await ctx.walkTo('player', POINTER_SPOT.x, POINTER_SPOT.y);
-  peanutOnKit(ctx);
-  ctx.face('twigg', 'right');
-  await ctx.playerSay(t('Mrs Twigg! Your pointer.', 'Frau Twigg! Ihr Zeigestock.'));
-  await busOut;
+  const toot = ctx.say('peanutonkit', TOOT);
+  await ctx.say('mumvoice', t('Beep beep!', 'Hup hup!'));
+  await toot;
+  await ctx.tween(bus, { x: 150, alpha: 0, ease: 'Sine.easeIn' }, 1400);
   bus.setAlpha(0);
   ctx.place('mumvoice', AWAY.x, AWAY.y);
-  if (ctx.hasItem('pointer')) ctx.removeItem('pointer');
-  ctx.sfx('pickup');
-  // She has her pointer again (her texture set follows the inventory).
-  await ctx.repaint();
-  void ctx.animate('twigg', 'point', 900);
-  await ctx.say('twigg', t('Thank you, Kit. Tap tap. Good elephant.', 'Danke, Kit. Tapp tapp. Braver Elefant.'));
-  await ctx.say('twigg', t('Your talk: ten out of ten. Very… exciting.', 'Dein Vortrag: zehn von zehn Punkten. Sehr … aufregend.'));
-  await ctx.say('twigg', t("But rule number four: DON'T bring animals to school!", 'Aber Regel Nummer vier: Bring KEINE Tiere mit in die Schule!'));
-  await ctx.say('peanutonkit', TOOT_Q);
-  await ctx.say('twigg', t("(whispers) … Well. Maybe on Fridays. DON'T tell the class!", '(flüstert) … Na ja. Vielleicht freitags. Sag es NICHT der Klasse!'));
-  await ctx.say('classvoice', t('We can hear you, Mrs Twigg!', 'Wir hören Sie, Frau Twigg!'));
-  // (Spec §6.2 rows 15–16, Mr Bellows' free peanuts, are the cut list's first
-  // cut: with German help on, the finale stays under a minute.)
+  // (Spec §6.2 rows 15–16, Mr Bellows' free peanuts, are the cut list's
+  // first cut, for time.)
   await ctx.say('dollop', t('Everybody! Say BEANS!', 'Alle zusammen! Sagt BOHNEN!'));
   await ctx.say('everybody', t('BEANS!', 'BOHNEN!'));
   // Click! The group photo.
@@ -741,7 +773,7 @@ async function finale(ctx: ScriptContext): Promise<void> {
   const cam = ctx.scene.cameras.main;
   photo.setPosition(cam.scrollX + (960 - POLAROID.w) / 2, 70).setAngle(-3).setAlpha(0);
   await ctx.tween(photo, { alpha: 1, y: 60 }, 400);
-  await ctx.wait(2000);
+  await ctx.wait(1600);
   await ctx.tween(photo, { alpha: 0 }, 400);
   photo.setAlpha(0);
   peanutOffKit(ctx);
@@ -782,7 +814,7 @@ async function capsulePeanut(ctx: ScriptContext): Promise<void> {
     return;
   }
   await shrink(ctx);
-  await finale(ctx);
+  await smallAgain(ctx);
 }
 
 async function talkToGiant(ctx: ScriptContext): Promise<void> {
@@ -811,18 +843,18 @@ const twiggTop: DialogDef = {
       choices: [
         { text: t('Please come down, Mrs Twigg!', 'Bitte kommen Sie runter, Frau Twigg!'), if: (s) => !s.getFlag('twiggWants'), script: twiggReply(FAVOURITE) },
         {
+          text: t('Look at the clock, Mrs Twigg!', 'Schauen Sie auf die Uhr, Frau Twigg!'),
+          if: (s) => !s.getFlag('twiggWants'),
+          script: twiggReply(t('The clock? Well, Kit… what time is it?', 'Die Uhr? Nun, Kit … wie spät ist es?')),
+          next: 'time',
+        },
+        {
           text: t("Look at the sign: Don't swim in the canal!", 'Schauen Sie auf das Schild: Nicht im Kanal schwimmen!'),
           script: twiggReply(t("He isn't swimming, Kit. He's sitting. Rules are rules.", 'Er schwimmt nicht, Kit. Er sitzt. Regeln sind Regeln.')),
         },
         {
           text: t("Rule number four: Don't bring animals to school!", 'Regel Nummer vier: Bring keine Tiere mit in die Schule!'),
           script: twiggReply(t("This isn't school, Kit. This is a canal.", 'Das hier ist keine Schule, Kit. Das ist ein Kanal.')),
-        },
-        {
-          text: t('Look at the clock, Mrs Twigg!', 'Schauen Sie auf die Uhr, Frau Twigg!'),
-          if: (s) => !s.getFlag('twiggWants'),
-          script: twiggReply(t('The clock? Well, Kit… what time is it?', 'Die Uhr? Nun, Kit … wie spät ist es?')),
-          next: 'time',
         },
         {
           text: t("Wait, Mrs Twigg! I've got an idea.", 'Warten Sie, Frau Twigg! Ich habe eine Idee.'),
@@ -837,8 +869,6 @@ const twiggTop: DialogDef = {
     },
     time: {
       choices: [
-        { text: t("It's two o'clock.", 'Es ist zwei Uhr.'), script: twiggReply(t('Two? Look again, Kit.', 'Zwei? Schau noch mal hin, Kit.')) },
-        { text: t("It's twenty o'clock.", 'Es ist zwanzig Uhr.'), script: twiggReply(t("Twenty o'clock? We don't say that in English, Kit!", 'Zwanzig Uhr? Das sagt man auf Englisch nicht, Kit!')) },
         {
           text: t("It's twelve o'clock.", 'Es ist zwölf Uhr.'),
           script: async (ctx) => {
@@ -850,6 +880,8 @@ const twiggTop: DialogDef = {
           },
           end: true,
         },
+        { text: t("It's two o'clock.", 'Es ist zwei Uhr.'), script: twiggReply(t('Two? Look again, Kit.', 'Zwei? Schau noch mal hin, Kit.')) },
+        { text: t("It's twenty o'clock.", 'Es ist zwanzig Uhr.'), script: twiggReply(t("Twenty o'clock? We don't say that in English, Kit!", 'Zwanzig Uhr? Das sagt man auf Englisch nicht, Kit!')) },
       ],
     },
   },
@@ -905,6 +937,10 @@ const hotspots: HotspotDef[] = [
     on: {
       lookat: t('The steps up to the market.', 'Die Treppe hoch zum Markt.'),
       use: async (ctx) => {
+        if (pointerDue(ctx)) {
+          await ctx.playerSay(t("Wait! First Mrs Twigg's pointer.", 'Moment! Zuerst Frau Twiggs Zeigestock.'));
+          return;
+        }
         if (ctx.hasItem('numberseven')) {
           await ctx.say('wanda', t('My mouse, please!', 'Meine Maus, bitte!'));
           await mouseBack(ctx);
@@ -951,9 +987,13 @@ const hotspots: HotspotDef[] = [
         'Ein langes Boot. Es heißt BETTY. Darauf schläft ein Hund. Auf einem großen weichen Kissen.'
       ),
       open: t("It isn't my boat.", 'Das ist nicht mein Boot.'),
-      use: t("It isn't my boat.", 'Das ist nicht mein Boot.'),
-      push: t("It's too heavy to push.", 'Das ist zu schwer zum Schieben.'),
-      talkto: t("Hello, dog! … He's asleep. Lucky dog.", 'Hallo, Hund! … Er schläft. Glücklicher Hund.'),
+      // Moving the boat is the right idea (F2b): Use and Pull move it (with
+      // its rope), the other answers point to the rope.
+      use: pullRope,
+      pull: pullRope,
+      pickup: t("It's too heavy. But look: it's on a rope!", 'Das ist zu schwer. Aber guck: Es hängt an einem Seil!'),
+      push: t("It's too heavy to push. But it's on a rope…", 'Das ist zu schwer zum Schieben. Aber es hängt an einem Seil …'),
+      talkto: t("Hello, dog! … He's asleep. Lucky dog.", "Hallo, Hund! … Er schläft. Der hat's gut!"),
     },
   },
   {
@@ -995,7 +1035,7 @@ const hotspots: HotspotDef[] = [
         lookat: async (ctx) => {
           await ctx.playerSay(
             ctx.flag('peanutOut')
-              ? t('Big wooden gates. Like in a paddling pool!', 'Große Holztore. Wie in einem Planschbecken!')
+              ? t('Big wooden gates. No elephant between them now!', 'Große Holztore. Jetzt sitzt kein Elefant mehr dazwischen!')
               : t('Big wooden gates. Peanut sits between them. Like in a paddling pool!', 'Große Holztore. Peanut sitzt zwischen ihnen. Wie in einem Planschbecken!')
           );
           if (await wordGag(ctx, 'wordLock2', t(`A "lock"? Like on Grandpa's box?`, 'Ein „Lock“? Wie an Opas Kiste?'), t('No! A canal lock.', 'Nein! Eine Schleuse.'))) {
@@ -1193,11 +1233,26 @@ const hotspots: HotspotDef[] = [
     id: 'twigg',
     name: t('Mrs Twigg', 'Frau Twigg'),
     actor: 'twigg',
+    // On the towpath after the HOORAY Kit goes round to her right side (Wanda
+    // stands on her left); else beside her, on Kit's side.
+    get walkTo() {
+      return engine.state && pointerDueState(engine.state) ? POINTER_SPOT : undefined;
+    },
     defaultVerb: 'talkto',
     visible: (s) => !!s.getFlag('twiggDown'),
     on: {
-      lookat: t('Mrs Twigg. Her hat is wet. Her umbrella is on Peanut.', 'Frau Twigg. Ihr Hut ist nass. Ihr Regenschirm ist auf Peanut.'),
+      lookat: async (ctx) =>
+        ctx.playerSay(
+          pointerDue(ctx)
+            ? t("Mrs Twigg. Her hat is wet. And I've got her pointer!", 'Frau Twigg. Ihr Hut ist nass. Und ich habe ihren Zeigestock!')
+            : t('Mrs Twigg. Her hat is wet. Her umbrella is on Peanut.', 'Frau Twigg. Ihr Hut ist nass. Ihr Regenschirm ist auf Peanut.')
+        ),
       talkto: async (ctx) => {
+        if (pointerDue(ctx)) {
+          await ctx.say('twigg', IS_THAT_MY_POINTER);
+          await nextEasy(ctx);
+          return;
+        }
         await ctx.say('twigg', t('Kit, your elephant is… very exciting.', 'Kit, dein Elefant ist … sehr aufregend.'));
         if (!ctx.flag('clubCalled')) await easy(ctx, EASY.F1);
       },
@@ -1205,7 +1260,9 @@ const hotspots: HotspotDef[] = [
     onItem: {
       use: {
         peanuts: async (ctx) => ctx.say('twigg', t("DON'T eat in class! … Oh. This isn't class.", 'Iss NICHT im Unterricht! … Ach. Das hier ist ja kein Unterricht.')),
-        pointer: async (ctx) => ctx.say('twigg', t("Keep it for now, Kit. You're a good teacher!", 'Behalte ihn erst mal, Kit. Du bist eine gute Lehrerin!')),
+        // Once Peanut is small again, the pointer goes back: the finale.
+        pointer: async (ctx) =>
+          ctx.flag('peanutSmall') ? finale(ctx) : ctx.say('twigg', t("Keep it for now, Kit. You're a good teacher!", 'Behalte ihn erst mal, Kit. Du bist eine gute Lehrerin!')),
       },
     },
   },
@@ -1306,6 +1363,14 @@ const room: RoomDef = {
       },
     },
     {
+      // The club comes after the school call, once the player has had a turn
+      // (c2.ts giveTurn; the call hands it over): a cutscene of its own.
+      every: [200, 200],
+      run: async (ctx) => {
+        if (ctx.flag('clubCalled') && !ctx.flag('clubHere') && turnTaken(ctx, CLUB_TURN)) await ctx.cutscene((c) => clubArrives(c));
+      },
+    },
+    {
       // Mrs Twigg, up on his head.
       every: [25000, 40000],
       run: async (ctx) => {
@@ -1314,27 +1379,32 @@ const room: RoomDef = {
       },
     },
   ],
+  onExit: async () => dropTurn(),
   onEnter: async (ctx) => {
+    dropTurn(); // turns aren't saved: the club's is given again below
     ctx.setFlag('canalSeen');
     placeWanda(ctx, 'steps');
     placeCast(ctx);
     placeVoices(ctx);
-    // Reload cases (spec §2.8, §6.1).
+    // Reload cases (spec §2.8, §6.1). Peanut small with the pointer still in
+    // hand: the towpath after the HOORAY (or a reload in the POPs), where the
+    // player gives the pointer back. Without it, the finale was under way:
+    // on to the evening.
     if (ctx.flag('peanutSmall') && !ctx.flag('chapter2Done')) {
+      if (ctx.hasItem('pointer')) {
+        finaleItems(ctx, true);
+        return;
+      }
       finaleItems(ctx);
       await ctx.goToRoom('attic', 'hatch');
       return;
     }
-    if (ctx.flag('clubCalled') && !ctx.flag('clubHere')) {
-      await afterSchoolCall(ctx);
-      await runClubArrives(ctx);
-    }
+    // Called, but the club not here yet (a reload, or back from the market):
+    // a new turn, then the club.
+    if (ctx.flag('clubCalled') && !ctx.flag('clubHere')) giveTurn(ctx, CLUB_TURN);
     await ctx.once('c2Canal', firstEntry);
   },
 };
-
-// The club's arrival is staged here (c2.ts calls it after the school call).
-c2Hooks.clubArrives = clubArrives;
 
 const ITEMS: Record<string, ItemDef> = {
   numberseven: {
@@ -1361,20 +1431,20 @@ const NODE_LINE: Record<string, string> = {
 };
 /** A choice Kit says into the phone: Dollop replies, then says the opening
  *  line of the node it leads to, if that node has one. */
-const ask = (text: string, reply: string, next?: string, extra: Partial<DialogChoice> = {}): DialogChoice =>
-  phoneChoice({
-    text,
-    script: async (ctx) => {
-      await dollop(reply)(ctx);
-      const line = next && NODE_LINE[next];
-      if (line) await dollop(line)(ctx);
-    },
-    next,
-    ...extra,
-  });
+const ask = (text: string, reply: string, next?: string, extra: Partial<DialogChoice> = {}): DialogChoice => ({
+  text,
+  script: async (ctx) => {
+    await dollop(reply)(ctx);
+    const line = next && NODE_LINE[next];
+    if (line) await dollop(line)(ctx);
+  },
+  next,
+  ...extra,
+});
 
 /** `school2`: `phoneUse` (c2.ts) says the hello (Dollop's and Kit's) before
- *  it, and runs `afterSchoolCall` and `clubArrives` after it. */
+ *  it, and runs `afterSchoolCall` after it; the club comes after the
+ *  player's turn (`clubArrives`, from the room's ambient). */
 const school2: DialogDef = {
   id: 'school2',
   start: 'main',
@@ -1396,19 +1466,19 @@ const school2: DialogDef = {
     where: {
       choices: [
         ask(t('At the canteen.', 'In der Mensa.'), t("At the CANTEEN? I'm in the canteen! I can't see you, dear.", 'In der MENSA? Ich bin doch in der Mensa! Ich sehe dich nicht, Schätzchen.'), 'where'),
-        ask(t('In the canal.', 'Im Kanal.'), t("IN the canal? Don't swim in the canal, dear!", 'IM Kanal? Schwimm nicht im Kanal, Schätzchen!'), 'where'),
-        ask(t('At the zoo.', 'Im Zoo.'), t('The zoo? The bus for the zoo is bus thirteen, dear.', 'Im Zoo? Zum Zoo fährt der Bus dreizehn, Schätzchen.'), 'where'),
         ask(
           t('At the canal, next to the Underground station.', 'Am Kanal, neben der U-Bahn-Station.'),
           t('The canal, next to the Underground station. OK! And why, dear?', 'Am Kanal, neben der U-Bahn-Station. Gut! Und warum, Schätzchen?'),
           'why'
         ),
+        ask(t('In the canal.', 'Im Kanal.'), t("IN the canal? Don't swim in the canal, dear!", 'IM Kanal? Schwimm nicht im Kanal, Schätzchen!'), 'where'),
+        ask(t('At the zoo.', 'Im Zoo.'), t('The zoo? The bus for the zoo is bus thirteen, dear.', 'Im Zoo? Zum Zoo fährt der Bus dreizehn, Schätzchen.'), 'where'),
       ],
     },
     why: {
       choices: [
         ask(t("I'm hungry.", 'Ich habe Hunger.'), t('Hungry? Come to the canteen! Beans!', 'Hunger? Komm in die Mensa! Bohnen!'), 'why'),
-        phoneChoice({
+        {
           text: t("There's an elephant in the canal.", 'Im Kanal ist ein Elefant.'),
           script: async (ctx) => {
             await ctx.say(
@@ -1418,7 +1488,7 @@ const school2: DialogDef = {
             ctx.setFlag('clubCalled');
           },
           end: true,
-        }),
+        },
       ],
     },
   },
@@ -1435,10 +1505,11 @@ export const CANAL: RoomModule = {
   dialogs: { school2, twiggTop },
   icons: CANAL_ICONS,
   devScenes: [
-    devScene('c2-canal', 'Ch2 · canal arrival', 'canal', 'steps', { ...C2_CANAL, 'once:c2Canal': false, 'once:wordTowpath': false }, I3),
+    devScene('c2-canal', 'Ch2 · canal arrival', 'canal', 'steps', { ...C2_CANAL, 'once:c2Canal': false }, I3),
     devScene('c2-canal-club', 'Ch2 · club here, Mrs Twigg still up', 'canal', 'steps', { ...CANAL_ON, clubCalled: true, clubHere: true, 'once:twiggClass': false }, I4),
     devScene('c2-canal-twigg', 'Ch2 · Mrs Twigg wants down, no club', 'canal', 'steps', { ...CANAL_ON, twiggWants: true, 'once:twiggClass': false }, I4),
     devScene('c2-canal-down', 'Ch2 · club here, Mrs Twigg down', 'canal', 'steps', CANAL_DOWN, I4),
     devScene('c2-canal-out', 'Ch2 · Peanut on the crate', 'canal', 'steps', { ...CANAL_DOWN, peanutOut: true }, I4),
+    devScene('c2-canal-small', 'Ch2 · Peanut small, the pointer to give back', 'canal', 'steps', { ...CANAL_DOWN, peanutOut: true, peanutSmall: true }, [...I2, 'peanut']),
   ],
 };

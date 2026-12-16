@@ -60,6 +60,12 @@ export interface GameContent {
    *  versa). Off by default: then "Use" + an item with its own `use` runs it
    *  at once, and use/give are strictly separate. */
   forgivingItems?: boolean;
+  /** Blank the sentence line, and light no verb or item slot, while a scene
+   *  runs that the player only watches (`busy`, but not the interruptible
+   *  walk to a hotspot): the command it showed is being carried out, and a
+   *  click now only skips a line. Off by default: the line keeps showing the
+   *  last command. */
+  blankSentenceInScenes?: boolean;
   /** Jump targets for the developer scene picker (`?dev` in the URL): rooms,
    *  and rooms in a particular story state. Omitted, the picker lists every
    *  room once. */
@@ -80,13 +86,14 @@ export interface GameContent {
   };
   /** How slowly this game's players read: a multiplier on how long speech
    *  lines stay up (default 1, the engine's own timing). It stretches the
-   *  time per character and the length caps fully and the floor for very
-   *  short lines by its square root (so "Hi!" isn't up for ages); the text
-   *  speed slider still applies on top (Engine.lineTime). Toasts stay up
-   *  `readingPace` times as long, timed title cards at least as long as
-   *  their text takes to read; the speaker's mouth keeps the engine's own
-   *  timing. A game for beginners in a foreign language (the English game:
-   *  3) sets it above 1. */
+   *  time per character of the line and the length caps fully, and by its
+   *  square root the time for the line's translation (the player's own
+   *  language, read faster) and the floor for very short lines (so "Hi!"
+   *  isn't up for ages); the text speed slider still applies on top
+   *  (Engine.lineTime). Toasts stay up `readingPace` times as long, timed
+   *  title cards at least as long as their text takes to read; the
+   *  speaker's mouth keeps the engine's own timing. A game for beginners in
+   *  a foreign language (the English game: 3) sets it above 1. */
   readingPace?: number;
 }
 
@@ -114,9 +121,24 @@ const SAVE_PREFIX = 'pnc-save-';
 export const SAVE_SLOTS = 5;
 export const AUTO_SLOT = 4;
 const TEXT_SPEED_KEY = 'pnc-text-speed';
+/** Set ('1') while the text speed is at the slider's left stop (text waits
+ *  for a click); TEXT_SPEED_KEY then keeps HOLD_STOP. A key of its own: a
+ *  text speed of 0 stored before the stop existed (the old slider dragged
+ *  all the way left) means the slowest timed speed, not the stop. */
+const TEXT_HOLD_KEY = 'pnc-text-hold';
 /** The text speed slider's left stop: a speed below this snaps to 0, which
  *  means "text waits for a click" (about 6% of the track). */
 export const HOLD_STOP = 0.06;
+/** A click (or a skip key) this soon after a line appeared doesn't skip it:
+ *  the second click of a double-click, or one meant for the line before,
+ *  would skip a line nobody has read (Engine.canClickSkip). Nor does a click
+ *  this soon after what it would act on has only just come up act
+ *  (Engine.clickMayAct). */
+const CLICK_SKIP_GRACE_MS = 300;
+/** A click on dialog choices this soon after one refused there is part of a
+ *  burst (a player hammering through the lines, a double-click) and refused
+ *  too (Engine.clickHeldBack). A deliberate second click comes later. */
+const CLICK_BURST_MS = 200;
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
 const GLOSS_KEY = 'pnc-gloss-';
@@ -244,6 +266,22 @@ export class Engine {
   choicesShowing = false;
   /** True while the options menu is open; gameplay input is blocked. */
   menuOpen = false;
+  /** How many actions the player has set going with a click or a key: a
+   *  walk, a verb on a hotspot or an actor, an inventory item looked at, used
+   *  or combined (runScript), an item passed to or a switch to another party
+   *  member. Not picking a verb or taking an item in hand (that is the
+   *  selection), not skipping a line, not a dialog's choices (the
+   *  interaction that opened the dialog counts). A script notes it and
+   *  compares later (`ctx.playerActs`) to learn whether the player has acted
+   *  in between — also when the action was over before it looked again,
+   *  which polling `busy` misses. Never reset; not saved. */
+  playerActs = 0;
+  /** The game clock (ms): the sum of the frame times the room scene's timers
+   *  (its ambients, `ctx.wait`), tweens and lines run on — Phaser's smoothed
+   *  frame time, so a slow or stalled frame stretches it less than the wall
+   *  clock. Counted from the first frame of the room scene; never reset, not
+   *  saved (`ctx.gameTime`). */
+  gameTime = 0;
 
   selectedVerb: VerbId | null = null;
   pendingItem: string | null = null;
@@ -265,6 +303,7 @@ export class Engine {
     this.startEntry = content.startEntry;
     this.offersEasyMode = !!content.easyMode;
     this.forgivingItems = !!content.forgivingItems;
+    this.blankSentenceInScenes = !!content.blankSentenceInScenes;
     this.contentDevScenes = content.devScenes ?? null;
     this.glossLookup = content.gloss?.lookup ?? null;
     this.glossButton = content.gloss?.button ?? '';
@@ -372,7 +411,11 @@ export class Engine {
     const speed = Math.max(0, Math.min(1, v));
     this.textSpeed = speed < HOLD_STOP ? 0 : speed;
     try {
-      localStorage.setItem(TEXT_SPEED_KEY, String(this.textSpeed));
+      // The stop under a key of its own (see TEXT_HOLD_KEY); the speed key
+      // keeps the slowest timed speed meanwhile.
+      localStorage.setItem(TEXT_SPEED_KEY, String(this.holdLines ? HOLD_STOP : this.textSpeed));
+      if (this.holdLines) localStorage.setItem(TEXT_HOLD_KEY, '1');
+      else localStorage.removeItem(TEXT_HOLD_KEY);
     } catch {
       /* ignore */
     }
@@ -400,15 +443,17 @@ export class Engine {
   /** How long a speech line (or a title card) stays up to be read: by its
    *  length, longer while its translation shows, and longer in a game for
    *  slow readers (`pace`, GameContent.readingPace by default). The pace
-   *  stretches the time per character and the caps fully, the two floors
-   *  only by its square root: a very short line ("Hi!") needs time to be
-   *  found more than to be read. The text speed applies on top. At pace 1
-   *  this is the engine's classic timing. */
+   *  stretches the line's time per character and the caps fully; the
+   *  translation's time per character (in the player's own language, read
+   *  faster than the one they learn) and the two floors only by its square
+   *  root: a very short line ("Hi!") needs time to be found more than to be
+   *  read. The text speed applies on top. At pace 1 this is the engine's
+   *  classic timing. */
   lineTime(text: string, gloss: string | null, pace = this.readingPace): number {
-    const floorPace = Math.sqrt(pace);
-    const len = text.length + (gloss ? gloss.length * 0.8 : 0);
-    const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * floorPace, len * 55 * pace));
-    return Math.max(600 * floorPace, byLength * this.textDurationScale);
+    const root = Math.sqrt(pace);
+    const len = text.length * pace + (gloss ? gloss.length * 0.8 * root : 0);
+    const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * root, len * 55));
+    return Math.max(600 * root, byLength * this.textDurationScale);
   }
 
   /** Whether a click on the game now skips the showing line(s) instead of
@@ -418,6 +463,73 @@ export class Engine {
    *  a click walks or acts instead. */
   get canSkipLine(): boolean {
     return this.dialogMode || (this.busy && !this.interruptible);
+  }
+
+  /** When the newest speech line appeared (performance.now(); Actor.say). */
+  lastLineAt = -Infinity;
+
+  /** Whether a click or a skip key may skip the showing line(s) now: not
+   *  within CLICK_SKIP_GRACE_MS of the newest line appearing — the second
+   *  click of a double-click would skip a line up for a moment. Such a click
+   *  is still used up (it neither walks nor acts). The skipLine event itself
+   *  and Esc's fast-forward skip at once. */
+  get canClickSkip(): boolean {
+    return performance.now() - this.lastLineAt >= CLICK_SKIP_GRACE_MS;
+  }
+
+  /** When what a click would act on last came up: performance.now();
+   *  guardClicks. */
+  private clickGuardAt = -Infinity;
+
+  /** Note that what a click would act on has only just come up, so a click
+   *  in the next CLICK_SKIP_GRACE_MS doesn't act (clickMayAct): a scene's or
+   *  a dialog's line (or a title card) went — skipped by a click or a key
+   *  (clickSkipLine) or by itself (Actor), handing the click on to what
+   *  comes next, the next choices or the room a scene's end hands back —;
+   *  dialog choices came up, one was picked, or another page of them was
+   *  turned up. A line going while choices are showing brings nothing new
+   *  under the click and guards nothing (a song's lyric in a dialog). */
+  guardClicks(): void {
+    this.clickGuardAt = performance.now();
+  }
+
+  /** When a click on dialog choices was last refused (refuseClick). */
+  private clickRefusedAt = -Infinity;
+
+  /** Note a click refused on dialog choices (UIScene.presentChoices). The
+   *  next one within CLICK_BURST_MS is refused too (clickHeldBack), so a
+   *  burst of clicks picks nothing until it pauses. The wait for what came
+   *  up (clickMayAct) still counts from when it came up, so a deliberate
+   *  click a moment after a refused one picks. */
+  refuseClick(): void {
+    this.clickRefusedAt = performance.now();
+  }
+
+  /** Whether a click on dialog choices comes within CLICK_BURST_MS of one
+   *  refused there: part of a burst (refuseClick). */
+  get clickHeldBack(): boolean {
+    return performance.now() - this.clickRefusedAt < CLICK_BURST_MS;
+  }
+
+  /** What a click (or '.' / Space) does to the showing line(s): skip them,
+   *  unless the newest has only just appeared (canClickSkip). One that
+   *  dismisses something while a click would skip lines (canSkipLine: a
+   *  scene, a dialog) guards the clicks after it (guardClicks) — unless
+   *  dialog choices are showing already: nothing new comes up then. */
+  clickSkipLine(): void {
+    if (!this.canClickSkip) return;
+    if (this.canSkipLine && !this.choicesShowing && this.events.listenerCount('skipLine') > 0) this.guardClicks();
+    this.events.emit('skipLine');
+  }
+
+  /** Whether a click may act — pick a dialog choice, select a verb or an
+   *  item, switch characters, walk, use a hotspot: not within
+   *  CLICK_SKIP_GRACE_MS of what it would act on coming up (guardClicks).
+   *  A click meant for the line before (a moment after it timed out) or the
+   *  second of two quick clicks would act on it before anyone has seen it;
+   *  such a click is used up. */
+  get clickMayAct(): boolean {
+    return performance.now() - this.clickGuardAt >= CLICK_SKIP_GRACE_MS;
   }
 
   /** "Director's commentary": when on, the player narrates each room's
@@ -477,6 +589,8 @@ export class Engine {
   offersEasyMode = false;
   /** See GameContent.forgivingItems. */
   forgivingItems = false;
+  /** See GameContent.blankSentenceInScenes. */
+  blankSentenceInScenes = false;
   easyMode = false;
   private gameId = '';
 
@@ -545,8 +659,14 @@ export class Engine {
 
   private loadPrefs(): void {
     try {
+      // Only a stop chosen with the slider means the stop (its own key). A
+      // stored speed below it — a 0 from before the stop existed, the old
+      // slider dragged all the way left — is the slowest timed speed; one
+      // that isn't a number, the default.
       const raw = localStorage.getItem(TEXT_SPEED_KEY);
-      if (raw !== null) this.textSpeed = Math.max(0, Math.min(1, parseFloat(raw)));
+      const stored = raw === null ? NaN : parseFloat(raw);
+      if (localStorage.getItem(TEXT_HOLD_KEY) === '1') this.textSpeed = 0;
+      else if (Number.isFinite(stored)) this.textSpeed = Math.max(HOLD_STOP, Math.min(1, stored));
       this.commentary = localStorage.getItem(COMMENTARY_KEY) === '1';
       this.easyMode = this.offersEasyMode && localStorage.getItem(EASY_KEY + this.gameId) === '1';
       this.glossOn = this.offersGloss && localStorage.getItem(GLOSS_KEY + this.gameId) === '1';
@@ -598,6 +718,7 @@ export class Engine {
   /** Run a standalone script (item look-at, combines) with input locked. */
   async runScript(script: ScriptOrLine | undefined, fallbackLine: string): Promise<void> {
     if (this.busy) return;
+    this.playerActs++;
     this.beginBusy();
     try {
       const ctx = this.makeContext();
@@ -681,15 +802,29 @@ export class Engine {
   }
 
   /** Load a save into the running game. Async because the saved room's lazy
-   *  assets may need fetching first. */
+   *  assets may need fetching first. The room on screen stays the old one
+   *  until the saved room is built (its art can take frames to rasterize):
+   *  its ambients are stopped first, before the saved state is in place
+   *  (while the saved room is being built, the old room's ambient timers
+   *  would keep firing on the loaded state, as would the rest of the frame
+   *  after a load called from within a frame, and one could start its scene
+   *  on the loaded state), and input is
+   *  held as in a scene (no click acts in the old room, no F5 saves the old
+   *  room's position with the loaded state). */
   async load(slot = 0): Promise<boolean> {
     const file = this.readSlot(slot);
     if (!file) return false;
+    this.roomScene.stopAmbients();
     this.applyLoaded(file.data);
-    await this.roomScene.enterRoom(this.state.currentRoom, undefined, {
-      pos: this.state.playerPos ?? undefined,
-      facing: this.state.playerFacing,
-    });
+    this.beginBusy();
+    try {
+      await this.roomScene.enterRoom(this.state.currentRoom, undefined, {
+        pos: this.state.playerPos ?? undefined,
+        facing: this.state.playerFacing,
+      });
+    } finally {
+      this.endBusy();
+    }
     return true;
   }
 

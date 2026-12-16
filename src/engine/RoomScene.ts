@@ -129,12 +129,13 @@ export class RoomScene extends Phaser.Scene {
     this.loadRoom(roomId, entryId, restore);
   }
 
-  /** Load a room's lazy asset bundle (idempotent; cached after first load).
-   *  Shows a brief "Loading…" overlay only if the load takes a moment. */
+  /** Load a room's lazy asset bundle. The manifest is read on every entry (a
+   *  room's `assets` may be a getter that depends on the state) and only what
+   *  is missing is loaded, so re-entering a loaded room costs a few texture
+   *  lookups. Shows a brief "Loading…" overlay only if the load takes a moment. */
   async ensureRoomAssets(roomId: string): Promise<void> {
-    if (engine.loadedRooms.has(roomId)) return;
-    const def = engine.rooms[roomId];
-    const queued = queueManifest(this, def?.assets);
+    const assets = engine.rooms[roomId]?.assets;
+    const queued = queueManifest(this, assets);
     if (queued) {
       // Only flash the indicator if loading is slow (real PNGs on a cold
       // cache); fast/procedural loads never show it.
@@ -158,8 +159,8 @@ export class RoomScene extends Phaser.Scene {
       timer.remove();
       overlay.destroy();
     }
-    await prepareSvgAssets(this, def?.assets);
-    registerManifestAnims(this, def?.assets);
+    await prepareSvgAssets(this, assets);
+    registerManifestAnims(this, assets);
     engine.loadedRooms.add(roomId);
   }
 
@@ -170,9 +171,7 @@ export class RoomScene extends Phaser.Scene {
     if (!def) throw new Error(`Unknown room: ${roomId}`);
 
     this.cameras.main.stopFollow();
-    this.ambientEpoch++;
-    for (const t of this.ambientTimers) t.remove();
-    this.ambientTimers = [];
+    this.stopAmbients();
     for (const actor of this.actors.values()) actor.destroy();
     this.actors.clear();
     this.children.removeAll(true);
@@ -293,6 +292,18 @@ export class RoomScene extends Phaser.Scene {
   async narrateFeatures(def: RoomDef): Promise<void> {
     if (!def.features?.length) return;
     await engine.makeContext().playerSay(engine.strings.commentary(def.features));
+  }
+
+  /** The room's ambients stop: none starts again (a run under way plays on;
+   *  it no longer reschedules). On every room change — at the start of a
+   *  transition (before the room's onExit), of a load (before the saved
+   *  state is put in place) and when the next room is built — so the room
+   *  being left, still on screen under the fade or while the next room's art
+   *  rasterizes, never starts a scene on a state that is no longer its own. */
+  stopAmbients(): void {
+    this.ambientEpoch++;
+    for (const t of this.ambientTimers) t.remove();
+    this.ambientTimers = [];
   }
 
   /** Run an ambient on a randomized interval. Ambients never touch the busy
@@ -507,6 +518,9 @@ export class RoomScene extends Phaser.Scene {
   }
 
   async transitionTo(roomId: string, entryId?: string): Promise<void> {
+    // The room being left starts nothing more (stopAmbients): a developer
+    // jump has put its scene's flags in place already.
+    this.stopAmbients();
     // Parting hook of the room being left (bookkeeping, one-liners).
     const exit = this.roomDef?.onExit;
     if (exit) await exit(engine.makeContext());
@@ -593,15 +607,17 @@ export class RoomScene extends Phaser.Scene {
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     if (engine.menuOpen) return; // options menu captures all input
+    if (!this.roomDef) return; // the first room is still loading (after the title)
     if (pointer.y >= ROOM_H) {
       // UI band: its buttons are UIScene's. A click on its bare parts (all
       // of it while a dialog line plays) skips the showing line, like one on
-      // the room — a line waiting for a click must never be stuck.
-      if (engine.canSkipLine) engine.events.emit('skipLine');
+      // the room — a line waiting for a click must never be stuck. (Not one
+      // that has only just appeared: engine.clickSkipLine.)
+      if (engine.canSkipLine) engine.clickSkipLine();
       return;
     }
     if (engine.dialogMode) {
-      engine.events.emit('skipLine');
+      engine.clickSkipLine();
       return;
     }
     // Double-click while the player is auto-walking: break into a run
@@ -618,16 +634,25 @@ export class RoomScene extends Phaser.Scene {
       return;
     }
 
-    if (engine.busy) {
-      if (engine.interruptible) {
-        // Cancel the auto-walk phase of the current interaction...
-        this.player?.stop();
-        engine.interruptible = false;
-      } else {
-        engine.events.emit('skipLine');
-        return;
-      }
+    if (engine.busy && !engine.interruptible) {
+      // Skip the showing line — unless it has only just appeared (the
+      // second click of a double-click): the click is used up either way.
+      engine.clickSkipLine();
+      return;
     }
+    // A click right after a scene's last line went (skipped by the first of
+    // two quick clicks, or by itself a moment before a click meant for it)
+    // is used up too: it would walk off or act in the room the scene's end
+    // has only just handed back (engine.clickMayAct).
+    if (!engine.clickMayAct) return;
+    if (engine.busy) {
+      // Cancel the auto-walk phase of the current interaction...
+      this.player?.stop();
+      engine.interruptible = false;
+    }
+    // From here on every click sets something going (a walk, a verb, a
+    // hand-over, a switch): the player has acted (engine.playerActs).
+    engine.playerActs++;
 
     // Screen → world: in scrolling rooms the camera offsets everything.
     const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -984,6 +1009,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   override update(_time: number, delta: number): void {
+    engine.gameTime += delta; // after this frame's timers and tweens ran on it
     if (!this.roomDef) return;
     const dt = delta / 1000;
     for (const { obj, sx, sy } of this.tileLayers) {

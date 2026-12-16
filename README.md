@@ -111,7 +111,7 @@ Phaser's own WebGL-first detection.
 | Reveal hotspots | Hold **Tab** — name labels over everything interactive on screen |
 | Use / combine items | **Click an inventory item** to arm it, then click a hotspot ("Use X with…") or another item (combine); **right-click an item** to look at it; **mouse wheel** pages the inventory |
 | Choose a dialog line | **Click** the line; long menus paginate (**"▾ More choices"** or mouse wheel) |
-| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line) |
+| Skip a speech line | **Click** anywhere in the room or on the verb/inventory band during a scene or dialog, or press **.** or **Space** (the keys also clear background chatter while you have control; a held key skips one line, and a click or key in a line's first 0.3 s doesn't skip it, so a double-click skips one line — and a click within 0.3 s of a line going, skipped or timed out, doesn't act, nor does one in dialog choices' first 0.3 s or right after a pick, so it can't pick a choice or walk off unseen) |
 | Text waits for a click | Drag the **text speed** slider all the way left, onto its **▼** stop: a scene's lines stay up until skipped, a **▼** blinks beside them |
 | Quick save / load | **F5** / **F9** (the QUICK slot) |
 | Save slots | **⚙ options menu**: 4 slots showing room + time; Save/Load/✕ per slot, with inline confirmation before overwriting or deleting |
@@ -294,8 +294,20 @@ animal. Talk in class. Bring a photo."* She hasn't got a photo — but last
 night she dropped Grandpa's present, a **Grow-a-Pet** capsule (*"Just add
 water. Don't add MORE water!"*), into her glass of water, and this morning a
 baby elephant as small as a hamster sits among the toy elephants on her
-shelf. Five scenes: Kit's bedroom, the kitchen, the market, the school canteen
-and the classroom.
+shelf. Chapter 1, *"A Very Small Problem"*, has five scenes: Kit's bedroom,
+the kitchen, the market, the school canteen and the classroom.
+
+Chapter 2, *"A Very Big Problem"*, follows straight on (a save from the end of
+chapter 1 continues into it): one drop of water too much, and Peanut is as big
+as a bus. He sits in the canal lock behind the Underground station, Mrs Twigg
+on his head, and drinks the canal. Grandpa's **SMALL-AGAIN** capsule is "in
+my old box, in your attic" — but Kit's bedroom *is* the attic; behind a hatch
+in its ceiling lies the family's old attic. Kit and Wanda, the new girl (her
+mouse **Number Seven** on her head), go back through the classroom, the
+market, the kitchen and Kit's bedroom, up into **the old attic** and down to
+**the canal**: seven rooms in all. **Talk to Wanda** and ask *"What now,
+Wanda?"* to hear the next step; Kit's **phone** now calls Grandpa, Mum, Dad
+and, once Kit has seen the canal, the school.
 
 - **German help:** the **DE** button next to the options gear (or the G key, or
   the options panel) shows the German under every English text — speech, the
@@ -304,11 +316,13 @@ and the classroom.
 - **Easy mode** (options ⚙, the row *Hints · Tipps*): Kit says much more clearly
   what to do next.
 - **Time to read:** lines stay up about three times as long as in the other
-  games (about five letters a second at the default text speed, three and a
-  half at the slowest). Once a character has said a line, a dim **▼** beside
-  it shows that a click goes on. With the *Text speed* slider all the way
-  left (options ⚙, its **▼** stop, labelled *Text: click*) a scene's lines
-  wait until the player clicks.
+  games (about five letters a second at the default text speed, a bit over
+  three and a half at the slowest; the German under a line gets less extra
+  time, it is the children's own language). Once a character has said a line, a steady
+  **▼** beside it shows that a click goes on (a timed title card shows a
+  blinking one once its scripted time is over). With the *Text speed* slider
+  all the way left (options ⚙, its **▼** stop, labelled *Text: click*) a
+  scene's lines wait until the player clicks.
 - The English stays close to a first school year: short sentences, mostly the
   simple present and the words and phrases of the class's vocabulary list
   (`src/english/vocabulary.md`). New words (many from primary school, or shown
@@ -364,6 +378,73 @@ and the classroom.
 3. The talk: answer the questions about yourself and about Peanut — his name,
    where he is from, how old he is, what he likes and doesn't like. Then watch
    what too much water does, and choose the best title for Grandpa's phone call.
+
+**Chapter 2 — the classroom.** The class crowds in front of the door, and it
+only listens to Mrs Twigg.
+1. **Pick up Mrs Twigg's pointer** from under her desk.
+2. **Use the pointer with the board** (TAP TAP!) and say her words: **"Open
+   your books at page seven."** The class sits down; Grandma skates off with
+   it, and her plan: "When you need help, phone the school." Wanda puts the
+   fish back in their tank and comes along. Take the **door**: bus thirty to
+   the market.
+
+**The market** (before or after the house; the canal needs both).
+1. People crowd the towpath steps down to the canal. **Ask Mr Bellows** —
+   today very quiet — **"Can you help me, please?"** But who watches his
+   stall?
+2. Steve, the silver man, sits sadly on the pavement. **Talk to him**: "Are
+   you OK?", then **"You're the best statue in London!"** He climbs back on his
+   box.
+3. Tell Mr Bellows **"Steve can watch your stall!"** — MAKE WAY! The steps are
+   free.
+
+**Home: the kitchen and Kit's bedroom.** The front door, the kitchen, the
+stairs.
+1. The hatch to the old attic is in the ceiling, its cord far too high. **Use
+   the pointer with the cord**: the hatch opens a crack and sticks, the pointer
+   stuck in its ring.
+2. Dad's high note shakes the house: **talk to the door** ("DAD!") or **phone
+   Dad** and ask **"Dad, can you sing the high note, please?"** The hatch drops
+   open and the pointer falls out. **Use the ladder.**
+
+**The old attic.**
+1. The right half is dark. **Open the CHRISTMAS box**: fairy lights in one big
+   knot. **Give them to Wanda** (four hands and a mouse untangle them), then
+   **use the long fairy lights with the socket** by the hatch.
+2. How old is Grandpa? **Open the PHOTOS box** and show Wanda the photos:
+   Grandpa's birthday cake says 8 and 0. (Or phone Grandpa: "How old are you,
+   Grandpa?" — "Sorry? Again, please!")
+3. Mum's note in the OLD BOXES box: Grandpa's box is *between the Christmas
+   tree and the rocking horse*. **Pull that sheet**, **open the box** —
+   **"Eighty."** — and **open the capsule tin**: "the daughter of my son" is
+   **K-I-T**. The SMALL-AGAIN slot is empty; tiny footprints lead to the
+   corner, where the mice play football with the capsule.
+4. The mice need a new ball. A small, round, gold one hangs at the top of the
+   Christmas tree: **pick up the tree** (or ask Wanda "Can Number Seven get the
+   ball, please?") and tell Number Seven exactly which thing: **"Can you bring
+   the small, round, gold thing, please?"** **Give the gold ball to the mice**:
+   the SMALL-AGAIN capsule.
+5. Grandpa's card: put the capsule into your pet's favourite food. **Use the
+   capsule with the peanuts** (anywhere).
+
+**The canal.** Back down through the house, and at the market **down the
+towpath steps**. Steps 1 and 2 in either order.
+1. Mrs Twigg won't come down. **Talk to her**: "Look at the clock, Mrs Twigg!"
+   — **"It's twelve o'clock."** Her English lesson! But it's very high. **Pull
+   the rope of BETTY**, the narrowboat: its cushion glides under Peanut's trunk,
+   and Mrs Twigg slides down.
+2. **Phone the school**: "Can I speak to Grandma Plum, please?" — where? **"At
+   the canal, next to the Underground station."** — why? **"There's an
+   elephant in the canal."** Grandma's skating club arrives, with the class.
+3. **Ask Wanda "Can I have your mouse, please?"** (she offers once the club
+   is here or Mrs Twigg is down) and **show Number Seven to Peanut**:
+   TOOOOOT! He jumps out of the water onto a crate, and the club makes a ring
+   round him.
+4. **Use the capsule peanut on Peanut.** EAT THE PEANUT! … POP! POP! POP!
+   HOORAY! — "Kit! Is that my pointer?"
+5. **Give Mrs Twigg her pointer.** Then Mum's bus, the group photo, and that
+   evening, in the attic, one of Grandpa's other capsules finds the drip
+   bucket… The evening attic stays playable.
 
 </details>
 
@@ -801,43 +882,74 @@ export const CONTENT: GameContent = {
 - **Saving mid-scene is refused.** F5/F9 and the menu's save/load buttons only
   work between scenes (`engine.canSaveOrLoadNow`: not busy, no dialog) — a
   running script holds half-applied state and would keep writing into a
-  freshly loaded game. The toast text is `UIStrings.notNow`.
+  freshly loaded game. The toast text is `UIStrings.notNow`. A load puts a
+  new `GameState` in place at once, but the room on screen stays the old one
+  until the saved room is built (its art can take frames to rasterize): the
+  old room's ambients are stopped before the saved state goes in (until the
+  saved room is built — its art may need frames to rasterize, its assets
+  fetching — the old room's ambient timers would keep firing on the loaded
+  state and could start a scene on it; so would the rest of the frame after a
+  load called from within a frame, by a script or a hook), and input is held
+  as in a scene until the loaded room is in (`engine.load`).
 - **Easy mode.** With `easyMode: true` the options panel gets a switch between
   the normal mode (default) and an easy one, remembered per game. Scripts read
   it as `ctx.easyMode` and give more explicit hints when it's on — the adventure
   keeps its normal-mode lines subtle.
 - **Reading pace.** `readingPace` (default 1) makes a game's texts stay up
   longer for players who read slowly: speech lines `readingPace` times as long
-  per character, with the caps for long lines stretched alike and the floor
-  for very short ones by its square root (a "Hi!" needs to be found more than
-  read); the text speed slider still works on top (`engine.lineTime(text,
-  gloss)` gives a line's time). The speaker's mouth keeps the engine's own
-  timing (pace 1, without the translation), and once the line is said a dim
-  **▼** beside it shows that a click goes on. Toasts stay up `readingPace`
+  per character, with the caps for long lines stretched alike; the time for
+  the line's translation (glosses on: the player's own language, read faster)
+  and the floor for very short lines only by its square root (a "Hi!" needs
+  to be found more than read); the text speed slider still works on top
+  (`engine.lineTime(text, gloss)` gives a line's time). The speaker's mouth
+  keeps the engine's own timing (pace 1, without the translation), and once
+  the line is said a steady **▼** beside it (in a duller shade of the
+  speaker's colour) shows that a click goes on. Toasts stay up `readingPace`
   times as long (`engine.readingTime(ms)`); a timed title card
-  (`ctx.showTitle(text, ms)`) at least as long as its text takes to read. The
+  (`ctx.showTitle(text, ms)`) at least as long as its text takes to read,
+  with a blinking **▼** under it once its scripted `ms` is over. The
   English game sets 3 (about 5 letters a second at the default text speed,
-  3.5 at the slowest timed one); the demo and the adventure keep 1.
+  3.65 at the slowest timed one); the demo and the adventure keep 1.
 - **Text waits for a click.** The text speed slider's left stop, in every
   game: a speed below 6% of its track snaps to 0, which means "text waits for
-  a click" (`engine.holdLines`; global and remembered, like the text speed —
-  a text speed of 0 saved before, the slider dragged all the way left, now
-  means this stop). A **▼** marks the stop left of the track and blinks while
-  it is set, the slider's label changes (`UIStrings.textSpeedHold`), and
-  entering or leaving it shows a toast (`UIStrings.holdToast`). At the stop,
-  a line said while the player can't act — during a scene or a dialog, the
-  very times a click skips a line (`engine.canSkipLine`) — stays up until it
-  is skipped: a click on the room or the UI band, **.** or Space, or Esc's
-  fast-forward (in a scene; in a dialog, Esc doesn't skip, a click or **.** /
-  Space does). Once the line is said the speaker stops talking and a small
-  **▼** blinks beside it (or its translation). Lines said while the player
-  has control (a line during the walk to a hotspot) and an ambient's lines
-  keep their timer — that of the slowest timed speed, the one at 6% — and a
-  waiting line whose scene ended without it goes at once. Moving the slider
-  re-times the lines on screen at once, also while it is dragged: a line
-  still running gets its time at the new speed, less what it has been up; a
-  line waiting at the stop, when the slider leaves it, its full time at the
-  new speed from then on.
+  a click" (`engine.holdLines`; global and remembered under a key of its own,
+  `pnc-text-hold` — only a stop chosen with this slider means the stop: a text
+  speed of 0 saved by an older version, its slider dragged all the way left,
+  or one below 6% loads as the slowest timed speed). A **▼** marks the stop
+  left of the track and blinks while it is set, the slider's label changes
+  (`UIStrings.textSpeedHold`), and entering or leaving it shows a toast
+  (`UIStrings.holdToast`). At the stop, a line said while the player can't act
+  — during a scene or a dialog, the very times a click skips a line
+  (`engine.canSkipLine`) — stays up until it is skipped: a click on the room
+  (the party portraits in its corner too) or the UI band, **.** or Space, or
+  Esc's fast-forward (in a scene; in a dialog, Esc doesn't skip, a click or
+  **.** / Space does). A click or key within 0.3 s of a line appearing doesn't
+  skip it, but is used up (`engine.canClickSkip`): the second click of a
+  double-click would skip a line nobody has read. Nor does a click act — pick
+  a choice, select a verb or an item, switch characters, walk, use a hotspot
+  (`engine.clickMayAct`) — within 0.3 s of what it would act on coming up
+  (`engine.guardClicks`): a scene's or a dialog's line going, skipped by a
+  click or **.** / Space or timed out (a click meant for it, a moment late,
+  would act on the next choices or the room a scene's end hands back), dialog
+  choices appearing however they came (a choice without a line brings the next
+  ones at once), or a choice being picked (the second click of a double-click
+  would hit the verb under it once the dialog ends without a line). Such a
+  click is used up too, and so is one on dialog choices within 0.2 s of a
+  click refused there (`engine.clickHeldBack`), so a burst of clicks picks
+  nothing until it pauses, while a deliberate click a moment after a refused
+  one picks. Turning up another page of choices (▾ More choices, the mouse
+  wheel) or switching the translations on or off while they show (which lays
+  them out anew) guards the clicks like choices coming up. A line going while the
+  choices are already showing (a song's lyric in a dialog) brings nothing new
+  up and doesn't hold back the next click. Once the line is said the
+  speaker stops talking and a small **▼** blinks beside it (or its
+  translation). Lines said while the player has control (a line during the
+  walk to a hotspot) and an ambient's lines keep their timer — that of the
+  slowest timed speed, the one at 6% — and a waiting line whose scene ended
+  without it goes at once. Moving the slider re-times the lines on screen at
+  once, also while it is dragged: a line still running gets its time at the
+  new speed, less what it has been up; a line waiting at the stop, when the
+  slider leaves it, its full time at the new speed from then on.
 - **Translations for language learners (glosses).** A game written in the
   language to learn can give the player a translation into their own:
   `gloss: { lookup, button: 'DE' }`. The player switches it on with a button
@@ -895,6 +1007,14 @@ export const DEV_SCENES: DevScene[] = [
   answers to "use X with" the same way (and vice versa). Without the option,
   "Use" + an item with its own `use` runs it immediately and use/give are
   strictly separate (the demo).
+- **Quiet UI in scenes.** With `blankSentenceInScenes: true`, the sentence
+  line is blank and no verb or item slot is lit while a scene runs that the
+  player only watches (`engine.busy`, but not the interruptible walk to a
+  hotspot): the command it showed ("Use pointer with Mrs Twigg") is being
+  carried out, and a click now only skips a line. The English game sets it,
+  so a child doesn't keep clicking through a long scene for a command that
+  seems to wait; without it the line keeps showing the last command (the
+  demo, the adventure).
 - **UI strings.** Everything the engine itself writes — verb labels, the
   sentence line (`useWith`/`giveTo`/`walkTo`), the fallback responses for
   unhandled verbs, toasts, the title menu, the options panel and save slots —
@@ -944,7 +1064,10 @@ ambients: [
 
 Ambient scripts must be pure staging: tween layers, play sounds — but don't
 set flags or talk to the player. They're cancelled automatically on room
-change. A line an ambient says is background chatter: it keeps its timer
+change: none starts again from the moment a transition (a door, a developer
+jump) or a load begins, while the room being left is still on screen
+(`RoomScene.stopAmbients`; a run already under way plays on). Their timers run
+on the game clock (`ctx.gameTime`). A line an ambient says is background chatter: it keeps its timer
 even at the text speed's click stop, and the next line of a scene or dialog
 clears it (inside the ambient's own `ctx.cutscene`, lines are a scene's).
 **Weather** is just ambients: the demo's forest (through the
@@ -1159,6 +1282,12 @@ await ctx.animate('cop', 'traffic', 3200);
 const disco = ctx.animate('cop', 'disco', 3600); // runs while others talk
 await ctx.playerSay('Und ein überraschend ehrgeiziger Discofinger.');
 await disco;
+
+// A scripted pose with a talking variant: the engine shows 'phonetalk' while
+// Kit says a line and 'phone' again once it is said (the English game).
+await ctx.animate('player', 'phone', { talk: 'phonetalk' });
+await ctx.playerSay('Hello?');
+await ctx.animate('player', null); // back to normal posing
 ```
 
 **The demo's toolkit.** `src/game/art/toon.ts` is a small, game-side helper
@@ -1312,7 +1441,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.playerSay(text)` / `ctx.say(actorId, text)` | Show a speech line (await to block until dismissed); it stays up by its length × `readingPace`, adjusted by the text speed — or, in a scene at the text speed's click stop, until skipped |
 | `ctx.walkTo(actorId, x, y)` | Walk an actor along the floor to a point |
 | `ctx.face(actorId, dir)` | Turn an actor (`'up'`/`'down'`/`'left'`/`'right'`) |
-| `ctx.animate(actorId, pose, ms?)` | Play a custom pose (a dance, …); with `ms`, hold it that long, then back to normal |
+| `ctx.animate(actorId, pose, ms?)` / `ctx.animate(actorId, pose, { ms?, talk? })` | Play a custom pose (a dance, …); with `ms`, hold it that long, then back to normal; `null` ends it. `talk`: the pose's talking variant — shown while the actor says a line, swapped back once the line is said (`ctx.animate('player', 'phone', { talk: 'phonetalk' })`, then plain `ctx.playerSay`) |
 | `ctx.place(actorId, x, y, facing?)` | Put an actor somewhere instantly (cutscene staging) |
 | `ctx.cutscene(script)` | Run a script with input locked — for timers/ambients that need a real cutscene |
 | `ctx.wait(ms)` | Pause |
@@ -1332,7 +1461,9 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.toast(text)` | Short notice above the UI band that fades by itself (after 1.8 s × `readingPace`) |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
-| `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long, or after the time its text takes to read if that is longer (await it to wait for that); a click ends it early |
+| `ctx.gameTime` | The game clock in ms (`engine.gameTime`): the sum of the room scene's frame times — the clock its timers (ambients, `ctx.wait`), tweens and lines run on, Phaser's smoothed frame time, so a stalled frame stretches it less than the wall clock. Take differences of it to time something as the game's own timers do. Never reset, not saved |
+| `ctx.playerActs` | How many actions the player has set going with a click or a key (`engine.playerActs`): a walk, a verb on a hotspot or an actor, an inventory item looked at, used or combined, an item passed to or a switch to another party member — not picking a verb or taking an item in hand, not skipping a line or picking a dialog choice. Note it and compare later: a different number means the player acted in between, even if that action is already over (polling `ctx.busy` misses a click whose script returns at once). Never reset, not saved |
+| `ctx.showTitle(text, ms?)` | Big centered title card, cleared on room change; with `ms` it fades out after that long, or after the time its text takes to read if that is longer (await it to wait for that); a click ends it early, and past `ms` a blinking **▼** under it says so |
 
 ## Using PNG assets
 
@@ -1444,6 +1575,18 @@ export const galleryRoom: RoomDef = {
 };
 ```
 
+The engine reads a room's `assets` on **every** entry and loads only what is
+missing (anything already loaded, by this room or another, is skipped), so
+re-entering a room costs a few texture lookups. `assets` may therefore be a
+getter that depends on the state: a room that gains a character later in the
+story lists that character's art only from then on, and the next entry loads
+it, even if the room was loaded before in the same session.
+
+```ts
+// the English game's market (src/english/rooms/market.ts), in short: chapter 2 adds Wanda and Kit's phone poses
+get assets() { return engine.state?.getFlag('c2Started') ? withC2Casts(BASE_ASSETS) : BASE_ASSETS; },
+```
+
 Anything a room references (a `background`/layer image, an actor's spritesheet,
 a layer `anim`, room `music`) must be reachable either from the global manifest
 or from that room's `assets`. The demo puts **every** PNG on the room that uses
@@ -1537,7 +1680,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (28 suites in
+The engine ships with an end-to-end Playwright harness (29 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -1547,12 +1690,47 @@ NPC-bound hotspots, ink dialogs (including save/load persistence), audio
 options menu, save slots with overwrite/delete confirmation, the title
 screen's New Game/Continue, the developer scene picker (`verify-dev`), and the
 English game (`verify-english`: the German help, every dev scene and the whole
-chapter — the slowest suite, about 9 minutes).
+first chapter — the slowest suite, about 9 minutes) and its second chapter
+(`verify-chapter2`: the handover from chapter 1, every chapter-2 dev scene, the
+chapter played through with the German help on, the phone in every room, the
+player's turns and how long the long scenes take, and that Kit and Wanda are
+in the picture for every line of theirs; its parts side by side in eight tabs).
+The design asks for every stretch without a click to stay under 60 s at the
+normal text speed, German help off. At the English game's reading pace
+(`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
+for the player: the rest of chapter 2's opening, Wanda joining Kit in the
+classroom (a click on the door or on her in that turn plays her part first),
+Mrs Twigg seen from Mum's bus at the market, the skating club's arrival at the
+canal and the evening sting start only after the player's next click has
+played out, or after six seconds of control without one (on the game clock,
+`ctx.gameTime`, which the room's ambient that watches the turn runs on). Any
+click that sets something going counts (the engine counts them, `ctx.playerActs`), also one that comes
+before the game has looked again, or whose action is over at once. A sentence
+half built (a verb or an item chosen) holds the rest back for up to 18 s, a
+scene that is not the player's and the options menu stop the clock, a click
+whose own scene kept the player watching for more than six seconds is
+followed by a fresh turn, and a reload in the turn gives it again (a turn
+belongs to the game state it was given in: one from before a load is none,
+even if the load comes in the frame it runs out). A turn
+given while another is open waits behind it: if the class leaves in the
+opening's turn, Kit's plan for the attic still comes first, then a turn, then
+Wanda (a click on the door or on her plays the plan first then).
+`verify-chapter2` measures the long stretches (its `TIMING` table: the
+handover, the arrivals at the market and the canal, every scene split by a turn
+and the long puzzle scenes) on the game clock, from the click to the moment the
+player has control again, and fails any at 60 s; its turn jobs check the rules
+above. Whatever has to happen within a turn (a click, F5/F9, Esc, the options
+menu) is done in the page, in the frame the game gets there, with input
+dispatched as the browser does it (mouse events on the canvas, keys on the
+window), and what it led to is read from notes the page keeps of every line,
+flag and scene, with their game time — never across a round trip to the
+browser, which takes seconds on a busy machine. With the German help on, lines stay up longer for the German under
+them, and the long stretches take about one and a half times as long.
 
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~25 min)
+npm test                               # all suites (~35 min)
 node tests/run-all.mjs ink title       # just the suites matching those names
 ```
 
@@ -1561,7 +1739,7 @@ The runner starts its own Vite dev server (suites need the dev-only
 `tests/screenshots/` (git-ignored). The same suite runs in CI on every push
 (`.github/workflows/test.yml`). The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english` to the English game). To
+`verify-english` and `verify-chapter2` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG

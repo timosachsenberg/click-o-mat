@@ -25,7 +25,7 @@ import { t } from './lang';
  * art, its cutscenes) it hands in through `c2Hooks` at import time:
  *
  *   import { c2Hooks } from '../c2';
- *   c2Hooks.clubArrives = clubArrives;
+ *   c2Hooks.untangle = untangle;
  *
  * The rule of all chapter-2 dialogs (spec §5): no cutscene and no second
  * dialog inside a dialog choice. A choice that needs one ends the dialog and
@@ -42,12 +42,6 @@ export const AWAY: Vec2 = P(-300, 430);
 // ---- hooks: what the rooms stage for the shared code ----------------------------------------
 
 export interface C2Hooks {
-  /** canal: the arrival of Grandma's club (spec §5.11, ~35 s). `phoneUse`
-   *  runs it after the school call, and the canal's `onEnter` after a reload
-   *  (both through `clubArrives(ctx)` below). It must `setFlag('clubHere')`
-   *  first and repaint at its end. Unset: the placeholder sets the flag and
-   *  shows "Ten minutes later…". */
-  clubArrives?: Script;
   /** canal, optional: replaces the default `afterSchoolCall` (Wanda's
    *  "Mrs Dollop loves elephants…" and Kit's "Shhh!"), e.g. to stage it. */
   afterSchoolCall?: Script;
@@ -104,7 +98,7 @@ export const EASY = {
   /** Also the classroom door's line. */
   BUS: t("Let's go! Bus thirty!", 'Los geht\'s! Bus dreißig!'),
   /** At the crowd on the market steps (M2), and §4.4 row M1. */
-  M1: t("Mr Bellows is the loudest man in London! Let's ask him for help.", 'Herr Bellows ist der lauteste Mann in London! Fragen wir ihn um Hilfe.'),
+  M1: t("Mr Bellows is the loudest man in London! Let's ask him for help.", 'Herr Bellows ist der lauteste Mann in London! Bitten wir ihn um Hilfe.'),
   M2: t(
     `Steve! A statue can watch a stall! But first he needs a nice word: "You're the best statue in London!"`,
     'Steve! Eine Statue kann auf einen Stand aufpassen! Aber zuerst braucht er ein nettes Wort: „Sie sind die beste Statue in London!“'
@@ -118,7 +112,7 @@ export const EASY = {
   B1: t("Mrs Twigg's pointer is long! Let's use the pointer with the cord.", 'Frau Twiggs Zeigestock ist lang! Benutzen wir den Zeigestock mit der Schnur.'),
   B2: t(
     "Dad's high note shakes the house! Let's phone Dad. Or talk to the door: he's downstairs.",
-    'Papas hoher Ton bringt das Haus zum Wackeln! Rufen wir Papa an. Oder ich rede mit der Tür: Er ist unten.'
+    'Papas hoher Ton bringt das Haus zum Wackeln! Rufen wir Papa an. Oder reden wir mit der Tür: Er ist unten.'
   ),
   /** A1 easy line 1: the dark (region, Look, first entry). */
   A1_LIGHTS: t("Lots of little lights… Christmas! Let's look in the CHRISTMAS box!", 'Viele kleine Lichter … Weihnachten! Schauen wir in die WEIHNACHTS-Kiste!'),
@@ -170,6 +164,8 @@ export const EASY = {
     'Fragen wir Wanda: „Kann ich bitte deine Maus haben?“ Und dann zeigen wir sie Peanut!'
   ),
   F4: t("Let's give the capsule peanut to Peanut!", 'Geben wir Peanut die Kapsel-Erdnuss!'),
+  /** On the towpath after the HOORAY: the pointer goes back to Mrs Twigg. */
+  POINTER: t("Let's give the pointer to Mrs Twigg!", 'Geben wir Frau Twigg den Zeigestock!'),
 };
 
 /** Kit says an easy-mode hint, only in easy mode (the normal mode keeps its
@@ -285,12 +281,61 @@ export async function sevenSay(ctx: ScriptContext, text: string = SQUEAK): Promi
   ctx.place('seven', AWAY.x, AWAY.y);
 }
 
+/** How far inside the camera's view Wanda's feet must be for `wandaInView`
+ *  (room px: about half her width). */
+const WANDA_VIEW_EDGE = 50;
+
+/**
+ * Whether Wanda is in the picture: her feet inside the camera's view, by at
+ * least `WANDA_VIEW_EDGE`. In the scrolling rooms Kit can look at something
+ * far from Wanda's spot (the market's steps from the green door, the canal's
+ * far lock gate); a line of Wanda's then would have no speaker on screen
+ * (it is drawn at the screen's edge).
+ */
+export function wandaInView(ctx: ScriptContext): boolean {
+  const v = ctx.scene.cameras.main.worldView;
+  const x = ctx.actor('wanda').x;
+  return x >= v.x + WANDA_VIEW_EDGE && x <= v.right - WANDA_VIEW_EDGE;
+}
+
+/** How long the camera takes to glide over to Wanda for a line of hers
+ *  (`wandaSay`), and back to Kit. */
+const WANDA_PAN_MS = 800;
+
+/**
+ * A line of Wanda's that the player needs (a hint, the next step), with her
+ * in the picture. In a scrolling room Kit can be far from Wanda's spot (the
+ * canal's far end, Steve's spot after the green door): the camera then
+ * glides over until it shows her — both of them, if they fit in one picture,
+ * else her alone and back to Kit after the line, so that Kit is on screen for
+ * her answer. Nobody walks: the rooms' scenes count on Wanda's spot. Only
+ * where the camera follows Kit (not inside a scene's own pan). A line nobody
+ * needs (a gag) waits for a moment with her in the picture instead
+ * (`wordGag`, `wandaInView`).
+ */
+export async function wandaSay(ctx: ScriptContext, text: string): Promise<void> {
+  const w = ctx.actor('wanda');
+  if (w.x < 0 || wandaInView(ctx)) {
+    await ctx.say('wanda', text);
+    return;
+  }
+  const kx = ctx.player.x;
+  const both = Math.abs(kx - w.x) <= ctx.scene.cameras.main.worldView.width - 2 * WANDA_VIEW_EDGE;
+  await ctx.panCamera(both ? (kx + w.x) / 2 : w.x, undefined, WANDA_PAN_MS);
+  ctx.face('wanda', kx < w.x ? 'left' : 'right');
+  await ctx.say('wanda', text);
+  if (!both) await ctx.followPlayer(WANDA_PAN_MS);
+}
+
 /**
  * Wanda's word gag, once per word (spec §1.8): `key` is the once key without
  * `once:` (`'wordHatch'`), `wanda` her line, `kit` Kit's answer (if any; all
- * three are `t()` strings). Returns whether it played.
+ * three are `t()` strings). Returns whether it played. Only with Wanda in the
+ * picture (`wandaInView`): else the word waits for a later moment — the once
+ * key stays unset.
  */
 export async function wordGag(ctx: ScriptContext, key: string, wanda: string, kit?: string): Promise<boolean> {
+  if (!wandaInView(ctx)) return false;
   return ctx.once(key, async () => {
     await ctx.say('wanda', wanda);
     if (kit) await ctx.playerSay(kit);
@@ -299,7 +344,8 @@ export async function wordGag(ctx: ScriptContext, key: string, wanda: string, ki
 
 async function lookAtWanda(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
-  if (s.currentRoom === 'classroom' && !on(s, 'classQuiet')) await ctx.playerSay(t('Wanda. And the mouse is on her head!', 'Wanda. Und die Maus sitzt auf ihrem Kopf!'));
+  // Before she has joined Kit (and named him, `wandaJoins`), it is "the mouse".
+  if (s.currentRoom === 'classroom' && !on(s, 'wandaJoined')) await ctx.playerSay(t('Wanda. And the mouse is on her head!', 'Wanda. Und die Maus sitzt auf ihrem Kopf!'));
   else if (on(s, 'mouseOff')) await ctx.playerSay(t('Wanda. Number Seven is with me.', 'Wanda. Nummer Sieben ist bei mir.'));
   else await ctx.playerSay(t('Wanda and Number Seven.', 'Wanda und Nummer Sieben.'));
 }
@@ -326,7 +372,8 @@ const WANDA_ITEMS: Record<string, ScriptOrLine> = {
     }
   },
   peanuts: async (ctx) => {
-    await ctx.say('wanda', t('No, thank you. But Number Seven says yes!', 'Nein, danke. Aber Nummer Sieben sagt ja!'));
+    if (ctx.flag('wandaJoined')) await ctx.say('wanda', t('No, thank you. But Number Seven says yes!', 'Nein, danke. Aber Nummer Sieben sagt ja!'));
+    else await ctx.say('wanda', t('No, thank you. But my mouse says yes!', 'Nein, danke. Aber meine Maus sagt ja!'));
     await sevenSay(ctx);
     await ctx.playerSay(t('No. These are for Peanut.', 'Nein. Die sind für Peanut.'));
   },
@@ -358,7 +405,9 @@ export async function talkToWanda(ctx: ScriptContext): Promise<void> {
 
 /**
  * Wanda's hotspot for every chapter-2 room (spec §1.6, §3): bound to the
- * `wanda` actor, visible from `c2Started` until the evening (`peanutSmall`).
+ * `wanda` actor, visible from `c2Started` until the chapter is done (on the
+ * towpath after the HOORAY she is still there; in the evening attic she has
+ * gone home: off-screen, so her hotspot is out of reach).
  * Look (by room and `mouseOff`), Talk → `wanda2`, and every item of §3.
  * `extra` overrides fields (getters stay getters) and adds to `on` and
  * `onItem` — e.g. `wandaHotspot({ on: { lookat: … } })`. An item under
@@ -371,7 +420,7 @@ export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
     name: t('Wanda', 'Wanda'),
     actor: 'wanda',
     defaultVerb: 'talkto',
-    visible: (s) => on(s, 'c2Started') && !on(s, 'peanutSmall'),
+    visible: (s) => on(s, 'c2Started') && !on(s, 'chapter2Done'),
     on: { lookat: lookAtWanda, talkto: talkToWanda, pickup: t('Ha! No.', 'Ha! Nein.') },
     onItem: { give: { ...WANDA_ITEMS } },
   };
@@ -404,8 +453,9 @@ const GO_HOUSE_MARKET = t('The capsule is in your attic. Go home, Kit! Then up t
 const GO_HOUSE_KITCHEN = t('The capsule is in your attic. To your room, Kit! Up the stairs!', 'Die Kapsel ist auf deinem Dachboden. In dein Zimmer, Kit! Die Treppe hoch!');
 const GO_ATTIC = t('The capsule is up in the old attic!', 'Die Kapsel ist oben auf dem alten Dachboden!');
 const GO_CANAL = t('To the canal, Kit! Down the steps at the market.', 'Zum Kanal, Kit! Die Treppe am Markt hinunter.');
-/** Nothing left to do (not reachable in play: Wanda has gone home by then). */
-const ALL_DONE = t('We did it, Kit!', 'Wir haben es geschafft, Kit!');
+/** Nothing left to do (not reachable in play: the pointer row below holds
+ *  until the finale, and Wanda has gone home by the evening). */
+const ALL_DONE = t('Hooray! Peanut is small again!', 'Hurra! Peanut ist wieder klein!');
 
 const goHouse = (room: string) => (room === 'kitchen' ? GO_HOUSE_KITCHEN : GO_HOUSE_MARKET);
 const goAttic = () => GO_ATTIC;
@@ -424,7 +474,7 @@ const CLASS_ROWS: Goal[] = [
   {
     when: not('classQuiet'),
     room: 'classroom',
-    normal: t('Mrs Twigg taps the board. Then she says her boring words.', 'Frau Twigg klopft an die Tafel. Dann sagt sie ihre langweiligen Wörter.'),
+    normal: t('Mrs Twigg taps the board. Then she says her boring words.', 'Frau Twigg klopft an die Tafel. Dann sagt sie ihre langweiligen Worte.'),
     easy: EASY.CL2,
   },
   {
@@ -455,7 +505,7 @@ const MARKET_ROWS: Goal[] = [
   {
     when: (s) => !on(s, 'stepsFree') && !on(s, 'bellowsAsked') && on(s, 'steveHappy'),
     room: 'market',
-    normal: t('Steve is happy now. And Mr Bellows is very loud. Ask him for help!', 'Steve ist jetzt glücklich. Und Herr Bellows ist sehr laut. Frag ihn um Hilfe!'),
+    normal: t('Steve is happy now. And Mr Bellows is very loud. Ask him for help!', 'Steve ist jetzt glücklich. Und Herr Bellows ist sehr laut. Bitte ihn um Hilfe!'),
     easy: EASY.M3,
     go: goMarket,
   },
@@ -504,7 +554,7 @@ const HOUSE_ROWS: Goal[] = [
 /** Rows 16–23: the canal (row 17, the capsule peanut, anywhere). */
 const CANAL_ROWS: Goal[] = [
   { when: not('canalSeen'), room: 'canal', go: goCanal },
-  { when: not('capsuleReady'), room: null, normal: t('What does Peanut love? You know it, Kit.', 'Was liebt Peanut? Das weißt du doch, Kit.'), easy: EASY.C },
+  { when: not('capsuleReady'), room: null, normal: t('What does Peanut love? You know that, Kit!', 'Was liebt Peanut? Das weißt du doch, Kit!'), easy: EASY.C },
   {
     when: (s) => !on(s, 'clubCalled') && !on(s, 'twiggWants'),
     room: 'canal',
@@ -526,6 +576,14 @@ const CANAL_ROWS: Goal[] = [
     go: goCanal,
   },
   { when: not('peanutSmall'), room: 'canal', normal: t("He's out of the water. Now, Kit!", 'Er ist aus dem Wasser. Jetzt, Kit!'), easy: EASY.F4, go: goCanal },
+  // On the towpath after the HOORAY, until the pointer is back with its owner.
+  {
+    when: (s) => s.inventory.includes('pointer'),
+    room: 'canal',
+    normal: t("Mrs Twigg's pointer! Give it back, Kit.", 'Frau Twiggs Zeigestock! Gib ihn ihr zurück, Kit.'),
+    easy: EASY.POINTER,
+    go: goCanal,
+  },
 ];
 
 /**
@@ -559,37 +617,15 @@ export async function goalHint(ctx: ScriptContext): Promise<void> {
 type PhoneNext = 'grandpa' | 'mum' | 'dad' | 'school' | 'notCanal' | 'dollopHere' | 'grandma';
 /** The phone book's pick, reset at the start of every `phoneUse`. */
 let phoneNext: PhoneNext | null = null;
-/** Kit has the phone at her ear (her lines use the `phonetalk` pose). */
-let onPhone = false;
-
-/** Kit holds the phone to her ear: pose `phone` (listening), `phonetalk`
- *  (talking) or null (phone down). A room that has not loaded Kit's phone
- *  poses (`withC2Casts`) keeps her normal posing instead of a missing frame. */
-async function phonePose(ctx: ScriptContext, pose: 'phone' | 'phonetalk' | null): Promise<void> {
-  if (pose && !ctx.scene.anims.exists(`${ctx.player.def.textureSet}-${pose}-front`)) pose = null;
-  await ctx.animate('player', pose);
-}
-
-/** Kit speaks: into the phone (`phonetalk` pose) while she is on a call,
- *  else as usual. */
-export async function phoneSay(ctx: ScriptContext, text: string): Promise<void> {
-  if (!onPhone) return ctx.playerSay(text);
-  await phonePose(ctx, 'phonetalk');
-  await ctx.playerSay(text);
-  await phonePose(ctx, 'phone');
-}
-
-/** A dialog choice Kit says with `phoneSay` (into the phone during a call):
- *  use it for the choices of a phone dialog, e.g. the canal's `school2`. */
-export function phoneChoice(choice: DialogChoice): DialogChoice {
-  return {
-    ...choice,
-    say: false,
-    script: async (ctx) => {
-      await phoneSay(ctx, choice.text);
-      await choice.script?.(ctx);
-    },
-  };
+/** Kit holds the phone to her ear (pose `phone`, with `phonetalk` as its
+ *  talking variant: the engine moves her mouth while a line of hers shows
+ *  and stops it once the line is said, also where lines wait for a click),
+ *  or puts it down (null). A room that has not loaded Kit's phone poses
+ *  (`withC2Casts`) keeps her normal posing instead of a missing frame. */
+async function phonePose(ctx: ScriptContext, up: boolean): Promise<void> {
+  const has = (pose: string) => ctx.scene.anims.exists(`${ctx.player.def.textureSet}-${pose}-front`);
+  if (!up || !has('phone')) return ctx.animate('player', null);
+  await ctx.animate('player', 'phone', has('phonetalk') ? { talk: 'phonetalk' } : undefined);
 }
 
 /** A call: the called voice stands next to Kit (on the side with more room
@@ -620,12 +656,13 @@ export async function phoneUse(ctx: ScriptContext): Promise<void> {
     await ctx.walkTo('player', 120, 420);
     ctx.face('player', 'left');
   }
-  // 2. Pick a contact.
+  // 2. Pick a contact. (Whether the school was called before: a second call
+  // only hears "They're coming, dear!".)
+  const calledBefore = !!ctx.state.getFlag('clubCalled');
   phoneNext = null;
   let pick: PhoneNext | null = null;
   const sing = { done: false };
-  onPhone = true;
-  await phonePose(ctx, 'phone');
+  await phonePose(ctx, true);
   try {
     await ctx.dialog('phonebook');
     // 3. The call (or Kit's line), after the phone book has closed.
@@ -647,22 +684,23 @@ export async function phoneUse(ctx: ScriptContext): Promise<void> {
       case 'dollopHere':
       case 'grandma':
         // No call: she lowers the phone first.
-        onPhone = false;
-        await phonePose(ctx, null);
+        await phonePose(ctx, false);
         if (pick === 'notCanal') await ctx.playerSay(t('Wait. First I go back to the canal. Then I phone the school.', 'Moment. Zuerst gehe ich zurück zum Kanal. Dann rufe ich in der Schule an.'));
         else if (pick === 'dollopHere') await ctx.playerSay(t('Wait… Mrs Dollop is HERE.', 'Moment … Frau Dollop ist ja HIER.'));
         else await grandmaNoPhone(ctx);
         break;
     }
   } finally {
-    onPhone = false;
-    await phonePose(ctx, null);
+    await phonePose(ctx, false);
   }
   // 4. What the call set off, now that no dialog is open (Esc works again).
+  // The club comes after the player's turn (the canal's ambient polls it);
+  // a second call while it is on its way keeps the turn that is open (this
+  // call was the player's action in it).
   if (sing.done) await highNote(ctx);
   if (pick === 'school' && ctx.state.getFlag('clubCalled') && !ctx.state.getFlag('clubHere')) {
-    await afterSchoolCall(ctx);
-    await clubArrives(ctx);
+    if (!calledBefore) await afterSchoolCall(ctx);
+    giveTurn(ctx, CLUB_TURN);
   }
 }
 
@@ -672,11 +710,18 @@ async function grandpaCall(ctx: ScriptContext): Promise<void> {
   await ctx.dialog('grandpaPhone');
 }
 
-/** Mum on the bus: no choices, one tip by state, and she hangs up. */
+/** Mum at a bus stop (never at the wheel): no choices, one tip by state,
+ *  and she hangs up. */
 export async function mumPhone(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
-  await ctx.say('mumvoice', t("Kit? I'm driving the bus! Quick!", 'Kit? Ich fahre gerade den Bus! Schnell!'));
-  if (!on(s, 'stepsFree')) {
+  await ctx.say('mumvoice', t("Kit? I'm at a bus stop! Quick!", 'Kit? Ich stehe an einer Haltestelle! Schnell!'));
+  if (on(s, 'peanutSmall') && s.currentRoom === 'attic') {
+    // The evening: Kit at home, Mum still on her bus; she saw tiny Peanut.
+    await ctx.say('mumvoice', t('Good night, Kit! And good night, Peanut!', 'Gute Nacht, Kit! Und gute Nacht, Peanut!'));
+  } else if (on(s, 'peanutSmall')) {
+    // The towpath after the HOORAY: nothing left to tip.
+    await ctx.say('mumvoice', t('Peanut is small again? Good! See you at home!', 'Peanut ist wieder klein? Gut! Bis nachher zu Hause!'));
+  } else if (!on(s, 'stepsFree')) {
     await ctx.say('mumvoice', t("People on the steps? Ask Mr Bellows. He's the loudest man in London!", 'Leute auf der Treppe? Frag Herrn Bellows. Er ist der lauteste Mann in London!'));
   } else if (on(s, 'hatchOpen') && !on(s, 'knowsAge')) {
     await ctx.say('mumvoice', t("Grandpa's age? Look at his birthday photos!", 'Opas Alter? Schau dir seine Geburtstagsfotos an!'));
@@ -689,7 +734,7 @@ export async function mumPhone(ctx: ScriptContext): Promise<void> {
 /** The phone book's "Grandma": she has no mobile phone. */
 export async function grandmaNoPhone(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t("Grandma? She hasn't got a mobile phone. She's got skates!", 'Oma? Sie hat kein Handy. Sie hat Inliner!'));
-  if (ctx.state.getFlag('canalSeen') && !ctx.state.getFlag('clubCalled')) await ctx.playerSay(t('But I can phone the school!', 'Aber ich kann in der Schule anrufen!'));
+  if (ctx.state.getFlag('canalSeen') && !ctx.state.getFlag('clubCalled') && !ctx.state.getFlag('peanutSmall')) await ctx.playerSay(t('But I can phone the school!', 'Aber ich kann in der Schule anrufen!'));
 }
 
 /** The school (only from the canal): Mrs Dollop's hello and Kit's, then the
@@ -701,7 +746,7 @@ async function schoolCall(ctx: ScriptContext): Promise<void> {
     return;
   }
   await ctx.say('dollopvoice', t('Hilltop School! Canteen! Beans!', 'Hilltop School! Mensa! Bohnen!'));
-  await phoneSay(ctx, t("Hello, Mrs Dollop. It's Kit Plum.", 'Hallo, Frau Dollop. Hier ist Kit Plum.'));
+  await ctx.playerSay(t("Hello, Mrs Dollop. It's Kit Plum.", 'Hallo, Frau Dollop. Hier ist Kit Plum.'));
   await ctx.dialog('school2');
 }
 
@@ -786,34 +831,201 @@ async function hatchDrops(ctx: ScriptContext): Promise<void> {
   ctx.sfx('pickup');
   ctx.toast(engine.strings.pickedUp(engine.items.pointer?.name ?? 'pointer'));
   await ctx.playerSay(t("My pointer… I mean, Mrs Twigg's pointer!", 'Mein Zeigestock … ich meine, Frau Twiggs Zeigestock!'));
-  await ctx.playerSay(t('The ladder! Up we go!', 'Die Leiter! Rauf!'));
+  await ctx.playerSay(t('The ladder! Up we go!', 'Die Leiter! Rauf geht\'s!'));
 }
 
 /** After the school call (spec §5.11): Wanda and Kit's two lines. Run by
- *  `phoneUse`, and by the canal's `onEnter` after a reload; only ever in the
- *  canal. `c2Hooks.afterSchoolCall` replaces it if set. */
+ *  `phoneUse`, only ever in the canal; then the player has a turn before the
+ *  club comes (`CLUB_TURN`). The phone works anywhere in the canal, so the
+ *  hint for the mouse puzzle comes with Wanda in the picture (`wandaSay`).
+ *  `c2Hooks.afterSchoolCall` replaces it if set. */
 export async function afterSchoolCall(ctx: ScriptContext): Promise<void> {
   if (c2Hooks.afterSchoolCall) return c2Hooks.afterSchoolCall(ctx);
-  await ctx.say('wanda', t("Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.", 'Frau Dollop liebt Elefanten. Aber sie hat Angst vor Mäusen. Und ich habe eine Maus.'));
+  await wandaSay(ctx, t("Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.", 'Frau Dollop liebt Elefanten. Aber sie hat Angst vor Mäusen. Und ich habe eine Maus.'));
   await ctx.playerSay(t('Shhh!', 'Pssst!'));
 }
 
-/** The club arrives at the canal: `c2Hooks.clubArrives` (the canal's scene).
- *  Run by `phoneUse` and the canal's `onEnter`; only ever in the canal. */
-export async function clubArrives(ctx: ScriptContext): Promise<void> {
-  if (c2Hooks.clubArrives) return c2Hooks.clubArrives(ctx);
-  // Placeholder until the canal fills the hook: the state its scene leaves.
-  ctx.setFlag('clubHere');
-  await ctx.showTitle(t('Ten minutes later…', 'Zehn Minuten später …'), 1500);
-  await ctx.repaint();
+// ---- the player's turn ------------------------------------------------------------------------
+
+/** How long a scene that waits for the player's turn waits for a click
+ *  before it starts anyway (ms of control, nothing running, on the game
+ *  clock: `ctx.gameTime`, the one the room's ambient that polls the turn
+ *  runs on). */
+export const TURN_MS = 6000;
+/** While the player builds a sentence (a verb picked, an item in hand), the
+ *  rest waits for it to be finished or put away, but not longer than this
+ *  after the last such click: a verb left selected must not hold it forever. */
+const TURN_HOLD_MS = 3 * TURN_MS;
+/** A click of the player's whose action kept them watching longer than this
+ *  without a choice to pick (a call, a story beat of its own) was a scene of
+ *  its own: after it, the player gets a fresh turn instead of the rest right
+ *  away, so the two never run back to back (spec §9.7.8). */
+const TURN_WATCH_MS = TURN_MS;
+/** After the player's action has played out, the rest starts this much later. */
+const TURN_AFTER_MS = 300;
+/** The turn after the school call: the canal's ambient brings the club then. */
+export const CLUB_TURN = 'clubArrives';
+
+/** The turn handed over (not saved). */
+interface Turn {
+  key: string;
+  room: string;
+  /** The game state it was given in: a loaded save is another (Engine.load
+   *  puts a new one in place), and a turn of the state before is none. */
+  state: GameState;
+  /** `ctx.playerActs` when last looked at: a change is a click of the player's. */
+  acts: number;
+  /** The player has acted in this turn (and it was not a scene of its own). */
+  acted: boolean;
+  /** What runs now is the player's own action, begun in this turn. */
+  mine: boolean;
+  /** ms of control with nothing running (the menu closed). */
+  quiet: number;
+  /** ms the player's own action has kept them only watching. */
+  watch: number;
+  /** The sentence being built (verb, item in hand) when last looked at. */
+  sel: string;
+  /** The game clock (`ctx.gameTime`) when last looked at. */
+  at: number;
+}
+let turn: Turn | null = null;
+/** Turns given in this room while another was open, in order: each is
+ *  handed over once the one before it has been taken or closed. */
+let waiting: string[] = [];
+
+/** The sentence the player is building: the verb and the item in hand. */
+const selection = (): string => `${engine.selectedVerb ?? ''}|${engine.pendingItem ?? ''}|${engine.pendingItemVerb ?? ''}`;
+
+/** Hand the turn `key` over now (nothing else is open). */
+function handOver(ctx: ScriptContext, key: string): void {
+  turn = { key, room: ctx.state.currentRoom, state: ctx.state, acts: ctx.playerActs, acted: false, mine: false, quiet: 0, watch: 0, sel: selection(), at: ctx.gameTime };
+}
+
+/** The open turn is over: the next one waiting (if any) is handed over. */
+function next(ctx: ScriptContext): void {
+  turn = null;
+  const key = waiting.shift();
+  if (key) handOver(ctx, key);
+}
+
+/**
+ * Hand the player a turn before the rest of a long story beat. At the
+ * learners' reading pace (`readingPace: 3`) a beat in one piece would run
+ * well over a minute without a click (spec §9.7.8 asks for under 60 s), so
+ * it is split: the first part ends with `giveTurn(ctx, key)`, and a room
+ * ambient polls `turnTaken(ctx, key)` (every 200 ms) and plays the rest in a
+ * cutscene of its own once it is true. Not saved: after a reload the room
+ * hands the turn over again where its flags call for it (in `onEnter`, after
+ * `dropTurn()`), and a turn is bound to the game state it was given in, so
+ * one from before a load is none (the engine stops the old room's ambients
+ * as a load begins as well).
+ *
+ * One turn at a time, and none replaces another: a turn already open (or
+ * waiting) for `key` stays as it is, with its clock; a turn for another key
+ * given while one is open in this room waits behind it and is handed over
+ * once that one has been taken (its rest started) or closed — so a click in
+ * one turn that gives the next (the class leaving in the opening's turn)
+ * still gets the first one's rest first.
+ */
+export function giveTurn(ctx: ScriptContext, key: string): void {
+  if (turn && !ofHere(ctx, turn)) dropTurn(); // left over from another room or game state
+  if (turn?.key === key || waiting.includes(key)) return;
+  if (turn) waiting.push(key);
+  else handOver(ctx, key);
+}
+
+/** The turn was given in this room and this game state (not before a load). */
+const ofHere = (ctx: ScriptContext, tn: Turn): boolean => tn.room === ctx.state.currentRoom && tn.state === ctx.state;
+
+/** Whether a turn for `key` is open in this room (handed over or waiting). */
+export function turnOpen(ctx: ScriptContext, key: string): boolean {
+  return !!turn && ofHere(ctx, turn) && (turn.key === key || waiting.includes(key));
+}
+
+/**
+ * Whether the player has had the turn `giveTurn(ctx, key)` handed over (true
+ * only for the turn handed over, not one waiting behind it): after the scene
+ * that handed it over,
+ * - a click of the player's has played out (an interaction, a walk, an item,
+ *   a call or another dialog) and TURN_AFTER_MS went by — unless it kept them
+ *   watching longer than TURN_WATCH_MS: then the turn starts afresh;
+ * - or TURN_MS of control went by without a click.
+ * The click is the engine's count of the player's actions (`ctx.playerActs`),
+ * so one that lands before the next poll, or an action that is over within
+ * one, still counts. A scene that is not the player's (the one that handed
+ * the turn over, an ambient's) and the options menu stop the clock. Picking a
+ * verb, taking an item in hand or putting it away starts it again, and while
+ * a sentence is half built the rest waits for it (up to TURN_HOLD_MS). True
+ * once; the turn is closed then, and the next one waiting is handed over.
+ */
+export function turnTaken(ctx: ScriptContext, key: string): boolean {
+  if (!turn || turn.key !== key || !ofHere(ctx, turn)) return false;
+  const now = ctx.gameTime;
+  const dt = Math.max(0, now - turn.at);
+  turn.at = now;
+  if (ctx.playerActs !== turn.acts) {
+    // The player has acted since the last look (what it set going may be
+    // running still, or over already).
+    turn.acts = ctx.playerActs;
+    turn.acted = true;
+    turn.mine = true;
+    turn.quiet = 0;
+    turn.watch = 0;
+  }
+  if (engine.menuOpen) return false;
+  if (ctx.busy || engine.dialogMode) {
+    // How long the player's own action has kept them watching (its walk
+    // included, as in the stretches spec §9.7.8 measures; from its last
+    // dialog choice on).
+    if (turn.mine) turn.watch = engine.choicesShowing ? 0 : turn.watch + dt;
+    turn.quiet = 0;
+    return false;
+  }
+  const sel = selection();
+  if (turn.mine) {
+    // The action has played out (and the engine has cleared its sentence).
+    turn.mine = false;
+    if (turn.watch > TURN_WATCH_MS) turn.acted = false;
+    turn.watch = 0;
+    turn.sel = sel;
+  } else if (sel !== turn.sel) {
+    turn.sel = sel;
+    turn.acted = false;
+    turn.quiet = 0;
+  }
+  turn.quiet += dt;
+  const choosing = !!(engine.selectedVerb || engine.pendingItem);
+  if (turn.quiet < (choosing ? TURN_HOLD_MS : turn.acted ? TURN_AFTER_MS : TURN_MS)) return false;
+  next(ctx);
+  return true;
+}
+
+/** Close the turn for `key` without waiting (a click that plays the rest
+ *  itself); if it was the one handed over, the next one waiting is now. */
+export function closeTurn(ctx: ScriptContext, key: string): void {
+  if (turn?.key === key) next(ctx);
+  else waiting = waiting.filter((k) => k !== key);
+}
+
+/** No turn any more, nor any waiting: the `onExit` of every room that gives
+ *  one (a developer jump or a room change does not run the rest in the room
+ *  being left; its ambients still run during the fade), and the start of its
+ *  `onEnter` (a loaded save enters without the `onExit`), which then gives
+ *  the turns its flags call for again. */
+export function dropTurn(): void {
+  turn = null;
+  waiting = [];
 }
 
 // ---- the finale (spec §6.1) ---------------------------------------------------------------
 
 /** The inventory after the finale, whatever ran before: the towpath finale's
- *  end and the evening sting's start both run it. */
-export function finaleItems(ctx: ScriptContext): void {
+ *  end and the evening sting's start both run it. `keepPointer`: the towpath
+ *  between the HOORAY and the pointer going back to Mrs Twigg (tiny Peanut is
+ *  with Kit already, the pointer still is too). */
+export function finaleItems(ctx: ScriptContext, keepPointer = false): void {
   for (const id of ['pointer', 'numberseven', 'peanutcapsule', 'smallagain', 'fairylights', 'longlights', 'goldball']) {
+    if (keepPointer && id === 'pointer') continue;
     if (ctx.hasItem(id)) ctx.removeItem(id);
   }
   if (!ctx.hasItem('peanut')) ctx.addItem('peanut', { silent: true });
@@ -864,13 +1076,15 @@ const wanda2: DialogDef = {
         howMany('canal', t('How many crates are there?', 'Wie viele Obstkisten gibt es hier?'), () => t('Seven! Seven is my favourite number!', 'Sieben! Sieben ist meine Lieblingszahl!')),
         {
           text: t('Is Number Seven OK?', 'Geht es Nummer Sieben gut?'),
-          if: (s) => on(s, 'classQuiet'),
+          if: (s) => on(s, 'wandaJoined'),
           script: async (ctx) =>
             ctx.say('wanda', ctx.state.getFlag('mouseOff') ? t("You've got him, Kit! Be nice to him!", 'Du hast ihn doch, Kit! Sei nett zu ihm!') : t("He's fine. He likes adventures!", 'Ihm geht\'s gut. Er mag Abenteuer!')),
         },
         {
           text: t('Can Number Seven get the ball, please?', 'Kann Nummer Sieben bitte die Kugel holen?'),
-          if: (s) => inRoom('attic')(s) && on(s, 'lightsOn') && !on(s, 'ballTaken'),
+          // Once the mice need a new ball (the tin is open); before that it
+          // would give the step away. Picking up the tree works any time.
+          if: (s) => inRoom('attic')(s) && on(s, 'lightsOn') && on(s, 'trayOpen') && !on(s, 'ballTaken'),
           script: async (ctx) => {
             await ctx.say('wanda', t('Yes! Tell him which thing. In English!', 'Ja! Sag ihm, welches Ding. Auf Englisch!'));
             wandaNext = 'fetch';
@@ -878,9 +1092,12 @@ const wanda2: DialogDef = {
           end: true,
         },
         {
-          // F3, step 1: Kit borrows the mouse.
+          // F3, step 1: Kit borrows the mouse — once one of its two needs is
+          // met (the club is here, or Mrs Twigg is down): on the arrival the
+          // choice would give the step away. Both refusals on the giant stay
+          // reachable (spec §4.2 F3).
           text: t('Can I have your mouse, please?', 'Kann ich bitte deine Maus haben?'),
-          if: (s) => inRoom('canal')(s) && !on(s, 'mouseOff') && !on(s, 'peanutOut'),
+          if: (s) => inRoom('canal')(s) && (on(s, 'clubHere') || on(s, 'twiggDown')) && !on(s, 'mouseOff') && !on(s, 'peanutOut'),
           script: async (ctx) => {
             await ctx.say('wanda', t('My mouse? … OK. But be nice to him!', 'Meine Maus? … Okay. Aber sei nett zu ihm!'));
             ctx.addItem('numberseven');
@@ -911,19 +1128,21 @@ const phonebook: DialogDef = {
   nodes: {
     main: {
       choices: [
-        contact(t('Grandpa', 'Opa'), 'grandpa'),
-        contact(t('Mum', 'Mama'), 'mum'),
-        contact(t('Dad', 'Papa'), 'dad'),
         {
-          // Shown from the canal on; it calls only from there.
+          // Shown from the canal on, first (with the German help on, the menu
+          // has pages of three: the school must not hide on the second); it
+          // calls only from the canal. Gone once Peanut is small again.
           text: t('Hilltop School', 'Hilltop School'),
           say: false,
           end: true,
-          if: (s) => on(s, 'canalSeen'),
+          if: (s) => on(s, 'canalSeen') && !on(s, 'peanutSmall'),
           script: async (ctx) => {
             phoneNext = ctx.state.currentRoom !== 'canal' ? 'notCanal' : ctx.state.getFlag('clubHere') ? 'dollopHere' : 'school';
           },
         },
+        contact(t('Grandpa', 'Opa'), 'grandpa'),
+        contact(t('Mum', 'Mama'), 'mum'),
+        contact(t('Dad', 'Papa'), 'dad'),
         contact(t('Grandma', 'Oma'), 'grandma'),
         { text: t('Nobody. Bye!', 'Niemand. Tschüss!'), say: false, end: true },
       ],
@@ -935,15 +1154,15 @@ const phonebook: DialogDef = {
  *  Again, please!" gives the clear one (spec §5.5). */
 const again = (clear: string, effect?: (ctx: ScriptContext) => void): DialogNode => ({
   choices: [
-    phoneChoice({
+    {
       text: t('Sorry? Again, please!', 'Wie bitte? Noch mal, bitte!'),
       script: async (ctx) => {
         await ctx.say('grandpavoice', clear);
         effect?.(ctx);
       },
       next: 'main',
-    }),
-    phoneChoice({ text: t('OK, thank you!', 'Okay, danke!'), next: 'main' }),
+    },
+    { text: t('OK, thank you!', 'Okay, danke!'), next: 'main' },
   ],
 });
 
@@ -955,7 +1174,7 @@ const grandpaPhone: DialogDef = {
   nodes: {
     main: {
       choices: [
-        phoneChoice({
+        {
           text: t('Peanut is VERY big, Grandpa!', 'Peanut ist SEHR groß, Opa!'),
           if: (s) => !on(s, 'capsuleTraded'),
           script: grandpa(
@@ -964,41 +1183,41 @@ const grandpaPhone: DialogDef = {
               'Krrr … MEHR Wasser? Oje! Die WIEDER-KLEIN-Kapsel! Sie ist in meiner alten Kiste. Auf deinem Dachboden!'
             )
           ),
-        }),
-        phoneChoice({
+        },
+        {
           text: t("Where's your old box?", 'Wo ist deine alte Kiste?'),
           if: (s) => !on(s, 'trunkFound'),
           script: grandpa(t('In your attic! Under a krrr… sheet. Krrr… the Christmas tree…', 'Auf deinem Dachboden! Unter einem krrr … Laken. Krrr … dem Weihnachtsbaum …')),
           next: 'againBox',
-        }),
-        phoneChoice({
+        },
+        {
           text: t('How old are you, Grandpa?', 'Wie alt bist du, Opa?'),
           script: grandpa(t("Me? I'm krrr-ty! Ha ha!", 'Ich? Ich bin krrr-zig! Ha ha!')),
           next: 'againAge',
-        }),
-        phoneChoice({
+        },
+        {
           text: t("The capsule isn't in the tin!", 'Die Kapsel ist nicht in der Dose!'),
           if: (s) => on(s, 'trayOpen') && !on(s, 'capsuleTraded'),
           script: grandpa(t('Oh dear. Krrr… mice… krrr… football!', 'Oje. Krrr … Mäuse … krrr … Fußball!')),
           next: 'againMice',
-        }),
-        phoneChoice({
+        },
+        {
           text: t('How do I give him the capsule?', 'Wie gebe ich ihm die Kapsel?'),
           if: (s) => on(s, 'capsuleTraded') && !on(s, 'capsuleReady'),
           script: grandpa(t('Krrr… favourite food… krrr…', 'Krrr … Lieblingsessen … krrr …')),
           next: 'againFood',
-        }),
-        phoneChoice({
+        },
+        {
           text: t('Where are you?', 'Wo bist du?'),
           script: grandpa(
             t("In India! Listen: TOOOT! That's Raju. My elephant friend. He's very big too.", 'In Indien! Hör mal: TÖRÖÖÖ! Das ist Raju. Mein Elefantenfreund. Er ist auch sehr groß.')
           ),
-        }),
-        phoneChoice({
+        },
+        {
           text: t('Bye, Grandpa!', 'Tschüss, Opa!'),
           script: grandpa(t("Bye, Kit! And DON'T add MORE water!", 'Tschüss, Kit! Und gib NICHT MEHR Wasser dazu!')),
           end: true,
-        }),
+        },
       ],
     },
     againBox: again(t('Under a white sheet! Between the Christmas tree and the rocking horse!', 'Unter einem weißen Laken! Zwischen dem Weihnachtsbaum und dem Schaukelpferd!')),
@@ -1018,7 +1237,7 @@ const dad2Dialog: DialogDef = {
   nodes: {
     main: {
       choices: [
-        phoneChoice({
+        {
           text: t('Dad, can you sing the high note, please?', 'Papa, kannst du bitte den hohen Ton singen?'),
           script: async (ctx) => {
             await ctx.say(
@@ -1029,23 +1248,23 @@ const dad2Dialog: DialogDef = {
             dadSings = true;
           },
           end: true,
-        }),
-        phoneChoice({
+        },
+        {
           text: t("Where's Grandpa's old box?", 'Wo ist Opas alte Kiste?'),
           if: (s) => on(s, 'hatchOpen') && !on(s, 'trunkFound'),
           script: dad(t("Grandpa's box? Er… under a white sheet. Next to the Christmas tree!", 'Opas Kiste? Äh … unter einem weißen Laken. Neben dem Weihnachtsbaum!')),
-        }),
-        phoneChoice({
+        },
+        {
           text: t('How old is Grandpa?', 'Wie alt ist Opa?'),
           if: (s) => on(s, 'hatchOpen') && !on(s, 'knowsAge'),
           script: dad(t("Grandpa's age? Er… old!", 'Opas Alter? Äh … alt!')),
-        }),
-        phoneChoice({
+        },
+        {
           text: t('I like your gold trousers, Dad!', 'Deine goldene Hose gefällt mir, Papa!'),
           if: (s) => on(s, 'dadBoxSeen'),
-          script: dad(t("My… My box! It's open?! … Thank you. They're fantastic, right?", 'Meine … Meine Kiste! Sie ist offen?! … Danke. Die ist fantastisch, oder?')),
-        }),
-        phoneChoice({
+          script: dad(t("My… my box! It's open?! … Thank you. They're fantastic, right?", 'Meine … meine Kiste! Sie ist offen?! … Danke. Die ist fantastisch, oder?')),
+        },
+        {
           text: t('Is that your Viking helmet, Dad?', 'Ist das dein Wikingerhelm, Papa?'),
           if: (s) => on(s, 'vikingFound'),
           script: dad(
@@ -1054,12 +1273,12 @@ const dad2Dialog: DialogDef = {
               'Mein Helm? Wow! DIE SINGENDEN WIKINGER! Die beste Band in London! … Vor langer, langer Zeit.'
             )
           ),
-        }),
-        phoneChoice({
+        },
+        {
           text: t('Bye, Dad!', 'Tschüss, Papa!'),
           script: dad(t('Bye, Kit! La la la…', 'Tschüss, Kit! La la la …')),
           end: true,
-        }),
+        },
       ],
     },
   },

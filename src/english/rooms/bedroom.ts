@@ -877,11 +877,18 @@ const LADDER_TOP_Y = 300;
 const LADDER_DEPTH = 352;
 /** The ladder's depth while Kit is on it: she climbs on its front side. */
 const LADDER_CLIMB_DEPTH = 100;
-/** Dad in chapter 2: in the shower downstairs, heard by the door. */
-const DAD_C2 = P(870, 300);
+/** Dad in chapter 2: in the shower downstairs. His voice stands low in the
+ *  middle of the room, below the floor's front edge: his lines show low over
+ *  the carpet, as if from downstairs — not on Kit's head at the door (where
+ *  her own lines show), nor at the hatch up at the top right. */
+const DAD_C2 = P(480, 560);
 /** Where Wanda steps to when Kit goes under the hatch: her door spot
  *  (790, 412) is right in front of the hatch and the ladder's foot. */
 const WANDA_ASIDE = P(700, 414);
+/** Where Kit stands to look at the hatch, its cord or the ladder: right of
+ *  Wanda at her door spot, not in her. What needs Kit right under the hatch
+ *  (a hop, the pointer, the climb) walks her on with `stepUnder`. */
+const BY_HATCH = P(866, 404);
 
 /** Wanda makes room under the hatch (staging: she is placed per entry). */
 async function wandaAside(ctx: ScriptContext): Promise<void> {
@@ -890,6 +897,13 @@ async function wandaAside(ctx: ScriptContext): Promise<void> {
   if (Math.abs(w.x - UNDER_HATCH.x) > 70 || w.y < 380) return; // not there, or out of the way
   await ctx.walkTo('wanda', WANDA_ASIDE.x, WANDA_ASIDE.y);
   ctx.face('wanda', 'right');
+}
+
+/** Kit steps from BY_HATCH to `to` (under the hatch, the ladder's foot) as
+ *  Wanda makes room: both walk left, so Kit never stands in her. */
+async function stepUnder(ctx: ScriptContext, to: Vec2): Promise<void> {
+  await Promise.all([wandaAside(ctx), ctx.walkTo('player', to.x, to.y)]);
+  ctx.face('player', 'up');
 }
 
 const LA_LA = t('La la la…', 'La la la …');
@@ -970,8 +984,7 @@ function withC2(hs: HotspotDef): HotspotDef {
 
 /** Pull the cord (or the hatch): Kit hops — too high; once hooked, stuck. */
 async function hopForCord(ctx: ScriptContext): Promise<void> {
-  await wandaAside(ctx);
-  ctx.face('player', 'up');
+  await stepUnder(ctx, UNDER_HATCH);
   const p = ctx.player.sprite;
   const y = p.y;
   ctx.sfx('step');
@@ -991,12 +1004,10 @@ async function hopForCord(ctx: ScriptContext): Promise<void> {
 /** B1: the pointer hooks the ring — the hatch opens a crack and sticks. */
 async function hookHatch(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('hatchOpen')) {
-    await kit(ctx, 'The hatch is open. Up we go!', 'Die Luke ist offen. Rauf!');
+    await kit(ctx, 'The hatch is open. Up we go!', "Die Luke ist offen. Rauf geht's!");
     return;
   }
-  await ctx.walkTo('player', UNDER_HATCH.x, UNDER_HATCH.y);
-  await wandaAside(ctx);
-  ctx.face('player', 'up');
+  await stepUnder(ctx, UNDER_HATCH);
   await ctx.animate('player', 'reach', 300);
   ctx.sfx('open');
   // The item and the flag together, before any line (Esc-safe).
@@ -1086,9 +1097,7 @@ async function rattleHatch(ctx: ScriptContext): Promise<void> {
 
 /** Up the ladder to the attic: on its front side, then gone through the hatch. */
 async function climbLadder(ctx: ScriptContext): Promise<void> {
-  await ctx.walkTo('player', LADDER_FOOT.x, LADDER_FOOT.y);
-  await wandaAside(ctx);
-  ctx.face('player', 'up');
+  await stepUnder(ctx, LADDER_FOOT);
   ctx.layerObj('ladder').setDepth(LADDER_CLIMB_DEPTH);
   ctx.sfx('step');
   await ctx.animate('player', 'walk');
@@ -1128,7 +1137,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
     id: 'hatch',
     name: t('hatch', 'Dachluke'),
     polygon: HATCH.map(([x, y]) => P(x, y)),
-    walkTo: UNDER_HATCH,
+    walkTo: BY_HATCH,
     facing: 'up',
     on: {
       lookat: async (ctx) => {
@@ -1136,7 +1145,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
         const st = hatchState(ctx.state);
         if (st === 'shut') await kit(ctx, 'A hatch! The old attic is up there.', 'Eine Dachluke! Da oben ist der alte Dachboden.');
         else if (st === 'cracked') await kit(ctx, "It's open a little bit. But it's stuck. And Mrs Twigg's pointer is in the ring!", 'Sie ist ein bisschen offen. Aber sie klemmt. Und Frau Twiggs Zeigestock steckt im Ring!');
-        else await kit(ctx, 'The hatch is open. Up we go!', 'Die Luke ist offen. Rauf!');
+        else await kit(ctx, 'The hatch is open. Up we go!', "Die Luke ist offen. Rauf geht's!");
       },
       ...Object.fromEntries(
         (['open', 'pull', 'push'] as const).map((verb) => [
@@ -1153,7 +1162,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
     },
     onItem: { use: { pointer: hookHatch } },
   },
-  at('cord', t('cord', 'Schnur'), R(786, 56, 34, 82), UNDER_HATCH, 'up', {
+  at('cord', t('cord', 'Schnur'), R(786, 56, 34, 82), BY_HATCH, 'up', {
     visible: (s) => c2(s) && !flag(s, 'hatchOpen'),
     on: {
       lookat: t("A cord with a wooden elephant on it. It opens the hatch. But it's too high for me.", 'Eine Schnur mit einem Holzelefanten dran. Damit geht die Luke auf. Aber sie ist zu hoch für mich.'),
@@ -1162,7 +1171,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
     },
     onItem: { use: CORD_ITEMS },
   }),
-  at('ladder', t('ladder', 'Leiter'), R(776, 56, 64, 296), LADDER_FOOT, 'up', {
+  at('ladder', t('ladder', 'Leiter'), R(776, 56, 64, 296), BY_HATCH, 'up', {
     visible: (s) => c2(s) && flag(s, 'hatchOpen'),
     defaultVerb: 'use',
     on: { lookat: t('The ladder to the old attic.', 'Die Leiter zum alten Dachboden.'), use: upTheLadder, open: upTheLadder },

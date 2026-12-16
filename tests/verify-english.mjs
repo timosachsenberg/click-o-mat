@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle } from './helpers.mjs';
+import { makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!" — the English adventure for beginners: the title-screen
 // picker (SPIEL · ENGLISH · DEMO), the English UI, the German help (the DE
@@ -133,20 +133,47 @@ check('G switches it off again', await ev(() => window.__engine.glossOn === fals
 await page.keyboard.press('g');
 await page.waitForTimeout(300);
 
+// --- the sentence line in a scene the player only watches -----------------
+// (GameContent.blankSentenceInScenes): blank, and no verb lit, while Kit
+// carries out "Look at window"; back once the player can act again.
+const verbPoint = (id) => ev((id) => { const b = window.__engine.uiScene.verbTexts.get(id).getBounds(); return { x: b.centerX, y: b.centerY }; }, id);
+const lookAt = await verbPoint('lookat');
+await click(lookAt.x, lookAt.y);
+await page.waitForTimeout(200);
+await page.mouse.move(gx(win.x), gy(win.y));
+await page.waitForTimeout(200);
+const sentenceBefore = await ev(() => window.__engine.uiScene.sentenceText.text);
+await click(win.x, win.y);
+await until(() => ev(() => window.__engine.busy && !window.__engine.interruptible), 8000, 50);
+// The UI looks once per frame (UIScene.update), and the walk's end hands the
+// scene over after that frame's update: read the line a frame later.
+await ev(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+const inScene = await ev(() => {
+  const e = window.__engine, ui = e.uiScene;
+  return { watching: e.busy && !e.interruptible, text: ui.sentenceText.text, gloss: ui.sentenceGloss.visible, lit: [...ui.verbTexts].filter(([, t]) => t.style.color === e.theme.verbSelected).map(([id]) => id) };
+});
+await settleAll();
+await page.waitForTimeout(300);
+const sentenceAfter = await ev(() => window.__engine.uiScene.sentenceText.text);
+check('in a scene the player only watches, the sentence line is blank and no verb is lit; afterwards the line is back',
+  sentenceBefore === `Look at ${win.name}` && inScene.watching && inScene.text === '' && !inScene.gloss && inScene.lit.length === 0 && sentenceAfter.startsWith('Walk to'),
+  JSON.stringify({ sentenceBefore, inScene, sentenceAfter }));
+
 // --- reading pace: lines stay up three times as long for learners ----------
-// The engine's formula (Engine.lineTime), with GameContent.readingPace. The
-// times are read off the line's own timers: the game clock that runs them
-// smooths its frame times, so a stopwatch on a loaded machine is off by more
-// than the margins here.
+// The engine's formula (Engine.lineTime), with GameContent.readingPace: the
+// English stretched by the pace, the German under it (the children's own
+// language) and the floors by its square root. The times are read off the
+// line's own timers: the game clock that runs them smooths its frame times,
+// so a stopwatch on a loaded machine is off by more than the margins here.
 const lineMs = (text, gloss, speed, pace) => {
-  const len = text.length + (gloss ? gloss.length * 0.8 : 0);
-  const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * Math.sqrt(pace), len * 55 * pace));
+  const len = text.length * pace + (gloss ? gloss.length * 0.8 * Math.sqrt(pace) : 0);
+  const byLength = Math.min((gloss ? 10000 : 7000) * pace, Math.max(1400 * Math.sqrt(pace), len * 55));
   return Math.max(600 * Math.sqrt(pace), byLength * (1.75 - 1.5 * speed));
 };
 check('the English game reads at pace 3', await ev(() => window.__engine.readingPace === 3));
 const kitLine = () => ev(() => {
   const a = window.__engine.roomScene.actors.get(window.__engine.state.activeChar);
-  return { text: a.speech?.text ?? null, pose: a.pose, cue: a.holdCue ? +a.holdCue.alpha.toFixed(2) : null, line: a.speechTimer?.delay ?? null, talk: a.talkTimer?.delay ?? null };
+  return { text: a.speech?.text ?? null, pose: a.pose, cue: a.holdCue ? +a.holdCue.alpha.toFixed(2) : null, cueColor: a.holdCue?.style.color ?? null, talkColor: a.def.talkColor, line: a.speechTimer?.delay ?? null, talk: a.talkTimer?.delay ?? null };
 });
 // (Texts the game translates when it loads — look-at lines — so the German is known.)
 for (const [text, glossOn] of [['Ducks.', false], ['A pigeon. Coo, coo!', false], ['A pigeon. Coo, coo!', true]]) {
@@ -160,10 +187,12 @@ for (const [text, glossOn] of [['Ducks.', false], ['A pigeon. Coo, coo!', false]
     `(${Math.round(got.line)} ms, expected ${Math.round(want)}; pace 1 would be ${Math.round(lineMs(text, gloss, speed, 1))})`);
   check('… while the mouth moves only as long as at pace 1, without the German', Math.abs(got.talk - lineMs(text, null, speed, 1)) < 1, `(${Math.round(got.talk)} ms)`);
   if (glossOn) {
-    // Once said, the speaker is quiet and a steady ▼ says a click goes on.
+    // Once said, the speaker is quiet and a steady ▼ says a click goes on:
+    // nearly opaque (outline and all, for busy backgrounds), in a duller
+    // shade of Kit's colour than the blinking one at the click stop.
     await wait(got.talk + 400);
     const said = await kitLine();
-    check('… after it, Kit is idle, the line still up, a still ▼ beside it', said.text === text && said.pose === 'idle' && said.cue === 0.6, JSON.stringify(said));
+    check('… after it, Kit is idle, the line still up, a still ▼ beside it', said.text === text && said.pose === 'idle' && said.cue === 0.9 && said.cueColor !== said.talkColor, JSON.stringify(said));
     await page.screenshot({ path: `${SHOT}/english-pace-cue.png` });
   }
   await ev(() => window.__engine.events.emit('skipLine'));
@@ -220,6 +249,27 @@ const keptEarly = await cardUp();
 await click(480, 200);
 const cardGone = await until(async () => !(await cardUp()) && !(await ev(() => window.__engine.busy)), 2500, 100);
 check('a click ends a timed title card early (but not in its first half second)', keptEarly && cardGone);
+// Up longer than the script asked (600 ms here), the card shows a blinking ▼
+// under it from then on, in its colour; it goes with the card.
+const cardCue = () => ev(() => {
+  const objs = window.__engine.roomScene.children.list.filter((o) => o.type === 'Text' && o.active);
+  const card = objs.find((o) => o.style?.fontSize === '52px');
+  const cue = objs.find((o) => o.text === '▼' && o.style?.fontSize === '26px');
+  return cue ? { x: Math.round(cue.x), below: !!card && cue.y > card.y, color: cue.style.color, alpha: +cue.alpha.toFixed(2) } : null;
+});
+await ev(() => { void window.__engine.runScript(async (ctx) => { await ctx.showTitle('Ducks.', 600); }, ''); });
+await wait(300);
+const cueBefore = await cardCue();
+await wait(600);
+const cueAfter = await cardCue();
+await page.screenshot({ path: `${SHOT}/english-title-cue.png` });
+check('a title card up past its scripted time shows a ▼ under it, in its colour', cueBefore === null && cueAfter?.x === 480 && cueAfter.below && cueAfter.color === '#ffe066', JSON.stringify({ cueBefore, cueAfter }));
+const blinks = new Set();
+for (let i = 0; i < 8; i++) { blinks.add((await cardCue())?.alpha); await wait(150); }
+check('… blinking', blinks.has(1) && blinks.has(0.4), JSON.stringify([...blinks]));
+await click(480, 200);
+const cueGone = await until(async () => !(await cardUp()) && (await cardCue()) === null && !(await ev(() => window.__engine.busy)), 2500, 100);
+check('… and it goes with the card', cueGone);
 check('a title card stays at least as long as its text takes to read', await ev(() => window.__engine.lineTime('JUST ADD WATER!\nChapter 1: A Very Small Problem', 'Kapitel 1: Ein sehr kleines Problem') > 3400 * 3));
 
 await open(withGame('english'));
@@ -235,6 +285,14 @@ await page.waitForTimeout(2000);
 await settleAll();
 const scenes = await ev(() => window.__engine.devScenes.map((s) => ({ id: s.id, room: s.room })));
 check('every room has developer scenes', ['bedroom', 'kitchen', 'market', 'canteen', 'classroom'].every((r) => scenes.some((s) => s.room === r)), scenes.map((s) => s.id).join(' '));
+/** The room's state starts a scene from one of its ambients a moment after
+ *  the room is in: chapter 2's handover in the classroom, the evening card
+ *  and sting in the attic. (In the page, so the page-side waits below can use it.) */
+const SELF_STARTING = `(() => {
+  const s = window.__engine.state, f = (k) => !!s.getFlag(k);
+  return (s.currentRoom === 'classroom' && f('chapterDone') && !f('c2Started')) || (s.currentRoom === 'attic' && f('peanutSmall') && !f('chapter2Done'));
+})()`;
+const selfStarting = () => ev(SELF_STARTING);
 // Some scenes end in a dialog waiting for a choice (Mrs Twigg's question, the
 // talk): a jump is refused then, so the next scene starts from its link.
 let inDialog = false;
@@ -245,14 +303,100 @@ for (const s of scenes) {
     await open(withGame('english', { dev: s.id }));
     await click(480, 300);
   } else {
-    ok = await ev((id) => window.__engine.devJump(window.__engine.devScenes.find((x) => x.id === id)), s.id);
+    // The jump in the page, in the frame nothing runs: a scene before may
+    // have given the player a turn (Wanda's in c2-classroom-quiet, the
+    // market's after Mum's bus), whose rest starts by itself 6 s later —
+    // across round trips to the browser a jump could come in the middle of
+    // it and be refused. Lines skipped meanwhile.
+    ok = await ev(async (id) => {
+      const e = window.__engine, w0 = performance.now();
+      let skipped = 0;
+      while (e.busy || e.dialogMode) {
+        if (performance.now() - w0 > 90000) return false;
+        if (e.busy && !e.interruptible && performance.now() - skipped > 150) {
+          skipped = performance.now();
+          e.events.emit('skipLine');
+        }
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return e.devJump(e.devScenes.find((x) => x.id === id));
+    }, s.id);
   }
   await until(() => ev((r) => window.__engine.roomScene?.roomDef?.id === r && window.__engine.state.currentRoom === r, s.room), 15000);
   await page.waitForTimeout(400);
   await settle();
+  // Two scenes start a scene of their own from a room ambient, a moment
+  // after the room is in (on a cold load, more than a second): the handover
+  // to chapter 2 (classroom-end) and the evening (c2-evening: the card, then
+  // after the player's turn the sting). Until it has run, the next jump
+  // would be refused (or come in the middle of it).
+  if (await selfStarting()) {
+    await until(async () => {
+      await settle();
+      return !(await selfStarting());
+    }, 90000);
+    await settle();
+  }
   inDialog = await ev(() => window.__engine.dialogMode);
   check(`dev scene ${s.id}`, ok !== false && (await room()) === s.room && errors.length === before, errors.slice(before).join(' | '));
 }
+
+// Kit's phone call in the finale: 'phone' with its talking variant
+// 'phonetalk' (ctx.animate's `talk`) — her mouth moves while she says her
+// line and stops once it is said (the pace-1 time), also while the line
+// waits for a click at the text speed's left stop.
+// The scene starts chapter 2 by itself (the handover, from a classroom
+// ambient), and gives the player a turn whose rest (Kit's plan) starts 6 s
+// later: the call is placed in the page, in the frame the handover has ended
+// and nothing runs, and Kit is looked at there too, on the game clock.
+await open(withGame('english', { dev: 'classroom-end' }));
+await click(480, 300);
+await until(() => ev(() => window.__engine.roomScene?.roomDef?.id === 'classroom' && window.__engine.state.currentRoom === 'classroom'), 15000);
+const phone = await ev(async (SELF_STARTING) => {
+  const e = window.__engine, raf = () => new Promise((r) => requestAnimationFrame(r));
+  const selfStarting = () => (0, eval)(SELF_STARTING);
+  const gameWait = async (ms) => {
+    const t0 = e.gameTime;
+    while (e.gameTime - t0 < ms) await raf();
+  };
+  const kitAnim = () => {
+    const a = e.roomScene.actors.get(e.state.activeChar);
+    return { anim: a.sprite.anims.currentAnim?.key ?? null, text: a.speech?.text ?? null };
+  };
+  // As the dev-scene loop above: until the handover has run and nothing
+  // runs (lines skipped), 90 s at most.
+  const w0 = performance.now();
+  let skipped = 0;
+  while (e.busy || e.dialogMode || !e.clickMayAct || selfStarting()) {
+    if (performance.now() - w0 > 90000) return { err: `the handover never ended (busy ${e.busy}, dialog ${e.dialogMode}, c2Started ${!!e.state.getFlag('c2Started')})` };
+    if (e.busy && !e.interruptible && performance.now() - skipped > 150) {
+      skipped = performance.now();
+      e.events.emit('skipLine');
+    }
+    await raf();
+  }
+  e.setTextSpeed(0);
+  const busyBefore = e.busy;
+  void e.runScript(async (ctx) => { await ctx.animate('player', 'phone', { talk: 'phonetalk' }); await ctx.playerSay('Hello?'); await ctx.animate('player', null); }, '');
+  if (!e.busy) return { err: `the call was refused (engine busy before it: ${busyBefore})` };
+  await gameWait(200);
+  const talking = kitAnim();
+  await gameWait(e.lineTime('Hello?', null, 1) + 400);
+  return { busyBefore, talking, said: kitAnim() };
+}, SELF_STARTING);
+await page.screenshot({ path: `${SHOT}/english-phone-said.png` });
+if (phone.err) check('on the phone, Kit talks while she says her line', false, phone.err);
+const onPhoneTalking = phone.talking ?? {}, onPhoneSaid = phone.said ?? {};
+const kitAnim = () => ev(() => {
+  const a = window.__engine.roomScene.actors.get(window.__engine.state.activeChar);
+  return { anim: a.sprite.anims.currentAnim?.key ?? null, text: a.speech?.text ?? null };
+});
+if (!phone.err) check('on the phone, Kit talks while she says her line', /-phonetalk-/.test(onPhoneTalking.anim) && onPhoneTalking.text === 'Hello?', JSON.stringify(onPhoneTalking));
+check('… and listens once it is said, while the line waits for a click', /-phone-/.test(onPhoneSaid.anim) && onPhoneSaid.text === 'Hello?', JSON.stringify(onPhoneSaid));
+await ev(() => window.__engine.events.emit('skipLine'));
+await settleAll();
+check('… and is back to normal posing after the call', !/-phone/.test((await kitAnim()).anim));
+await ev(() => window.__engine.setTextSpeed(0.35));
 
 // --- the whole chapter, with German help on ----------------------------------
 // A NEW game from the title screen, played to "TO BE CONTINUED…" through the
@@ -467,14 +611,51 @@ const takeInHand = async (verbId, id) => {
   }
   throw new Error(`could not take ${id} in hand (${verbId})`);
 };
+/** Why spot(id) finds no point: the hotspot missing or hidden, or what the
+ *  room's hit test finds over it instead (and where the characters are). */
+const whyNoSpot = (id) => ev((id) => {
+  const e = window.__engine, rs = e.roomScene;
+  const hs = rs.roomDef.hotspots.find((h) => h.id === id);
+  if (!hs) return 'not in this room';
+  if (hs.visible && !hs.visible(e.state)) return 'hidden (its visible() is false)';
+  let box;
+  if (hs.actor) {
+    const a = rs.actors.get(hs.actor);
+    if (!a) return `its actor ${hs.actor} isn't here`;
+    const b = a.sprite.getBounds();
+    box = { x: b.x, y: b.y, w: b.width, h: b.height };
+  } else if (hs.rect) box = hs.rect;
+  else if (hs.polygon) {
+    const xs = hs.polygon.map((p) => p.x), ys = hs.polygon.map((p) => p.y);
+    box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  } else return 'it has no shape';
+  const hits = {};
+  for (let y = box.y + 1; y < box.y + box.h; y += 3) {
+    for (let x = box.x + 1; x < box.x + box.w; x += 3) {
+      const k = rs.hotspotAt({ x, y })?.id ?? 'nothing';
+      hits[k] = (hits[k] ?? 0) + 1;
+    }
+  }
+  const actors = [...rs.actors.values()].filter((a) => a.sprite.visible && a.x > -100).map((a) => `${a.def.id}@${Math.round(a.x)},${Math.round(a.y)}`);
+  return `the hit test over its box finds ${JSON.stringify(hits)}; characters: ${actors.join(' ')}`;
+}, id);
+/** spot(id), waiting up to 5 s for it (and, with `onScreen`, for it on
+ *  screen): a character skating past can stand in front of a small hotspot
+ *  for a moment — longer when a scene stops her there (Grandma's loop past
+ *  the oven's slit after the kitchen's intro). */
+const spotSoon = async (id, onScreen = false) => {
+  let p = null;
+  await until(async () => { p = await spot(id); return !!p && (!onScreen || p.onScreen); }, 5000, 150);
+  return p;
+};
 /** A verb, an item in hand or nothing, then a click on a hotspot. */
 const onHotspot = async (id, before, label) => {
-  const p0 = await spot(id);
-  if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label})`);
+  const p0 = await spotSoon(id);
+  if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label}): ${await whyNoSpot(id)}`);
   if (!p0.onScreen) await bringOnScreen(p0.x);
   await clickRoom(async () => {
-    const p = await spot(id);
-    if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label})`);
+    const p = await spotSoon(id, true);
+    if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label}): ${p ? `its best point is at ${Math.round(p.x)},${Math.round(p.y)}` : await whyNoSpot(id)}`);
     return p;
   }, label, before);
 };
@@ -532,6 +713,7 @@ const pick = async (text) => {
   await ev(() => window.__engine.uiScene.choiceContainer.list.forEach((o) => (o.__picked = true)));
   const gone = () => ev(() => !window.__engine.choicesShowing || !window.__engine.uiScene.choiceContainer.list.some((o) => o.__picked && o.visible));
   for (let k = 0; k < 3 && !(await gone()); k++) {
+    await untilClickMayAct(page); // (choices take no click in their first 0.3 s)
     await click(c.x, c.y);
     await until(gone, 2500, 100);
   }

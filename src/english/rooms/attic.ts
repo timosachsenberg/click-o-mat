@@ -2,7 +2,7 @@ import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import * as A from '../art/attic';
-import { AWAY, EASY, c2Hooks, easy, finaleItems, placeWanda, sevenSay, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { AWAY, EASY, c2Hooks, dropTurn, easy, finaleItems, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { C2_CANAL, C2_HOUSE, C2_LIT, I2, IEND, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
@@ -29,8 +29,10 @@ import type { RoomModule } from '../module';
  *   (`capsuleTraded`).
  *
  * In the evening (`peanutSmall`) the room is blue, Wanda has gone home, and
- * an ambient starts the sting (`sting`, spec §6.3) that ends the chapter
- * (`chapter2Done`: the singing plant in the drip bucket).
+ * an ambient shows the "That evening…" card (`eveningCard`); after the
+ * player's turn (c2.ts `giveTurn`) another starts the sting (`sting`, spec
+ * §6.3) that ends the chapter (`chapter2Done`: the singing plant in the drip
+ * bucket).
  *
  * Durable state is flags only (spec §4.5); the module variables below are
  * staging. Lines spoken by Wanda go through `wanda()`, which is silent in the
@@ -51,10 +53,25 @@ const SOCKET_SPOT = P(326, 390);
 const MICE_SPOT = P(1240, 404);
 const TREE_SPOT = P(1157, 380);
 const TRUNK_SPOT = P(1060, 390);
+/** Where Kit and Wanda step forward to on the first entry, while the camera
+ *  looks into the dark half (it then shows x 480–1440): into the picture,
+ *  Kit on the left, Wanda apart on her right, so each line sits over its
+ *  speaker. Short of the dark (x 790). */
+const KIT_PEEK = P(560, 412);
+const WANDA_PEEK = P(690, 400);
+/** Where Kit steps to when the lights come on, while the camera shows the
+ *  mice: into the same picture. */
+const KIT_LIT_LOOK = P(620, 410);
 /** Where the voices of the room stand: their lines start 120 px above. */
 const MICE_VOICE = P(1350, 300);
 const SPROUT_VOICE = P(794, 330);
-const DAD_VOICE = P(300, 420);
+/** Dad, downstairs: low by the floor, left of the hatch (Kit stands right
+ *  of it), so his lines don't read as Kit's: in the sting (camera centred
+ *  on STING_VIEW) the line sits at the hatch's height, clear of Kit. */
+const DAD_VOICE = P(140, 520);
+/** The camera (centre x) on the bucket and sprout in the sting, with the
+ *  hatch, where Dad's voice comes up, still in view at the left. */
+const STING_VIEW = 520;
 const CUCKOO_VOICE = P(44, 214);
 
 // ---- lines used more than once ------------------------------------------------------------
@@ -69,17 +86,21 @@ const SMALL_ALREADY = t("No! They're small already!", 'Nein! Die sind schon klei
 const FOR_LIGHT = t("They're for the light!", 'Die sind fürs Licht!');
 const TRUNK_LINES = [
   t('A box! Grandpa\'s travel box! India, Egypt, Peru… the Moon?!', 'Eine Kiste! Opas Reisekiste! Indien, Ägypten, Peru … der Mond?!'),
-  t('And a label: "My number? How old am I? – Grandpa".', 'Und ein Zettel: „Meine Zahl? Wie alt bin ich? – Opa“.'),
+  t('And a label: "My number? How old am I? – Grandpa".', 'Und ein Schild: „Meine Zahl? Wie alt bin ich? – Opa“.'),
 ];
 const TIN_LINES = [
   t('A sun hat, a snow globe and a book: "GERMAN FOR GRANDPAS. Page seven: Hallo!" … And a tin.', 'Ein Sonnenhut, eine Schneekugel und ein Buch: „DEUTSCH FÜR OPAS. Seite sieben: Hallo!“ … Und eine Dose.'),
   t('"CAPSULES. DON\'T TOUCH! PASSWORD: the daughter of my son."', '„KAPSELN. NICHT ANFASSEN! PASSWORT: die Tochter meines Sohnes.“'),
 ];
 const MORE_WORDS = t('More words, Kit!', 'Mehr Wörter, Kit!');
-const CARD = t(
-  `The SMALL-AGAIN capsule! Grandpa's card: "1. Take your pet's favourite food. 2. Put the capsule in it. 3. Give it to your pet. 4. Wait. 5. DON'T add water!"`,
-  'Die WIEDER-KLEIN-Kapsel! Opas Karte: „1. Nimm das Lieblingsessen deines Tiers. 2. Steck die Kapsel hinein. 3. Gib es deinem Tier. 4. Warte. 5. Gib KEIN Wasser dazu!“'
-);
+/** Grandpa's card, in two lines (one block of five steps was too much to read at once). */
+const CARD = [
+  t(
+    `The SMALL-AGAIN capsule! Grandpa's card: "1. Take your pet's favourite food. 2. Put the capsule in it."`,
+    'Die WIEDER-KLEIN-Kapsel! Opas Karte: „1. Nimm das Lieblingsessen deines Tiers. 2. Steck die Kapsel hinein.“'
+  ),
+  t(`"3. Give it to your pet. 4. Wait. 5. DON'T add water!"`, '„3. Gib es deinem Tier. 4. Warte. 5. Gib KEIN Wasser dazu!“'),
+];
 
 // ---- small helpers --------------------------------------------------------------------------
 
@@ -146,18 +167,32 @@ async function blink(ctx: ScriptContext, ids: number[], opts = {}): Promise<void
 async function firstEntry(ctx: ScriptContext): Promise<void> {
   await kit(ctx, t("Wow. Grandpa's old attic!", 'Wow. Opas alter Dachboden!'));
   await wanda(ctx, t("It's very dark over there.", 'Da drüben ist es sehr dunkel.'));
+  // The camera looks into the dark, and Kit and Wanda step forward with it,
+  // into the picture (its left edge is then at x 480): Kit's EEK sits over
+  // Kit, and Wanda's greeting (she likes mice) over Wanda.
+  const w = ctx.actor('wanda');
+  const home = { x: w.x, y: w.y };
+  const forward = Promise.all([ctx.walkTo('player', KIT_PEEK.x, KIT_PEEK.y), ctx.walkTo('wanda', WANDA_PEEK.x, WANDA_PEEK.y)]);
   await ctx.panCamera(960, undefined, 1400);
   await ctx.wait(300);
   const door = layer(ctx, 'doorglow');
   await Promise.all([blink(ctx, [0, 2]), ctx.tween(door, { alpha: 1 }, 300)]);
   await ctx.wait(250);
   await blink(ctx, [5]);
+  await forward;
+  ctx.face('player', 'right');
+  ctx.face('wanda', 'right');
   await kit(ctx, EEK);
   await wanda(ctx, t('Mice! Hello, mice!', 'Mäuse! Hallo, Mäuse!'));
   await mice(ctx, SQUEAK);
   await ctx.tween(door, { alpha: 0.75 }, 300);
+  // Back to Kit while Wanda goes back to her spot (Kit stays at the edge of
+  // the dark).
+  const back = ctx.walkTo('wanda', home.x, home.y);
   await ctx.followPlayer(1200);
   await kit(ctx, t("Mice. Phew. But I can't see the floor over there. Not in the dark!", 'Mäuse. Puh. Aber da drüben sehe ich den Boden nicht. Nicht im Dunkeln!'));
+  await back;
+  ctx.face('wanda', ctx.player.x < home.x ? 'left' : 'right');
   await easy(ctx, EASY.A1_LIGHTS);
 }
 
@@ -256,7 +291,7 @@ async function untangle(ctx: ScriptContext): Promise<void> {
   await Promise.all([loops(), ctx.say('mouse', t('Squeak! Squeak! Squeak!', 'Piep! Piep! Piep!'))]);
   await ctx.tween(knot, { alpha: 0 }, 400);
   await mouseUp(ctx);
-  await ctx.say('wanda', t('Mice are good at knots!', 'Mäuse können gut Knoten!'));
+  await ctx.say('wanda', t('Mice are good at knots!', 'Mäuse können super Knoten lösen!'));
   ctx.removeItem('fairylights');
   ctx.addItem('longlights');
   ctx.setFlag('lightsUntangled');
@@ -291,9 +326,14 @@ async function lightsOnScene(ctx: ScriptContext): Promise<void> {
   glow.setAlpha(0);
   await ctx.repaint();
   await Promise.all([ctx.tween(fl, { alpha: 1 }, 400), ctx.tween(glow, { alpha: 0.18 }, 600)]);
-  // Wanda walks to her lit spot while the camera shows the mice.
+  // Wanda walks to her lit spot while the camera shows the mice, and Kit
+  // steps into that picture (its left edge is then at x 480), so her line
+  // sits over her.
   const walk = ctx.walkTo('wanda', 884, 404);
+  const look = ctx.walkTo('player', KIT_LIT_LOOK.x, KIT_LIT_LOOK.y);
   await ctx.panCamera(960, undefined, 1400);
+  await look;
+  ctx.face('player', 'right');
   await kit(ctx, t('Light! … And look: mice! Lots of mice!', 'Licht! … Und schau: Mäuse! Viele Mäuse!'));
   await walk;
   ctx.face('wanda', 'right');
@@ -488,7 +528,7 @@ async function kickAway(ctx: ScriptContext): Promise<void> {
   ctx.sfx('step');
   await ctx.tween(o, { x: A.MICE_BOX.x + 30 }, 180);
   await ctx.tween(o, { x: A.MICE_BOX.x }, 320);
-  await wanda(ctx, t("She says: It's OUR ball!", 'Sie sagt: Das ist UNSER Ball!'));
+  await wanda(ctx, t(`She says: "It's OUR ball!"`, 'Sie sagt: „Das ist UNSER Ball!“'));
   await easy(ctx, EASY.A4);
 }
 
@@ -516,7 +556,7 @@ async function trade(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   await kit(ctx, t('The SMALL-AGAIN capsule! Got it!', 'Die WIEDER-KLEIN-Kapsel! Hab sie!'));
   await wanda(ctx, t('A fair trade!', 'Ein fairer Tausch!'));
-  await kit(ctx, CARD);
+  for (const line of CARD) await kit(ctx, line);
   await kit(ctx, t('Now: to the canal!', 'Jetzt: zum Kanal!'));
 }
 
@@ -550,10 +590,31 @@ async function rockHorse(ctx: ScriptContext): Promise<void> {
 
 // ---- the sting (spec §6.3) ----------------------------------------------------------------
 
-async function sting(ctx: ScriptContext): Promise<void> {
+/** The turn between the "That evening…" card and the sting. */
+const STING_TURN = 'sting';
+/** The card has been shown this visit (staging, reset in `onEnter`). */
+let eveningShown = false;
+
+/** "That evening…": the first moment of the evening, started by an attic
+ *  ambient right after the towpath finale (spec §6.1). Then the player has a
+ *  turn in the evening attic before the sting: the finale, the card and the
+ *  sting in one piece would run over two minutes without a click at the
+ *  learners' reading pace (spec §9.7.8). */
+async function eveningCard(ctx: ScriptContext): Promise<void> {
+  eveningShown = true;
   await ctx.showTitle(t('That evening…', 'Am Abend …'), 2000);
   finaleItems(ctx);
-  ctx.place('player', HATCH_SPOT.x, HATCH_SPOT.y, 'right');
+  giveTurn(ctx, STING_TURN);
+}
+
+/** The sting (spec §6.3), after the player's turn: Kit goes back to the
+ *  hatch (she has been looking round the evening attic, or has just walked
+ *  there) and says good night, then one of Grandpa's capsules rolls into the
+ *  drip bucket. */
+async function sting(ctx: ScriptContext): Promise<void> {
+  finaleItems(ctx);
+  if (Math.hypot(ctx.player.x - HATCH_SPOT.x, ctx.player.y - HATCH_SPOT.y) > 4) await ctx.walkTo('player', HATCH_SPOT.x, HATCH_SPOT.y);
+  ctx.face('player', 'right');
   ctx.place('peanutonkit', HATCH_SPOT.x, HATCH_SPOT.y + 1, 'right');
   await kit(ctx, t('What a day! Good night, attic!', 'Was für ein Tag! Gute Nacht, Dachboden!'));
   await ctx.say('peanutonkit', TOOT);
@@ -582,12 +643,17 @@ async function sting(ctx: ScriptContext): Promise<void> {
   await ctx.tween(c, { y: 352, ease: 'Bounce.easeOut' }, 500);
   await Promise.all([
     ctx.tween(c, { x: 812, y: 356, angle: -720 }, 1800),
-    ctx.panCamera(600, undefined, 1800),
+    ctx.panCamera(STING_VIEW, undefined, 1800),
   ]);
   await ctx.tween(c, { x: A.AT.bucket.x, y: A.AT.bucket.top - 18, angle: -800, ease: 'Quad.easeOut' }, 220);
   await ctx.tween(c, { y: A.AT.bucket.top + 6, alpha: 0, ease: 'Quad.easeIn' }, 220);
   c.setOrigin(0).setAngle(0);
   await kit(ctx, t('… Plop?', '… Plopp?'));
+  // The sprout's art is the grown plant (the evening attic keeps it); until
+  // the drop it shows smaller, scaled from its bottom.
+  const sp = layer(ctx, 'sprout');
+  const spBottom = P(A.SPROUT_BOX.x + A.SPROUT_BOX.w / 2, A.SPROUT_BOX.y + A.SPROUT_BOX.h);
+  sp.setOrigin(0.5, 1).setPosition(spBottom.x, spBottom.y).setScale(1, 1 / A.SPROUT_GROW);
   ctx.setFlag('chapter2Done');
   await ctx.repaint();
   await ctx.say('sprout', t('La la LAAAA!', 'La la LAAAA!'));
@@ -600,9 +666,9 @@ async function sting(ctx: ScriptContext): Promise<void> {
   d.setPosition(A.AT.drip.x - A.DROP_SIZE.w / 2, A.AT.drip.y).setAlpha(1);
   await ctx.tween(d, { y: A.AT.drip.to - A.DROP_SIZE.h, ease: 'Quad.easeIn' }, 520);
   d.setAlpha(0);
-  const sp = layer(ctx, 'sprout');
-  sp.setOrigin(0.5, 1).setPosition(A.SPROUT_BOX.x + A.SPROUT_BOX.w / 2, A.SPROUT_BOX.y + A.SPROUT_BOX.h);
-  await ctx.tween(sp, { scaleY: 1.15, ease: 'Back.easeOut' }, 600);
+  await ctx.tween(sp, { scaleY: 1, ease: 'Back.easeOut' }, 600);
+  // Back to the layer's own place: the grown plant is its durable art.
+  sp.setOrigin(0).setScale(1).setPosition(A.SPROUT_BOX.x, A.SPROUT_BOX.y);
   ctx.sfx('win');
   await ctx.showTitle(t('TO BE CONTINUED…', 'FORTSETZUNG FOLGT …'), END_CARD_MS);
   ctx.place('peanutonkit', AWAY.x, AWAY.y);
@@ -785,7 +851,7 @@ const HOTSPOTS: HotspotDef[] = [
   spot('bucket', t('bucket', 'Eimer'), [766, 324, 52, 50], P(780, 380), 'up', {
     on: {
       lookat: t('An old bucket. Drip… drip… The roof is old.', 'Ein alter Eimer. Tropf … tropf … Das Dach ist alt.'),
-      pickup: t('A bucket of water? Near an elephant? Never again!', 'Ein Eimer Wasser? In der Nähe eines Elefanten? Nie wieder!'),
+      pickup: t('A bucket of water? Near an elephant? Never again!', 'Ein Eimer Wasser? Neben einem Elefanten? Nie wieder!'),
     },
     onItem: { use: { smallagain: NO_WATER, peanutcapsule: NO_WATER } },
   }),
@@ -973,7 +1039,7 @@ const HOTSPOTS: HotspotDef[] = [
       },
     },
   }),
-  spot('sprout', t('singing plant', 'singende Pflanze'), [762, 250, 60, 124], P(780, 380), 'up', {
+  spot('sprout', t('singing plant', 'singende Pflanze'), [762, 232, 60, 142], P(780, 380), 'up', {
     visible: (s) => on(s, 'chapter2Done'),
     on: {
       lookat: t('A singing plant. In our attic!', 'Eine singende Pflanze. Auf unserem Dachboden!'),
@@ -994,6 +1060,10 @@ function box(id: string, name: string, r: [number, number, number, number], walk
 
 async function leave(ctx: ScriptContext): Promise<void> {
   if (on(ctx.state, 'chapter2Done')) return kit(ctx, t("That's chapter three. Not now!", 'Das ist Kapitel drei. Nicht jetzt!'));
+  // The evening before the sting: not down yet. The click is the player's
+  // turn (c2.ts counts it, also where Kit already stands at the hatch and it
+  // is over at once), and the sting follows.
+  if (evening(ctx.state)) return;
   // Down she goes: the reverse of the rise-in.
   const p = ctx.player.sprite;
   await ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500);
@@ -1008,7 +1078,7 @@ async function pullBulb(ctx: ScriptContext): Promise<void> {
 
 async function openDadBox(ctx: ScriptContext): Promise<void> {
   if (on(ctx.state, 'dadBoxSeen')) return kit(ctx, t('No. Once is enough.', 'Nein. Einmal reicht.'));
-  await kit(ctx, t("It says: Don't open. … OK. Just a little bit.", 'Da steht: Nicht öffnen. … Na gut. Nur ein bisschen.'));
+  await kit(ctx, t(`It says: "DON'T OPEN!" … OK. Just a little bit.`, 'Da steht: „NICHT ÖFFNEN!“ … Na gut. Nur ein bisschen.'));
   await reach(ctx);
   ctx.setFlag('dadBoxSeen');
   await kit(ctx, t(`Gold trousers! And a photo: Dad, sixteen, with a guitar and a helmet with horns. "THE SINGING VIKINGS"!`, 'Eine goldene Hose! Und ein Foto: Papa, sechzehn, mit Gitarre und einem Helm mit Hörnern. „DIE SINGENDEN WIKINGER“!'));
@@ -1085,14 +1155,6 @@ const album: DialogDef = {
           },
         },
         {
-          text: t('This is my mum. And her bus!', 'Das ist meine Mama. Mit ihrem Bus!'),
-          script: async (ctx) => ctx.say('wanda', t('Beep beep!', 'Hup hup!')),
-        },
-        {
-          text: t('This is my grandma. Number one!', 'Das ist meine Oma. Nummer eins!'),
-          script: async (ctx) => ctx.say('wanda', t('On skates! Of course.', 'Auf Rollschuhen! Na klar.')),
-        },
-        {
           text: t('This is my grandpa. And his birthday cake!', 'Das ist mein Opa. Mit seiner Geburtstagstorte!'),
           script: async (ctx) => {
             await ctx.say('wanda', t('Look at the candles: an eight and a zero!', 'Schau dir die Kerzen an: eine Acht und eine Null!'));
@@ -1100,6 +1162,14 @@ const album: DialogDef = {
             ctx.setFlag('knowsAge');
             if (on(ctx.state, 'trunkFound') && !on(ctx.state, 'trunkOpen')) await kit(ctx, t('The number for his box!', 'Die Zahl für seine Kiste!'));
           },
+        },
+        {
+          text: t('This is my mum. And her bus!', 'Das ist meine Mama. Mit ihrem Bus!'),
+          script: async (ctx) => ctx.say('wanda', t('Beep beep!', 'Hup hup!')),
+        },
+        {
+          text: t('This is my grandma. Number one!', 'Das ist meine Oma. Nummer eins!'),
+          script: async (ctx) => ctx.say('wanda', t('On skates! Of course.', 'Auf Rollschuhen! Na klar.')),
         },
         { text: t('Close the album.', 'Album zumachen.'), say: false, end: true },
       ],
@@ -1116,8 +1186,6 @@ const lock: DialogDef = {
     root: {
       choices: [
         { text: t('Eight.', 'Acht.'), script: kitReply(t("Click… no. Grandpa isn't eight!", 'Klick … nein. Opa ist doch nicht acht!')) },
-        { text: t('Eighteen.', 'Achtzehn.'), script: kitReply(t("Click… no. He FEELS eighteen. But he isn't!", 'Klick … nein. Er FÜHLT sich wie achtzehn. Aber er ist es nicht!')) },
-        { text: t('Seventy-eight.', 'Achtundsiebzig.'), script: kitReply(t("No. That's Grandma's age! … Don't tell her I know.", 'Nein. Das ist Omas Alter! … Verrat ihr nicht, dass ich das weiß.')) },
         {
           text: t('Eighty.', 'Achtzig.'),
           end: true,
@@ -1129,6 +1197,8 @@ const lock: DialogDef = {
             for (const line of TIN_LINES) await kit(ctx, line);
           },
         },
+        { text: t('Eighteen.', 'Achtzehn.'), script: kitReply(t("Click… no. He FEELS eighteen. But he isn't!", 'Klick … nein. Er FÜHLT sich wie achtzehn. Aber er ist es nicht!')) },
+        { text: t('Seventy-eight.', 'Achtundsiebzig.'), script: kitReply(t("No. That's Grandma's age! … Don't tell her I know.", 'Nein. Das ist Omas Alter! … Verrat ihr nicht, dass ich das weiß.')) },
         { text: LATER, end: true },
       ],
     },
@@ -1141,9 +1211,7 @@ const tinlock: DialogDef = {
   nodes: {
     root: {
       choices: [
-        { text: t('D-A-D.', 'D-A-D. (Papa)'), script: kitReply(t("Click… no. Dad is Grandpa's son. Not his daughter!", 'Klick … nein. Papa ist Opas Sohn. Nicht seine Tochter!')) },
         { text: t('M-U-M.', 'M-U-M. (Mama)'), script: kitReply(t("Click… no. Mum isn't the daughter of Grandpa's son.", 'Klick … nein. Mama ist nicht die Tochter von Opas Sohn.')) },
-        { text: t('Z-O-O.', 'Z-O-O. (Zoo)'), script: kitReply(t("Click… no. A zoo isn't a daughter!", 'Klick … nein. Ein Zoo ist keine Tochter!')) },
         {
           text: t('K-I-T.', 'K-I-T. (Kit)'),
           end: true,
@@ -1156,6 +1224,8 @@ const tinlock: DialogDef = {
             tinOpened = true;
           },
         },
+        { text: t('D-A-D.', 'D-A-D. (Papa)'), script: kitReply(t("Click… no. Dad is Grandpa's son. Not his daughter!", 'Klick … nein. Papa ist Opas Sohn. Nicht seine Tochter!')) },
+        { text: t('Z-O-O.', 'Z-O-O. (Zoo)'), script: kitReply(t("Click… no. A zoo isn't a daughter!", 'Klick … nein. Ein Zoo ist keine Tochter!')) },
         { text: LATER, end: true },
       ],
     },
@@ -1173,9 +1243,9 @@ const fetchDialog: DialogDef = {
     root: {
       choices: [
         { text: t('Can you bring the yellow thing, please?', 'Kannst du bitte das gelbe Ding holen?'), end: true, script: pick('duck') },
+        { text: t('Can you bring the small, round, gold thing, please?', 'Kannst du bitte das kleine, runde, goldene Ding holen?'), end: true, script: pick('ball') },
         { text: t('Can you bring the round thing, please?', 'Kannst du bitte das runde Ding holen?'), end: true, script: pick('glasses') },
         { text: t('Can you bring the gold thing, please?', 'Kannst du bitte das goldene Ding holen?'), end: true, script: pick('paper') },
-        { text: t('Can you bring the small, round, gold thing, please?', 'Kannst du bitte das kleine, runde, goldene Ding holen?'), end: true, script: pick('ball') },
         { text: LATER, end: true },
       ],
     },
@@ -1200,7 +1270,7 @@ const miceDialog: DialogDef = {
           if: (s) => !on(s, 'capsuleTraded'),
           script: async (ctx) => {
             await mice(ctx, t('Squeak squeak!', 'Piep piep!'));
-            await wanda(ctx, t("They say: You're too big. Sorry!", 'Sie sagen: Du bist zu groß. Tut uns leid!'));
+            await wanda(ctx, t(`They say: "You're too big. Sorry!"`, 'Sie sagen: „Du bist zu groß. Tut uns leid!“'));
             await kit(ctx, t('Too big? Me? Today EVERYBODY is too big!', 'Zu groß? Ich? Heute ist JEDER zu groß!'));
           },
         },
@@ -1209,7 +1279,7 @@ const miceDialog: DialogDef = {
           if: (s) => on(s, 'trayOpen') && !on(s, 'capsuleTraded'),
           script: async (ctx) => {
             await mice(ctx, t('Squeak squeak!', 'Piep piep!'));
-            await wanda(ctx, t("They say: No. It's our only ball.", 'Sie sagen: Nein. Das ist unser einziger Ball.'));
+            await wanda(ctx, t(`They say: "No. It's our only ball."`, 'Sie sagen: „Nein. Das ist unser einziger Ball.“'));
             await kit(ctx, t('Their only ball… They need a new ball!', 'Ihr einziger Ball … Sie brauchen einen neuen Ball!'));
             await easy(ctx, EASY.A4);
           },
@@ -1286,8 +1356,12 @@ const room: RoomDef = {
       },
     },
   ],
+  onExit: async () => dropTurn(),
   async onEnter(ctx) {
+    // Turns aren't saved: the evening's comes again after its card.
+    dropTurn();
     darkSaid = false;
+    eveningShown = false;
     tinOpened = false;
     fetchPick = null;
     // Staging pivots: the horse rocks on its rockers, the eyes blink round
@@ -1307,7 +1381,7 @@ const room: RoomDef = {
       await ctx.tween(p, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 600);
       p.setAlpha(1);
     }
-    if (evening(ctx.state)) return; // the sting starter takes over (or just the evening room)
+    if (evening(ctx.state)) return; // the card and the sting starters take over (or just the evening room)
     await ctx.once('c2Attic', firstEntry);
   },
   ambients: [
@@ -1374,10 +1448,16 @@ const room: RoomDef = {
       },
     },
     {
-      // The sting starter (spec §6.1): its own cutscene, after the finale's.
+      // The evening's starters (spec §6.1), each a cutscene of its own: the
+      // card right after the finale's, the sting after the player's turn.
       every: [200, 200],
       run: async (ctx) => {
-        if (!ctx.busy && on(ctx.state, 'peanutSmall') && !on(ctx.state, 'chapter2Done')) await ctx.cutscene((c) => sting(c));
+        if (!on(ctx.state, 'peanutSmall') || on(ctx.state, 'chapter2Done')) return;
+        if (!eveningShown) {
+          if (!ctx.busy) await ctx.cutscene((c) => eveningCard(c));
+        } else if (turnTaken(ctx, STING_TURN)) {
+          await ctx.cutscene((c) => sting(c));
+        }
       },
     },
   ],
@@ -1435,7 +1515,7 @@ const ITEMS: Record<string, ItemDef> = {
     name: t('SMALL-AGAIN capsule', 'WIEDER-KLEIN-Kapsel'),
     icon: 'icon-smallagain',
     lookAt: async (ctx) => {
-      await kit(ctx, CARD);
+      for (const line of CARD) await kit(ctx, line);
       await easy(ctx, EASY.C);
     },
     use: t("Me? I'm small already!", 'Ich? Ich bin schon klein!'),

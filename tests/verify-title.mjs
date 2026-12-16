@@ -19,8 +19,13 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 check('title screen gates the game (no room loaded)', (await page.evaluate(() => window.__engine.state.currentRoom)) === '');
 await page.screenshot({ path: `${SHOT}/title-01.png` });
 
-// Click to start.
+// Click to start — and keep clicking while the first room loads: such a
+// click must not reach a room that isn't there yet (no page error below).
 await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+for (let i = 0; i < 40; i++) {
+  await page.waitForTimeout(25);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
 await page.waitForTimeout(1500);
 check('click starts the game (lab loaded)', (await page.evaluate(() => window.__engine.state.currentRoom)) === 'lab');
 const au = await page.evaluate(() => window.__audio.debug());
