@@ -1,5 +1,6 @@
 import { engine } from '../engine/Engine';
 import type { ActorDef } from '../engine/types';
+import { DAD_HEADROOM } from './art/cast/dad';
 import { KIT_BASE_SCALE } from './art/cast/kit';
 import { MOUSE_ROOM } from './art/cast/wanda';
 import { t } from './lang';
@@ -220,6 +221,10 @@ export const ACTORS: Record<string, ActorDef> = {
     stance(s) {
       if (!s.getFlag('c3DadReady') || s.getFlag('c3DadWatered')) return undefined;
       return engine.roomScene?.anims.exists(`${ACTORS.dad.textureSet}-${DAD_SHY}-front`) ? DAD_SHY : undefined;
+    },
+    /** His lines start just above the shower cap, or the horns. */
+    get headroom() {
+      return DAD_HEADROOM[this.textureSet as string] ?? 0;
     },
     baseScale: 1.0,
   },
