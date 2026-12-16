@@ -849,7 +849,7 @@ function maneFront(b: number, id: string): string {
   if (b > 0) {
     // Blown back: locks stream out at both sides.
     for (const sg of [-1, 1]) {
-      for (const [y, len] of [[-22, 9], [-8, 11], [6, 10], [18, 7]] as Pt[]) s += strand([sg * (rx - 4), cy + y], [sg * (rx + len * b), cy + y - 5 * b], 4.2);
+      for (const [y, len] of [[-22, 5], [-8, 7], [6, 6], [18, 4]] as Pt[]) s += strand([sg * (rx - 4), cy + y], [sg * (rx + len * b), cy + y - 5 * b], 4.2);
     }
   }
   return s + maneMass(curlyCloud(0, cy, rx, ry, 22, 5), id, 0, cy, rx, ry, 26, 0);
@@ -893,7 +893,7 @@ function headBackHair(h: Hair, id: string): string {
   const rx = 30 + b * 6;
   const ry = 37 - b * 4;
   const cy = -11 - b;
-  if (b > 0) for (const sg of [-1, 1]) for (const [y, len] of [[-20, 9], [-6, 11], [8, 10]] as Pt[]) s.push(strand([sg * (rx - 4), cy + y], [sg * (rx + len * b), cy + y - 5 * b], 4.2));
+  if (b > 0) for (const sg of [-1, 1]) for (const [y, len] of [[-20, 5], [-6, 7], [8, 6]] as Pt[]) s.push(strand([sg * (rx - 4), cy + y], [sg * (rx + len * b), cy + y - 5 * b], 4.2));
   s.push(maneMass(curlyCloud(0, cy, rx, ry, 24, 9), id, 0, cy, rx, ry, 30, 1.3));
   return s.join('');
 }
@@ -905,7 +905,7 @@ function maneSide(b: number, id: string): string {
   const ry = 36 - b * 7;
   const cy = -12 + b * 2;
   let s = '';
-  if (b > 0) for (const [y, len] of [[-20, 6], [-8, 8], [4, 7], [14, 5]] as Pt[]) s += strand([cx - rx + 6, cy + y], [cx - rx - len * b, cy + y - 3 * b], 4.2);
+  if (b > 0) for (const [y, len] of [[-20, 3], [-8, 5], [4, 4], [14, 2]] as Pt[]) s += strand([cx - rx + 6, cy + y], [cx - rx - len * b, cy + y - 3 * b], 4.2);
   return s + maneMass(curlyCloud(cx, cy, rx, ry, 20, 3), id, cx, cy, rx, ry, 24, 0.7);
 }
 
@@ -990,7 +990,7 @@ function shoutPose(view: View, f: number): BPose {
   const sy = hip[1] - TORSO;
   const hands: [Pt, Pt] = view === 'side'
     ? [[hip[0] + 21 + f * 2, sy - 15 - f * 5], [hip[0] + 30, sy - 7 - f * 6]]
-    : [[hip[0] - 40, sy - 12 - f * 6], [hip[0] + 40, sy - 14 - f * 6]];
+    : [[hip[0] - 36, sy - 12 - f * 6], [hip[0] + 36, sy - 14 - f * 6]];
   return { hip, legs, breath: 1.6 + f * 0.4, hands, open: [true, true], mouth: 'shout', blink: false, tilt: view === 'side' ? -10 - f * 4 : f ? -3 : 3, headDy: -2.4 - f, roll: 0 };
 }
 

@@ -23,27 +23,39 @@ import { OUT, P, clipped, dirOf, far, idsFor, ik, limb, r1, seg, shaded, toward,
  *    microphone and the slippers.
  *
  * Poses (front and side; the back view is real for idle and walk, and the
- * other poses turn the same body round): `idle` (2, breathing), `walk` (4),
- * `talk` (2), `sing` (2: chin up, eyes shut, the microphone up, the free arm
- * out wide), `achoo` (2: the big breath with the head back, then forward
- * into a sneeze cloud; the helmet jumps up 6 px — at 2 fps a 1000 ms
- * `animate` plays breath, then sneeze), `shy` (2: stage fright — knees
- * knocking, hunched, the microphone clutched to his chest; the actor's
- * `stance` getter picks it while `c3DadReady && !c3DadWatered`) and
- * `shytalk` (2: the same, talking: `animate('dad', 'shy', { talk: 'shytalk' })`
- * keeps him shaking while he speaks). Both sets have every pose.
+ * other poses turn the same body round). Both sets: `idle` (2, breathing),
+ * `walk` (4), `talk` (2), `sing` (2: chin up, eyes shut, the microphone up
+ * beside his chin, the free arm out wide), `achoo` (2: the big breath with
+ * the head back, then forward into a sneeze cloud in front of his nose; the
+ * helmet jumps up 6 px — at 2 fps a 1000 ms `animate` plays breath, then
+ * sneeze).
+ *  - `dad` only: `trousers` (2), `trouserstalk` (2) and `trouserswalk` (4):
+ *    his ripped gold trousers held up in front of him by their
+ *    waistband (§6.8 RRRIP row 9: `animate('dad', 'trouserswalk')` while he comes
+ *    down, then `animate('dad', 'trousers', { talk: 'trouserstalk' })`
+ *    for rows 10–12, and `animate('dad', null)` when he hands them over).
+ *  - `dad-viking` only: `shy` (2: stage fright — knees knocking, hunched,
+ *    the microphone clutched across his chest; the actor's `stance` picks
+ *    it while `c3DadReady && !c3DadWatered`) and `shytalk` (2: the same,
+ *    talking: `animate('dad', 'shy', { talk: 'shytalk' })` keeps him shaking
+ *    while he speaks).
  *
- * The frame is `DAD_W` × `DAD_H` (100 × 172) at base scale 1.0 — at most
+ * Each set is drawn in a `DAD_W` × `DAD_H` (100 × 172) frame and cropped to
+ * its own height (`DAD_SET_H`: 142 and 160), at base scale 1.0 — at most
  * 100 px wide, horns included, so on the roof his actor hotspot stays
  * between Mr Bellows' and Mrs Twigg's (spec §2.8). The feet stand at the
  * bottom centre. The markup has no fixed ids (all ids are per frame).
  */
 
 export const DAD_W = 100;
+/** The frame he is drawn in; each set is cropped to its own height. */
 export const DAD_H = 172;
-/** The empty frame above his head, per texture set, for the actor's
- *  `headroom` (so his lines start just above the cap, or the helmet). */
-export const DAD_HEADROOM: Record<string, number> = { dad: 30, 'dad-viking': 14 };
+/** Each set's frame height: `dad` up to the shower cap (and its little jump
+ *  in `achoo`), `dad-viking` up to the horns (and the helmet's 6 px jump). */
+export const DAD_SET_H: Record<'dad' | 'dad-viking', number> = { dad: 142, 'dad-viking': 160 };
+/** The empty frame above his head in idle, per texture set, for the actor's
+ *  `headroom` (his lines start just above the cap, or the horns). */
+export const DAD_HEADROOM: Record<string, number> = { dad: 3, 'dad-viking': 6 };
 
 const W = DAD_W;
 const H = DAD_H;
@@ -78,8 +90,11 @@ const CHROME = '#c8c8d0';
 const CHROME_SH = '#8e8e9a';
 const CHROME_HI = '#f4f4fa';
 const FOAM_LINE = '#9ab4c8';
-/** Raisin wrinkles across his fingers. */
-const WRINKLE = '#9a5448';
+/** Two hours of hot shower (`dad` only): his hands are pinker, a little
+ *  purple, and VERY wrinkly — bold dark creases across every finger, so
+ *  they read at game size (Wanda: "Your fingers look like raisins!"). */
+const RAISIN = '#ee9fb6';
+const WRINKLE = '#6a2c3a';
 const VEST = '#fbfaf4';
 const VEST_SH = '#d8d4c4';
 const WOOL = '#f0bc30';
@@ -93,11 +108,16 @@ const METAL_SH = '#6e7682';
 const METAL_HI = '#e4e8ee';
 const HORN = '#f2ecd8';
 const HORN_SH = '#cdbf98';
+/** His old gold trousers (the foundation's item icons use the same golds). */
+const GOLD = '#f2c230';
+const GOLD_DARK = '#c8901a';
+const GOLD_LIGHT = '#fff0a0';
+const HOLE = '#3a2438';
 
 type View = 'front' | 'back' | 'side';
 type DMouth = 'smile' | 'a' | 'e' | 'o' | 'wide' | 'shy' | 'ah' | 'choo';
 type DEyes = 'open' | 'shut' | 'squeeze' | 'wide';
-type Free = 'hang' | 'open' | 'wide' | 'clutch' | 'up';
+type Free = 'hang' | 'open' | 'wide' | 'clutch' | 'up' | 'grip';
 
 interface Look {
   viking: boolean;
@@ -111,8 +131,14 @@ interface DPose {
    *  (side) or screen-right (front) hand holds the microphone. */
   hands: [Pt, Pt];
   /** The free hand: hanging open, open palm out, flung out wide, clutched
-   *  to the chest, or thrown up (the sneeze's breath). */
+   *  to the chest, thrown up (the sneeze's breath), or gripping (the ripped
+   *  trousers' waistband). */
   free: Free;
+  /** The free open hand's fingers point this way (radians), palm to us —
+   *  else they follow the arm. */
+  freeAng?: number;
+  /** Holding up the ripped gold trousers in both hands (`dad` only). */
+  trousers?: boolean;
   /** Direction of the microphone's handle from the fist (radians). */
   micAng: number;
   mouth: DMouth;
@@ -162,43 +188,51 @@ function showerHead(g: Pt, ang: number, isFar = false): string {
   );
 }
 
-/** A finger: a fat round stroke from `a` to `b`, with raisin wrinkles across
- *  it when `raisin`. */
+/** A finger: a fat round stroke from `a` to `b`, with three bold raisin
+ *  creases across it when `raisin`. */
 function finger(a: Pt, b: Pt, w: number, skin: string, raisin: boolean): string {
   let s = seg(a, b, INK, w + OUT * 1.6) + seg(a, b, skin, w);
   if (raisin) {
     const ang = dirOf(a, b);
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const n = ang + Math.PI / 2;
-    for (const t of [0.3, 0.55, 0.8]) {
+    for (const t of [0.3, 0.56, 0.82]) {
       const c = toward(a, ang, len * t);
-      // A little bent tick across the finger.
-      const l = toward(c, n, w * 0.46);
-      const r = toward(c, n, -w * 0.46);
-      const m = toward(c, ang, w * 0.22);
-      s += path(`M${P(l)}Q${P(m)} ${P(r)}`, { stroke: WRINKLE, sw: 0.8 });
+      // A bent crease right across the finger.
+      const l = toward(c, n, w * 0.5);
+      const r = toward(c, n, -w * 0.5);
+      const m = toward(c, ang, w * 0.34);
+      s += path(`M${P(l)}Q${P(m)} ${P(r)}`, { stroke: WRINKLE, sw: 1.3 });
     }
   }
   return s;
 }
 
 /** His big hand, open, fingers fanning out along `ang` (the thumb on side
- *  `thumb`). */
+ *  `thumb`). Raisin hands (`dad`) are bigger, with fat sausage fingers
+ *  spread wide, so every crease shows. */
 function bigHand(p: Pt, ang: number, r: number, skin: string, raisin: boolean, thumb = 1): string {
   let s = '';
-  const fingers = [-0.5, -0.17, 0.17, 0.5].map((da) => {
+  // Raisin fingers: longer and fatter, fanned wide so each one shows apart.
+  const spread = raisin ? [-0.8, -0.27, 0.27, 0.8] : [-0.5, -0.17, 0.17, 0.5];
+  const fw = r * (raisin ? 0.76 : 0.72);
+  const reach = raisin ? 2.4 : 2.05;
+  const pr = raisin ? 0.86 : 1;
+  const fingers = spread.map((da) => {
     const a = ang + da;
-    return [toward(p, a, r * 0.5), toward(p, a, r * (1.95 - Math.abs(da) * 0.5))] as [Pt, Pt];
+    return [toward(p, a, r * (raisin ? 0.7 : 0.5)), toward(p, a, r * (reach - Math.abs(da) * 0.5))] as [Pt, Pt];
   });
-  const th: [Pt, Pt] = [toward(p, ang + thumb * 1.05, r * 0.5), toward(p, ang + thumb * 1.15, r * 1.45)];
+  const th: [Pt, Pt] = raisin ? [toward(p, ang + thumb * 1.4, r * 0.6), toward(p, ang + thumb * 1.5, r * 1.55)] : [toward(p, ang + thumb * 1.15, r * 0.5), toward(p, ang + thumb * 1.3, r * 1.45)];
   // Ink under all fingers first, so they merge into the palm.
-  for (const [a, b] of [...fingers, th]) s += seg(a, b, INK, r * 0.72 + OUT * 1.6);
-  s += ellipse(p[0], p[1], r, r * 0.92, { fill: skin, stroke: INK, sw: OUT, extra: `transform="rotate(${r1((ang * 180) / Math.PI)} ${P(p)})"` });
-  for (const [a, b] of [...fingers, th]) s += finger(a, b, r * 0.72, skin, raisin);
-  s += ellipse(p[0], p[1], r * 0.78, r * 0.7, { fill: skin, extra: `transform="rotate(${r1((ang * 180) / Math.PI)} ${P(p)})"` });
+  for (const [a, b] of [...fingers, th]) s += seg(a, b, INK, fw + OUT * 1.6);
+  s += ellipse(p[0], p[1], r * pr, r * 0.92 * pr, { fill: skin, stroke: INK, sw: OUT, extra: `transform="rotate(${r1((ang * 180) / Math.PI)} ${P(p)})"` });
+  for (const [a, b] of [...fingers, th]) s += finger(a, b, fw, skin, raisin);
+  s += ellipse(p[0], p[1], r * 0.78 * pr, r * 0.7 * pr, { fill: skin, extra: `transform="rotate(${r1((ang * 180) / Math.PI)} ${P(p)})"` });
   if (raisin) {
     // The palm is wrinkly too.
-    s += path(`M${P(toward(toward(p, ang, -r * 0.2), ang + Math.PI / 2, -r * 0.5))}Q${P(toward(p, ang, r * 0.05))} ${P(toward(toward(p, ang, -r * 0.2), ang + Math.PI / 2, r * 0.5))}`, { stroke: WRINKLE, sw: 0.7, opacity: 0.8 });
+    for (const k of [-0.25, 0.2]) {
+      s += path(`M${P(toward(toward(p, ang, r * k), ang + Math.PI / 2, -r * 0.55))}Q${P(toward(p, ang, r * (k + 0.3)))} ${P(toward(toward(p, ang, r * k), ang + Math.PI / 2, r * 0.55))}`, { stroke: WRINKLE, sw: 1.2, opacity: 0.85 });
+    }
   }
   return s;
 }
@@ -212,11 +246,11 @@ function micFist(p: Pt, ang: number, r: number, skin: string, raisin: boolean, t
   const n = ang + Math.PI / 2;
   const rot = `transform="rotate(${r1((ang * 180) / Math.PI)} ${P(p)})"`;
   let s = ellipse(p[0], p[1], r * 1.05, r * 1.15, { fill: skin, stroke: INK, sw: OUT, extra: rot });
-  const fw = r * 0.5;
+  const fw = r * (raisin ? 0.56 : 0.5);
   const segs: Array<[Pt, Pt]> = [];
   for (let i = 0; i < 4; i++) {
     const c = toward(p, ang, r * (0.66 - i * 0.44));
-    segs.push([toward(c, n, -toward_ * r * 0.1), toward(c, n, toward_ * r * 1.0)]);
+    segs.push([toward(c, n, -toward_ * r * 0.1), toward(c, n, toward_ * r * (raisin ? 1.15 : 1.0))]);
   }
   for (const [a, b] of segs) s += seg(a, b, INK, fw + 2.2);
   for (const [a, b] of segs) s += seg(a, b, skin, fw);
@@ -226,13 +260,50 @@ function micFist(p: Pt, ang: number, r: number, skin: string, raisin: boolean, t
   }
   if (raisin) {
     for (const [a, b] of segs) {
-      for (const t of [0.5, 0.82]) {
+      for (const t of [0.42, 0.68, 0.92]) {
         const q = toward(a, dirOf(a, b), Math.hypot(b[0] - a[0], b[1] - a[1]) * t);
-        s += seg(toward(q, ang, -fw * 0.42), toward(q, ang, fw * 0.42), WRINKLE, 0.7);
+        s += seg(toward(q, ang, -fw * 0.5), toward(q, ang, fw * 0.5), WRINKLE, 1.2);
       }
     }
   }
   return s;
+}
+
+/** The ripped gold trousers held up by their waistband (`dad`, §6.8): the
+ *  seat toward us with a big zigzag hole in it, loose threads, a sparkle.
+ *  `l`/`r`: the waistband's ends (in his fists); `k` squeezes them
+ *  sideways (seen from the side); `sway` swings the legs. */
+function rippedTrousers(l: Pt, r: Pt, k: number, sway: number, id: string): string {
+  const c: Pt = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
+  const sc = 1.35;
+  // The icon's shape (art/c3icons.ts): waist ±10 at y -16, the legs apart
+  // from the crotch at y -2, hems ±17 at y 17.
+  const at = ([x, y]: Pt): Pt => [c[0] + (x + (y > -2 ? sway * (y + 2) / 19 : 0)) * sc * k, c[1] + (y + 16) * sc];
+  const outline: Pt[] = [[-10, -16], [10, -16], [11, -10], [17, 14], [15.6, 17], [4, 17], [0, -2], [-4, 17], [-15.6, 17], [-17, 14], [-11, -10]];
+  const d = `M${outline.map((q) => P(at(q))).join('L')}Z`;
+  const s: string[] = [];
+  s.push(`<defs><clipPath id="${id}"><path d="${d}"/></clipPath></defs>`);
+  s.push(path(d, { fill: GOLD }));
+  s.push(
+    clipped(
+      id,
+      path(`M${P(at([4, -16]))}L${P(at([12, -16]))}L${P(at([19, 18]))}L${P(at([8, 18]))}Z`, { fill: GOLD_DARK }) +
+        path(`M${P(at([-9, -9]))}L${P(at([-14, 15]))}`, { stroke: GOLD_LIGHT, sw: 2.2, opacity: 0.9 }) +
+        path(`M${P(at([7, -8]))}L${P(at([11, 12]))}`, { stroke: GOLD_LIGHT, sw: 1.2, opacity: 0.6 })
+    )
+  );
+  s.push(path(d, { stroke: INK, sw: OUT }));
+  // The waistband and the hems.
+  s.push(path(`M${P(at([-10, -16]))}L${P(at([10, -16]))}L${P(at([10.4, -13.6]))}L${P(at([-10.4, -13.6]))}Z`, { fill: GOLD_DARK, stroke: INK, sw: 1.2 }));
+  // RRRIP: the zigzag hole in the seat, dark inside, threads at its edge.
+  const hole: Pt[] = [[-7.4, -10.4], [-4.6, -7.8], [-2.8, -11.4], [-1, -7.6], [1.8, -10.6], [3.6, -6.8], [6.6, -8.8], [5.6, -4.4], [7.6, -1.6], [3.8, -1.6], [2.8, 2], [0, -0.8], [-2, 2.8], [-3.8, -0.8], [-6.6, 1], [-6.6, -2.6], [-9.2, -3.6], [-6.4, -6.2]];
+  s.push(path(`M${hole.map((q) => P(at(q))).join('L')}Z`, { fill: HOLE, stroke: INK, sw: 1.3 }));
+  s.push(path(`M${P(at([-5, -5.4]))}Q${P(at([-1, -3.4]))} ${P(at([3, -5.6]))}`, { stroke: '#5a3a58', sw: 1.2 }));
+  s.push(path(`M${P(at([-7.4, -10.4]))}q${r1(-1.6 * k)} -1 ${r1(-1.8 * k)} -3M${P(at([7.6, -1.6]))}q${r1(2.4 * k)} 0.8 ${r1(2.6 * k)} 2.8M${P(at([-2, 2.8]))}q0 2.6 ${r1(-1.8 * k)} 3.6`, { stroke: GOLD_DARK, sw: 1 }));
+  // A sparkle on the shiny gold.
+  const sp = at([-12, 9]);
+  s.push(path(`M${r1(sp[0])} ${r1(sp[1] - 2.6)}L${r1(sp[0] + 0.7)} ${r1(sp[1] - 0.7)}L${r1(sp[0] + 2.6)} ${r1(sp[1])}L${r1(sp[0] + 0.7)} ${r1(sp[1] + 0.7)}L${r1(sp[0])} ${r1(sp[1] + 2.6)}L${r1(sp[0] - 0.7)} ${r1(sp[1] + 0.7)}L${r1(sp[0] - 2.6)} ${r1(sp[1])}L${r1(sp[0] - 0.7)} ${r1(sp[1] - 0.7)}Z`, { fill: '#ffffff' }));
+  return s.join('');
 }
 
 // ---- head ---------------------------------------------------------------------------
@@ -586,21 +657,22 @@ function headSide(h: HeadP, lk: Look, puffy: boolean, id: (n: string) => string)
 /** The sneeze: a white cloud with spray, in front of the face (head-local). */
 function sneezeCloud(side: boolean): string {
   const s: string[] = [];
-  const cx = side ? 30 : 0;
-  const cy = side ? 10 : 22;
+  // In front of his nose and mouth (the eyes squeezed shut above it).
+  const cx = side ? 25 : 0;
+  const cy = side ? 10 : 10;
   if (side) {
-    s.push(path(puff(cx, cy, 11, 8.4, 7, 11, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1.2, opacity: 0.95 }));
-    s.push(path(puff(cx + 6, cy - 6, 5, 4, 5, 12, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1, opacity: 0.95 }));
+    s.push(path(puff(cx, cy, 10, 8, 7, 11, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1.2, opacity: 0.95 }));
+    s.push(path(puff(cx + 5, cy - 6, 4.6, 3.8, 5, 12, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1, opacity: 0.95 }));
   } else {
-    s.push(path(puff(-13, cy, 8, 6, 6, 11, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1.2, opacity: 0.95 }));
-    s.push(path(puff(13, cy, 8, 6, 6, 13, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1.2, opacity: 0.95 }));
-    s.push(path(puff(0, cy + 3, 9, 6, 6, 12, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1.2, opacity: 0.95 }));
+    s.push(path(puff(-9, cy + 1, 7, 5.4, 6, 11, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1.2, opacity: 0.95 }));
+    s.push(path(puff(9, cy + 1, 7, 5.4, 6, 13, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1.2, opacity: 0.95 }));
+    s.push(path(puff(0, cy + 3, 8, 5.6, 6, 12, 0.3), { fill: '#ffffff', stroke: FOAM_LINE, sw: 1.2, opacity: 0.95 }));
   }
-  // Spray lines and drops flying out.
-  const dirs = side ? [-0.6, -0.2, 0.2, 0.6] : [-2.4, -1.9, -1.2, -0.7, -0.2];
+  // Spray lines and drops flying out (sideways and down in front).
+  const dirs = side ? [-0.6, -0.2, 0.2, 0.6] : [-2.5, -1.9, -1.2, -0.65, -0.1];
   for (const a of dirs) {
-    const from = side ? toward([cx, cy], a, 12) : toward([0, cy], a + Math.PI / 2, 14);
-    const to = toward(from, side ? a : a + Math.PI / 2, 6);
+    const from = side ? toward([cx, cy], a, 10.4) : toward([0, cy + 2], a + Math.PI / 2, 12);
+    const to = toward(from, side ? a : a + Math.PI / 2, side ? 4.6 : 5);
     s.push(seg(from, to, FOAM_LINE, 1.2));
     s.push(circle(to[0] + Math.cos(a) * 2, to[1] + Math.sin(a) * 2, 0.9, { fill: '#cfe6f6', stroke: FOAM_LINE, sw: 0.5 }));
   }
@@ -1036,7 +1108,7 @@ interface ArmOut {
 
 /** An arm: a fat terry sleeve with a turned-back cuff (`dad`) or bare under
  *  the vest (`dad-viking`); the big hand at its end. */
-function arm(shoulder: Pt, hand: Pt, bend: number, kind: 'mic' | Free, viking: boolean, isFar: boolean, shadeSide: number, micAng: number, thumb: number): ArmOut {
+function arm(shoulder: Pt, hand: Pt, bend: number, kind: 'mic' | Free, viking: boolean, isFar: boolean, shadeSide: number, micAng: number, thumb: number, freeAng?: number): ArmOut {
   const { mid, end } = ik(shoulder, hand, UPPER, FORE, bend);
   const sk = isFar ? far(DAD_SKIN) : DAD_SKIN;
   let s: string;
@@ -1057,10 +1129,14 @@ function arm(shoulder: Pt, hand: Pt, bend: number, kind: 'mic' | Free, viking: b
   const dir = dirOf(mid, end);
   const hp = toward(end, dir, viking ? 3 : 2.4);
   let h: string;
+  // Raisin hands (`dad`): pink, bigger, every finger creased.
   const raisin = !viking;
-  if (kind === 'mic') h = micFist(hp, micAng, 4.6, sk, raisin, thumb);
-  else if (kind === 'clutch') h = micFist(hp, dir + Math.PI / 2, 4.4, sk, raisin, thumb);
-  else h = bigHand(hp, kind === 'hang' ? dir : kind === 'up' ? -Math.PI / 2 + thumb * 0.3 : kind === 'wide' ? dir - thumb * 0.2 : dir - thumb * 0.5, 4.8, sk, raisin, thumb);
+  const hs = raisin ? (isFar ? far(RAISIN) : RAISIN) : sk;
+  const k = raisin ? 1.18 : 1;
+  if (kind === 'mic') h = micFist(hp, micAng, 4.6 * k, hs, raisin, thumb);
+  else if (kind === 'clutch') h = micFist(hp, dir + Math.PI / 2, 4.4 * k, hs, raisin, thumb);
+  else if (kind === 'grip') h = micFist(hp, freeAng ?? dir + Math.PI / 2, 4.4 * k, hs, raisin, thumb);
+  else h = bigHand(hp, freeAng ?? (kind === 'hang' ? dir : kind === 'up' ? -Math.PI / 2 + thumb * 0.3 : kind === 'wide' ? dir - thumb * 0.2 : dir - thumb * 0.5), 4.8 * k, hs, raisin, thumb);
   return { art: s + h, hand: h, end: hp, dir };
 }
 
@@ -1119,7 +1195,13 @@ function idlePose(view: View, f: number): DPose {
   p.headDy = -f * 0.8;
   const sy = p.hip[1] - TORSO;
   if (view === 'side') p.hands = [[p.hip[0] - 4, p.hip[1] - 1 - f * 0.4], [p.hip[0] + 18, sy + 22 - f * 0.6]];
-  else p.hands = [[p.hip[0] - 28, p.hip[1] - 4 - f * 0.4], [p.hip[0] + 22, sy + 24 - f * 0.6]];
+  else {
+    // The free hand a little away from the robe, palm to us, the fingers
+    // spread down and out (the raisins on show).
+    p.hands = [[p.hip[0] - 30, p.hip[1] - 9 - f * 0.6], [p.hip[0] + 22, sy + 24 - f * 0.6]];
+    p.free = 'open';
+    p.freeAng = Math.PI / 2 + 0.5 + f * 0.08;
+  }
   p.look = f ? [0.3, 0.2] : [0, 0.2];
   return p;
 }
@@ -1133,11 +1215,12 @@ function talkPose(view: View, f: number): DPose {
   p.tilt = view === 'side' ? (f ? -2 : -4) : f ? 2 : -2;
   p.headDy = f ? 0 : -0.6;
   p.free = 'open';
-  // The free hand out, palm up (his raisin fingers on show).
+  // The free hand out, palm to us, the fingers up (his raisins on show).
   if (view === 'side') {
     p.hands = [[p.hip[0] + 14, sy + 20 - f * 2], [p.hip[0] + 18, sy + 22]];
   } else {
-    p.hands = [[p.hip[0] - 30, sy + 14 - f * 3], [p.hip[0] + 22, sy + 24]];
+    p.hands = [[p.hip[0] - 29, sy + 17 - f * 3], [p.hip[0] + 22, sy + 24]];
+    p.freeAng = -Math.PI / 2 - 0.42 - f * 0.12;
   }
   return p;
 }
@@ -1177,15 +1260,18 @@ function singPose(view: View, f: number): DPose {
   p.free = 'wide';
   p.headDy = -1.4;
   if (view === 'side') {
-    // Chin up, the microphone at his mouth, the free arm out behind and up.
+    // Chin up, the microphone just in front of his mouth (its handle down
+    // to his fist), the free arm out behind and up.
     p.tilt = -12 - f * 2;
-    p.hands = [[p.hip[0] - 22, sy - 14 - f * 2], [p.hip[0] + 22, sy - 4]];
-    p.micAng = -2.2;
+    p.hands = [[p.hip[0] - 22, sy - 14 - f * 2], [p.hip[0] + 29, sy + 8]];
+    p.micAng = -1.78;
     p.headDx = -1;
   } else {
+    // The microphone at his chin beside his mouth (elbow out, fist under
+    // it), so the mouth shows; the free arm flung out wide.
     p.tilt = f ? -4 : -7;
-    p.hands = [[p.hip[0] - 34, sy - 12 - f * 3], [p.hip[0] + 11, sy - 8]];
-    p.micAng = -2.3;
+    p.hands = [[p.hip[0] - 30, sy - 12 - f * 3], [p.hip[0] + 18, sy + 16]];
+    p.micAng = -1.98;
   }
   return p;
 }
@@ -1249,13 +1335,50 @@ function shyPose(view: View, f: number, talk: boolean): DPose {
   p.knock = knock;
   p.headDy = 1.4;
   p.tilt = view === 'side' ? 4 : f ? 2 : -2;
+  // The microphone clutched to his chest in both fists, its head off to
+  // the side under his chin: his mouth shows when he talks.
   if (view === 'side') {
-    p.hands = [[p.hip[0] + 8, sy + 12], [p.hip[0] + 12, sy + 10]];
-    p.micAng = -1.7;
+    p.hands = [[p.hip[0] + 10, sy + 21], [p.hip[0] + 13, sy + 19]];
+    p.micAng = -1.15;
     p.headDx = -1;
   } else {
-    p.hands = [[p.hip[0] - 6, sy + 16], [p.hip[0] + 7, sy + 13]];
-    p.micAng = -1.62;
+    p.hands = [[p.hip[0] - 4, sy + 22], [p.hip[0] + 5, sy + 20]];
+    p.micAng = -0.62;
+  }
+  return p;
+}
+
+/** RRRIP (`dad` only): he holds the ripped gold trousers up in front of
+ *  him by their waistband, a fist at each end (the microphone still in the
+ *  right one); `trousers` (2, embarrassed), `trouserstalk` (2) and
+ *  `trouserswalk` (4: walking with them). */
+function trousersPose(view: View, f: number, mode: 'idle' | 'talk' | 'walk'): DPose {
+  const p = mode === 'walk' ? walkPose(view, f) : base(view);
+  const sy = p.hip[1] - TORSO;
+  p.trousers = true;
+  p.free = 'grip';
+  p.brows = 1.8;
+  p.look = view === 'side' ? [0.4, 0.3] : [0.2, 0.5];
+  const lift = mode === 'talk' ? f * 2 : mode === 'idle' ? f * 0.6 : 0;
+  if (mode === 'talk') {
+    p.breath = 1;
+    p.mouth = f ? 'e' : 'a';
+    p.brows = f ? 1.2 : 2.2;
+    p.tilt = view === 'side' ? (f ? -2 : -4) : f ? 3 : -2;
+  } else if (mode === 'idle') {
+    p.breath = f;
+    p.headDy = -f * 0.8;
+    p.mouth = 'shy';
+    p.tilt = view === 'side' ? 3 : -3;
+  }
+  if (view === 'side') {
+    p.hands = [[p.hip[0] + 24, sy + 18 - lift], [p.hip[0] + 28, sy + 17 - lift]];
+    p.micAng = -1.5;
+    p.freeAng = 0;
+  } else {
+    p.hands = [[p.hip[0] - 14, sy + 19 - lift], [p.hip[0] + 13, sy + 18 - lift]];
+    p.micAng = -1.42;
+    p.freeAng = 0;
   }
   return p;
 }
@@ -1275,17 +1398,20 @@ function drawFront(p: DPose, back: boolean, lk: Look, id: (n: string) => string)
   // Front view: the screen-right hand holds the microphone; from behind
   // (mirrored) it is the screen-left one.
   const micL = back;
-  const aL = arm(shL, p.hands[0], -1, micL ? 'mic' : p.free, v, false, 1, p.micAng, 1);
-  const aR = arm(shR, p.hands[1], 1, micL ? p.free : 'mic', v, false, 1, p.micAng, -1);
+  const aL = arm(shL, p.hands[0], -1, micL ? 'mic' : p.free, v, false, 1, p.micAng, 1, p.freeAng);
+  const aR = arm(shR, p.hands[1], 1, micL ? p.free : 'mic', v, false, 1, p.micAng, -1, p.freeAng);
   const micArm = micL ? aL : aR;
   const mic = showerHead(micArm.end, p.micAng);
   const torso = v ? vikingFront(p, back, id) : robeFront(p, back, id);
   const hc: Pt = [p.hip[0], sy - 19 + p.headDy + p.hunch * 1.4];
   const headM = back ? headBack(lk, p.hatDy, id) : headFront(p, lk, !v, id);
   const head = group(headM, `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
+  // The ripped trousers hang from his fists (their waistband through both).
+  const trousers = p.trousers ? rippedTrousers(aL.end, aR.end, back ? -1 : 1, p.hemSway, id('trousers')) : '';
   if (back) {
-    // From behind: the microphone and hands in front of him, hidden.
-    s.push(mic, aL.art, aR.art, torso);
+    // From behind: the microphone, the hands and the trousers in front of
+    // him, hidden.
+    s.push(mic, aL.art, aR.art, trousers, torso);
     if (v) s.push(capeBack(p, id));
     s.push(head);
     // The upper arms over the back (the robe's sleeves / his shoulders).
@@ -1297,7 +1423,7 @@ function drawFront(p: DPose, back: boolean, lk: Look, id: (n: string) => string)
     s.push(aL.art, aR.art, head, mic, micArm.hand);
   } else {
     // The arms, then the microphone over them and the fist round its handle.
-    s.push(head, aL.art, aR.art, mic, micArm.hand);
+    s.push(head, trousers, aL.art, aR.art, mic, micArm.hand);
   }
   if (p.cloud) s.push(group(sneezeCloud(false), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
   return s.join('');
@@ -1309,7 +1435,7 @@ function drawSide(p: DPose, lk: Look, id: (n: string) => string): string {
   const [fl, nl] = p.legs;
   const sy = p.hip[1] - TORSO - p.breath * 0.8 + 3 - p.hunch;
   if (v) s.push(capeSide(p, id));
-  const aF = arm([p.hip[0] - 3, sy + 1], p.hands[0], -1, p.free === 'clutch' ? 'open' : p.free, v, true, -1, p.micAng, 1);
+  const aF = arm([p.hip[0] - 3, sy + 1], p.hands[0], -1, p.free === 'clutch' ? 'open' : p.free, v, true, -1, p.micAng, 1, p.freeAng);
   s.push(aF.art);
   s.push(legArt(fl, true, -1, v, id('fl')), slipperSide(fl.ankle, fl.rot, true));
   s.push(legArt(nl, false, -1, v, id('nl')), slipperSide(nl.ankle, nl.rot, false));
@@ -1318,7 +1444,11 @@ function drawSide(p: DPose, lk: Look, id: (n: string) => string): string {
   const head = group(headSide(p, lk, !v, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
   const aN = arm([p.hip[0] + 1, sy], p.hands[1], -1, 'mic', v, false, -1, p.micAng, -1);
   const mic = showerHead(aN.end, p.micAng);
-  s.push(head, aN.art, mic, aN.hand);
+  s.push(head);
+  // Held out in front of his tummy, turned to show the hole; the far fist
+  // over their waistband.
+  if (p.trousers) s.push(rippedTrousers(aF.end, aN.end, 0.62, p.hemSway, id('trousers')), aF.hand);
+  s.push(aN.art, mic, aN.hand);
   if (p.free === 'clutch') s.push(aF.hand);
   if (p.cloud) s.push(group(sneezeCloud(true), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
   return s.join('');
@@ -1328,7 +1458,7 @@ function drawSide(p: DPose, lk: Look, id: (n: string) => string): string {
 function mirrored(p: DPose): DPose {
   const m = (q: Pt): Pt => [2 * CX - q[0], q[1]];
   const leg = (l: LegJ): LegJ => ({ ...l, hip: m(l.hip), knee: m(l.knee), ankle: m(l.ankle) });
-  return { ...p, hip: m(p.hip), legs: [leg(p.legs[1]), leg(p.legs[0])], hands: [m(p.hands[1]), m(p.hands[0])], micAng: Math.PI - p.micAng, tilt: -p.tilt, hemSway: -p.hemSway, cloud: false };
+  return { ...p, hip: m(p.hip), legs: [leg(p.legs[1]), leg(p.legs[0])], hands: [m(p.hands[1]), m(p.hands[0])], micAng: Math.PI - p.micAng, freeAng: p.freeAng === undefined ? undefined : Math.PI - p.freeAng, tilt: -p.tilt, hemSway: -p.hemSway, cloud: false };
 }
 
 function poseFor(view: View, pose: string, f: number): DPose {
@@ -1345,18 +1475,26 @@ function poseFor(view: View, pose: string, f: number): DPose {
       return shyPose(view, f, false);
     case 'shytalk':
       return shyPose(view, f, true);
+    case 'trousers':
+      return trousersPose(view, f, 'idle');
+    case 'trouserstalk':
+      return trousersPose(view, f, 'talk');
+    case 'trouserswalk':
+      return trousersPose(view, f, 'walk');
     default:
       return idlePose(view, f);
   }
 }
 
-function figure(key: string, lk: Look) {
+/** Each set is drawn in the full DAD_H frame and cropped to its own height
+ *  (the empty rows above the cap or the horns go), feet at the bottom. */
+function figure(key: string, lk: Look, h: number) {
   return (variant: ActorVariant, pose: string, f: number): string => {
     const id = idsFor(key, variant, pose, f);
     const view: View = variant;
     const p = poseFor(view, pose, f);
-    if (view === 'back') return drawFront(mirrored(p), true, lk, id);
-    return view === 'side' ? drawSide(p, lk, id) : drawFront(p, false, lk, id);
+    const art = view === 'back' ? drawFront(mirrored(p), true, lk, id) : view === 'side' ? drawSide(p, lk, id) : drawFront(p, false, lk, id);
+    return group(art, `translate(0 ${h - H})`);
   };
 }
 
@@ -1366,13 +1504,24 @@ const POSES = {
   talk: { frames: 2, frameRate: 5 },
   sing: { frames: 2, frameRate: 3 },
   achoo: { frames: 2, frameRate: 2 },
-  shy: { frames: 2, frameRate: 6 },
-  shytalk: { frames: 2, frameRate: 6 },
 };
 
 /** Both of Dad's texture sets, for the `assets.svgActors` of the rooms he is
- *  in (kitchen, roof): room-only, not loaded at boot. */
+ *  in (kitchen, roof): room-only, not loaded at boot. `dad` adds the ripped
+ *  trousers (§6.8), `dad-viking` the stage fright (§6.19). */
 export const DAD_CAST: SvgActorAsset[] = [
-  { key: 'dad', width: W, height: H, poses: POSES, draw: figure('dad', { viking: false }) },
-  { key: 'dad-viking', width: W, height: H, poses: POSES, draw: figure('dad-viking', { viking: true }) },
+  {
+    key: 'dad',
+    width: W,
+    height: DAD_SET_H.dad,
+    poses: { ...POSES, trousers: { frames: 2, frameRate: 2 }, trouserstalk: { frames: 2, frameRate: 5 }, trouserswalk: { frames: 4, frameRate: 7 } },
+    draw: figure('dad', { viking: false }, DAD_SET_H.dad),
+  },
+  {
+    key: 'dad-viking',
+    width: W,
+    height: DAD_SET_H['dad-viking'],
+    poses: { ...POSES, shy: { frames: 2, frameRate: 6 }, shytalk: { frames: 2, frameRate: 6 } },
+    draw: figure('dad-viking', { viking: true }, DAD_SET_H['dad-viking']),
+  },
 ];

@@ -122,36 +122,41 @@ export const ACTORS: Record<string, ActorDef> = {
     id: 'twigg',
     name: t('Mrs Twigg', 'Frau Twigg'),
     talkColor: '#a6ecc6',
-    /** Chapter 3 (the canal, the roof): her tracksuit — jogging
-     *  (`twigg-jog`), puffing once she has stopped at the canal
-     *  (`twigg-puff`, `c3TwiggStopped`), on her flower pot from the drum
-     *  scene on (`twigg-sit`, `c3TwiggJoined`). Each only where the room
-     *  loaded it (TWIGG_JOG_CAST), else the one before. */
+    /** Chapter 3 (the canal, the roof): her tracksuit, one set per posture
+     *  (art/cast/twigg.ts) — jogging (`twigg-jog`), out of breath once she
+     *  has stopped at the canal (`twigg-puff`, `c3TwiggStopped`), on her
+     *  flower pot from the drum scene on (`twigg-sit`, `c3TwiggJoined`).
+     *  Each only where the room loaded it (TWIGG_JOG_CAST, TWIGG_ROOF_CAST),
+     *  else the jogging one, else her chapter-2 rule. */
     get textureSet() {
       const s = engine.state;
       const has = (set: string) => !!engine.roomScene?.textures.exists(`${set}-front-idle-0`);
-      if (s?.getFlag('c3Started') && has('twigg-jog')) {
-        if (s.getFlag('c3TwiggJoined')) return has('twigg-sit') ? 'twigg-sit' : 'twigg-jog';
-        if (s.getFlag('c3TwiggStopped')) return has('twigg-puff') ? 'twigg-puff' : 'twigg-jog';
-        return 'twigg-jog';
+      if (s?.getFlag('c3Started')) {
+        const posture = s.getFlag('c3TwiggJoined') ? 'twigg-sit' : s.getFlag('c3TwiggStopped') ? 'twigg-puff' : 'twigg-jog';
+        const set = [posture, 'twigg-jog'].find(has);
+        if (set) return set;
       }
       const bare = !!s?.getFlag('twiggDown') && s.inventory.includes('pointer');
       return bare && has('twigg-bare') ? 'twigg-bare' : 'twigg';
     },
-    /** She drums while the band plays (the roof's music: from
-     *  `c3StageFright` to `c3PlantAsleep`). Without her posture sets the
-     *  jog set's `puff` and `sit` stand in for idle. */
+    /** On her pot she drums while the band plays (the roof's music: from
+     *  `c3StageFright` to `c3PlantAsleep`). */
     stance(s) {
-      const set = this.textureSet;
-      if (set !== 'twigg-jog' && set !== 'twigg-puff' && set !== 'twigg-sit') return undefined;
-      if (s.getFlag('c3TwiggJoined')) return s.getFlag('c3StageFright') && !s.getFlag('c3PlantAsleep') ? 'drum' : set === 'twigg-jog' ? 'sit' : undefined;
-      return s.getFlag('c3TwiggStopped') && set === 'twigg-jog' ? 'puff' : undefined;
+      return this.textureSet === 'twigg-sit' && s.getFlag('c3StageFright') && !s.getFlag('c3PlantAsleep') ? 'drum' : undefined;
     },
-    /** Bent over or sitting, her head is lower in the frame: speech right
-     *  above it. */
+    /** Bent over (`puff`) or seated (`sit`, `drum`), her head is lower in
+     *  the frame: speech right above it. It goes by the frame she shows
+     *  (`<set>-<variant>-<pose>-<n>`), so walking, or jogging on the spot
+     *  under `animate`, keeps the speech over her upright head. Measured
+     *  from the frames: the head's top, less 2 px. */
     get headroom() {
-      const set = this.textureSet;
-      return set === 'twigg-puff' ? 36 : set === 'twigg-sit' ? 26 : 0;
+      const key = engine.roomScene?.actors.get('twigg')?.sprite.texture.key ?? '';
+      const m = /^twigg-(puff|sit)-(front|back|side)-(\w+)-\d+$/.exec(key);
+      if (!m) return 0;
+      const pose = m[3] === 'idle' || m[3] === 'talk' ? m[1] : m[3];
+      const side = m[2] === 'side';
+      if (pose === 'puff') return side ? 35 : 48;
+      return pose === 'sit' || pose.startsWith('drum') ? (side ? 29 : 26) : 0;
     },
     baseScale: 1.0,
   },

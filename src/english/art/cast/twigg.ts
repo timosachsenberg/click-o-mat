@@ -862,21 +862,36 @@ export const TWIGG_BARE_ACTOR: SvgActorAsset = {
   draw: (variant, pose, f) => draw(variant, pose, f, true),
 };
 
-// ---- chapter 3: the tracksuit (`twigg-jog`) --------------------------------------------
+// ---- chapter 3: the tracksuit (`twigg-jog`, `twigg-puff`, `twigg-sit`) ----------------------
 
 /*
  * Saturday is her running day: the same puppet in a green tracksuit with two
  * white stripes down the arms and legs, white trainers and a white sweatband,
  * the bun with its three pencils, the glasses chain bouncing.
  *
- * Poses: idle = jogging on the spot (4), walk = jogging (4), talk (2, still
- * jogging on the spot), `puff` (2: hands on knees, bent over, puffing like a
- * train, steam from her mouth), `drum` (2: sitting on an upturned flower
- * pot — part of the frame — drumming with two pencils from her bun, one left
- * in it) and `sit` (2: on the same pot between songs, the two pencils resting
- * on her knees). `pufftalk`, `drumtalk` and `sittalk` are their talking
- * variants. Frames are W×H like her other sets (the actor's hotspot keeps
- * its width).
+ * Three texture sets, one per posture, so the posture holds while she
+ * talks (a stance only replaces idle: she would jog again for every line —
+ * the reason Mrs Dollop's `dollop-eek` is a set). Frames are W×H like her
+ * other sets (the actor's hotspot keeps its width). The actor's getter
+ * (actors.ts) picks the set from the flags:
+ * - `twigg-jog` (chapter 3 until `c3TwiggStopped`): idle = jogging on the
+ *   spot (4), walk = jogging (4), talk (2, still jogging on the spot);
+ * - `twigg-puff` (from `c3TwiggStopped`): idle = `puff` (2: hands on knees,
+ *   bent over, puffing like a train, steam from her mouth), talk = the same
+ *   talking (2), walk = jogging (4), and `jog` / `jogtalk` (her jog on the
+ *   spot and its talk, 4 + 2) for the start of the rule-seven scene, which
+ *   sets the flag before she stops;
+ * - `twigg-sit` (from `c3TwiggJoined`: the drum scene at the canal, the
+ *   roof): idle = sitting on an upturned flower pot — part of the frame —
+ *   with two pencils from her bun resting on her knees (2), talk = the same
+ *   talking (2), walk = jogging (4), `drum` / `drumtalk` (2 + 2: drumming
+ *   with the two pencils, one left in the bun; `drum` is her stance while
+ *   the band plays) and `puff` (2: the drum scene starts while she still
+ *   stands puffing).
+ * A line said while she walks shows the set's talk frames (the engine's
+ * talk pose wins over walk): under `twigg-puff` and `twigg-sit` a room
+ * keeps her walking with `ctx.animate('twigg', 'walk', { talk: 'walk' })`
+ * and ends it with `ctx.animate('twigg', null)` once she has arrived.
  */
 
 const TRACK = '#2f9a56';
@@ -893,9 +908,12 @@ const STEAM = '#ffffff';
 /** `drum` / `sit`: the seat (the pot's upturned bottom) above the frame bottom. */
 export const TWIGG_POT_SEAT = 27;
 /** `drum`, frame px: where her pencils come down (facing right, and in the
- *  front view to screen right) — about 42 px above her feet, near the
- *  frame's right edge. Room art puts the drum's skin there. */
-export const TWIGG_DRUM_HIT: Pt = [89, 120];
+ *  front view to screen right) — 42 px above her feet, 44 px right of her
+ *  centre line; the other pencil lands up to 8 px left of it. Room art puts
+ *  the drum's skin there: on the roof (feet (440, 380), scale 0.97) that is
+ *  room (483, 339), so the drum art reaches left to about x 482 while its
+ *  hotspot keeps x 500 (spec §2.8, clear of her actor hotspot). */
+export const TWIGG_DRUM_HIT: Pt = [92, 120];
 
 type JHand = 'fist' | 'knee' | 'pencil' | 'finger';
 
@@ -1313,10 +1331,11 @@ function drumPose(view: View, f: number, talk: boolean): JPose {
     p.lean = 0.2;
     p.bends = [-1, -1];
     if (f) {
-      p.hands = [[hit[0] - 12.6, hit[1] - 7], [hit[0] - 8.6, hit[1] - 8.4]];
+      // The grip sits 3 px on from the forearm's end, the tip 10.6 px on.
+      p.hands = [[hit[0] - 15, hit[1] - 7], [hit[0] - 11, hit[1] - 8.4]];
       p.angs = [0.5, 0.78];
     } else {
-      p.hands = [[hit[0] - 15, hit[1] - 18], [hit[0] - 11.6, hit[1] - 20]];
+      p.hands = [[hit[0] - 17.4, hit[1] - 18], [hit[0] - 14, hit[1] - 20]];
       p.angs = [-0.5, -0.24];
     }
     p.tilt = f ? 3 : -2;
@@ -1332,10 +1351,10 @@ function drumPose(view: View, f: number, talk: boolean): JPose {
     }) as [LegJ, LegJ];
     p.bends = [1, 1];
     if (f) {
-      p.hands = [[hit[0] - 20, hit[1] - 7], [hit[0] - 9.6, hit[1] - 8]];
-      p.angs = [0.42, 0.8];
+      p.hands = [[hit[0] - 17, hit[1] - 8.6], [hit[0] - 9.6, hit[1] - 8]];
+      p.angs = [0.62, 0.8];
     } else {
-      p.hands = [[hit[0] - 22, hit[1] - 17], [hit[0] - 12, hit[1] - 20]];
+      p.hands = [[hit[0] - 21, hit[1] - 18], [hit[0] - 12, hit[1] - 20]];
       p.angs = [-0.42, -0.2];
     }
     p.tilt = f ? 4 : 1;
@@ -1503,34 +1522,37 @@ const JOG_POSES = {
   idle: { frames: 4, frameRate: 8 },
   walk: { frames: 4, frameRate: 9 },
   talk: { frames: 2, frameRate: 6 },
-  puff: { frames: 2, frameRate: 3 },
-  pufftalk: { frames: 2, frameRate: 5 },
-  drum: { frames: 2, frameRate: 4 },
-  drumtalk: { frames: 2, frameRate: 5 },
-  sit: { frames: 2, frameRate: 2 },
-  sittalk: { frames: 2, frameRate: 5 },
 };
-const PUFF_POSES = { puff: JOG_POSES.puff, pufftalk: JOG_POSES.pufftalk };
-const SEAT_POSES = { drum: JOG_POSES.drum, drumtalk: JOG_POSES.drumtalk, sit: JOG_POSES.sit, sittalk: JOG_POSES.sittalk };
+const PUFF = { frames: 2, frameRate: 3 };
 
 /** Mrs Twigg in her tracksuit (chapter 3): idle = jogging on the spot,
- *  walk = jogging, talk; `puff` / `pufftalk`, `drum` / `drumtalk` and
- *  `sit` / `sittalk` for `ctx.animate(…, { talk })` and as stances. */
+ *  walk = jogging, talk. */
 export const TWIGG_JOG_ACTOR: SvgActorAsset = { key: 'twigg-jog', width: W, height: H, poses: JOG_POSES, draw: drawJog('twigg-jog') };
 
-/**
- * Her two chapter-3 postures as texture sets, so they hold while she talks
- * (a stance only replaces idle: she would jog again for every line — the
- * reason Mrs Dollop's `dollop-eek` is a set):
- * - `twigg-puff` (idle = puff, talk = pufftalk) once she has stopped at the
- *   canal; it carries `puff` / `pufftalk` too;
- * - `twigg-sit` (idle = sit, talk = sittalk) on her pot, from the drum scene
- *   at the canal on; it carries `drum` / `drumtalk` / `sit` / `sittalk`, and
- *   `drum` is her stance while the band plays (the actor's getter).
- * Both jog to walk.
- */
-export const TWIGG_PUFF_ACTOR: SvgActorAsset = { key: 'twigg-puff', width: W, height: H, poses: { idle: JOG_POSES.puff, walk: JOG_POSES.walk, talk: JOG_POSES.pufftalk, ...PUFF_POSES }, draw: drawJog('twigg-puff', { idle: 'puff', talk: 'pufftalk' }) };
-export const TWIGG_SIT_ACTOR: SvgActorAsset = { key: 'twigg-sit', width: W, height: H, poses: { idle: JOG_POSES.sit, walk: JOG_POSES.walk, talk: JOG_POSES.sittalk, ...SEAT_POSES }, draw: drawJog('twigg-sit', { idle: 'sit', talk: 'sittalk' }) };
+/** Stopped, out of breath (from `c3TwiggStopped`): idle = puff, talk =
+ *  puffing talk, walk = jogging; `jog` / `jogtalk` jog on the spot
+ *  (`ctx.animate('twigg', 'jog', { talk: 'jogtalk' })`). */
+export const TWIGG_PUFF_ACTOR: SvgActorAsset = {
+  key: 'twigg-puff',
+  width: W,
+  height: H,
+  poses: { idle: PUFF, walk: JOG_POSES.walk, talk: { frames: 2, frameRate: 5 }, jog: JOG_POSES.idle, jogtalk: JOG_POSES.talk },
+  draw: drawJog('twigg-puff', { idle: 'puff', talk: 'pufftalk', jog: 'idle', jogtalk: 'talk' }),
+};
 
-/** Everything the canal and the roof load for Mrs Twigg in chapter 3. */
+/** On her flower pot (from `c3TwiggJoined`): idle = sitting, talk = sitting
+ *  talk, walk = jogging; `drum` / `drumtalk` (her stance while the band
+ *  plays; `ctx.animate('twigg', 'drum', { talk: 'drumtalk' })` in a scene)
+ *  and `puff` (standing, out of breath: `ctx.animate('twigg', 'puff')`). */
+export const TWIGG_SIT_ACTOR: SvgActorAsset = {
+  key: 'twigg-sit',
+  width: W,
+  height: H,
+  poses: { idle: { frames: 2, frameRate: 2 }, walk: JOG_POSES.walk, talk: { frames: 2, frameRate: 5 }, drum: { frames: 2, frameRate: 4 }, drumtalk: { frames: 2, frameRate: 5 }, puff: PUFF },
+  draw: drawJog('twigg-sit', { idle: 'sit', talk: 'sittalk' }),
+};
+
+/** What the canal loads for Mrs Twigg in chapter 3 (all three postures). */
 export const TWIGG_JOG_CAST: SvgActorAsset[] = [TWIGG_JOG_ACTOR, TWIGG_PUFF_ACTOR, TWIGG_SIT_ACTOR];
+/** What the roof loads (she is on her pot there: `c3TwiggJoined`). */
+export const TWIGG_ROOF_CAST: SvgActorAsset[] = [TWIGG_SIT_ACTOR];
