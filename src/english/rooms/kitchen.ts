@@ -43,6 +43,8 @@ import {
   BEARD_BOX,
   BOILER_BOX,
   CAN_BOX,
+  CALENDAR_BOX,
+  calendarSaturday,
   CANHAND,
   DOOROPEN_BOX,
   FISH_EARS_FRAMES,
@@ -952,6 +954,12 @@ const GRANDMA_FLASK = P(900, 420);
 const GRANDMA_DOOR = P(1100, 420);
 /** Kit steps back from the opening front door. */
 const DOOR_BACK = P(1112, 432);
+/** Where Kit comes over to when Wanda rings (from the left part). */
+const KIT_HALL = P(900, 430);
+/** Grandma out of the line between Kit and Wanda at the door: on Kit's left. */
+const GRANDMA_ASIDE = P(780, 436);
+/** The woolly beard's size when Grandma tries it on (her chin is smaller than Dad's). */
+const BEARD_ON_GRANDMA = 0.65;
 /** THE VIKING's stage: in front of the stairs. */
 const VIKING_SPOT = P(196, 404);
 /** Kit's place for THE VIKING when she is off the picture's left part or too near the stairs. */
@@ -975,6 +983,21 @@ const NO_TEA = t("No, thank you. I don't like tea.", 'Nein, danke. Ich mag keine
 const HOLE_GRANDMA = t('No. A hole needs a grandma.', 'Nein. Ein Loch braucht eine Oma.');
 const SING_WITH_US = t('Sing with us, Dad! On the roof!', 'Sing mit uns, Papa! Auf dem Dach!');
 
+/** Until `pred()` holds, checked every 100 ms of game time, at most `ms`
+ *  (at once while Esc fast-forwards). */
+async function until(ctx: ScriptContext, pred: () => boolean, ms = 6000): Promise<void> {
+  for (let left = ms; left > 0 && !pred() && !ctx.skipping; left -= 100) await ctx.wait(100);
+}
+
+/** How far the point `p` is from the segment from `a` to `b` (room px). */
+function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const k = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return Math.hypot(p.x - (a.x + k * dx), p.y - (a.y + k * dy));
+}
+
 /** The camera's view holds `x` (room px), at least `edge` inside. */
 function inView(ctx: ScriptContext, x: number, edge = 40): boolean {
   const v = ctx.scene.cameras.main.worldView;
@@ -985,6 +1008,9 @@ function inView(ctx: ScriptContext, x: number, edge = 40): boolean {
  *  the pipe, the window and Dad's spot), so walking actors don't pull it
  *  away; the scene's end hands it back to Kit. */
 const cameraLeft = (ctx: ScriptContext, ms = 500) => ctx.panCamera(480, undefined, ms);
+/** The arrival's picture (scrollX 40): the stairs (Mum's voice), the pipe,
+ *  the window and all of Grandma's chair with the can on it. */
+const ARRIVAL_CAMERA_X = 520;
 
 /** A wrong try (spec §4.2): its line, then Kit's easy hint for the kitchen. */
 async function wrongTry(ctx: ScriptContext, line: string, who = 'player'): Promise<void> {
@@ -1080,12 +1106,14 @@ async function dadDownstairs(ctx: ScriptContext, ms: number, pose = 'walk'): Pro
   await ctx.tween(d.sprite, { x: STAIRS_SPOT.x, y: STAIRS_SPOT.y }, ms);
 }
 
-/** Dad shivers while he says `line`: his puppet shakes left and right. */
-async function shiver(ctx: ScriptContext, line: string): Promise<void> {
+/** Dad shivers while he says `line`: his puppet shakes left and right
+ *  (once `there`, his run over, has resolved; the line starts at once). */
+async function shiver(ctx: ScriptContext, line: string, there: Promise<unknown> = Promise.resolve()): Promise<void> {
   const sp = ctx.actor('dad').sprite;
-  const x0 = sp.x;
   let said = false;
   const say = ctx.say('dad', line).then(() => (said = true));
+  await there;
+  const x0 = sp.x;
   while (!said && sp.active && !ctx.skipping) await ctx.tween(sp, { x: x0 + 3, yoyo: true }, 60, { skippable: false });
   await say;
   if (sp.active) sp.x = x0;
@@ -1097,7 +1125,7 @@ async function arrival(ctx: ScriptContext, down: Promise<void>): Promise<void> {
   const p = ctx.player;
   // (A developer jump by the front door: Kit comes into the left part first.)
   if (p.x > 700) await ctx.walkTo('player', 400, 420);
-  void cameraLeft(ctx, 300);
+  void ctx.panCamera(ARRIVAL_CAMERA_X, undefined, 300);
   ctx.face('grandma', 'left');
   await grandma(ctx, t('Good morning, Kit!', 'Guten Morgen, Kit!'));
   await down;
@@ -1157,7 +1185,13 @@ async function wandaArrives(ctx: ScriptContext): Promise<void> {
   ctx.sfx('zap');
   let kitIn: Promise<void> = Promise.resolve();
   // (Kit comes over to the door side while Wanda comes in.)
-  if (!atDoor && p.x < 820) kitIn = ctx.walkTo('player', 900, 430);
+  const kitTo = atDoor ? DOOR_BACK : p.x < 820 ? KIT_HALL : P(p.x, p.y);
+  if (!atDoor && p.x < 820) kitIn = ctx.walkTo('player', KIT_HALL.x, KIT_HALL.y);
+  // Grandma out of the way if she stands between Kit and Wanda (her loop
+  // stops wherever she is): over to Kit's left, so the three stand in a row.
+  const g = ctx.actor('grandma');
+  let grandmaIn: Promise<void> | null = null;
+  if (distToSegment(P(g.x, g.y), kitTo, WANDA_DOOR) <= 40) grandmaIn = grandmaTo(ctx, GRANDMA_ASIDE);
   await ctx.panCamera(800, undefined, 600);
   ctx.face('player', 'right');
   if (atDoor) await reach(ctx, 350);
@@ -1176,6 +1210,10 @@ async function wandaArrives(ctx: ScriptContext): Promise<void> {
   faceKit();
   await ctx.say('wanda', t('Hello, Kit! Your house is SINGING!', 'Hallo, Kit! Euer Haus SINGT!'));
   await kitIn;
+  if (grandmaIn) {
+    await grandmaIn;
+    ctx.face('grandma', 'right');
+  }
   faceKit();
   await ctx.playerSay(t("It's our plant. It grows through our roof!", 'Das ist unsere Pflanze. Sie wächst durch unser Dach!'));
   await ctx.say('wanda', t('I can hear it in MY house!', 'Ich kann sie in MEINEM Haus hören!'));
@@ -1210,7 +1248,8 @@ async function cold(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c3DadOut');
   ctx.addItem('soap', { silent: true });
   void ctx.walkTo('wanda', WANDA_LEFT.x, WANDA_LEFT.y);
-  await cameraLeft(ctx, 400);
+  // (Kit is at the boiler: the camera is there already, or nearly.)
+  void cameraLeft(ctx, 400);
   const grandmaIn = grandmaTo(ctx, LOOP[0]).then(() => ctx.face('grandma', 'left'));
   ctx.face('player', 'left');
   await ctx.playerSay(t('Sorry, Dad.', 'Tut mir leid, Papa.'));
@@ -1232,22 +1271,23 @@ async function cold(ctx: ScriptContext): Promise<void> {
   }
   await down;
   ctx.animate('dad', null);
-  await dash(ctx, 'dad', DAD_SPOT.x, DAD_SPOT.y);
-  await grandmaIn;
-  ctx.face('dad', 'left');
-  await shiver(ctx, t('B-b-b-brrr! M-m-morning, Kit!', 'B-b-b-brrr! M-m-morgen, Kit!'));
+  // He shivers it out while he runs to the bowl, and on the spot.
+  const there = Promise.all([dash(ctx, 'dad', DAD_SPOT.x, DAD_SPOT.y), grandmaIn]).then(() => ctx.face('dad', 'left'));
+  await shiver(ctx, t('B-b-b-brrr! M-m-morning, Kit!', 'B-b-b-brrr! M-m-morgen, Kit!'), there);
+  await there;
   ctx.face('wanda', 'right');
   await ctx.walkTo('wanda', WANDA_LEFT.x, WANDA_LEFT.y);
   ctx.face('wanda', 'right');
   await ctx.say('wanda', t('Hello, Mr Plum! Your fingers look like raisins!', 'Hallo, Herr Plum! Ihre Finger sehen aus wie Rosinen!'));
   await ctx.say('dad', t('Raisins? … Ha! Two hours in the shower!', 'Rosinen? … Ha! Zwei Stunden unter der Dusche!'));
   await soapSlide(ctx, ctx.say('dad', t('Oops! My soap!', 'Ups! Meine Seife!')));
-  // Kit picks it up.
+  // Kit picks it up as she says it.
   ctx.face('player', 'right');
+  const got = ctx.playerSay(t("Dad's soap! Got it!", 'Papas Seife! Hab sie!'));
   await reach(ctx, 400);
   hide(ctx, 'soap');
   takeNow(ctx, 'soap');
-  await ctx.playerSay(t("Dad's soap! Got it!", 'Papas Seife! Hab sie!'));
+  await got;
 }
 
 /** The soap shoots out of Dad's pocket and slides off to the right; Grandma
@@ -1364,9 +1404,9 @@ async function knit(ctx: ScriptContext): Promise<void> {
   const letGoTrousers = hold(ctx, 'woolly', 'grandma', 32, -46);
   await grandma(ctx, t('Knit, knit, knit… DONE!', 'Strick, strick, strick … FERTIG!'));
   await ctx.playerSay(t('Gold… and WOOLLY!', 'Golden … und aus WOLLE!'));
-  // She tries the beard on herself first.
-  show(ctx, 'beard');
-  const letGoBeard = hold(ctx, 'beard', 'grandma', 4, -76);
+  // She tries the beard on herself first: smaller, hanging from her chin.
+  show(ctx, 'beard').setScale(BEARD_ON_GRANDMA);
+  const letGoBeard = hold(ctx, 'beard', 'grandma', 9, -59);
   await grandma(ctx, t('And a beard! Vikings have got beards.', 'Und ein Bart! Wikinger haben Bärte.'));
   ctx.face('grandma', g.x < DAD_SPOT.x ? 'right' : 'left');
   ctx.face('dad', g.x < DAD_SPOT.x ? 'left' : 'right');
@@ -1380,7 +1420,8 @@ async function knit(ctx: ScriptContext): Promise<void> {
     const o = ctx.layerObj(id).setDepth(KI.h);
     const ty = dad.y + dy * k;
     await Promise.all([
-      ctx.tween(o, { x: dad.x, angle: 360 }, 600),
+      // (The beard grows back to its own size on the way: Dad's chin.)
+      ctx.tween(o, { x: dad.x, angle: 360, scale: 1 }, 600),
       ctx.tween(o, { y: Math.min(o.y, ty) - 70, ease: 'Quad.easeOut' }, 300).then(() => ctx.tween(o, { y: ty, ease: 'Quad.easeIn' }, 300)),
     ]);
   };
@@ -1422,7 +1463,10 @@ async function viking(ctx: ScriptContext): Promise<void> {
   // Down he comes, while the lamp still swings: THE VIKING.
   await dadDownstairs(ctx, 1100);
   await ctx.walkTo('dad', VIKING_SPOT.x, VIKING_SPOT.y);
-  await Promise.all([kitIn, grandmaIn]);
+  // Kit may still be walking in from the far right: Dad starts once she is
+  // in the picture (her own first line waits for her walk).
+  await Promise.all([until(ctx, () => inView(ctx, p.x, 60)), grandmaIn]);
+  void kitIn.then(() => ctx.face('player', 'left'));
   ctx.face('grandma', 'left');
   ctx.face('player', 'left');
   ctx.face('dad', 'down');
@@ -1432,12 +1476,19 @@ async function viking(ctx: ScriptContext): Promise<void> {
   await ctx.wait(250);
   await ctx.say('dad', t('THE SINGING VIKINGS ARE BACK!', 'DIE SINGENDEN WIKINGER SIND ZURÜCK!'));
   ctx.animate('dad', 'idle', { talk: 'talk' });
-  if (wandaInView(ctx)) await ctx.once('wordHose', hoseGag);
+  await kitIn;
+  const hose = wandaInView(ctx) && (await ctx.once('wordHose', hoseGag));
+  // The shower cap (VIKING style) only without the Hose gag: both together
+  // keep the player watching for over 50 s at the default text speed (the
+  // target is 45 s). The pink cap still shows under his helmet.
+  if (!hose) {
+    ctx.face('player', 'left');
+    await ctx.playerSay(t('Dad… your shower cap!', 'Papa … deine Duschhaube!'));
+    ctx.animate('dad', 'shy', { talk: 'shytalk' });
+    await ctx.say('dad', t("Er… it's VIKING style!", 'Äh … das ist WIKINGER-Stil!'));
+    ctx.animate('dad', 'idle', { talk: 'talk' });
+  }
   ctx.face('player', 'left');
-  await ctx.playerSay(t('Dad… your shower cap!', 'Papa … deine Duschhaube!'));
-  ctx.animate('dad', 'shy', { talk: 'shytalk' });
-  await ctx.say('dad', t("Er… it's VIKING style!", 'Äh … das ist WIKINGER-Stil!'));
-  ctx.animate('dad', 'idle', { talk: 'talk' });
   await ctx.say('dad', t("Twelve o'clock! On the roof!", 'Zwölf Uhr! Auf dem Dach!'));
   ctx.animate('dad', null);
   // Up he goes (not awaited: the player may click on).
@@ -1466,7 +1517,8 @@ async function hoseGag(ctx: ScriptContext): Promise<void> {
     await ctx.wait(110);
   }
   await looking;
-  ctx.face('player', 'right');
+  // Kit turns to Wanda, whichever side she stands on.
+  ctx.face('player', ctx.actor('wanda').x < ctx.player.x ? 'left' : 'right');
   await ctx.playerSay(t('Trousers, Wanda. TROUSERS!', '„Trousers“, Wanda. Hose heißt TROUSERS!'));
   ctx.face('wanda', 'right');
   await ctx.say('wanda', t('In English, a hose is for WATER!', 'Auf Englisch ist „hose“ ein Schlauch für WASSER!'));
@@ -1513,23 +1565,33 @@ async function flask(ctx: ScriptContext): Promise<void> {
   let letGo = hold(ctx, 'flask', 'grandma', 26, -58);
   await grandma(ctx, t('Tea with honey. Hot!', 'Tee mit Honig. Heiß!'));
   await ctx.playerSay(NO_TEA);
-  await grandma(ctx, t("It's for your band, dear. Singers LOVE honey!", 'Der ist für eure Band, Schätzchen. Sänger LIEBEN Honig!'));
+  const take = async () => {
+    ctx.face('grandma', 'right');
+    ctx.face('player', 'left');
+    await reach(ctx);
+    letGo();
+    hide(ctx, 'flask');
+    takeNow(ctx, 'flask');
+  };
+  const band = grandma(ctx, t('For your band, dear. Singers LOVE honey!', 'Für eure Band, Schätzchen. Sänger LIEBEN Honig!'));
+  // Without Wanda's "become" (seen already) Kit takes it while Grandma says it.
+  let taken = false;
+  if (ctx.flag('once:wordBecome')) {
+    await ctx.wait(1400);
+    await take();
+    taken = true;
+  }
+  await band;
   await wandaIn;
   ctx.face('wanda', 'right');
-  if (wandaInView(ctx)) {
+  if (!taken && wandaInView(ctx)) {
     await ctx.once('wordBecome', async () => {
       letGo();
       await becomeGag(ctx);
       letGo = hold(ctx, 'flask', 'grandma', 26, -58);
     });
   }
-  // Kit takes the flask.
-  ctx.face('grandma', 'right');
-  ctx.face('player', 'left');
-  await reach(ctx);
-  letGo();
-  hide(ctx, 'flask');
-  takeNow(ctx, 'flask');
+  if (!taken) await take();
 }
 
 /** Wanda's "become" (spec §6.10 rows 6–9): in you go, dear. */
@@ -1554,10 +1616,12 @@ async function becomeGag(ctx: ScriptContext): Promise<void> {
   void ctx.tween(sp, { y: y0 - 16, yoyo: true, ease: 'Quad.easeOut' }, 160).then(() => sp.active && sp.setY(y0));
   await ctx.tween(sp, { x: w.x - 26 }, 320);
   ctx.face('wanda', 'right');
-  await no;
+  // Grandma takes the flask back while Wanda still protests (no line of her
+  // own after it: the scene stays under 45 s).
+  await ctx.wait(300);
   ctx.face('grandma', 'left');
-  void ctx.tween(f, { x: hand.x, y: hand.y, angle: 0, ease: 'Sine.easeInOut' }, 400);
-  await grandma(ctx, t('Ha ha! Later, dear!', 'Ha ha! Später, Schätzchen!'));
+  await ctx.tween(f, { x: hand.x, y: hand.y, angle: 0, ease: 'Sine.easeInOut' }, 400);
+  await no;
 }
 
 // ---- Grandma: runner #2 ----------------------------------------------------------------------------
@@ -1907,8 +1971,21 @@ const C3_ITEMS: Record<string, Record<string, ScriptOrLine>> = {
     rippedtrousers: knit,
     wateringcan: async (ctx) => {
       await grandmaJoin(ctx);
-      await grandma(ctx, t('My watering can! … Now I can water the plant!', 'Meine Gießkanne! … Jetzt kann ich die Pflanze gießen!'));
-      await ctx.playerSay(t('Er… no. It stays with me, Grandma.', 'Äh … nein. Die bleibt bei mir, Oma.'));
+      if (!ctx.flag('c3DadReady')) {
+        await grandma(ctx, t('My watering can! … Now I can water the plant!', 'Meine Gießkanne! … Jetzt kann ich die Pflanze gießen!'));
+        await ctx.playerSay(t('Er… no. It stays with me, Grandma.', 'Äh … nein. Die bleibt bei mir, Oma.'));
+        return;
+      }
+      // After THE VIKING she knows: she takes it, and gives it back (as on the roof).
+      const g = ctx.actor('grandma');
+      ctx.face('grandma', g.x < ctx.player.x ? 'right' : 'left');
+      await reach(ctx, 300);
+      show(ctx, 'canhand');
+      const letGo = hold(ctx, 'canhand', 'grandma', 30, -52, true);
+      await grandma(ctx, t('My can! … But no plants, Kit says.', 'Meine Kanne! … Aber keine Pflanzen, sagt Kit.'));
+      await reach(ctx, 300);
+      letGo();
+      hide(ctx, 'canhand');
     },
   },
 };
@@ -2537,6 +2614,8 @@ const room: RoomDef = {
     { id: 'tendril', depth: Layer.BEHIND, x: TENDRIL_BOX.x, y: TENDRIL_BOX.y, anim: 'kitchen-tendril', visible: c3 },
     { id: 'bird', depth: Layer.BEHIND, x: WIN.x + WIN.w + 20, y: WIN.y + 50, w: 30, h: 16, svg: bird(), alpha: 0 },
     { id: 'bg', depth: Layer.BEHIND, x: 0, y: 0, w: KI.w, h: KI.h, svg: kitchenBg() },
+    // Chapter 3: the calendar shows Saturday.
+    roomLayer('calendar3', Layer.BEHIND, R(CALENDAR_BOX.x, CALENDAR_BOX.y, CALENDAR_BOX.w, CALENDAR_BOX.h), calendarSaturday(), { visible: c3 }),
     roomLayer('fridgeopen', Layer.BEHIND, R(130, 236, 170, 110), fridgeOpen(), { visible: () => false }),
     roomLayer('coin', Layer.BEHIND, R(440, 312, 30, 26), coinGlint(), { visible: (s) => !!s.getFlag('coinLost') && !s.getFlag('moneyFound') }),
     // Bubbles in his bowl (the glass's shine goes over him).

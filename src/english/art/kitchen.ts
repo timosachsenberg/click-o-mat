@@ -541,6 +541,35 @@ function calendar(): string {
   );
 }
 
+/** Chapter 3: the same calendar page on Saturday, drawn over the backdrop's
+ *  (Monday to Friday crossed off, Saturday circled, the talk ticked off).
+ *  Room coordinates; it covers the page in `CALENDAR_BOX`. */
+export const CALENDAR_BOX = { x: 330, y: 64, w: 74, h: 84 };
+export function calendarSaturday(): string {
+  const cell = (c: number, r: number) => ({ x: 4 + c * 7, y: 39 + r * 6.4 });
+  const crosses = [1, 2, 3, 4, 5].map((c) => {
+    const { x, y } = cell(c, 0);
+    return path(`M${n1(x)} ${n1(y)}l5.4 4.6M${n1(x + 5.4)} ${n1(y)}l-5.4 4.6`, { stroke: RED, sw: 0.9 });
+  });
+  const sat = cell(6, 0);
+  return group(
+    [
+      inked('M0 0h56v66h-56z', '#fbf8f0', 1.6),
+      rect(0, 0, 56, 26, { fill: '#5aa8d8', stroke: INK, sw: 1.2 }),
+      path('M6 22q8 -14 14 -6q6 -10 12 -2q6 -8 14 2q4 -2 6 4h-46z', { fill: '#3a8a4a' }),
+      circle(44, 8, 4, { fill: '#ffd34a' }),
+      text(28, 35, 'SATURDAY', { size: 6.4, fill: RED }),
+      ...[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((c) => rect(4 + c * 7, 39 + r * 6.4, 5.4, 4.6, { fill: '#e8e0d0' }))),
+      ...crosses,
+      ellipse(sat.x + 2.7, sat.y + 2.3, 5.2, 4.2, { stroke: RED, sw: 1.4 }),
+      text(27, 64, 'MY TALK!', { size: 5, fill: RED, family: HAND, weight: 700 }),
+      path('M42 60.4l1.8 2.4l4 -5.2', { stroke: '#2f8a3a', sw: 1.6 }),
+      circle(28, -2, 2, { fill: '#5a5a62', stroke: INK, sw: 0.8 }),
+    ],
+    'translate(340 72) rotate(2)'
+  );
+}
+
 // ---- the middle: counter, cupboard, pipe, window -----------------------------------------------
 
 /** The mint counter and its worktop; what stands on it (but not the fish). */
