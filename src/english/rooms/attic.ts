@@ -698,8 +698,6 @@ c2Hooks.atticDust = atticDust;
 
 // ---- chapter 3: the seam and the attic on Saturday morning (chapter3-spec.md §1.3, §2.3, §6.1–§6.5) ----
 
-/** Set by the evening hatch: the chapter-3 starter runs `startChapter3`. */
-let c3Go = false;
 /** The idle nudge of the evening attic (once per visit; reset in `onEnter`). */
 let nudged = false;
 let idleActs = -1;
@@ -763,8 +761,8 @@ async function cuckooOut(ctx: ScriptContext, opts = {}): Promise<void> {
   const b = layer(ctx, 'cuckoo3');
   ctx.sfx('open');
   layer(ctx, 'cuckoodoors').setAlpha(1);
-  b.setPosition(A.CUCKOO3_BOX.x, A.CUCKOO3_BOX.y).setAlpha(1);
-  await ctx.tween(b, { x: A.CUCKOO3_BOX.x - A.CUCKOO3_OUT, ease: 'Back.easeOut' }, 250, opts);
+  b.setPosition(A.CUCKOO3_PIVOT.x, A.CUCKOO3_PIVOT.y).setScale(A.CUCKOO3_IN).setAlpha(1);
+  await ctx.tween(b, { x: A.CUCKOO3_PIVOT.x + A.CUCKOO3_OUT.x, y: A.CUCKOO3_PIVOT.y + A.CUCKOO3_OUT.y, scale: 1, ease: 'Back.easeOut' }, 250, opts);
 }
 
 /** …and back in again, once nobody holds it out any more. */
@@ -773,7 +771,7 @@ async function cuckooIn(ctx: ScriptContext, opts = {}): Promise<void> {
   cuckooHolds--;
   if (cuckooHolds > 0) return;
   const b = layer(ctx, 'cuckoo3');
-  await ctx.tween(b, { x: A.CUCKOO3_BOX.x, ease: 'Quad.easeIn' }, 250, opts);
+  await ctx.tween(b, { x: A.CUCKOO3_PIVOT.x, y: A.CUCKOO3_PIVOT.y, scale: A.CUCKOO3_IN, ease: 'Quad.easeIn' }, 250, opts);
   if (cuckooHolds > 0) return;
   b.setAlpha(0);
   layer(ctx, 'cuckoodoors').setAlpha(0);
@@ -801,7 +799,13 @@ function restC3(ctx: ScriptContext): void {
   const lf = layer(ctx, 'leaf');
   lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1);
   layer(ctx, 'leafup').setAlpha(1);
-  layer(ctx, 'cuckoo3').setPosition(A.CUCKOO3_BOX.x, A.CUCKOO3_BOX.y).setAlpha(0);
+  // The bird springs out round the door (its pivot).
+  const { x: bx, y: by, w: bw, h: bh } = A.CUCKOO3_BOX;
+  layer(ctx, 'cuckoo3')
+    .setOrigin((A.CUCKOO3_PIVOT.x - bx) / bw, (A.CUCKOO3_PIVOT.y - by) / bh)
+    .setPosition(A.CUCKOO3_PIVOT.x, A.CUCKOO3_PIVOT.y)
+    .setScale(A.CUCKOO3_IN)
+    .setAlpha(0);
   layer(ctx, 'cuckoodoors').setAlpha(0);
   layer(ctx, 'plantnotes').setPosition(A.PLANT3_BOX.x, A.PLANT3_BOX.y);
   layer(ctx, 'hatchtwinkle').setAlpha(0);
@@ -814,10 +818,12 @@ function restC3(ctx: ScriptContext): void {
 
 // -- the seam (spec §1.3, §6.1) --
 
-/** The hatch in the evening attic after the sting: chapter 3 starts. */
+/** The hatch in the evening attic after the sting: chapter 3 starts, in
+ *  the same interaction (no gap between the line and the seam in which a
+ *  click could act). */
 async function hatchNow(ctx: ScriptContext): Promise<void> {
   await kit(ctx, t('Chapter three? … OK. NOW!', 'Kapitel drei? … Okay. JETZT!'));
-  c3Go = true;
+  await startChapter3(ctx);
 }
 
 /** The idle nudge (spec §1.3): Kit reminds herself, the hatch twinkles. */
@@ -848,12 +854,21 @@ async function startChapter3(ctx: ScriptContext): Promise<void> {
   await ctx.showTitle(t('JUST ADD WATER!\nChapter 3: A Very Loud Problem', 'Kapitel 3: Ein sehr lautes Problem'), 3500);
   ctx.setFlag('c3Started');
   c3Items(ctx);
-  await ctx.repaint();
-  restC3(ctx);
-  black.setAlpha(1);
   const lf = layer(ctx, 'leaf');
-  lf.setAlpha(0);
-  await ctx.showTitle(t('Five days later…', 'Fünf Tage später …'), 2000);
+  const rails = layer(ctx, 'rails');
+  // The morning comes in under the black while the first time card shows.
+  await Promise.all([
+    (async () => {
+      await ctx.repaint();
+      restC3(ctx);
+      black.setAlpha(1);
+      lf.setAlpha(0);
+      // Staging: the ladder still sticks up out of the open hatch until the
+      // leaf flops onto it (the flags hide it while the leaf lies there).
+      rails.setVisible(true);
+    })(),
+    ctx.showTitle(t('Five days later…', 'Fünf Tage später …'), 2000),
+  ]);
   await ctx.showTitle(t('Saturday morning…', 'Samstagmorgen …'), 2000);
   // The morning comes up while she rises out of the hatch.
   ctx.place('player', 300, 430, 'right');
@@ -861,16 +876,24 @@ async function startChapter3(ctx: ScriptContext): Promise<void> {
   await Promise.all([ctx.tween(black, { alpha: 0 }, 600), ctx.tween(p, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 700)]);
   p.setAlpha(1);
   await ctx.say('sprout', LA_LOUD);
-  // Dad sings in the shower downstairs, every morning…
+  // Dad sings in the shower downstairs, every morning… She looks down the
+  // hatch, then goes to see (the walk under the end of her line).
   ctx.face('player', 'down');
-  await kit(ctx, t("Dad? … No. That isn't Dad.", 'Papa? … Nein. Das ist nicht Papa.'));
-  await ctx.walkTo('player', KIT_STALK.x, KIT_STALK.y);
+  await Promise.all([
+    kit(ctx, t("Dad? … No. That isn't Dad.", 'Papa? … Nein. Das ist nicht Papa.')),
+    (async () => {
+      await ctx.wait(2200);
+      await ctx.walkTo('player', KIT_STALK.x, KIT_STALK.y);
+      ctx.face('player', 'right');
+    })(),
+  ]);
   ctx.face('player', 'right');
   await kit(ctx, t("The plant! It's HUGE!", 'Die Pflanze! Sie ist RIESIG!'));
-  await kit(ctx, t('Rain. All night. Into the bucket… Oops.', 'Regen. Die ganze Nacht. In den Eimer … Ups.'));
-  // FLOP: the giant leaf drops onto the hatch behind her.
+  // FLOP: the giant leaf drops onto the hatch behind her (and over the
+  // ladder's top).
   lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y - 150).setScale(1, 0.8).setAlpha(1);
   await ctx.tween(lf, { y: LEAF_FOOT.y, scaleY: 1, ease: 'Quad.easeIn' }, 320);
+  rails.setVisible(on(ctx.state, 'c3HatchFree'));
   ctx.sfx('deny');
   ctx.shake(300, 0.006);
   await ctx.tween(lf, { scaleY: 0.86, scaleX: 1.06 }, 90);
@@ -887,6 +910,7 @@ async function startChapter3(ctx: ScriptContext): Promise<void> {
   black.setAlpha(0);
   p.setAlpha(1);
   lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1);
+  rails.setVisible(on(ctx.state, 'c3HatchFree'));
   giveTurn(ctx, CUCKOO_TURN);
 }
 
@@ -1065,34 +1089,59 @@ async function openDadBoxC3(ctx: ScriptContext): Promise<void> {
 }
 
 /** `c3Hooks.unfoldPhoto` (spec §6.4b): the close-up unfolds, and there are
- *  MORE Vikings. `c3BandKnown` is set before it runs (c3.ts). */
+ *  MORE Vikings. `c3BandKnown` is set before it runs (c3.ts). The close-up
+ *  sits beside Kit, on the side of the picture away from her, so she and
+ *  Peanut stay in view with their lines. */
 async function unfoldPhoto(ctx: ScriptContext): Promise<void> {
   const fold = layer(ctx, 'photofold');
   const right = layer(ctx, 'photoright');
   const open = layer(ctx, 'photoopen');
-  const x0 = Math.round(ctx.scene.cameras.main.scrollX + 480 - A.PHOTO_CLOSE.w / 2);
-  const y0 = 28;
+  const sx = ctx.scene.cameras.main.scrollX;
+  const kitLeft = ctx.player.x - sx < 480;
+  const x0 = Math.round(sx + (kitLeft ? 960 - A.PHOTO_CLOSE.w - 24 : 24));
+  const y0 = kitLeft ? 46 : 24; // on the right: under the DE and options buttons
   fold.setPosition(x0, y0).setAlpha(0).setScale(1);
   open.setPosition(x0, y0).setAlpha(0).setScale(1);
   right.setPosition(x0 + A.PHOTO_CLOSE.fold, y0).setAlpha(0).setScale(0, 1);
+  ctx.face('player', kitLeft ? 'right' : 'left');
   ctx.sfx('open');
-  await ctx.tween(fold, { alpha: 1 }, 300);
+  await ctx.tween(fold, { alpha: 1 }, 250);
   right.setAlpha(1);
-  await ctx.tween(right, { scaleX: 1, ease: 'Back.easeOut' }, 900);
-  open.setAlpha(1);
-  fold.setAlpha(0);
-  right.setAlpha(0).setScale(1);
-  await kit(ctx, PHOTO.MORE);
+  // The right half unfolds from the crease; Kit's first line comes with it.
+  await Promise.all([
+    (async () => {
+      await ctx.tween(right, { scaleX: 1, ease: 'Back.easeOut' }, 900);
+      open.setAlpha(1);
+      fold.setAlpha(0);
+      right.setAlpha(0).setScale(1);
+    })(),
+    (async () => {
+      await ctx.wait(350);
+      await kit(ctx, PHOTO.MORE);
+    })(),
+  ]);
   await kit(ctx, PHOTO.BELLOWS);
   await kit(ctx, PHOTO.TWIGG);
   await peanutSay(ctx, TOOT_Q);
+  ctx.face('player', kitLeft ? 'right' : 'left');
   await kit(ctx, PHOTO.WORDS);
-  await ctx.tween(open, { alpha: 0 }, 600);
+  // The close-up goes while she turns to the player with the plan.
+  ctx.face('player', 'down');
+  await Promise.all([ctx.tween(open, { alpha: 0 }, 600), kit(ctx, PHOTO.BAND)]);
   open.setAlpha(0);
-  await kit(ctx, PHOTO.BAND);
-  ctx.sfx('toot');
-  await peanutSay(ctx, TOOT, 'toot');
+  await peanutToots(ctx);
   await kit(ctx, PHOTO.HAIR);
+}
+
+/** Peanut toots on Kit's head, yes!: the sound and his trunk up, without a
+ *  line (a short beat; spec §6.4b row 9 kept as a picture for the 45 s). */
+async function peanutToots(ctx: ScriptContext): Promise<void> {
+  const p = ctx.player;
+  ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+  ctx.sfx('toot');
+  if (ctx.scene.anims.exists('peanutonkit-toot-front')) await ctx.animate('peanutonkit', 'toot', 750);
+  else await ctx.wait(750);
+  ctx.place('peanutonkit', AWAY.x, AWAY.y);
 }
 
 // -- step 2b: TURBO HAIR --
@@ -1150,8 +1199,8 @@ async function pushLeaf(ctx: ScriptContext): Promise<void> {
       await ctx.tween(lf, { scaleX: 1, x: LEAF_FOOT.x }, 180);
     }
   };
-  // The cuckoo commentates (once it has woken: before, it only wakes after
-  // this click, spec §6.2).
+  // The cuckoo commentates (it is awake: a leaf click in the opening's turn
+  // wakes it instead, `orWake`).
   const commentary = cuckooAwake(ctx) ? cuckooPops(ctx, t('Kit pushes… and… NO! The leaf wins!', 'Kit schiebt … und … NEIN! Das Blatt gewinnt!')) : Promise.resolve();
   await Promise.all([strain(), commentary]);
   await leafSays(ctx, t('Hee hee hee!', 'Hi hi hi!'), 3);
@@ -1248,7 +1297,12 @@ const C3_VERBS: Record<string, Partial<Record<VerbId, ScriptOrLine>>> = {
   },
   mirror: { lookat: t('Leaves in my hair. And an elephant. Good morning, Kit!', 'Blätter in meinen Haaren. Und ein Elefant. Guten Morgen, Kit!') },
   bucket: {
-    lookat: t('The bucket is a flower pot now. With a TREE in it.', 'Der Eimer ist jetzt ein Blumentopf. Mit einem BAUM drin.'),
+    // The rain line of the opening lives here (spec §6.1 row 11, moved out
+    // of the opening for its 45 s).
+    lookat: async (ctx) => {
+      await kit(ctx, t('The bucket is a flower pot now. With a TREE in it.', 'Der Eimer ist jetzt ein Blumentopf. Mit einem BAUM drin.'));
+      await kit(ctx, t('Rain. All night. Into the bucket… Oops.', 'Regen. Die ganze Nacht. In den Eimer … Ups.'));
+    },
     pickup: t('With a tree in it? No.', 'Mit einem Baum drin? Nein.'),
   },
   boxdad: { open: openDadBoxC3, use: openDadBoxC3, pickup: openDadBoxC3 },
@@ -1301,15 +1355,17 @@ function c3Hotspots(): { plant: HotspotDef; leaf: HotspotDef } {
         await kit(ctx, t('Excuse me…', 'Entschuldigung …'));
         await leafSays(ctx, LA_SOFT, 2);
       },
-      push: pushLeaf,
-      pull: pushLeaf,
-      pickup: pushLeaf,
-      open: pushLeaf,
-      use: pushLeaf,
+      // In the opening's turn the cuckoo wakes first (its commentary on the
+      // push and the tickle needs it awake); the next click does it.
+      push: orWake(pushLeaf),
+      pull: orWake(pushLeaf),
+      pickup: orWake(pushLeaf),
+      open: orWake(pushLeaf),
+      use: orWake(pushLeaf),
     },
     onItem: {
-      use: { peanut: tickle, peanuts: peanutsOnLeaf, phone: phoneOnLeaf },
-      give: { peanut: tickle, peanuts: peanutsOnLeaf },
+      use: { peanut: orWake(tickle), peanuts: peanutsOnLeaf, phone: phoneOnLeaf },
+      give: { peanut: orWake(tickle), peanuts: peanutsOnLeaf },
     },
   });
   return { plant, leaf: leafSpot };
@@ -1323,15 +1379,6 @@ const C3_POLL: [number, number] = [250, 250];
 /** The chapter-3 starters and ambient life of the attic (spec §2.3). */
 function c3Ambients(): AmbientDef[] {
   return [
-    {
-      // The seam: the evening hatch set `c3Go`.
-      every: C3_POLL,
-      run: async (ctx) => {
-        if (ctx.busy || !c3Go || c3(ctx.state)) return;
-        c3Go = false;
-        await ctx.cutscene((c) => startChapter3(c));
-      },
-    },
     {
       // The cuckoo wakes after the opening's turn (polled also while busy:
       // c2.ts counts how long the player's own action keeps them watching).
@@ -1347,7 +1394,7 @@ function c3Ambients(): AmbientDef[] {
       run: async (ctx) => {
         const s = ctx.state;
         if (!on(s, 'chapter2Done') || c3(s) || nudged) return;
-        if (ctx.busy || engine.menuOpen || ctx.playerActs !== idleActs || c3Go) {
+        if (ctx.busy || engine.menuOpen || ctx.playerActs !== idleActs) {
           idleActs = ctx.playerActs;
           idleSince = ctx.gameTime;
           return;
@@ -1577,7 +1624,9 @@ const HOTSPOTS: HotspotDef[] = [
       await kit(ctx, t('My first shoes! And a toy elephant.', 'Meine ersten Schuhe! Und ein Spielzeugelefant.'));
       if (noWanda(ctx.state)) return;
       await ctx.say('wanda', t("Your first shoes? They're tiny!", 'Deine ersten Schuhe? Die sind winzig!'));
-      await kit(ctx, t('Like Peanut! Well… like Peanut this morning.', 'Wie Peanut! Na ja … wie Peanut heute Morgen.'));
+      // Chapter 3 (Saturday): Peanut is small all day.
+      if (c3(ctx.state)) await kit(ctx, t('Like Peanut! Small again!', 'Wie Peanut! Wieder klein!'));
+      else await kit(ctx, t('Like Peanut! Well… like Peanut this morning.', 'Wie Peanut! Na ja … wie Peanut heute Morgen.'));
     },
   }),
   box('boxold', t('box "OLD BOXES"', 'Kiste „OLD BOXES“'), [562, 214, 78, 48], P(600, 380), t('"OLD BOXES."', '„OLD BOXES“ – alte Kisten.'), {
@@ -2105,7 +2154,6 @@ const room: RoomDef = {
     // Turns aren't saved: the evening's comes again after its card.
     dropTurn();
     c3Items(ctx);
-    c3Go = false;
     nudged = false;
     idleActs = -1;
     boxAt = -1;
@@ -2316,7 +2364,7 @@ export const ATTIC: RoomModule = {
     devScene('c3-opening', 'Ch3 · Saturday morning, the cuckoo wakes', 'attic', 'hatch', { ...C3, 'once:c3Cuckoo': false }, IEND),
     devScene('c3-attic', 'Ch3 · attic, card read, box shut', 'attic', 'hatch', { ...C3, c3CardRead: true, 'once:c3PhotoEasy': false }, IEND),
     devScene('c3-attic-known', "Ch3 · attic, Dad's box and the Viking known from chapter 2", 'attic', 'hatch', { ...C3, c3CardRead: true, dadBoxSeen: true, vikingFound: true }, IEND),
-    devScene('c3-attic-photo', 'Ch3 · the folded photo', 'attic', 'hatch', { ...C3, c3CardRead: true, c3BoxOpened: true }, [...IEND, 'goldtrousers', 'bandphoto']),
-    devScene('c3-attic-leaf', 'Ch3 · all three things, the leaf on the hatch', 'attic', 'hatch', { ...C3, c3CardRead: true, c3BoxOpened: true, c3BandKnown: true, c3HairTaken: true, c3Ticklish: true }, I3A),
+    devScene('c3-attic-photo', 'Ch3 · the folded photo', 'attic', 'hatch', { ...C3, c3CardRead: true, c3BoxOpened: true, dadBoxSeen: true }, [...IEND, 'goldtrousers', 'bandphoto']),
+    devScene('c3-attic-leaf', 'Ch3 · all three things, the leaf on the hatch', 'attic', 'hatch', { ...C3, c3CardRead: true, c3BoxOpened: true, dadBoxSeen: true, c3BandKnown: true, c3HairTaken: true, c3Ticklish: true }, I3A),
   ],
 };

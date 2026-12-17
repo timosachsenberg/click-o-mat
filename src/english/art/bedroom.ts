@@ -489,18 +489,32 @@ function overBed(): string {
     rect(18, -3, 10, 6, { fill: '#f4f0c0', opacity: 0.8 }),
   ], 'translate(144 222) rotate(-4)'));
   // A calendar: MON, and today is circled in red.
+  s.push(calendar('MON', 0));
+  return s.join('');
+}
+
+/** The calendar over the bed: the day on top, today circled in red (in the
+ *  first row of the grid, column `col`). */
+function calendar(day: string, col: number): string {
   const grid: string[] = [];
   for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) grid.push(rect(4 + c * 6, 16 + r * 5, 4, 3, { fill: '#c8c0b0' }));
-  s.push(group([
+  return group([
     path('M17 -6v6', { stroke: INK, sw: 1.2 }),
     circle(17, -7, 1.6, { fill: '#b0b0b8', stroke: INK, sw: 0.8 }),
     inked('M0 0h34v38h-34z', '#fffaf0', 1.6),
     rect(0, 0, 34, 12, { fill: '#d8352a', stroke: INK, sw: 1.4 }),
-    text(17, 9.4, 'MON', { size: 8.5, fill: '#ffffff', weight: 900 }),
+    text(17, 9.4, day, { size: 8.5, fill: '#ffffff', weight: 900 }),
     ...grid,
-    ellipse(6, 22.5, 4.6, 3.6, { stroke: '#d8352a', sw: 1.4 }),
-  ], 'translate(198 236) rotate(3)'));
-  return s.join('');
+    ellipse(6 + col * 6, 22.5, 4.6, 3.6, { stroke: '#d8352a', sw: 1.4 }),
+  ], 'translate(198 236) rotate(3)');
+}
+
+/** Chapter 3 (Saturday): the calendar over the bed says SAT; Monday, the
+ *  talk, is crossed off. An overlay on the backdrop's calendar. */
+export const CALENDAR3_BOX = { x: 186, y: 222, w: 54, h: 62 };
+export function calendar3(): string {
+  const cross = group(path('M2 19l8 7M10 19l-8 7', { stroke: '#d8352a', sw: 1.4 }), 'translate(198 236) rotate(3)');
+  return box(CALENDAR3_BOX.x, CALENDAR3_BOX.y, calendar('SAT', 4) + cross);
 }
 
 /** Grandpa in a sun hat, riding a camel — framed. */

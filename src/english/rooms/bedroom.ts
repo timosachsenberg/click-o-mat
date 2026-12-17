@@ -12,6 +12,7 @@ import {
   BEDROOM_ICONS,
   BOOKS_BOX,
   BR,
+  CALENDAR3_BOX,
   CHAIR_BOX,
   CHOCOLATE_BOX,
   CLOCKHAND_FRAMES,
@@ -42,6 +43,7 @@ import {
   TOYS,
   alarmClock,
   bedroomBg,
+  calendar3,
   chair,
   chocolate,
   clockC2,
@@ -1272,8 +1274,9 @@ function c2Layers(): LayerDef[] {
     // The folding ladder: Kit walks behind its foot.
     { id: 'ladder', depth: LADDER_DEPTH, ...LADDER_BOX, svg: ladder(), visible: (s) => c2(s) && flag(s, 'hatchOpen') },
     { id: 'hatchdust', depth: Layer.FRONT, ...HATCHDUST_BOX, svg: hatchDust(), alpha: 0 },
-    // Chapter 3: the plant's shoot through the open hatch.
+    // Chapter 3: the plant's shoot through the open hatch; Saturday on the calendar.
     { id: 'tendril3', depth: Layer.BEHIND, ...TENDRIL3_BOX, svg: tendril3(), visible: c3 },
+    { id: 'calendar3', depth: Layer.BEHIND, ...CALENDAR3_BOX, svg: calendar3(), visible: c3 },
   ];
 }
 

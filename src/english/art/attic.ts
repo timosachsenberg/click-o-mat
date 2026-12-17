@@ -1912,14 +1912,16 @@ export function plant3(): string {
   const { x, top } = AT.bucket;
   const s: string[] = [
     defs(
-      linear('p3Sky', 0, 26, 0, 80, [[0, '#5aaee8'], [0.6, '#9ad2f4'], [1, '#d8eef8']]),
+      linear('p3Sky', 0, 0, 0, 80, [[0, '#4aa2e2'], [0.6, '#9ad2f4'], [1, '#d8eef8']]),
       linear('p3Tin', 772, 0, 812, 0, [[0, '#a8b4c0'], [0.3, '#d8e0e8'], [0.7, '#8a96a4'], [1, '#5a6470']]),
       `<clipPath id="p3Band"><rect x="0" y="0" width="${x1 - 1}" height="450"/></clipPath>`,
       `<clipPath id="p3Up"><rect x="0" y="0" width="${s0 + 1}" height="450"/></clipPath>`
     ),
   ];
   // The hole in the roof: broken boards on both sides of the stack, sky.
-  const holeL = wobble([[724, 30], [742, 27], [771, 28], [771, 74], [758, 80], [744, 70], [730, 62]], { seed: 301, wobble: 1.6 });
+  // The left one, where the stalk goes out, is broken through the top beam
+  // too, up out of the picture.
+  const holeL = wobble([[719, 0], [771, 0], [771, 74], [758, 80], [744, 70], [730, 62], [726, 42], [716, 20]], { seed: 301, wobble: 1.6 });
   const holeR = wobble([[819, 28], [846, 26], [872, 32], [866, 52], [850, 62], [834, 58], [819, 66]], { seed: 302, wobble: 1.6 });
   for (const h of [holeL, holeR]) {
     s.push(path(h, { fill: '#e2ac6c', stroke: '#e2ac6c', sw: 9 }));
@@ -1928,7 +1930,7 @@ export function plant3(): string {
   s.push(path(puff(852, 40, 12, 5, 5, 303), { fill: '#ffffff', opacity: 0.9 }));
   s.push(path(puff(740, 46, 9, 4, 4, 304), { fill: '#ffffff', opacity: 0.85 }));
   // Splinters and two broken tiles at the edges.
-  s.push(path('M730 62l-8 6M744 72l-4 9M760 80l2 8M834 58l-4 8M852 62l2 8M866 52l8 4', { stroke: '#8a5630', sw: 2 }));
+  s.push(path('M730 62l-8 6M744 72l-4 9M760 80l2 8M834 58l-4 8M852 62l2 8M866 52l8 4M717 20l-8 -3M721 6l-7 2M726 42l-8 1', { stroke: '#8a5630', sw: 2 }));
   s.push(inked('M748 28l10 -2l2 7l-10 3z', '#b8573c', 1.2) + inked('M842 27l12 0l-2 7l-10 -1z', '#a84a34', 1.2));
   s.push(glow('p3SunGlow', 748, 50, 40, '#fff4c0', 0.5));
   // The stalk: up the front of the chimney breast, round it (the band
@@ -1938,7 +1940,10 @@ export function plant3(): string {
   s.push(path(`M${x1 - 10} 222q6 2 9 -2v26q-4 0 -9 -6z`, { fill: '#1e3a1e', opacity: 0.35 }));
   // …and out from behind the stack on its left, up into the hole.
   s.push(stalk('M790 178C770 168 752 150 747 120C742 96 742 70 749 40', 23, 'p3Up'));
-  s.push(path('M749 40C750 32 752 28 754 22', { stroke: INK, sw: 17 }) + path('M749 40C750 32 752 28 754 22', { stroke: PLANT, sw: 12.6 }));
+  // Its top runs on through the hole and out of the picture, with a young
+  // leaf on the way out.
+  s.push(stalk('M748 46C751 24 751 8 755 -24', 20, 'p3Up'));
+  s.push(bigLeaf(750, 22, 32, -128, 0.38, 317));
   // The stack's left edge, in front of the stalk where it comes out from behind.
   s.push(rect(s0, 92, 7, 88, { fill: BRICK }) + path(`M${s0 + 1} 100h6M${s0 + 1} 112h6M${s0 + 1} 124h6M${s0 + 1} 136h6M${s0 + 1} 148h6M${s0 + 1} 160h6M${s0 + 1} 172h6`, { stroke: '#e8b090', sw: 1, opacity: 0.7 }));
   s.push(path(`M${s0} 90V182`, { stroke: INK, sw: 2.2 }));
@@ -2134,29 +2139,37 @@ export function clock7(): string {
 
 /** The cuckoo of chapter 3 (staging): a round wooden bird, painted orange
  *  and brown, a chipped beak, big surprised eyes, on its little stick. It
- *  sits in the door (alpha 0) and pops out to the left. */
-export const CUCKOO3_BOX = B(10, 110, 40, 30);
-export const CUCKOO3_OUT = 14;
+ *  springs out of the clock's door towards the viewer (the layer scales up
+ *  round `CUCKOO3_PIVOT`, the door, and shifts by `CUCKOO3_OUT`), facing
+ *  into the room, where Kit is; alpha 0 while it is in. */
+export const CUCKOO3_BOX = B(0, 94, 72, 54);
+export const CUCKOO3_PIVOT = { x: 32, y: 126 };
+/** The bird's shift when out (it also grows from `CUCKOO3_IN` to 1). */
+export const CUCKOO3_OUT = { x: 4, y: 1 };
+export const CUCKOO3_IN = 0.3;
 export function cuckoo3(): string {
-  const cx = 32;
-  const cy = 124;
+  // Drawn small round (0, 0), facing right, then 1.5 times as big.
   const s: string[] = [];
-  s.push(inked(`M${cx + 6} ${cy + 1}h12v3h-12z`, '#7a4a24', 1));
-  s.push(inked(`M${cx + 6} ${cy - 4}q8 -6 10 -2q-2 4 -10 6z`, '#7a3a14', 1.2));
-  s.push(circle(cx, cy, 9, { fill: '#e8862a', stroke: INK, sw: 1.8 }));
-  s.push(path(`M${cx + 1} ${cy + 1}q5 -2 7 3q-3 5 -9 4q-2 -4 2 -7z`, { fill: '#8a4a1e', stroke: INK, sw: 1 }));
-  s.push(path(`M${cx - 6} ${cy + 5}q6 4 12 0`, { stroke: '#b05a18', sw: 1.2, opacity: 0.8 }));
-  s.push(path(`M${cx - 4} ${cy - 7}q2 -1 4 0`, { stroke: '#ffc890', sw: 1.4, opacity: 0.9 }));
-  // The chipped beak.
-  s.push(inked(`M${cx - 8} ${cy - 1}l-8 2l3 1.4l-2 1.4l7 0.6z`, '#f2c43a', 1.2));
+  // The stick, back into the door.
+  s.push(inked('M-16 1h12v3h-12z', '#7a4a24', 1));
+  // The tail.
+  s.push(inked('M-6 -4q-8 -6 -10 -2q2 4 10 6z', '#7a3a14', 1.2));
+  s.push(circle(0, 0, 9, { fill: '#e8862a', stroke: INK, sw: 1.8 }));
+  // The wing.
+  s.push(path('M-1 1q-5 -2 -7 3q3 5 9 4q2 -4 -2 -7z', { fill: '#8a4a1e', stroke: INK, sw: 1 }));
+  s.push(path('M-6 5q6 4 12 0', { stroke: '#b05a18', sw: 1.2, opacity: 0.8 }));
+  s.push(path('M0 -7q2 -1 4 0', { stroke: '#ffc890', sw: 1.4, opacity: 0.9 }));
+  // The chipped beak, open (it is always talking).
+  s.push(inked('M8 -2l9 0.6l-2.6 1.6l2 1.2l-8.4 1.4z', '#f2c43a', 1.2));
+  s.push(path('M9 0.6l5 0.3', { stroke: '#a8721a', sw: 0.8 }));
   // Big surprised eyes.
-  for (const [ex, er] of [[cx - 4, 3.6], [cx + 2.6, 3.2]] as Array<[number, number]>) {
-    s.push(circle(ex, cy - 3, er, { fill: '#ffffff', stroke: INK, sw: 1 }));
-    s.push(circle(ex - 0.6, cy - 3, er * 0.36, { fill: INK }));
-    s.push(circle(ex - 1.2, cy - 4, 0.6, { fill: '#ffffff' }));
+  for (const [ex, er] of [[4, 3.6], [-2.6, 3.2]] as Array<[number, number]>) {
+    s.push(circle(ex, -3, er, { fill: '#ffffff', stroke: INK, sw: 1 }));
+    s.push(circle(ex + 0.6, -3, er * 0.36, { fill: INK }));
+    s.push(circle(ex + 1.2, -4, 0.6, { fill: '#ffffff' }));
   }
-  s.push(path(`M${cx - 7} ${cy - 8}l2 -2M${cx + 4} ${cy - 8}l2 -2`, { stroke: INK, sw: 1 }));
-  return box(CUCKOO3_BOX.x, CUCKOO3_BOX.y, s.join(''));
+  s.push(path('M7 -8l-2 -2M-4 -8l-2 -2', { stroke: INK, sw: 1 }));
+  return box(CUCKOO3_BOX.x, CUCKOO3_BOX.y, group(s, `translate(${CUCKOO3_PIVOT.x + 2} ${CUCKOO3_PIVOT.y - 4}) scale(1.5)`));
 }
 
 /** The clock's little doors, open (staging, while the bird is out). */
@@ -2189,13 +2202,17 @@ export function blackout(): string {
 
 /** The band photo close-up (§6.4b, the cast's art in `bandphoto.ts`):
  *  folded (its left half), its right half alone (it unfolds from the crease:
- *  the layer scales out from its left edge), and open. FRONT staging layers. */
-export const PHOTO_CLOSE = { w: PHOTO_W, h: PHOTO_H, fold: PHOTO_FOLD_X };
-export const photoFolded = (): string => photoClose(false);
-export const photoOpen = (): string => photoClose(true);
+ *  the layer scales out from its left edge), and open. FRONT staging layers,
+ *  drawn at 0.8 of the cast's size: it fits in one half of the picture, so
+ *  Kit stays in view beside it. */
+const PHOTO_SCALE = 0.8;
+export const PHOTO_CLOSE = { w: Math.round(PHOTO_W * PHOTO_SCALE), h: Math.round(PHOTO_H * PHOTO_SCALE), fold: Math.round(PHOTO_FOLD_X * PHOTO_SCALE) };
+const photoScaled = (body: string): string => group(body, `scale(${PHOTO_SCALE})`);
+export const photoFolded = (): string => photoScaled(photoClose(false));
+export const photoOpen = (): string => photoScaled(photoClose(true));
 export function photoRight(): string {
   return (
     defs(`<clipPath id="p3PhotoRight"><rect x="${PHOTO_FOLD_X}" y="0" width="${PHOTO_W - PHOTO_FOLD_X}" height="${PHOTO_H}"/></clipPath>`) +
-    group(group(photoClose(true), undefined, 'clip-path="url(#p3PhotoRight)"'), `translate(${-PHOTO_FOLD_X} 0)`)
+    photoScaled(group(group(photoClose(true), undefined, 'clip-path="url(#p3PhotoRight)"'), `translate(${-PHOTO_FOLD_X} 0)`))
   );
 }
