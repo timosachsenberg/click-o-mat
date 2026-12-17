@@ -1766,7 +1766,14 @@ first chapter — the slowest suite, about 9 minutes) and its second chapter
 (`verify-chapter2`: the handover from chapter 1, every chapter-2 dev scene, the
 chapter played through with the German help on, the phone in every room, the
 player's turns and how long the long scenes take, and that Kit and Wanda are
-in the picture for every line of theirs; its parts side by side in eight tabs).
+in the picture for every line of theirs; its parts side by side in eight tabs)
+and its third chapter (`verify-chapter3`: the seam from the evening attic, the
+chapter played through twice — in the design's order with the German help on,
+and with the canal before the market and Esc in every scene —, the wrong tries
+and the song's falling score, "What now?" in every reachable state, every turn
+given again after a save and a load, the time of every long scene (a warning
+above 45 s, a failure above 60 s), every speaker in the picture and every
+chapter-3 dev scene; twelve tabs side by side, about 7½ minutes).
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
@@ -1802,7 +1809,7 @@ them, and the long stretches take about one and a half times as long.
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~35 min)
+npm test                               # all suites (~42 min)
 node tests/run-all.mjs ink title       # just the suites matching those names
 ```
 
@@ -1811,7 +1818,7 @@ The runner starts its own Vite dev server (suites need the dev-only
 `tests/screenshots/` (git-ignored). The same suite runs in CI on every push
 (`.github/workflows/test.yml`). The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english` and `verify-chapter2` to the English game). To
+`verify-english`, `verify-chapter2` and `verify-chapter3` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG
