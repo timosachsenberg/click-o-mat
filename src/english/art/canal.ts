@@ -1492,3 +1492,232 @@ export const CANAL_ICONS: SvgImageAsset[] = [{ key: 'icon-numberseven', width: 6
 
 /** Every SVG frame the room's animated layers play. */
 export const CANAL_FRAMES: SvgImageAsset[] = [...FOUNTAIN_FRAMES, ...LOCKWATER_FRAMES, ...LOCKCALM_FRAMES, ...CLASSFAR_FRAMES, ...SKATERING_FRAMES, ...CLASSNEAR_FRAMES];
+
+// ---- chapter 3: Saturday, half past ten (spec §2.7) ----------------------------------------
+//
+// The towpath is quiet. New on the sign's post: a little blackboard, "RULES";
+// the station clock at half past ten; the big blue toy elephant still lies
+// by the lone crate with a pigeon on its head, and an upturned flower pot
+// stands beside it (Mrs Twigg's drum stool, spec §6.16). Every piece is a
+// layer of its own: the board's chalk changes with the flags, the elephant
+// jumps when it is drummed on, the pigeon flies off at the first BOOM.
+
+const SLATE = '#2e3b37';
+const SLATE_LT = '#3f514b';
+const CHALK = '#f4f4ec';
+const FRAME_WOOD = '#9a6a3e';
+const FRAME_WOOD_SH = '#6e4626';
+const POT_C = '#d2733e';
+const POT_C_SH = '#a4512a';
+const POT_C_HI = '#eb9a64';
+
+/** The blackboard under the "DON'T SWIM" sign (room coordinates). */
+export const BOARD = { x: 188, y: 307, w: 56, h: 44 };
+/** The board's layer box (the blackboard, its hooks and shadow). */
+export const NOTICES = { x: 182, y: 300, w: 70, h: 56 };
+const BOARD_TILT = `rotate(2 ${BOARD.x + BOARD.w / 2} ${BOARD.y + BOARD.h / 2})`;
+
+/** What is chalked on the board: the rule that works, and the three wrong ones. */
+export type ChalkText = 'rule' | 'stop' | 'run' | 'sing';
+export const CHALK_TEXTS: ChalkText[] = ['rule', 'stop', 'run', 'sing'];
+
+/** Wobbly chalk letters (room coordinates, inside the tilted board). */
+function chalkLines(kind: ChalkText): string {
+  const cx = BOARD.x + BOARD.w / 2;
+  const y0 = BOARD.y;
+  const s: string[] = [];
+  const chalk = (x: number, y: number, str: string, size: number, rot: number) =>
+    text(x, y, str, { size, fill: CHALK, family: HAND, weight: 700, rotate: rot }) +
+    text(x + 0.5, y + 0.4, str, { size, fill: CHALK, family: HAND, weight: 700, rotate: rot }).replace('fill="#f4f4ec"', 'fill="#f4f4ec" opacity="0.35"');
+  if (kind === 'rule') {
+    s.push(chalk(cx - 1, y0 + 20.5, 'Rule number', 5.8, -2));
+    s.push(chalk(cx - 2, y0 + 27, 'seven:', 5.8, 1.5));
+    s.push(chalk(cx, y0 + 36, "DON'T RUN.", 7.2, -2.5));
+    // A chalk underline.
+    s.push(path(`M${cx - 19} ${y0 + 38.4}q10 1.4 19 0.2q9 -1.2 18 0.5`, { stroke: CHALK, sw: 1, opacity: 0.85 }));
+  } else {
+    const [a, b] = kind === 'stop' ? ['PLEASE', 'STOP!'] : kind === 'run' ? ['PLEASE', 'RUN!'] : ["DON'T", 'SING!'];
+    s.push(chalk(cx - 1, y0 + 26, a, 7.6, -3));
+    s.push(chalk(cx + 1, y0 + 37, b, 8.6, 2));
+  }
+  return group(s.join(''), BOARD_TILT);
+}
+
+function blackboard(): string {
+  const { x, y, w, h } = BOARD;
+  const s: string[] = [];
+  // Two hooks on the post, and the board's shadow on it.
+  s.push(rect(x + 6, y + 4, w - 6, h - 2, { fill: '#2a1c30', opacity: 0.18 }, 2));
+  const board: string[] = [];
+  board.push(rect(x, y, w, h, { fill: FRAME_WOOD, stroke: INK, sw: 2 }, 2.4));
+  board.push(path(`M${x + 2} ${y + h - 2}H${x + w - 2}V${y + 2}`, { stroke: FRAME_WOOD_SH, sw: 2.2 }));
+  board.push(path(`M${x + 2} ${y + h - 3}V${y + 2}H${x + w - 3}`, { stroke: '#c8925a', sw: 1.4 }));
+  board.push(rect(x + 4, y + 4, w - 8, h - 8, { fill: SLATE, stroke: INK, sw: 1.2 }, 1));
+  board.push(path(`M${x + 5} ${y + 5}h${w * 0.5}l-${w * 0.36} ${h * 0.5}z`, { fill: SLATE_LT, opacity: 0.6 }));
+  // Old chalk smudges.
+  const r = rng(731);
+  for (let k = 0; k < 6; k++) board.push(ellipse(x + 9 + r() * (w - 18), y + 18 + r() * (h - 24), 3 + r() * 5, 1 + r() * 1.4, { fill: CHALK, opacity: 0.08 + r() * 0.06 }));
+  // "RULES", painted in white at the top.
+  board.push(text(x + w / 2, y + 12, 'RULES', { size: 7, fill: '#ffffff', stroke: INK, sw: 0.8, spacing: 1 }));
+  board.push(path(`M${x + 11} ${y + 13.8}H${x + w - 11}`, { stroke: '#ffffff', sw: 0.9, opacity: 0.8 }));
+  // The ledge with a chalk stub on it.
+  board.push(rect(x + 2, y + h - 4, w - 4, 4, { fill: FRAME_WOOD_SH, stroke: INK, sw: 1 }, 1));
+  board.push(rect(x + w - 16, y + h - 6, 6, 2.2, { fill: CHALK, stroke: INK, sw: 0.6 }, 1));
+  s.push(group(board.join(''), BOARD_TILT));
+  // The nails it hangs from.
+  s.push(circle(CN.sign.post - 8, y + 2, 1.6, { fill: '#8a8a9a', stroke: INK, sw: 0.8 }) + circle(CN.sign.post + 8, y + 2.6, 1.6, { fill: '#8a8a9a', stroke: INK, sw: 0.8 }));
+  return s.join('');
+}
+
+/** The board by state: empty, or rule number seven once it is written. */
+export function noticesArt(written: boolean): string {
+  return cut(NOTICES.x, NOTICES.y, blackboard() + (written ? chalkLines('rule') : ''));
+}
+
+/** The chalk alone (the staging layer `chalktext`: written, then wiped). */
+export const CHALK_FRAMES: SvgImageAsset[] = CHALK_TEXTS.map((k) => ({
+  key: `canal-chalk-${k}`,
+  width: NOTICES.w,
+  height: NOTICES.h,
+  svg: cut(NOTICES.x, NOTICES.y, chalkLines(k)),
+}));
+
+/** The station clock at half past ten (an overlay on the twelve o'clock face). */
+export const CLOCK3 = { x: CN.clock.x - 22, y: CN.clock.y - 22, w: 44, h: 44 };
+export function clock3Art(): string {
+  const { x, y, r } = CN.clock;
+  const s: string[] = [];
+  s.push(circle(x, y, r, { fill: '#fffdf4', stroke: INK, sw: 1.4 }));
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    s.push(line([x + Math.sin(a) * (r - 2), y - Math.cos(a) * (r - 2)], [x + Math.sin(a) * (r - (k % 3 ? 4 : 6)), y - Math.cos(a) * (r - (k % 3 ? 4 : 6))], INK, k % 3 ? 1 : 1.8));
+  }
+  // Half past ten: the hour hand between ten and eleven, the minute hand down.
+  const ha = (10.5 / 12) * Math.PI * 2;
+  s.push(path(`M${x} ${y}L${n1(x + Math.sin(ha) * (r - 8))} ${n1(y - Math.cos(ha) * (r - 8))}`, { stroke: INK, sw: 2.8 }));
+  s.push(path(`M${x} ${y}V${y + r - 3}`, { stroke: INK, sw: 1.6 }));
+  s.push(circle(x, y, 1.8, { fill: RED }));
+  s.push(path(`M${x - r + 5} ${y - 7}a${r - 4} ${r - 4} 0 0 1 9 -8`, { stroke: '#ffffff', sw: 1.8, opacity: 0.8 }));
+  return cut(CLOCK3.x, CLOCK3.y, s.join(''));
+}
+
+/** Where the toy elephant sits (its bottom centre) and how big it is drawn. */
+export const TOY_AT = { x: 1258, y: 358, k: 1.25 };
+/** The toy elephant's layer box (it jumps inside it). */
+export const TOYEL = { x: 1222, y: 300, w: 72, h: 64 };
+export function toyElArt(): string {
+  const s: string[] = [];
+  s.push(shadow(TOY_AT.x, TOY_AT.y, 26, 4, 0.28));
+  s.push(group(toyElephant(), `translate(${TOY_AT.x} ${TOY_AT.y}) scale(${TOY_AT.k})`));
+  return cut(TOYEL.x, TOYEL.y, s.join(''));
+}
+
+/** Chapter 3's leftovers: the umbrella only (it lies by the crates now). */
+export const UMBRELLA3 = { x: 1318, y: 296, w: 82, h: 66 };
+export function umbrella3Art(): string {
+  const s: string[] = [];
+  s.push(shadow(1362, 356, 30, 3.6, 0.24));
+  // Open, on its side against the crates, the handle up.
+  s.push(group(umbrella(54, 30), 'translate(1366 330) rotate(-62)'));
+  return cut(UMBRELLA3.x, UMBRELLA3.y, s.join(''));
+}
+
+/** The upturned terracotta flower pot by the elephant: Mrs Twigg sits on it
+ *  to drum (spec §6.16). Drawn like the pot in her `twigg-sit` frames (cast
+ *  twigg.ts `potArt`) at her seat there, so the pot does not jump when the
+ *  layer gives way to her frame. */
+export const POT_SEAT = { x: 1311, y: 372 };
+const POT_K = 1 + 0.1 * ((POT_SEAT.y - 356) / 88);
+export const POT3 = { x: 1294, y: 336, w: 42, h: 40 };
+/** The upturned pot (local: the rim's bottom centre at 0, 0; the pot's
+ *  bottom, with its drainage hole, 27 px up). */
+function flowerPot(): string {
+  const top = -27;
+  return (
+    path(`M-10 ${top}L10 ${top}L13.4 -6L-13.4 -6Z`, { fill: POT_C, stroke: INK, sw: 1.8 }) +
+    path(`M5 ${top + 1}L8 -7`, { stroke: POT_C_SH, sw: 3 }) +
+    path(`M-6 ${top + 2}L-8 -8`, { stroke: POT_C_HI, sw: 1.6 }) +
+    path('M-15 -7H15V-0.6H-15Z', { fill: POT_C, stroke: INK, sw: 1.8 }) +
+    path('M6 -6H14', { stroke: POT_C_SH, sw: 2.4 }) +
+    ellipse(0, top, 10, 2, { fill: POT_C_SH, stroke: INK, sw: 1.2 })
+  );
+}
+export function pot3Art(): string {
+  // Her side-view pot stands 4 frame px to the right of her centre (she faces left there).
+  const px = POT_SEAT.x + 4 * POT_K;
+  const py = POT_SEAT.y - 2 * POT_K;
+  const art = ellipse(px + 2, py - 1, 18, 3, { fill: '#2a1c30', opacity: 0.25 }) + group(flowerPot(), `translate(${n1(px)} ${n1(py)}) scale(${n1(POT_K * 1000) / 1000})`);
+  return cut(POT3.x, POT3.y, art);
+}
+
+/** A pigeon (local 30×24, feet at (15, 22)): pecking (frame 0 head up, 1
+ *  down) or flying (wings up, wings down). It faces right. */
+export const PIGEON3 = { w: 30, h: 24 };
+function pigeon3(f: number, fly = false): string {
+  const s: string[] = [];
+  if (fly) {
+    const wing = f ? 'M8 12q-8 6 -6 10q6 -2 10 -8M22 12q8 6 6 10q-6 -2 -10 -8' : 'M8 12q-6 -10 -4 -12q6 2 9 10M22 12q6 -10 4 -12q-6 2 -9 10';
+    s.push(path(wing, { fill: '#8a90a8', stroke: INK, sw: 1.2 }));
+    s.push(ellipse(15, 13, 9, 5, { fill: '#9aa0b8', stroke: INK, sw: 1.4 }));
+    s.push(path('M6 13l-5 -1l3 4z', { fill: '#7a80a0', stroke: INK, sw: 1 }));
+    s.push(circle(23, 10, 4, { fill: '#7a80a0', stroke: INK, sw: 1.2 }) + path('M26.4 10l3 1l-3 1z', { fill: '#e8a040', stroke: INK, sw: 0.5 }));
+    s.push(circle(24, 9, 0.9, { fill: '#ff6a3a' }));
+    return s.join('');
+  }
+  s.push(path('M12 21v-4M18 21v-4', { stroke: '#e86a5a', sw: 1.6 }));
+  s.push(path('M4 14q2 -8 12 -8q8 0 9 6q-1 7 -10 7q-8 0 -11 -5z', { fill: '#9aa0b8', stroke: INK, sw: 1.4 }));
+  s.push(path('M3 14l-3 -2l2 4z', { fill: '#7a80a0', stroke: INK, sw: 1 }));
+  s.push(path('M8 12q4 -3 9 0', { stroke: '#6a7090', sw: 1.4 }));
+  s.push(path('M7 15q5 2 10 0', { stroke: '#c4c8d8', sw: 1.2, opacity: 0.8 }));
+  const hx = f ? 25 : 22;
+  const hy = f ? 15 : 5;
+  s.push(path(`M18 10Q${hx - 4} ${hy + 4} ${hx} ${hy}`, { stroke: INK, sw: 6 }) + path(`M18 10Q${hx - 4} ${hy + 4} ${hx} ${hy}`, { stroke: '#6a9a8a', sw: 4 }));
+  s.push(circle(hx, hy, 3.6, { fill: '#7a80a0', stroke: INK, sw: 1.2 }));
+  s.push(path(`M${hx + 3} ${hy}l3 ${f ? 2 : 0.6}l-3 1z`, { fill: '#e8a040', stroke: INK, sw: 0.6 }));
+  s.push(circle(hx + 1, hy - 1, 0.9, { fill: '#ff6a3a' }));
+  return s.join('');
+}
+/** The pigeon on the elephant's head: its feet on the head's top. */
+export const PIGEON_AT = { x: TOY_AT.x - 12 * TOY_AT.k - 15, y: TOY_AT.y - 37 * TOY_AT.k - 21 };
+export const PIGEON3_FRAMES: SvgImageAsset[] = [
+  { key: 'canal-pigeon-0', width: PIGEON3.w, height: PIGEON3.h, svg: pigeon3(0) },
+  { key: 'canal-pigeon-1', width: PIGEON3.w, height: PIGEON3.h, svg: pigeon3(1) },
+  { key: 'canal-pigeon-fly-0', width: PIGEON3.w, height: PIGEON3.h, svg: pigeon3(0, true) },
+  { key: 'canal-pigeon-fly-1', width: PIGEON3.w, height: PIGEON3.h, svg: pigeon3(1, true) },
+];
+
+/** A dust puff where she skids to a stop (local 70×34, its ground line at the bottom). */
+export const DUST = { w: 70, h: 34 };
+export function dustArt(): string {
+  const s: string[] = [];
+  s.push(path(puff(22, 24, 16, 9, 6, 41, 0.25), { fill: '#e8dcc4', stroke: INK, sw: 1.6 }));
+  s.push(path(puff(44, 22, 18, 11, 7, 42, 0.25), { fill: '#f4ead6', stroke: INK, sw: 1.6 }));
+  s.push(path(puff(36, 27, 12, 6, 5, 43, 0.2), { fill: '#d8caa8', stroke: INK, sw: 1.2 }));
+  s.push(path('M62 14l7 -3M64 22l6 0M60 28l7 3', { stroke: INK, sw: 1.6 }));
+  return s.join('');
+}
+
+/** Impact marks round the elephant's back for each BOOM (local 80×50; the
+ *  hit at (40, 34)). */
+export const HIT = { w: 80, h: 50 };
+export function hitArt(): string {
+  const s: string[] = [];
+  for (const [a, l] of [[-150, 14], [-120, 12], [-90, 16], [-60, 12], [-30, 14]] as Pt[]) {
+    const r = (a * Math.PI) / 180;
+    const x0 = 40 + Math.cos(r) * 12;
+    const y0 = 34 + Math.sin(r) * 10;
+    s.push(path(`M${n1(x0)} ${n1(y0)}l${n1(Math.cos(r) * l)} ${n1(Math.sin(r) * l)}`, { stroke: INK, sw: 4 }) + path(`M${n1(x0)} ${n1(y0)}l${n1(Math.cos(r) * l)} ${n1(Math.sin(r) * l)}`, { stroke: '#ffe27a', sw: 2 }));
+  }
+  return s.join('');
+}
+
+/** What she carries off (frame coordinates of her 96×164 puppet, facing
+ *  left): the toy elephant under her arm and the flower pot on her bun like
+ *  a hat. Scaled and placed with her sprite by the room. */
+export const CARRY = { w: 96, h: 164 };
+export function carryArt(): string {
+  return group(toyElephant(), 'translate(26 108) scale(0.9)') + group(flowerPot(), 'translate(42 30) scale(0.9)');
+}
+
+/** The chapter-3 frames the room loads (`CANAL_FRAMES` stays chapter 2's). */
+export const CANAL_C3_FRAMES: SvgImageAsset[] = [...CHALK_FRAMES, ...PIGEON3_FRAMES];
