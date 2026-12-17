@@ -1283,8 +1283,13 @@ async function playthrough(d) {
   await step('… with Peanut (small) back, and the pointer back with Mrs Twigg', end.includes('peanut') && end.includes('peanuts') && end.includes('phone') && !end.includes('pointer') && !end.includes('peanutcapsule') && !end.includes('numberseven'), end.join(','));
   await step('… TO BE CONTINUED… (and its German)', (await said('TO BE CONTINUED…', m)) && (await d.glossedAs('TO BE CONTINUED…')));
   m = await mark();
-  await doVerb('use', 'hatch');
-  await step('after it, the evening attic: the hatch is "chapter three"', (await said("That's chapter three. Not now!", m)) && (await room()) === 'attic');
+  // The hatch starts chapter 3 (its own suite plays the seam): over once
+  // c3Started is set, Esc to the seam's end.
+  await doVerb('use', 'hatch', { timed: true });
+  await until(() => flag('c3Started'), 30000);
+  await d.inPage(() => window.__t.key('Escape'));
+  await settle();
+  await step('after it, the evening attic: the hatch starts chapter three (c3Started, still the attic)', (await said('Chapter three? … OK. NOW!', m)) && (await flag('c3Started')) === true && (await room()) === 'attic');
   const rooms = new Set((await d.glossedLines()).map((g) => g.room));
   const all = ['classroom', 'market', 'kitchen', 'bedroom', 'attic', 'canal'];
   await step('the German help stayed on: German under the lines in every room', (await ev(() => window.__engine.glossOn)) && all.every((r) => rooms.has(r)), `German under lines in: ${[...rooms].join(', ')}`);

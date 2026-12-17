@@ -1098,8 +1098,34 @@ async function dadUpstairs(ctx: ScriptContext, run = true): Promise<void> {
   ctx.place('dad', AWAY.x, AWAY.y);
 }
 
+/** Dad on his way up the stairs while the player has control again (the
+ *  end of the knitting scene); a scene that brings him down waits for it. */
+let dadGoing: Promise<void> | null = null;
+
+/** Dad runs off up the stairs without holding the player up; `then` runs
+ *  once he is upstairs (or the room has gone). */
+function dadOffUpstairs(ctx: ScriptContext, then: () => void): void {
+  const d = ctx.actor('dad');
+  const going = (async () => {
+    await dash(ctx, 'dad', STAIRS_SPOT.x, STAIRS_SPOT.y);
+    if (!d.sprite.active) return;
+    ctx.face('dad', 'left');
+    void ctx.animate('dad', 'walk');
+    ctx.sfx('step');
+    await ctx.tween(d.sprite, { x: STAIRS_TOP.x, y: STAIRS_TOP.y }, 700, { skippable: false });
+    if (!d.sprite.active) return;
+    ctx.animate('dad', null);
+    ctx.place('dad', AWAY.x, AWAY.y);
+  })().finally(() => {
+    if (d.sprite.active) then();
+    if (dadGoing === going) dadGoing = null;
+  });
+  dadGoing = going;
+}
+
 /** Dad comes down the stairs to the bottom step (the chapter-1 stairs tween). */
 async function dadDownstairs(ctx: ScriptContext, ms: number, pose = 'walk'): Promise<void> {
+  if (dadGoing) await dadGoing;
   const d = ctx.actor('dad');
   ctx.place('dad', STAIRS_TOP.x, STAIRS_TOP.y, 'right');
   void ctx.animate('dad', pose);
@@ -1128,14 +1154,17 @@ async function arrival(ctx: ScriptContext, down: Promise<void>): Promise<void> {
   void ctx.panCamera(ARRIVAL_CAMERA_X, undefined, 300);
   ctx.face('grandma', 'left');
   await grandma(ctx, t('Good morning, Kit!', 'Guten Morgen, Kit!'));
+  // (Her next line while Kit is still on the stairs: the click on the
+  // bedroom door starts this stretch, spec §6.27 wants it under 45 s.)
+  const since = grandma(ctx, t('Your dad and the plant… since SIX!', 'Dein Papa und die Pflanze … seit SECHS!'));
   await down;
   ctx.face('player', 'right');
-  await grandma(ctx, t('Your dad and the plant… since SIX!', 'Dein Papa und die Pflanze … seit SECHS!'));
+  await since;
   void houseShakes(ctx, 8, true);
   ctx.shake(400, 0.004);
   // A duet: the plant answers while Dad's line is still up.
   const dadSings = ctx.say('dadvoice', DAD_LA_LA_LAAA);
-  await ctx.wait(1400);
+  await ctx.wait(700);
   await sprout(ctx, SPROUT_LAAAA);
   await dadSings;
   // She lifts her watering can off her chair and skates over to the window,
@@ -1152,25 +1181,29 @@ async function arrival(ctx: ScriptContext, down: Promise<void>): Promise<void> {
   await skate;
   ctx.face('grandma', 'right');
   void ctx.tween(ctx.layerObj('canhand'), { angle: -28, ease: 'Sine.easeOut' }, 400);
-  await grandma(ctx, t('Can I water it, dear?', 'Darf ich sie gießen, Schätzchen?'));
-  // Kit shouts and hurries over to take the can.
+  const asks = grandma(ctx, t('Can I water it, dear?', 'Darf ich sie gießen, Schätzchen?'));
+  // Kit shouts before she has quite finished, and hurries over to take the can.
+  await ctx.wait(2600);
   const run = dash(ctx, 'player', GRANDMA_OFFER.x - 74, GRANDMA_OFFER.y + 4);
   await ctx.playerSay(t("NO, Grandma! DON'T add MORE water!", 'NEIN, Oma! Gib NICHT MEHR Wasser dazu!'));
+  await asks;
   await run;
   ctx.face('player', 'right');
   ctx.face('grandma', 'left');
   ctx.layerObj('canhand').setAngle(0);
+  // Mum, from the top of the stairs, while Kit takes the can; Kit answers
+  // before her line has gone.
+  ctx.shake(300, 0.005);
+  const mum = ctx.say('mumvoice', t("KIIIT! I'm SO tired! I want to SLEEP!", 'KIIIT! Ich bin SO müde! Ich will SCHLAFEN!'));
   await reach(ctx, 300);
   letGo();
   hide(ctx, 'canhand');
   ctx.setFlag('c3CanTaken');
   ctx.addItem('wateringcan');
   await ctx.repaint();
-  // Mum, from the top of the stairs.
-  ctx.shake(300, 0.005);
-  await ctx.say('mumvoice', t("KIIIT! I'm SO tired! I want to SLEEP!", 'KIIIT! Ich bin SO müde! Ich will SCHLAFEN!'));
+  await ctx.wait(3600);
   ctx.face('player', 'left');
-  await ctx.playerSay(t('Sorry, Mum!', 'Entschuldigung, Mama!'));
+  await Promise.all([mum, ctx.playerSay(t('Sorry, Mum!', 'Entschuldigung, Mama!'))]);
   leg = 3;
   giveTurn(ctx, DOOR_TURN);
 }
@@ -1410,8 +1443,9 @@ async function knit(ctx: ScriptContext): Promise<void> {
   await grandma(ctx, t('And a beard! Vikings have got beards.', 'Und ein Bart! Wikinger haben Bärte.'));
   ctx.face('grandma', g.x < DAD_SPOT.x ? 'right' : 'left');
   ctx.face('dad', g.x < DAD_SPOT.x ? 'left' : 'right');
-  await grandma(ctx, t('Catch, dear!', 'Fang, Schätzchen!'));
-  // They fly over to Dad.
+  // They fly over to Dad while she says it.
+  const catchIt = grandma(ctx, t('Catch, dear!', 'Fang, Schätzchen!'));
+  await ctx.wait(900);
   letGoTrousers();
   letGoBeard();
   const dad = ctx.actor('dad');
@@ -1431,11 +1465,15 @@ async function knit(ctx: ScriptContext): Promise<void> {
   const onDad = [hold(ctx, 'woolly', 'dad', 4, -52), hold(ctx, 'beard', 'dad', 4, -96)];
   void ctx.animate('dad', 'sing', { talk: 'sing' });
   await ctx.say('dad', t('Woolly gold trousers! … FANTASTIC!', 'Eine goldene Wollhose! … FANTASTISCH!'));
+  await catchIt;
   ctx.animate('dad', null);
-  await dadUpstairs(ctx);
-  for (const off of onDad) off();
-  hide(ctx, 'woolly');
-  hide(ctx, 'beard');
+  // Up he goes, and the player has control again meanwhile (spec §6.27:
+  // the stretch from the give click stays under 45 s).
+  dadOffUpstairs(ctx, () => {
+    for (const off of onDad) off();
+    hide(ctx, 'woolly');
+    hide(ctx, 'beard');
+  });
   giveTurn(ctx, VIKING_TURN);
 }
 
@@ -1903,7 +1941,8 @@ const DADP_HOTSPOT: HotspotDef = {
   walkTo: DADP_SPOT,
   facing: 'left',
   defaultVerb: 'talkto',
-  visible: (s) => c3(s) && on3(s, 'c3DadOut') && !on3(s, 'c3DadReady'),
+  // (Not while he runs up the stairs after the knitting: he is going.)
+  visible: (s) => c3(s) && on3(s, 'c3DadOut') && !on3(s, 'c3DadReady') && !dadGoing,
   on: {
     lookat: (ctx) =>
       ctx.playerSay(
@@ -2697,6 +2736,7 @@ const room: RoomDef = {
     // Kit still stands at the entry she came in by).
     // Chapter 3: home on a Saturday — Grandma skates again, Dad sings.
     dropTurn();
+    dadGoing = null;
     const ch2 = ctx.flag('c2Started');
     const ch3 = c3(ctx.state);
     const byFrontDoor = Math.hypot(ctx.player.x - room.entries.frontdoor.x, ctx.player.y - room.entries.frontdoor.y) < 4;
@@ -2717,7 +2757,10 @@ const room: RoomDef = {
     if (ch2) await ctx.once('c2Kitchen', (c) => c2Arrival(c, byFrontDoor));
   },
 
-  onExit: async () => dropTurn(),
+  onExit: async () => {
+    dropTurn();
+    dadGoing = null;
+  },
 
   ambients: [
     {

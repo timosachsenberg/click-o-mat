@@ -313,8 +313,8 @@ export const CH2_DONE = {
 };
 /** Chapter 3 has started: the morning attic. */
 export const C3 = { ...CH2_DONE, c3Started: true };
-/** The attic is done: the card read, the band known, TURBO HAIR taken, the hatch free. */
-export const C3_ATTIC = { ...C3, c3CardRead: true, c3BoxOpened: true, c3BandKnown: true, c3HairTaken: true, c3Ticklish: true, c3HatchFree: true };
+/** The attic is done: the card read, Dad's box seen and open, the band known, TURBO HAIR taken, the hatch free. */
+export const C3_ATTIC = { ...C3, c3CardRead: true, dadBoxSeen: true, c3BoxOpened: true, c3BandKnown: true, c3HairTaken: true, c3Ticklish: true, c3HatchFree: true };
 /** The kitchen arrival is done: Kit has the watering can, Wanda is here. */
 export const C3_KITCHEN = { ...C3_ATTIC, c3CanTaken: true, c3WandaHere: true };
 /** Dad is out of the shower (Kit has his soap). */
