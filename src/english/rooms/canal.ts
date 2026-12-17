@@ -991,9 +991,14 @@ const OFF_LEFT = P(204, 404);
  *  watches Mrs Twigg read it. */
 const BOARD_SPOT = P(266, 398);
 const WATCH_SPOT = P(432, 420);
-/** Nearer the board than this, she jogs on out of Kit's way while Kit writes. */
-const CLEAR_X = 440;
-const CLEAR_TO = P(540, 404);
+/** While Kit writes, Mrs Twigg jogs on to here and on the spot: out of Kit's
+ *  way, and one short stretch from the board. */
+const WAIT_AT = P(400, 404);
+/** Kit's first step on the towpath (a chapter-3 entry by the steps): her entry
+ *  spot is right in front of the RULES board. Once Mrs Twigg stands puffing
+ *  by the board, Kit steps past her instead (to her talk spot's side). */
+const OFF_STEPS = P(290, 420);
+const OFF_STEPS_PAST = P(380, 420);
 /** Kit left of the toy elephant (it stays in view), Wanda behind her. */
 const TOY_SPOT = P(1204, 406);
 const WANDA_DRUM = P(1140, 410);
@@ -1009,6 +1014,7 @@ const THERE = t('There!', 'So!');
 const DONT_RUN = t("DON'T RUN!", 'NICHT RENNEN!');
 const LATER = t('Er… later.', 'Äh … später.');
 const NEED_CHALK = t('I need chalk.', 'Ich brauche Kreide.');
+const ONE_RULE = t('One rule is enough.', 'Eine Regel reicht.');
 const TOO_HEAVY = t("It's too heavy.", 'Das ist zu schwer.');
 const BYE_DONT_RUN = t("Bye, Kit. And DON'T RUN!", 'Tschüss, Kit. Und NICHT RENNEN!');
 const IS_THIS_YOU = t('Mrs Twigg, is this you?', 'Frau Twigg, sind Sie das?');
@@ -1035,23 +1041,27 @@ function twiggWalk(ctx: ScriptContext, to: Vec2, pxPerSec: number): Promise<void
   });
 }
 
-/** Is she in the camera's view (spec §2.7: scrollX + 40 < x < scrollX + 920)? */
-function twiggInView(ctx: ScriptContext): boolean {
-  const x = ctx.actor('twigg').x;
+/** Is a point of the towpath in the camera's view (spec §2.7: scrollX + 40 < x < scrollX + 920)? */
+function xInView(ctx: ScriptContext, x: number): boolean {
   const sx = ctx.scene.cameras.main.scrollX;
   return x > sx + 40 && x < sx + 920;
+}
+
+/** Is she in the camera's view? */
+function twiggInView(ctx: ScriptContext): boolean {
+  return xInView(ctx, ctx.actor('twigg').x);
 }
 
 const near = (a: { x: number; y: number }, b: Vec2, d = 4): boolean => Math.abs(a.x - b.x) < d && Math.abs(a.y - b.y) < d;
 const stoppedState = (s: GameState): boolean => !!s.getFlag('c3TwiggStopped');
 const stopped = (): boolean => !!engine.state && stoppedState(engine.state);
 
-/** Which way the lap goes next (-1: to LAP_L), how many turns she has made,
- *  and until when it waits (after PLEASE RUN!'s zoom). Staging only. */
+/** Which way the lap goes next (-1: to LAP_L), the turns she has made since
+ *  her last "One, two!", and until when it waits (after PLEASE RUN!'s zoom).
+ *  Staging only. */
 let lapDir = -1;
-let lapTurns = 0;
+let lapSinceLine = 0;
 let lapPauseUntil = 0;
-let lapLineDue = false;
 
 /** The lap's "One, two!" is said on the move: while it lasts the lap holds
  *  her `walk` pose (talking or not), and this is true. */
@@ -1162,18 +1172,26 @@ async function stepBack(ctx: ScriptContext): Promise<void> {
   ctx.face('player', 'left');
 }
 
-/** While Kit writes she jogs on: out of Kit's way if she is by the board.
- *  `puff`: her set is twigg-puff already (rule seven), so the jogging is a pose. */
+/** While Kit writes she jogs on to WAIT_AT (out of Kit's way, near the
+ *  board) and on the spot there, facing the board. `puff`: her set is
+ *  twigg-puff already (rule seven), so the jogging is a pose. */
 function twiggJogsOn(ctx: ScriptContext, puff: boolean): void {
   const tw = ctx.actor('twigg');
-  const jog = () => (puff ? void ctx.animate('twigg', 'jog', { talk: 'jogtalk' }) : undefined);
-  if (tw.x >= CLEAR_X) return jog();
-  lapDir = 1;
+  const jog = () => {
+    ctx.face('twigg', 'left');
+    if (puff) void ctx.animate('twigg', 'jog', { talk: 'jogtalk' });
+  };
+  if (near(tw, WAIT_AT, 8)) return jog();
   if (puff) void ctx.animate('twigg', 'walk', { talk: 'walk' });
   const seq = twWalkSeq + 1;
-  void twiggWalk(ctx, CLEAR_TO, LAP_SPEED).then(() => {
+  void twiggWalk(ctx, WAIT_AT, LAP_SPEED).then(() => {
     if (twWalkSeq === seq && tw.sprite.active) jog();
   });
+}
+
+/** Kit steps back to watch while Mrs Twigg jogs over to read the board. */
+async function boardSwap(ctx: ScriptContext, puff = false): Promise<void> {
+  await Promise.all([stepBack(ctx), twiggToBoard(ctx, puff)]);
 }
 
 /** She jogs over to the board (at most one leg) and reads it, jogging on the spot. */
@@ -1195,13 +1213,33 @@ function resetC3Staging(ctx: ScriptContext): void {
 
 // ---- §6.13 the arrival ----
 
+/** Kit steps off the stairs, clear of the RULES board (entry 'steps') and of
+ *  Mrs Twigg puffing beside it. */
+async function stepOffStairs(ctx: ScriptContext): Promise<void> {
+  if (!near(ctx.player, STEPS_SPOT, 8)) return;
+  const past = ctx.flag('c3TwiggStopped') && !ctx.flag('c3TwiggJoined');
+  const to = past ? OFF_STEPS_PAST : OFF_STEPS;
+  await ctx.walkTo('player', to.x, to.y);
+  if (past) ctx.face('player', 'left');
+}
+
 async function canalArrival(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c3TwiggSeen');
   ctx.place('twigg', TWIGG_START.x, TWIGG_START.y, 'left');
-  await twiggWalk(ctx, TWIGG_ARRIVE, LAP_SPEED);
-  ctx.face('twigg', 'left');
-  await ctx.say('twigg', t('Good morning, Kit! One, two! One, two!', 'Guten Morgen, Kit! Eins, zwei! Eins, zwei!'));
+  // She calls out as she jogs in (her stride held while she talks), and Kit
+  // steps off the stairs.
+  void ctx.animate('twigg', 'walk', { talk: 'walk' });
+  const jogIn = twiggWalk(ctx, TWIGG_ARRIVE, LAP_SPEED).then(() => {
+    ctx.face('twigg', 'left');
+    void ctx.animate('twigg', null);
+  });
+  const greet = (async () => {
+    await ctx.wait(600);
+    await ctx.say('twigg', t('Good morning, Kit! One, two! One, two!', 'Guten Morgen, Kit! Eins, zwei! Eins, zwei!'));
+  })();
+  await Promise.all([jogIn, greet, stepOffStairs(ctx)]);
   // The double take.
+  ctx.face('player', 'right');
   await ctx.wait(300);
   await ctx.playerSay(t('Mrs Twigg?! In a tracksuit?!', 'Frau Twigg?! Im Trainingsanzug?!'));
   await ctx.playerSay(t("Mrs Twigg! DON'T RUN!", 'Frau Twigg! NICHT RENNEN!'));
@@ -1231,7 +1269,7 @@ const chalkrule: DialogDef = {
 
 async function useChalkOnBoard(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('c3TwiggStopped')) {
-    await ctx.playerSay(t('One rule is enough.', 'Eine Regel reicht.'));
+    await ctx.playerSay(ONE_RULE);
     return;
   }
   await ctx.playerSay(t('What do I write?', 'Was schreibe ich?'));
@@ -1253,8 +1291,7 @@ async function ruleSeven(ctx: ScriptContext): Promise<void> {
   twiggJogsOn(ctx, true);
   await writeOnBoard(ctx, 'rule');
   await ctx.playerSay(THERE);
-  await stepBack(ctx);
-  await twiggToBoard(ctx, true);
+  await boardSwap(ctx, true);
   await ctx.say('twigg', t(`"DON'T SWIM IN THE CANAL." Of course not!`, '„NICHT IM KANAL SCHWIMMEN.“ Natürlich nicht!'));
   await ctx.say('twigg', t(`"Rule number seven: DON'T RUN."`, '„Regel Nummer sieben: NICHT RENNEN.“'));
   // Off she goes… and the rule sinks in: she stops dead and skids.
@@ -1288,8 +1325,7 @@ async function wrongRule(ctx: ScriptContext, kind: Exclude<ChalkText, 'rule'>): 
   twiggJogsOn(ctx, false);
   await writeOnBoard(ctx, kind);
   await ctx.playerSay(THERE);
-  await stepBack(ctx);
-  await twiggToBoard(ctx);
+  await boardSwap(ctx);
   ctx.sfx('deny');
   if (kind === 'stop') {
     await ctx.say('twigg', t(`"Please stop"? A rule says "DON'T…", Kit! One, two!`, '„Bitte anhalten“? Eine Regel sagt „NICHT …“, Kit! Eins, zwei!'));
@@ -1460,7 +1496,11 @@ async function talkTwigg3(ctx: ScriptContext, start = 'main'): Promise<void> {
 
 /** Give her the band photo once she has stopped (spec §2.7: `twigg3`, node photo). */
 async function photoToTwigg(ctx: ScriptContext): Promise<void> {
-  if (ctx.flag('c3TwiggPhoto')) return talkTwigg3(ctx, ctx.flag('c3TwiggWords') ? 'main' : 'argue');
+  if (ctx.flag('c3TwiggPhoto')) {
+    // She has seen it: straight to the point.
+    await ctx.say('twigg', AND_NOW);
+    return talkTwigg3(ctx, ctx.flag('c3TwiggWords') ? 'main' : 'argue');
+  }
   // After the mouse gag, Kit's question waits for a click (the gag and the
   // photo in one go would be a stretch of over 60 s).
   if (!ctx.flag('once:c3TwiggMouse')) return talkTwigg3(ctx, 'photo1');
@@ -1497,19 +1537,24 @@ async function drumScene(ctx: ScriptContext): Promise<void> {
   // Her set is twigg-sit from now on: she stands puffing until she sits.
   void ctx.animate('twigg', 'puff');
   if (ctx.state.getFlag('c3WandaHere') && ctx.actor('wanda').x > 0) void ctx.walkTo('wanda', WANDA_DRUM.x, WANDA_DRUM.y).then(() => ctx.face('wanda', 'right'));
-  await ctx.walkTo('player', TOY_SPOT.x, TOY_SPOT.y);
-  ctx.face('player', 'left');
+  // Kit calls her where she stands (at the elephant after a click on it,
+  // anywhere after the turn), then they both go: Kit to the elephant and she
+  // — rule seven — WALKS. Fast. Her line as soon as she is in view; she sits
+  // on her flower pot as soon as she is there (the pot is in her frame now).
+  ctx.face('player', ctx.player.x < ctx.actor('twigg').x ? 'right' : 'left');
   await ctx.playerSay(t("Mrs Twigg! Here's a drum!", 'Frau Twigg! Hier ist eine Trommel!'));
-  // Rule seven: she WALKS. Fast. Her line as soon as she is in view.
   void ctx.animate('twigg', 'walk', { talk: 'walk' });
-  const walk = twiggWalk(ctx, POT_SEAT, SPEED_WALK);
-  while (!twiggInView(ctx) && twWalking && !ctx.skipping) await ctx.wait(100);
+  const walk = twiggWalk(ctx, POT_SEAT, SPEED_WALK).then(() => {
+    ctx.layerObj('pot3').setAlpha(0);
+    ctx.place('twigg', POT_SEAT.x, POT_SEAT.y, 'left');
+    void ctx.animate('twigg', null);
+  });
+  const line = (async () => {
+    while (!twiggInView(ctx) && twWalking && !ctx.skipping) await ctx.wait(100);
+    await ctx.say('twigg', t('Rule seven. I WALK. … Fast.', 'Regel sieben. Ich GEHE. … Schnell.'));
+  })();
+  await Promise.all([walk, line, ctx.walkTo('player', TOY_SPOT.x, TOY_SPOT.y)]);
   ctx.face('player', 'right');
-  await Promise.all([walk, ctx.say('twigg', t('Rule seven. I WALK. … Fast.', 'Regel sieben. Ich GEHE. … Schnell.'))]);
-  // She sits on her flower pot (the pot is in her frame now).
-  ctx.layerObj('pot3').setAlpha(0);
-  ctx.place('twigg', POT_SEAT.x, POT_SEAT.y, 'left');
-  void ctx.animate('twigg', null);
   await ctx.say('twigg', t('Tap tap…', 'Tapp tapp …'));
   // Two pencils out of her bun…
   await ctx.wait(500);
@@ -1577,16 +1622,19 @@ const twiggLap: AmbientDef = {
       await pause(ctx, 600);
       if (!tw.sprite.active || sceneRunning(ctx) || ctx.flag('c3TwiggStopped')) return;
       lapDir = -lapDir;
-      lapTurns++;
+      lapSinceLine++;
       ctx.face('twigg', lapDir < 0 ? 'left' : 'right');
-      lapLineDue = lapTurns % 2 === 0;
       return;
     }
     const my = twWalkSeq + 1;
-    // Every second turn "One, two!", said as she sets off (on screen only).
-    const talk = lapLineDue && twiggInView(ctx) && !ctx.busy;
-    lapLineDue = false;
+    // Every second turn "One, two!", said as she sets off: only on a leg that
+    // stays in view from end to end (the line is up as long as the leg and
+    // the turn take), and not while the player walks, a scene runs or a
+    // sentence is half built (a click is coming). A line that doesn't fit
+    // waits for the next leg that does.
+    const talk = lapSinceLine >= 2 && twiggInView(ctx) && xInView(ctx, target.x) && !ctx.busy && !engine.selectedVerb && !engine.pendingItem;
     if (talk) {
+      lapSinceLine = 0;
       lapTalkWalk = true;
       void ctx.animate('twigg', 'walk', { talk: 'walk' });
     }
@@ -1635,8 +1683,10 @@ const c3Hotspots: HotspotDef[] = [
         (['use', 'pickup', 'push'] as const).map((v) => [
           v,
           async (ctx: ScriptContext) => {
+            // After rule seven the chalk is gone and the board is full.
+            if (ctx.flag('c3TwiggStopped')) return ctx.playerSay(ONE_RULE);
             await ctx.playerSay(NEED_CHALK);
-            if (!ctx.flag('c3TwiggStopped')) await nextEasy(ctx);
+            await nextEasy(ctx);
           },
         ])
       ),
@@ -1669,6 +1719,19 @@ const c3Hotspots: HotspotDef[] = [
         wateringcan: t("It's a toy. It doesn't GROW. … I hope.", 'Das ist ein Spielzeug. Das WÄCHST nicht. … Hoffe ich.'),
         peanut: t('Not now, Peanut. Later, maybe!', 'Nicht jetzt, Peanut. Später vielleicht!'),
       },
+    },
+  },
+  // Her flower pot, in front of the crates (after them in the list, so it wins).
+  {
+    id: 'pot',
+    name: t('flower pot', 'Blumentopf'),
+    rect: { x: 1298, y: 340, w: 34, h: 32 },
+    walkTo: P(1356, 408),
+    facing: 'left',
+    visible: (s) => inC3(s) && !s.getFlag('c3TwiggJoined'),
+    on: {
+      lookat: t('A big flower pot.', 'Ein großer Blumentopf.'),
+      pickup: t('Too big for my bag.', 'Zu groß für meine Tasche.'),
     },
   },
   {
@@ -1765,9 +1828,8 @@ async function c3Enter(ctx: ScriptContext): Promise<void> {
   twWalkSeq++;
   twWalking = false;
   lapDir = -1;
-  lapTurns = 0;
+  lapSinceLine = 0;
   lapPauseUntil = 0;
-  lapLineDue = false;
   lapTalkWalk = false;
   if (ctx.flag('c3TwiggJoined')) ctx.place('twigg', AWAY.x, AWAY.y);
   else if (ctx.flag('c3TwiggStopped')) ctx.place('twigg', TWIGG_STOP.x, TWIGG_STOP.y, 'right');
@@ -1775,6 +1837,8 @@ async function c3Enter(ctx: ScriptContext): Promise<void> {
   else ctx.place('twigg', 520, LAP_L.y, 'left');
   if (ctx.flag('c3DrumKnown') && ctx.flag('c3TwiggWords') && !ctx.flag('c3TwiggJoined')) giveTurn(ctx, DRUM_TURN);
   giveRoofTurn(ctx);
+  // Kit's first step clears the board (the arrival takes it along with Mrs Twigg's jog).
+  if (ctx.flag('once:c3Canal')) await stepOffStairs(ctx);
   await ctx.once('c3Canal', canalArrival);
 }
 
