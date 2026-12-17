@@ -1386,7 +1386,8 @@ const hotspots: HotspotDef[] = [
         peanut: async (ctx) => {
           if (!endNeeded(ctx)) return peanutQuery(ctx);
           await peanutSay(ctx, TOOT, 'toot');
-          await ctx.playerSay(t('Too small, Peanut. We need a BIG toot!', 'Zu klein, Peanut. Wir brauchen ein GROSSES Töröö!'));
+          // Short: with the walk from the window the try stays under 25 s (spec §2.8).
+          await ctx.playerSay(t('Too small! We need a BIG toot!', 'Zu klein! Wir brauchen ein GROSSES Töröö!'));
           await ctx.say('bellows', t('HA! A TINY TRUMPET!', 'HA! EINE MINI-TROMPETE!'));
           await ctx.playerSay(t('A tiny trumpet… Hmm. Empty things are LOUD!', 'Eine Mini-Trompete … Hm. Leere Sachen sind LAUT!'));
         },
