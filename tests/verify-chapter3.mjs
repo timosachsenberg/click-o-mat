@@ -22,7 +22,9 @@ import { makeSettle, untilClickMayAct } from './helpers.mjs';
 // C3_PARALLEL=<n> runs at most n at a time, C3_JOBS=<names> only the jobs
 // named (see JOBS at the end). What has to land at a moment of the game (a
 // click in a player's turn, F5/F9, Esc) is done in the page (pageLib, its
-// `window.__t`), and what a check reads afterwards comes from the page's
+// `window.__t`), and so is every click on the room (a hotspot or the floor,
+// its point found and clicked in one go: Grandma skates onto a point found a
+// round trip earlier); what a check reads afterwards comes from the page's
 // notes. A scene's time is measured on the game clock (`engine.gameTime`);
 // the stopwatch time is printed next to it.
 
@@ -279,10 +281,17 @@ function pageLib() {
       }
       return best;
     },
-    /** Free floor on screen near a room point (no hotspot there). */
+    /** Free floor on screen near a room point (no hotspot there), at least
+     *  50 px clear of the characters with a hotspot if there is such a point
+     *  (Grandma skates her loop: a plain click on her talks to her). */
     floorNear(x, y) {
-      const rs = E().roomScene, c = rs.cameras.main;
-      let best = null;
+      const e = E(), rs = e.roomScene, c = rs.cameras.main;
+      const shown = (h) => !h.visible || h.visible(e.state);
+      const others = rs.roomDef.hotspots
+        .filter((h) => h.actor && shown(h))
+        .map((h) => rs.actors.get(h.actor)?.sprite.getBounds())
+        .filter(Boolean);
+      let best = null, near = null;
       for (let dy = -90; dy <= 90; dy += 6) {
         for (let dx = -150; dx <= 150; dx += 10) {
           const p = { x: x + dx, y: y + dy };
@@ -290,10 +299,14 @@ function pageLib() {
           if (sx < 20 || sx > 940 || sy < 20 || sy > 444) continue;
           if (!rs.walkArea.contains(p) || rs.hotspotAt(p)) continue;
           const d = Math.hypot(dx, dy);
-          if (!best || d < best.d) best = { x: p.x, y: p.y, sx, sy, d };
+          const clear = Math.min(80, ...others.map((b) => Math.max(b.x - p.x, p.x - b.right, b.y - p.y, p.y - b.bottom)));
+          const q = { x: p.x, y: p.y, sx, sy, d };
+          if (clear >= 50) {
+            if (!best || d < best.d) best = q;
+          } else if (!near || d < near.d) near = q;
         }
       }
-      return best;
+      return best ?? near;
     },
     /** Click the room at `point()` once a click would act there, and make
      *  sure the room took it (`stamp`: note it as the suite's timed click). */
@@ -753,38 +766,34 @@ async function newDriver(name) {
   const spot = (id) => ev((id) => window.__t.spot(id), id);
   /** Free floor on screen near a room point (pageLib `floorNear`). */
   const floorNear = (x, y) => ev(({ x, y }) => window.__t.floorNear(x, y), { x, y });
-  /** Click a screen point in the room and make sure the room acted on it.
+  /** Click the room and make sure it acted on the click: `target` a hotspot
+   *  (`{ id }`) or free floor near a room point (`{ floor: [x, y] }`). The
+   *  point is found and clicked in the page in one go (pageLib `room`): a
+   *  point found in one round trip to the page and clicked in a later one can
+   *  have Grandma, skating her loop, on it by then — with every tab busy a
+   *  round trip takes seconds — and a plain click on her talks to her.
    *  `timed`: don't wait for (and skip the lines of) what it started. */
-  const clickRoom = async (point, label, before = async () => {}, { timed = false } = {}) => {
-    for (let k = 0; k < 4; k++) {
-      await settle();
-      if (await ev(() => window.__engine.choicesShowing)) throw new Error(`a dialog waits for a choice (${label})`);
-      await before();
-      await camSettle();
-      // Point first, as a player does: Grandma on her skates waits for a
-      // pointer brought onto her (kitchen.ts `pointedAt`).
-      const p1 = await point();
-      await page.mouse.move(gx(p1.sx), gy(p1.sy));
-      await wait(150);
-      const p = await point();
-      const s0 = await seq();
-      if (timed) await ev(() => window.__stamp?.());
-      await click(p.sx, p.sy);
-      if (await until(async () => (await seq()) !== s0, 4000, 100)) {
-        if (timed) return;
-        await wait(60);
-        await settle();
-        return;
-      }
-    }
-    throw new Error(`the room never took the click (${label})`);
+  const clickRoom = async (target, label, before = async () => {}, { timed = false } = {}) => {
+    await settle();
+    if (await ev(() => window.__engine.choicesShowing)) throw new Error(`a dialog waits for a choice (${label})`);
+    await before();
+    await camSettle();
+    await inPage(
+      async ({ target, label, timed }) => {
+        const T = window.__t;
+        const point = target.id ? () => T.spot(target.id) : () => T.floorNear(target.floor[0], target.floor[1]);
+        // An actor on the move (Grandma on her skates) can pass behind
+        // another one for a moment: wait for her as a player would.
+        if (target.id) await T.until(() => !!T.spot(target.id)?.onScreen, { ms: 5000 });
+        await T.room(point, label, { stamp: timed });
+      },
+      { target, label, timed }
+    );
+    if (timed) return;
+    await wait(60);
+    await settle();
   };
-  const walkTo = (x, y, label = `walk to ${x},${y}`) =>
-    clickRoom(async () => {
-      const p = await floorNear(x, y);
-      if (!p) throw new Error(`no free floor near ${x},${y} (${label})`);
-      return p;
-    }, label);
+  const walkTo = (x, y, label = `walk to ${x},${y}`) => clickRoom({ floor: [x, y] }, label);
   const bringOnScreen = async (tx) => {
     for (let i = 0; i < 8; i++) {
       await camSettle();
@@ -858,20 +867,7 @@ async function newDriver(name) {
     }
     if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label})`);
     if (!p0.onScreen) await bringOnScreen(p0.x);
-    await clickRoom(
-      async () => {
-        let p = await spot(id);
-        for (let k = 0; !p?.onScreen && k < 20; k++) {
-          await wait(250);
-          p = await spot(id);
-        }
-        if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label})`);
-        return p;
-      },
-      label,
-      before,
-      opts
-    );
+    await clickRoom({ id }, label, before, opts);
   };
   const doVerb = (verbId, id, opts) => onHotspot(id, () => selectVerb(verbId), `${verbId} ${id}`, opts);
   const useOn = (item, id, opts) => onHotspot(id, () => takeInHand('use', item), `use ${item} with ${id}`, opts);

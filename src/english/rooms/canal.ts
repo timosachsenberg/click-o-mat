@@ -95,7 +95,8 @@ import {
   umbrella3Art,
   type ChalkText,
 } from '../art/canal';
-import { PHOTO_H, PHOTO_W, photoClose } from '../art/bandphoto';
+import { LENS_C, LENS_H, LENS_W, PHOTO_H, PHOTO_LENS_AT, PHOTO_W, photoClose, photoLens } from '../art/bandphoto';
+import { PENCIL_BOX, pencilArt } from '../art/roof';
 import { BELLOWS_ACTOR } from '../art/cast/bellows';
 import { DOLLOP_CAST } from '../art/cast/dollop';
 import { KIT_HAIR_TOP, KIT_REACH_HAND } from '../art/cast/kit';
@@ -1207,7 +1208,7 @@ async function twiggToBoard(ctx: ScriptContext, puff = false): Promise<void> {
 
 /** Put the staging layers back to rest (room entry). */
 function resetC3Staging(ctx: ScriptContext): void {
-  for (const id of ['chalktext', 'pigeonfly', 'dust', 'hit', 'toycarry', 'photo3']) ctx.layerObj(id).setAlpha(0);
+  for (const id of ['chalktext', 'pigeonfly', 'dust', 'hit', 'toycarry', 'photo3', 'photolens', 'pencil0', 'pencil1', 'pencil2']) ctx.layerObj(id).setAlpha(0);
   (ctx.layerObj('chalktext') as Phaser.GameObjects.Image).setCrop().setPosition(NOTICES.x, NOTICES.y);
   for (const id of ['pigeon', 'pot3']) ctx.layerObj(id).setAlpha(1);
   ctx.layerObj('toyel').setY(TOYEL.y);
@@ -1381,6 +1382,49 @@ async function mouseGag(ctx: ScriptContext): Promise<void> {
   await ctx.say('twigg', t('… A mouse that toots. Of course.', '… Eine Maus, die trötet. Natürlich.'));
 }
 
+/** The magnifying glass pops up over young Miss Twigg's head in the photo
+ *  `ph` (at scale 0.5): her ONE pencil, big. */
+async function lensOver(ctx: ScriptContext, ph: { x: number; y: number }): Promise<void> {
+  const lens = ctx.layerObj('photolens') as Phaser.GameObjects.Image;
+  lens.setOrigin(LENS_C[0] / LENS_W, LENS_C[1] / LENS_H);
+  lens.setPosition(ph.x + PHOTO_LENS_AT[0] * 0.5, ph.y + PHOTO_LENS_AT[1] * 0.5).setScale(0.2).setAngle(-12).setAlpha(1);
+  ctx.sfx('pickup');
+  await ctx.tween(lens, { scale: 1, angle: 0, ease: 'Back.easeOut' }, 320);
+  await ctx.tween(lens, { angle: 5, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' }, 160);
+}
+
+/** Where Mrs Twigg's bun is (her pencils in it), standing upright to the front. */
+function bunAt(ctx: ScriptContext): { x: number; y: number } {
+  const a = ctx.actor('twigg');
+  return { x: a.x, y: a.y - 146 * a.sprite.scaleY };
+}
+
+/** "Now I've got THREE.": her three pencils spring up out of her bun one by
+ *  one (boing: a ping each), big, fanned out over her head, while `line`
+ *  shows (all at once if it ends first). Their points stay in the bun. */
+async function threePencils(ctx: ScriptContext, line: Promise<void>): Promise<void> {
+  const b = bunAt(ctx);
+  for (let k = 0; k < 3; k++) {
+    await Promise.race([line, ctx.wait(k ? 420 : 700)]);
+    const p = ctx.layerObj(`pencil${k}`);
+    p.setOrigin(0.5, 1).setPosition(b.x + (k - 1) * 3, b.y + 2).setScale(0.3).setAngle((k - 1) * 12).setAlpha(1);
+    ctx.sfx('pickup');
+    void ctx.tween(p, { scale: 1.2, angle: (k - 1) * 38, ease: 'Back.easeOut' }, 320);
+  }
+}
+
+/** …and back down into the bun. */
+async function pencilsBack(ctx: ScriptContext): Promise<void> {
+  await Promise.all(
+    [0, 1, 2].map(async (k) => {
+      const p = ctx.layerObj(`pencil${k}`);
+      await ctx.wait(k * 90);
+      await ctx.tween(p, { scale: 0.3, angle: (k - 1) * 12, ease: 'Quad.easeIn' }, 200);
+      p.setAlpha(0);
+    })
+  );
+}
+
 /** §6.15b: the photo (after Kit's "Mrs Twigg, is this you?"), rows 2–6.
  *  Kit's row 7 is the one choice of the node `photo2` (a click in the
  *  middle: the whole row would be a stretch of about 52 s without one), and
@@ -1395,14 +1439,23 @@ async function photoLines(ctx: ScriptContext): Promise<void> {
   await ctx.tween(ph, { alpha: 1, scale: 0.5, x: cx - (PHOTO_W * 0.5) / 2, y: 14, ease: 'Back.easeOut' }, 400);
   await ctx.wait(500);
   await ctx.say('twigg', t('… Where is that from?!', '… Woher hast du das?!'));
-  await ctx.playerSay(t("From Dad's box! … And look: ONE pencil!", 'Aus Papas Kiste! … Und schauen Sie: EIN Bleistift!'));
-  // She stands up straight (jogging on the spot, to the front), the three
-  // pencils in her bun up in the picture, while the photo's one is still
-  // up beside her.
+  // "And look": a magnifying glass over young Miss Twigg's head in the
+  // photo, her ONE pencil big under it (at the line's second half, or as
+  // it ends if it is cut short).
+  const kitLine = ctx.playerSay(t("From Dad's box! … And look: ONE pencil!", 'Aus Papas Kiste! … Und schauen Sie: EIN Bleistift!'));
+  await Promise.race([kitLine, ctx.wait(1600)]);
+  const lens = lensOver(ctx, ph);
+  await kitLine;
+  // She stands up straight (jogging on the spot, to the front) and her
+  // three pencils pop up out of her bun, one by one, while the photo with
+  // the lens on its one is still up beside her.
   const upright = ctx.scene.anims.exists(`${ctx.actor('twigg').def.textureSet}-jog-front`);
   if (upright) await ctx.animate('twigg', 'jog', { talk: 'jogtalk' });
   ctx.face('twigg', 'down');
-  await ctx.say('twigg', t("Now I've got THREE. … DON'T tell the class.", 'Jetzt habe ich DREI. … Erzählt das NICHT der Klasse.'));
+  const three = ctx.say('twigg', t("Now I've got THREE. … DON'T tell the class.", 'Jetzt habe ich DREI. … Erzählt das NICHT der Klasse.'));
+  await Promise.all([three, threePencils(ctx, three)]);
+  void pencilsBack(ctx);
+  void lens.then(() => ctx.tween(ctx.layerObj('photolens'), { alpha: 0, y: '-=14' }, 400));
   void ctx.tween(ph, { alpha: 0, y: 0 }, 400).then(() => ph.setAlpha(0));
   await ctx.say('twigg', t('Yes. I play the drums. And the words are MINE!', 'Ja. Ich spiele Schlagzeug. Und der Text ist von MIR!'));
   await ctx.say('twigg', t('Mr Plum only sings "la la la".', 'Herr Plum singt nur „la la la“.'));
@@ -1820,6 +1873,8 @@ function c3Layers(): LayerDef[] {
     { id: 'hit', depth: Layer.FRONT, x: 0, y: 0, w: HIT.w, h: HIT.h, svg: c3Svg(hitArt), alpha: 0 },
     { id: 'toycarry', depth: 420, x: 0, y: 0, w: CARRY.w, h: CARRY.h, svg: c3Svg(carryArt), alpha: 0 },
     { id: 'photo3', depth: Layer.FRONT, x: 0, y: 0, w: PHOTO_W, h: PHOTO_H, svg: c3Svg(() => photoClose(true)), alpha: 0 },
+    { id: 'photolens', depth: Layer.FRONT, x: 0, y: 0, w: LENS_W, h: LENS_H, svg: c3Svg(photoLens), alpha: 0 },
+    ...[0, 1, 2].map((k): LayerDef => ({ id: `pencil${k}`, depth: Layer.FRONT, x: 0, y: 0, w: PENCIL_BOX.w, h: PENCIL_BOX.h, svg: c3Svg(() => pencilArt(k)), alpha: 0 })),
   ];
 }
 

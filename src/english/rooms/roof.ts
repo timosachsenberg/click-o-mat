@@ -478,6 +478,22 @@ async function wobbleDad(ctx: ScriptContext): Promise<void> {
   s.setAngle(0);
 }
 
+/** The street crowd's layers: dancing, and still once the plant sleeps (one shows). */
+const crowdLayers = (ctx: ScriptContext) => ['streetcrowd', 'streetcrowdstill'].map((id) => sprite(ctx, id));
+/** The crowd moves up (`dy` < 0: heads over the wall) or back down to rest (0). */
+const crowdTo = (ctx: ScriptContext, dy: number, ms: number, ease: string) =>
+  Promise.all(crowdLayers(ctx).map((c) => ctx.tween(c, { y: CROWD_BOX.y + dy, ease }, ms)));
+/** How fast the phones sway and the heads bob (1: as at rest). */
+const crowdSway = (ctx: ScriptContext, k: number) => crowdLayers(ctx).forEach((c) => c.active && (c.anims.timeScale = k));
+/** "MORE! MORE!": the crowd jumps up over the wall on the first MORE, dips
+ *  and jumps again on the second, and stays up (resetStaging puts it back). */
+async function crowdChant(ctx: ScriptContext): Promise<void> {
+  await crowdTo(ctx, -12, 200, 'Back.easeOut');
+  await ctx.wait(550);
+  await crowdTo(ctx, -2, 160, 'Sine.easeIn');
+  await crowdTo(ctx, -14, 200, 'Back.easeOut');
+}
+
 /** Mrs Twigg's three pencils fly up out of her hair and drop back one by one. */
 async function pencils(ctx: ScriptContext): Promise<void> {
   const b = ctx.actor('twigg').sprite.getBounds();
@@ -1189,17 +1205,14 @@ async function toot(ctx: ScriptContext, viaTwigg: boolean): Promise<void> {
   ctx.place('peanutvoice', AWAY.x, AWAY.y);
   // The street jumps up to see, heads over the wall and the phones waving
   // fast… and sinks back down: it's only a toy.
-  const crowd = ['streetcrowd', 'streetcrowdstill'].map((id) => sprite(ctx, id));
-  const crowdTo = (dy: number, ms: number, ease: string) => Promise.all(crowd.map((c) => ctx.tween(c, { y: CROWD_BOX.y + dy, ease }, ms)));
-  const sway = (k: number) => crowd.forEach((c) => c.active && (c.anims.timeScale = k));
-  sway(3);
-  await Promise.all([crowdTo(-10, 200, 'Back.easeOut'), ctx.say('crowdvoice', t('The BIG elephant is BACK!', 'Der GROSSE Elefant ist ZURÜCK!'))]);
-  sway(0.4);
-  await crowdTo(14, 500, 'Sine.easeIn');
+  crowdSway(ctx, 3);
+  await Promise.all([crowdTo(ctx, -10, 200, 'Back.easeOut'), ctx.say('crowdvoice', t('The BIG elephant is BACK!', 'Der GROSSE Elefant ist ZURÜCK!'))]);
+  crowdSway(ctx, 0.4);
+  await crowdTo(ctx, 14, 500, 'Sine.easeIn');
   ctx.sfx('deny');
   await ctx.say('crowdvoice', t("… Oh. It's a toy.", '… Ach. Das ist ein Spielzeug.'));
-  sway(1);
-  void crowdTo(0, 700, 'Sine.easeOut');
+  crowdSway(ctx, 1);
+  void crowdTo(ctx, 0, 700, 'Sine.easeOut');
   ctx.stopMusic();
   await ctx.animate('twigg', null);
   await ctx.wait(700);
@@ -1247,7 +1260,11 @@ async function tenRest(ctx: ScriptContext): Promise<void> {
   await twiggSay(ctx, t('Mr Plum… ten out of ten.', 'Herr Plum … zehn von zehn Punkten.'));
   await jolt(ctx, 'dad', () => dadSay(ctx, t('TEN?! … FANTASTIC!', 'ZEHN?! … FANTASTISCH!')));
   await ctx.say('statue', t('(whispers) At last! I can stand still!', '(flüstert) Endlich! Ich kann stillstehen!'));
-  await ctx.say('crowdvoice', t('MORE! MORE!', 'MEHR! MEHR!'));
+  // The street jumps up over the wall, phones waving, on each MORE!
+  crowdSway(ctx, 3);
+  await Promise.all([crowdChant(ctx), ctx.say('crowdvoice', t('MORE! MORE!', 'MEHR! MEHR!'))]);
+  crowdSway(ctx, 1);
+  void crowdTo(ctx, 0, 500, 'Sine.easeOut');
   await ctx.playerSay(t('NO! No MORE! NEVER again!', 'NEIN! Nicht MEHR! Nie, NIE wieder!'));
   resetStaging(ctx);
   giveTurn(ctx, TURN.phone);

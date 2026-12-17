@@ -530,3 +530,53 @@ export function photoClose(open: boolean): string {
   }
   return s.join('');
 }
+
+// ---- the lens (§6.15b: "And look: ONE pencil!") ---------------------------------------
+
+/** The magnifying glass's layer (transparent round it). */
+export const LENS_W = 150;
+export const LENS_H = 150;
+/** The lens's centre in its layer. */
+export const LENS_C: Pt = [64, 64];
+const LENS_R = 54;
+/** Where in the photo (photo px) the lens is held: young Miss Twigg's head,
+ *  her ONE pencil up in the spikes. */
+export const PHOTO_LENS_AT: Pt = [440, 104];
+
+/** A magnifying glass over young Miss Twigg's head in the photo: her head
+ *  twice the photo's size under the glass (the print's warm tint on it), the
+ *  ONE pencil in her spikes big and plain; the black rim, a shine on the
+ *  glass, the handle down to the right. */
+export function photoLens(): string {
+  const [cx, cy] = LENS_C;
+  const k = 1.8;
+  const s: string[] = [];
+  s.push(`<defs><clipPath id="bpLens"><circle cx="${cx}" cy="${cy}" r="${LENS_R}"/></clipPath></defs>`);
+  const inner: string[] = [];
+  // The garage's breeze-block wall behind her.
+  inner.push(rect(cx - LENS_R, cy - LENS_R, LENS_R * 2, LENS_R * 2, { fill: '#cdb894' }));
+  for (let r = 0; r < 4; r++) {
+    const y = cy - LENS_R + 6 + r * 34;
+    inner.push(path(`M${cx - LENS_R} ${y}H${cx + LENS_R}`, { stroke: '#ab9772', sw: 2 }));
+    for (let x = cx - LENS_R + (r % 2 ? 0 : 34); x < cx + LENS_R; x += 68) inner.push(path(`M${x} ${y}v34`, { stroke: '#ab9772', sw: 2 }));
+  }
+  // Her head, the point (-10, -10) of it (between the pencil and her eyes) at
+  // the centre; its lines no thicker than at the cast's size.
+  inner.push(`<style>.bpLensHead *{vector-effect:non-scaling-stroke}</style>`);
+  inner.push(group(twiggHead(), `translate(${cx} ${cy}) rotate(6) scale(${k}) translate(10 10)`, 'class="bpLensHead"'));
+  inner.push(rect(cx - LENS_R, cy - LENS_R, LENS_R * 2, LENS_R * 2, { fill: '#fff2dc', opacity: 0.16 }));
+  inner.push(rect(cx - LENS_R, cy - LENS_R, LENS_R * 2, LENS_R * 2, { fill: '#ff9a3a', opacity: 0.1 }));
+  s.push(group(inner, undefined, 'clip-path="url(#bpLens)"'));
+  // The shine on the glass.
+  s.push(path(`M${cx - 38} ${cy - 14}A40 40 0 0 1 ${cx - 14} ${cy - 38}`, { stroke: '#ffffff', sw: 6, opacity: 0.55 }));
+  s.push(path(`M${cx - 30} ${cy + 2}A32 32 0 0 1 ${cx - 28} ${cy - 8}`, { stroke: '#ffffff', sw: 4, opacity: 0.4 }));
+  // The handle, then the rim over its end.
+  const hx = cx + LENS_R * 0.72;
+  const hy = cy + LENS_R * 0.72;
+  s.push(path(`M${hx} ${hy}L${hx + 42} ${hy + 42}`, { stroke: INK, sw: 17 }) + path(`M${hx} ${hy}L${hx + 42} ${hy + 42}`, { stroke: '#8a4a2a', sw: 12 }));
+  s.push(path(`M${hx + 6} ${hy + 3}L${hx + 40} ${hy + 37}`, { stroke: '#b86a3e', sw: 3.4 }));
+  s.push(circle(cx, cy, LENS_R, { fill: 'none', stroke: INK, sw: 12 }));
+  s.push(circle(cx, cy, LENS_R, { fill: 'none', stroke: '#4a4a56', sw: 7.4 }));
+  s.push(path(`M${cx - 44} ${cy - 30}A54 54 0 0 1 ${cx - 6} ${cy - 54}`, { stroke: '#9a9aa8', sw: 2.4 }));
+  return s.join('');
+}
