@@ -1,9 +1,11 @@
-import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type LayerDef, type RoomDef, type ScriptOrLine, type Vec2 } from '../../engine/types';
+import { Layer, type AmbientDef, type DialogDef, type Facing, type HotspotDef, type ItemDef, type LayerDef, type RoomDef, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
+import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import * as A from '../art/attic';
-import { AWAY, EASY, c2Hooks, dropTurn, easy, finaleItems, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
-import { C2_CANAL, C2_HOUSE, C2_LIT, I2, IEND, devScene } from '../dev';
+import { AWAY, EASY, c2Hooks, closeTurn, dropTurn, easy, finaleItems, giveTurn, goalLines, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { C3_EASY, PHOTO, c3, c3Hooks, c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
+import { C2_CANAL, C2_HOUSE, C2_LIT, C3, C3_FRESH, I2, I3A, IEND, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 
@@ -46,7 +48,11 @@ const FULL: A.Box = { x: 0, y: 0, w: A.AT.w, h: A.AT.h };
 
 const lit = (s: GameState) => on(s, 'lightsOn');
 const dark = (s: GameState) => !on(s, 'lightsOn');
-const evening = (s: GameState) => on(s, 'peanutSmall');
+/** The evening of chapter 2 (blue, Wanda gone home). Chapter 3 is morning again. */
+const evening = (s: GameState) => on(s, 'peanutSmall') && !on(s, 'c3Started');
+/** Wanda is not here: in the evening, and in chapter 3 until she rings at
+ *  the kitchen door (chapter3-spec.md §1.5). */
+const noWanda = (s: GameState) => evening(s) || (on(s, 'c3Started') && !on(s, 'c3WandaHere'));
 
 const HATCH_SPOT = P(316, 404);
 const SOCKET_SPOT = P(326, 390);
@@ -105,9 +111,9 @@ const CARD = [
 // ---- small helpers --------------------------------------------------------------------------
 
 const kit = (ctx: ScriptContext, line: string) => ctx.playerSay(line);
-/** Wanda's line; silent in the evening, when she has gone home. */
+/** Wanda's line; silent while she is not here (`noWanda`). */
 async function wanda(ctx: ScriptContext, line: string): Promise<void> {
-  if (!evening(ctx.state)) await ctx.say('wanda', line);
+  if (!noWanda(ctx.state)) await ctx.say('wanda', line);
 }
 const mice = (ctx: ScriptContext, line: string) => ctx.say('micevoice', line);
 const reach = (ctx: ScriptContext) => ctx.animate('player', 'reach', 300);
@@ -116,7 +122,7 @@ const layer = (ctx: ScriptContext, id: string) => ctx.layerObj(id);
 /** Word gag (b) of `wordSheet` (spec §1.8): before the first sheet Look in
  *  the lit attic, if the ghosts never taught the word. */
 async function sheetGag(ctx: ScriptContext): Promise<void> {
-  if (evening(ctx.state)) return;
+  if (noWanda(ctx.state)) return;
   await wordGag(ctx, 'wordSheet', t('What\'s "Laken" in English?', 'Was heißt „Laken“ auf Englisch?'), t('"Sheet"! A white sheet.', '„Sheet“! Ein weißes Laken.'));
 }
 
@@ -350,7 +356,7 @@ async function openAlbum(ctx: ScriptContext): Promise<void> {
   o.setAlpha(0);
   await ctx.tween(o, { alpha: 1 }, 400);
   await kit(ctx, t('Our family album!', 'Unser Familienalbum!'));
-  if (evening(ctx.state)) {
+  if (noWanda(ctx.state)) {
     // Wanda has gone home: Kit only looks.
     await ctx.wait(1800);
   } else {
@@ -690,6 +696,760 @@ c2Hooks.untangle = untangle;
 c2Hooks.fetch = fetchLoop;
 c2Hooks.atticDust = atticDust;
 
+// ---- chapter 3: the seam and the attic on Saturday morning (chapter3-spec.md §1.3, §2.3, §6.1–§6.5) ----
+
+/** The idle nudge of the evening attic (once per visit; reset in `onEnter`). */
+let nudged = false;
+let idleActs = -1;
+let idleSince = 0;
+/** When Dad's box was opened this visit (the photo's easy line, 30 s later). */
+let boxAt = -1;
+/** How many scenes hold the cuckoo out of its clock (it goes in at 0). */
+let cuckooHolds = 0;
+/** The cuckoo dialog holds the bird out (one hold for the whole dialog). */
+let dialogHold = false;
+
+/** The turn after the opening (spec §6.0): the cuckoo wakes after it. */
+const CUCKOO_TURN = 'c3Cuckoo';
+/** The cuckoo's voice, under the clock: its line pops up over the clock. */
+const CUCKOO3_VOICE = CUCKOO_VOICE;
+/** The leaf's giggle: the plant's voice, moved for the line under the leaf
+ *  so the line pops up over it (its lines start about 120 px above). */
+const LEAF_VOICE = P(258, 452);
+/** Where Kit looks up at the stalk in the opening. */
+const KIT_STALK = P(420, 404);
+/** The leaf's bottom middle: its pivot (it breathes and flops from there). */
+const LEAF_FOOT = P(A.LEAF_BOX.x + A.LEAF_BOX.w / 2, A.LEAF_BOX.y + A.LEAF_BOX.h);
+
+const LATE = t('LATE!', 'SPÄT!');
+const CUCKOO_LINE = t('CUCKOO!', 'KUCKUCK!');
+const TOOT_Q = t('Toot?!', 'Töröö?!');
+const LA_LOUD = t('La la LAAAA!', 'La la LAAAA!');
+const LA_SOFT = t('La la la!', 'La la la!');
+const REPORT_ONLY = t("Only Dad's school report now. Four out of ten. Poor Dad.", 'Nur noch Papas Zeugnis. Vier von zehn Punkten. Armer Papa.');
+const HATCH_CARD = t('Wait. How do you stop a singing plant? … Grandpa\'s box! The capsule tin!', 'Moment. Wie stoppt man eine singende Pflanze? … Opas Kiste! Die Kapseldose!');
+const HATCH_BOX = t("The band photo first! It's in Dad's box.", 'Erst das Bandfoto! Es ist in Papas Kiste.');
+const HATCH_HAIR = t("Mr Bellows' old hair… Wait! Grandpa's TURBO HAIR!", 'Herrn Bellows\' alte Haare … Moment! Opas TURBO-HAARE!');
+
+const c3On = (s: GameState) => c3(s);
+/** Kit has been in the hatch's spot (within 4 px). */
+const atHatch = (ctx: ScriptContext) => Math.hypot(ctx.player.x - HATCH_SPOT.x, ctx.player.y - HATCH_SPOT.y) < 4;
+/** Run a hotspot reaction: a line Kit says, or a script. */
+const run = (ctx: ScriptContext, r: ScriptOrLine) => (typeof r === 'string' ? kit(ctx, r) : r(ctx));
+const cuckooSay = (ctx: ScriptContext, line: string) => ctx.say('cuckoo', line);
+/** The cuckoo has woken (§6.2): before that it says nothing. */
+const cuckooAwake = (ctx: ScriptContext) => !!ctx.flag(`once:${CUCKOO_TURN}`);
+
+/** Kit's easy line of the attic's next goal row (spec §4.4), unless it is
+ *  the line she has just said. */
+async function nextEasy(ctx: ScriptContext, said?: string): Promise<void> {
+  const k = goalLines(ctx.state, 'attic').kit;
+  if (k && k !== said) await easy(ctx, k);
+}
+
+/** A "Picked up" toast for an item a scene added silently at its start. */
+function pickedUp(ctx: ScriptContext, id: string): void {
+  ctx.sfx('pickup');
+  ctx.toast(engine.strings.pickedUp(engine.items[id]?.name ?? id));
+}
+
+/** The cuckoo pops out of its clock (staging; holds count, so a scene and
+ *  the ambient never pull it in under each other). */
+async function cuckooOut(ctx: ScriptContext, opts = {}): Promise<void> {
+  cuckooHolds++;
+  if (cuckooHolds > 1) return;
+  const b = layer(ctx, 'cuckoo3');
+  ctx.sfx('open');
+  layer(ctx, 'cuckoodoors').setAlpha(1);
+  b.setPosition(A.CUCKOO3_PIVOT.x, A.CUCKOO3_PIVOT.y).setScale(A.CUCKOO3_IN).setAlpha(1);
+  await ctx.tween(b, { x: A.CUCKOO3_PIVOT.x + A.CUCKOO3_OUT.x, y: A.CUCKOO3_PIVOT.y + A.CUCKOO3_OUT.y, scale: 1, ease: 'Back.easeOut' }, 250, opts);
+}
+
+/** …and back in again, once nobody holds it out any more. */
+async function cuckooIn(ctx: ScriptContext, opts = {}): Promise<void> {
+  if (cuckooHolds <= 0) return;
+  cuckooHolds--;
+  if (cuckooHolds > 0) return;
+  const b = layer(ctx, 'cuckoo3');
+  await ctx.tween(b, { x: A.CUCKOO3_PIVOT.x, y: A.CUCKOO3_PIVOT.y, scale: A.CUCKOO3_IN, ease: 'Quad.easeIn' }, 250, opts);
+  if (cuckooHolds > 0) return;
+  b.setAlpha(0);
+  layer(ctx, 'cuckoodoors').setAlpha(0);
+}
+
+/** The cuckoo pops out, says a line, and goes back in. */
+async function cuckooPops(ctx: ScriptContext, line: string): Promise<void> {
+  await cuckooOut(ctx);
+  await cuckooSay(ctx, line);
+  await cuckooIn(ctx);
+}
+
+/** The clock is at the room's left end: the camera goes there if it is
+ *  elsewhere, with Kit inside the picture. Returns whether it moved. */
+async function clockInView(ctx: ScriptContext): Promise<boolean> {
+  if (ctx.scene.cameras.main.scrollX <= 6) return false;
+  if (ctx.player.x > 880) await ctx.walkTo('player', 860, Math.min(Math.max(ctx.player.y, 380), 430));
+  await ctx.panCamera(480, undefined, 900);
+  return true;
+}
+
+/** The staging layers of chapter 3, back at rest (onEnter, the end of the seam). */
+function restC3(ctx: ScriptContext): void {
+  layer(ctx, 'blackout').setAlpha(0);
+  const lf = layer(ctx, 'leaf');
+  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1);
+  layer(ctx, 'leafup').setAlpha(1);
+  // The bird springs out round the door (its pivot).
+  const { x: bx, y: by, w: bw, h: bh } = A.CUCKOO3_BOX;
+  layer(ctx, 'cuckoo3')
+    .setOrigin((A.CUCKOO3_PIVOT.x - bx) / bw, (A.CUCKOO3_PIVOT.y - by) / bh)
+    .setPosition(A.CUCKOO3_PIVOT.x, A.CUCKOO3_PIVOT.y)
+    .setScale(A.CUCKOO3_IN)
+    .setAlpha(0);
+  layer(ctx, 'cuckoodoors').setAlpha(0);
+  layer(ctx, 'plantnotes').setPosition(A.PLANT3_BOX.x, A.PLANT3_BOX.y);
+  layer(ctx, 'hatchtwinkle').setAlpha(0);
+  for (const id of ['photofold', 'photoright', 'photoopen']) layer(ctx, id).setAlpha(0).setScale(1);
+  cuckooHolds = 0;
+  dialogHold = false;
+  ctx.place('sprout', SPROUT_VOICE.x, SPROUT_VOICE.y);
+  if (c3(ctx.state)) ctx.place('cuckoo', CUCKOO3_VOICE.x, CUCKOO3_VOICE.y);
+}
+
+// -- the seam (spec §1.3, §6.1) --
+
+/** The hatch in the evening attic after the sting: chapter 3 starts, in
+ *  the same interaction (no gap between the line and the seam in which a
+ *  click could act). */
+async function hatchNow(ctx: ScriptContext): Promise<void> {
+  await kit(ctx, t('Chapter three? … OK. NOW!', 'Kapitel drei? … Okay. JETZT!'));
+  await startChapter3(ctx);
+}
+
+/** The idle nudge (spec §1.3): Kit reminds herself, the hatch twinkles. */
+async function nudge(ctx: ScriptContext): Promise<void> {
+  const tw = layer(ctx, 'hatchtwinkle');
+  tw.setAlpha(0);
+  await Promise.all([
+    kit(ctx, t('Bedtime, Kit. The hatch!', 'Schlafenszeit, Kit. Die Dachluke!')),
+    (async () => {
+      await ctx.tween(tw, { alpha: 1 }, 300);
+      await ctx.wait(400);
+      await ctx.tween(tw, { alpha: 0 }, 300);
+    })(),
+  ]);
+  tw.setAlpha(0);
+}
+
+/** `startChapter3` (spec §1.3, §6.1): down the hatch, to black, the cards,
+ *  and up again on Saturday morning. Esc lands on its end: `c3Started`, the
+ *  morning, no black, the cuckoo's turn. */
+async function startChapter3(ctx: ScriptContext): Promise<void> {
+  if (!atHatch(ctx)) await ctx.walkTo('player', HATCH_SPOT.x, HATCH_SPOT.y);
+  ctx.face('player', 'right');
+  const p = ctx.player.sprite;
+  // She sinks into the hatch while the picture goes black.
+  const black = layer(ctx, 'blackout');
+  await Promise.all([ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500), ctx.tween(black, { alpha: 1 }, 1000)]);
+  await ctx.showTitle(t('JUST ADD WATER!\nChapter 3: A Very Loud Problem', 'Kapitel 3: Ein sehr lautes Problem'), 3500);
+  ctx.setFlag('c3Started');
+  c3Items(ctx);
+  const lf = layer(ctx, 'leaf');
+  const rails = layer(ctx, 'rails');
+  // The morning comes in under the black while the first time card shows.
+  await Promise.all([
+    (async () => {
+      await ctx.repaint();
+      restC3(ctx);
+      black.setAlpha(1);
+      lf.setAlpha(0);
+      // Staging: the ladder still sticks up out of the open hatch until the
+      // leaf flops onto it (the flags hide it while the leaf lies there).
+      rails.setVisible(true);
+    })(),
+    ctx.showTitle(t('Five days later…', 'Fünf Tage später …'), 2000),
+  ]);
+  await ctx.showTitle(t('Saturday morning…', 'Samstagmorgen …'), 2000);
+  // The morning comes up while she rises out of the hatch.
+  ctx.place('player', 300, 430, 'right');
+  p.setAlpha(0);
+  await Promise.all([ctx.tween(black, { alpha: 0 }, 600), ctx.tween(p, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 700)]);
+  p.setAlpha(1);
+  await ctx.say('sprout', LA_LOUD);
+  // Dad sings in the shower downstairs, every morning… She looks down the
+  // hatch, then goes to see (the walk under the end of her line).
+  ctx.face('player', 'down');
+  await Promise.all([
+    kit(ctx, t("Dad? … No. That isn't Dad.", 'Papa? … Nein. Das ist nicht Papa.')),
+    (async () => {
+      await ctx.wait(2200);
+      await ctx.walkTo('player', KIT_STALK.x, KIT_STALK.y);
+      ctx.face('player', 'right');
+    })(),
+  ]);
+  ctx.face('player', 'right');
+  await kit(ctx, t("The plant! It's HUGE!", 'Die Pflanze! Sie ist RIESIG!'));
+  // FLOP: the giant leaf drops onto the hatch behind her (and over the
+  // ladder's top).
+  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y - 150).setScale(1, 0.8).setAlpha(1);
+  await ctx.tween(lf, { y: LEAF_FOOT.y, scaleY: 1, ease: 'Quad.easeIn' }, 320);
+  rails.setVisible(on(ctx.state, 'c3HatchFree'));
+  ctx.sfx('deny');
+  ctx.shake(300, 0.006);
+  await ctx.tween(lf, { scaleY: 0.86, scaleX: 1.06 }, 90);
+  const spin = (async () => {
+    for (const f of ['down', 'left'] as Facing[]) {
+      ctx.face('player', f);
+      await ctx.wait(110);
+    }
+  })();
+  await ctx.tween(lf, { scaleY: 1, scaleX: 1, ease: 'Back.easeOut' }, 260);
+  await spin;
+  await kit(ctx, t('Hey! My door!', 'He! Meine Tür!'));
+  await Promise.all([ctx.say('sprout', t('Hee hee! La la!', 'Hi hi! La la!')), leafWiggle(ctx, 2)]);
+  black.setAlpha(0);
+  p.setAlpha(1);
+  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1);
+  rails.setVisible(on(ctx.state, 'c3HatchFree'));
+  giveTurn(ctx, CUCKOO_TURN);
+}
+
+/** The leaf shivers (it giggles): `n` little wiggles. */
+async function leafWiggle(ctx: ScriptContext, n: number): Promise<void> {
+  const lf = layer(ctx, 'leaf');
+  for (let k = 0; k < n; k++) {
+    await ctx.tween(lf, { angle: 3, scaleX: 1.03 }, 90);
+    await ctx.tween(lf, { angle: -3, scaleX: 0.98 }, 90);
+  }
+  await ctx.tween(lf, { angle: 0, scaleX: 1 }, 80);
+}
+
+// -- the cuckoo (spec §6.2, §5.3) --
+
+/** The cuckoo wakes (spec §6.2), after the opening's turn. */
+async function cuckooWakes(ctx: ScriptContext): Promise<void> {
+  await ctx.once(CUCKOO_TURN);
+  closeTurn(ctx, CUCKOO_TURN);
+  const panned = await clockInView(ctx);
+  await cuckooOut(ctx);
+  // Kit jumps.
+  const p = ctx.player.sprite;
+  const y = p.y;
+  ctx.face('player', 'left');
+  await ctx.tween(p, { y: y - 14, ease: 'Quad.easeOut' }, 110);
+  await ctx.tween(p, { y, ease: 'Quad.easeIn' }, 130);
+  await cuckooSay(ctx, t("CUCKOO! Seven o'clock! You're LATE!", 'KUCKUCK! Sieben Uhr! Du bist SPÄT dran!'));
+  await kit(ctx, t("Late? It's SATURDAY! I'm EARLY!", 'Spät? Es ist SAMSTAG! Ich bin FRÜH dran!'));
+  await kit(ctx, t('The clock… TALKS?!', 'Die Uhr … REDET?!'));
+  await cuckooSay(ctx, CUCKOO_LINE);
+  await cuckooIn(ctx);
+  await nextEasy(ctx);
+  if (panned) await ctx.followPlayer(900);
+}
+
+/** The cuckoo clock in chapter 3 before it has woken: any click on it wakes
+ *  it (the turn's next part, at once). */
+function orWake(r: ScriptOrLine): ScriptOrLine {
+  return async (ctx) => {
+    if (!cuckooAwake(ctx)) return cuckooWakes(ctx);
+    await run(ctx, r);
+  };
+}
+
+/** Pull / Push the cuckoo clock (chapter 3). */
+async function pokeCuckoo(ctx: ScriptContext): Promise<void> {
+  ctx.face('player', 'left');
+  await reach(ctx);
+  await cuckooPops(ctx, t("Hands off, please! I'm a clock, not a toy! … LATE!", 'Finger weg, bitte! Ich bin eine Uhr, kein Spielzeug! … SPÄT!'));
+}
+
+/** Talk to the cuckoo clock: the dialog `cuckoo`; the bird goes in at its end. */
+async function talkCuckoo(ctx: ScriptContext): Promise<void> {
+  dialogHold = false;
+  await ctx.dialog('cuckoo');
+  if (dialogHold) {
+    dialogHold = false;
+    await cuckooIn(ctx);
+  }
+}
+
+/** A cuckoo dialog reply: the bird is out (it stays out until the dialog ends). */
+async function cuckooReply(ctx: ScriptContext, ...lines: Array<[string, string]>): Promise<void> {
+  if (!dialogHold) {
+    dialogHold = true;
+    await cuckooOut(ctx);
+  }
+  for (const [who, line] of lines) {
+    if (who === 'player') await kit(ctx, line);
+    else await cuckooSay(ctx, line);
+  }
+}
+
+const cuckooDialog: DialogDef = {
+  id: 'cuckoo',
+  start: 'root',
+  nodes: {
+    root: {
+      choices: [
+        {
+          text: t('Tell us about yourself.', 'Erzähl uns von dir.'),
+          script: async (ctx) =>
+            cuckooReply(
+              ctx,
+              ['cuckoo', t("Hi, my name is Cuckoo! I'm from the clock.", 'Hallo, ich heiße Kuckuck! Ich komme aus der Uhr.')],
+              ['cuckoo', t('My favourite word is "late". LATE! LATE! LATE!', 'Mein Lieblingswort ist „spät“. SPÄT! SPÄT! SPÄT!')],
+              ['player', t('Every clock in this house…!', 'Jede Uhr in diesem Haus …!')]
+            ),
+        },
+        {
+          text: t('Why can you talk?', 'Warum kannst du reden?'),
+          script: async (ctx) => {
+            ctx.setFlag('c3TalkALot');
+            await cuckooReply(
+              ctx,
+              ['cuckoo', t('The mice! Football! A pink-and-white ball… BOING! Into my clock!', 'Die Mäuse! Fußball! Ein rosa-weißer Ball … BOING! In meine Uhr!')],
+              ['cuckoo', t('And then rain. Drip, drip. And now… I can TALK!', 'Und dann Regen. Tropf, tropf. Und jetzt … kann ich REDEN!')],
+              ['player', t("Grandpa's TALK-A-LOT capsule!", 'Opas QUASSEL-VIEL-Kapsel!')],
+              ['cuckoo', t('Blah blah blah! LATE! Blah blah!', 'Bla bla bla! SPÄT! Bla bla!')]
+            );
+          },
+        },
+        {
+          text: t('How old are you?', 'Wie alt bist du?'),
+          script: async (ctx) => cuckooReply(ctx, ['cuckoo', t('A hundred and seven. And ALWAYS on time. Not like YOU!', 'Hundertsieben. Und IMMER pünktlich. Nicht so wie DU!')]),
+        },
+        {
+          text: t('What now?', 'Was jetzt?'),
+          script: async (ctx) => {
+            const g = goalLines(ctx.state, 'attic');
+            await cuckooReply(ctx, ['cuckoo', g.wanda]);
+            if (g.kit) await easy(ctx, g.kit);
+            await cuckooSay(ctx, LATE);
+          },
+        },
+        {
+          text: t('Bye!', 'Tschüss!'),
+          end: true,
+          script: async (ctx) => cuckooReply(ctx, ['cuckoo', t("Bye! You're LATE!", 'Tschüss! Du bist SPÄT dran!')]),
+        },
+      ],
+    },
+  },
+};
+
+// -- step 1: the card (spec §6.3) --
+
+async function readCard(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3CardRead');
+  const s = ctx.state;
+  ctx.face('player', 'up');
+  await reach(ctx);
+  await kit(ctx, t('"SINGING PLANT. A nice, quiet song."', '„SINGENDE PFLANZE. Ein schönes, leises Lied.“'));
+  ctx.shake(400, 0.004);
+  await Promise.all([ctx.say('sprout', LA_LOUD), notesBob(ctx, 2)]);
+  ctx.face('player', 'left');
+  await kit(ctx, t('Quiet?!', 'Leise?!'));
+  ctx.face('player', 'up');
+  await kit(ctx, t('"It sings ONE song. At the END, it sleeps."', '„Sie singt EIN Lied. Am ENDE schläft sie.“'));
+  await kit(ctx, t('"La la la" has got no END. It\'s Dad\'s song!', '„La la la“ hat kein ENDE. Das ist Papas Lied!'));
+  if (on(s, 'c3BoxOpened')) await kit(ctx, t("Dad's box! … I've got the photo. Good!", 'Papas Kiste! … Ich habe das Foto schon. Gut!'));
+  else if (on(s, 'dadBoxSeen')) await kit(ctx, t("Dad's box! There's a photo of his old band in it.", 'Papas Kiste! Da ist ein Foto von seiner alten Band drin.'));
+  else await kit(ctx, t('Dad\'s old band… The box "DAD"! Maybe there\'s a photo!', 'Papas alte Band … Die Kiste „DAD“! Vielleicht ist da ein Foto!'));
+}
+
+/** The plant's notes bob on the stalk (`n` times). */
+async function notesBob(ctx: ScriptContext, n: number, opts = {}): Promise<void> {
+  const o = layer(ctx, 'plantnotes');
+  for (let k = 0; k < n; k++) {
+    await ctx.tween(o, { y: A.PLANT3_BOX.y - 4, ease: 'Sine.easeOut' }, 220, opts);
+    await ctx.tween(o, { y: A.PLANT3_BOX.y, ease: 'Sine.easeIn' }, 220, opts);
+  }
+}
+
+// -- step 2: Dad's box and the photo (spec §6.4a, §6.4b) --
+
+async function openDadBoxC3(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  if (on(s, 'c3BoxOpened')) return kit(ctx, REPORT_ONLY);
+  const seen = on(s, 'dadBoxSeen');
+  ctx.setFlag('c3BoxOpened');
+  ctx.setFlag('dadBoxSeen');
+  c3Items(ctx);
+  boxAt = ctx.gameTime;
+  ctx.face('player', 'up');
+  if (seen) await kit(ctx, t('Once is enough… But this is for the PLANT!', 'Einmal reicht … Aber das ist für die PFLANZE!'));
+  await reach(ctx);
+  ctx.sfx('open');
+  await ctx.repaint();
+  pickedUp(ctx, 'goldtrousers');
+  await kit(ctx, seen ? t("Dad's gold trousers… and the photo!", 'Papas goldene Hose … und das Foto!') : t("Dad's box. GOLD trousers?! … And a photo!", 'Papas Kiste. Eine GOLDENE Hose?! … Und ein Foto!'));
+  pickedUp(ctx, 'bandphoto');
+  await kit(ctx, t('Hey… the photo is folded!', 'He … das Foto ist gefaltet!'));
+  boxAt = ctx.gameTime;
+}
+
+/** `c3Hooks.unfoldPhoto` (spec §6.4b): the close-up unfolds, and there are
+ *  MORE Vikings. `c3BandKnown` is set before it runs (c3.ts). The close-up
+ *  sits beside Kit, on the side of the picture away from her, so she and
+ *  Peanut stay in view with their lines. */
+async function unfoldPhoto(ctx: ScriptContext): Promise<void> {
+  const fold = layer(ctx, 'photofold');
+  const right = layer(ctx, 'photoright');
+  const open = layer(ctx, 'photoopen');
+  const sx = ctx.scene.cameras.main.scrollX;
+  const kitLeft = ctx.player.x - sx < 480;
+  const x0 = Math.round(sx + (kitLeft ? 960 - A.PHOTO_CLOSE.w - 24 : 24));
+  const y0 = kitLeft ? 46 : 24; // on the right: under the DE and options buttons
+  fold.setPosition(x0, y0).setAlpha(0).setScale(1);
+  open.setPosition(x0, y0).setAlpha(0).setScale(1);
+  right.setPosition(x0 + A.PHOTO_CLOSE.fold, y0).setAlpha(0).setScale(0, 1);
+  ctx.face('player', kitLeft ? 'right' : 'left');
+  ctx.sfx('open');
+  await ctx.tween(fold, { alpha: 1 }, 250);
+  right.setAlpha(1);
+  // The right half unfolds from the crease; Kit's first line comes with it.
+  await Promise.all([
+    (async () => {
+      await ctx.tween(right, { scaleX: 1, ease: 'Back.easeOut' }, 900);
+      open.setAlpha(1);
+      fold.setAlpha(0);
+      right.setAlpha(0).setScale(1);
+    })(),
+    (async () => {
+      await ctx.wait(350);
+      await kit(ctx, PHOTO.MORE);
+    })(),
+  ]);
+  await kit(ctx, PHOTO.BELLOWS);
+  await kit(ctx, PHOTO.TWIGG);
+  await peanutSay(ctx, TOOT_Q);
+  ctx.face('player', kitLeft ? 'right' : 'left');
+  await kit(ctx, PHOTO.WORDS);
+  // The close-up goes while she turns to the player with the plan.
+  ctx.face('player', 'down');
+  await Promise.all([ctx.tween(open, { alpha: 0 }, 600), kit(ctx, PHOTO.BAND)]);
+  open.setAlpha(0);
+  await peanutToots(ctx);
+  await kit(ctx, PHOTO.HAIR);
+}
+
+/** Peanut toots on Kit's head, yes!: the sound and his trunk up, without a
+ *  line (a short beat; spec §6.4b row 9 kept as a picture for the 45 s). */
+async function peanutToots(ctx: ScriptContext): Promise<void> {
+  const p = ctx.player;
+  ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+  ctx.sfx('toot');
+  if (ctx.scene.anims.exists('peanutonkit-toot-front')) await ctx.animate('peanutonkit', 'toot', 750);
+  else await ctx.wait(750);
+  ctx.place('peanutonkit', AWAY.x, AWAY.y);
+}
+
+// -- step 2b: TURBO HAIR --
+
+async function trayLookC3(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  if (!on(s, 'c3CardRead')) return readCard(ctx);
+  if (!on(s, 'c3TalkALot')) return kit(ctx, t('TALK-A-LOT: empty. And the cuckoo talks… Hmm!', 'QUASSEL-VIEL: leer. Und der Kuckuck redet … Hm!'));
+  if (!on(s, 'c3HairTaken')) return kit(ctx, t('TURBO HAIR. GROW-A-PET XXL. And three empty slots.', 'TURBO-HAARE. GROW-A-PET XXL. Und drei leere Fächer.'));
+  await kit(ctx, t('GROW-A-PET XXL. … NO. Never.', 'GROW-A-PET XXL. … NEIN. Niemals.'));
+}
+
+async function trayPickupC3(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  if (!on(s, 'c3BandKnown')) {
+    const line = t("TURBO HAIR? I don't need hair. I've got LOTS of hair!", 'TURBO-HAARE? Ich brauche keine Haare. Ich habe GANZ VIELE Haare!');
+    await kit(ctx, line);
+    return nextEasy(ctx, line);
+  }
+  if (on(s, 'c3HairTaken')) return kit(ctx, t('GROW-A-PET XXL? NO, thank you!', 'GROW-A-PET XXL? NEIN, danke!'));
+  ctx.setFlag('c3HairTaken');
+  c3Items(ctx);
+  ctx.face('player', 'up');
+  await reach(ctx);
+  await ctx.repaint();
+  pickedUp(ctx, 'turbohair');
+  await kit(ctx, t('TURBO HAIR. For Mr Bellows!', 'TURBO-HAARE. Für Herrn Bellows!'));
+}
+
+// -- step 3: the giggling leaf (spec §4.2, §6.5) --
+
+/** The plant's voice giggles from under the leaf, and goes back after. */
+async function leafSays(ctx: ScriptContext, line: string, wiggles: number): Promise<void> {
+  ctx.place('sprout', LEAF_VOICE.x, LEAF_VOICE.y);
+  await Promise.all([ctx.say('sprout', line), leafWiggle(ctx, wiggles)]);
+  ctx.place('sprout', SPROUT_VOICE.x, SPROUT_VOICE.y);
+}
+
+/** Push / Pull / Pick up / Open / Use the leaf. */
+async function pushLeaf(ctx: ScriptContext): Promise<void> {
+  if (on(ctx.state, 'c3Ticklish')) {
+    ctx.face('player', 'left');
+    await reach(ctx);
+    await leafWiggle(ctx, 1);
+    const line = t("Hee hee! … It doesn't move. It only giggles.", 'Hi hi! … Es bewegt sich nicht. Es kichert nur.');
+    await kit(ctx, line);
+    return nextEasy(ctx, line);
+  }
+  ctx.setFlag('c3Ticklish');
+  ctx.face('player', 'left');
+  const lf = layer(ctx, 'leaf');
+  const strain = async () => {
+    for (let k = 0; k < 3; k++) {
+      await Promise.all([ctx.animate('player', 'reach', 420), ctx.tween(lf, { scaleX: 0.95, x: LEAF_FOOT.x - 4 }, 210)]);
+      await ctx.tween(lf, { scaleX: 1, x: LEAF_FOOT.x }, 180);
+    }
+  };
+  // The cuckoo commentates (it is awake: a leaf click in the opening's turn
+  // wakes it instead, `orWake`).
+  const commentary = cuckooAwake(ctx) ? cuckooPops(ctx, t('Kit pushes… and… NO! The leaf wins!', 'Kit schiebt … und … NEIN! Das Blatt gewinnt!')) : Promise.resolve();
+  await Promise.all([strain(), commentary]);
+  await leafSays(ctx, t('Hee hee hee!', 'Hi hi hi!'), 3);
+  await kit(ctx, t("It giggles? … It's TICKLISH!", 'Es kichert? … Es ist KITZLIG!'));
+  await easy(ctx, C3_EASY.LEAF);
+}
+
+/** Use Peanut on the leaf: the tickle (spec §6.5). */
+async function tickle(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3Ticklish');
+  ctx.setFlag('c3HatchFree');
+  const p = ctx.player;
+  ctx.face('player', 'left');
+  await kit(ctx, t('Peanut, can you tickle it? With your trunk?', 'Peanut, kannst du es kitzeln? Mit deinem Rüssel?'));
+  ctx.place('peanutonkit', p.x, p.y + 1, 'left');
+  await Promise.all([ctx.animate('peanutonkit', 'sniff', 1000), (async () => {
+    await ctx.wait(200);
+    await leafWiggle(ctx, 4);
+  })()]);
+  await leafSays(ctx, t('HEE HEE HEE! LA LA LA!', 'HI HI HI! LA LA LA!'), 6);
+  ctx.place('peanutonkit', AWAY.x, AWAY.y);
+  // The leaf rolls up and lifts off the hatch, and curls up by the wall.
+  const lf = layer(ctx, 'leaf');
+  const up = layer(ctx, 'leafup');
+  ctx.sfx('step');
+  await ctx.tween(lf, { scaleX: 0.25, angle: -24, x: LEAF_FOOT.x - 50, y: LEAF_FOOT.y - 40, alpha: 0, ease: 'Back.easeIn' }, 600);
+  up.setAlpha(0);
+  await ctx.repaint();
+  await ctx.tween(up, { alpha: 1 }, 400);
+  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1);
+  up.setAlpha(1);
+  ctx.face('player', 'down');
+  await kit(ctx, t('Good boy, Peanut!', 'Braver Junge, Peanut!'));
+  ctx.sfx('toot');
+  await peanutSay(ctx, TOOT, 'toot');
+  if (cuckooAwake(ctx)) await cuckooPops(ctx, t('GOAL! … Er, I mean: LATE!', 'TOR! … Äh, ich meine: SPÄT!'));
+}
+
+/** Peanuts on the leaf (a wrong try). */
+async function peanutsOnLeaf(ctx: ScriptContext): Promise<void> {
+  const line = t('Peanuts for a leaf? Peanut says NO!', 'Erdnüsse für ein Blatt? Peanut sagt NEIN!');
+  await kit(ctx, line);
+  await peanutSay(ctx, TOOT);
+  await nextEasy(ctx, line);
+}
+
+/** The phone on the leaf (a wrong try). */
+async function phoneOnLeaf(ctx: ScriptContext): Promise<void> {
+  const line = t("Hello, leaf? … It doesn't answer. It sings.", 'Hallo, Blatt? … Es antwortet nicht. Es singt.');
+  await kit(ctx, line);
+  await nextEasy(ctx, line);
+}
+
+// -- the hatch in chapter 3 (spec §2.3) --
+
+/** Down to the bedroom, past the gates (the three things, then the leaf). */
+async function leaveC3(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  const gate = !on(s, 'c3CardRead') ? HATCH_CARD : !on(s, 'c3BoxOpened') ? HATCH_BOX : !on(s, 'c3BandKnown') ? C3_EASY.R3 : !on(s, 'c3HairTaken') ? HATCH_HAIR : null;
+  if (gate) {
+    await kit(ctx, gate);
+    return nextEasy(ctx, gate);
+  }
+  const p = ctx.player.sprite;
+  await ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500);
+  await ctx.goToRoom('bedroom', 'ladder');
+}
+
+// -- chapter-3 reactions over the chapter-2 hotspots (spec §2.3 table) --
+
+const PLANT_TALK: ScriptOrLine = async (ctx) => {
+  await kit(ctx, t('Please stop singing!', 'Bitte hör auf zu singen!'));
+  await Promise.all([ctx.say('sprout', t('La la LAAA!', 'La la LAAA!')), notesBob(ctx, 2)]);
+  await nextEasy(ctx);
+};
+
+const C3_VERBS: Record<string, Partial<Record<VerbId, ScriptOrLine>>> = {
+  window: { lookat: t('The round window. Open all night. In the rain!', 'Das runde Fenster. Die ganze Nacht offen. Im Regen!') },
+  hatch: { lookat: t('The hatch. Free again!', 'Die Dachluke. Wieder frei!'), use: leaveC3, open: leaveC3 },
+  telescope: {
+    use: async (ctx) => {
+      const s = ctx.state;
+      await reach(ctx);
+      if (!on(s, 'c3BellowsVoice')) await kit(ctx, t('The market. Mr Bellows is shouting… but nothing comes out!', 'Der Markt. Herr Bellows schreit … aber es kommt nichts raus!'));
+      else if (!on(s, 'c3TwiggJoined')) await kit(ctx, t('The canal. Somebody in green is running. VERY fast.', 'Der Kanal. Jemand in Grün rennt. SEHR schnell.'));
+      else await kit(ctx, t('Everybody is on the way. Twelve o\'clock!', 'Alle sind unterwegs. Zwölf Uhr!'));
+    },
+  },
+  cuckoo: {
+    lookat: orWake(t("Seven o'clock. And the clock TALKS now. Great.", 'Sieben Uhr. Und die Uhr REDET jetzt. Toll.')),
+    talkto: orWake(talkCuckoo),
+    pull: orWake(pokeCuckoo),
+    push: orWake(pokeCuckoo),
+  },
+  mirror: { lookat: t('Leaves in my hair. And an elephant. Good morning, Kit!', 'Blätter in meinen Haaren. Und ein Elefant. Guten Morgen, Kit!') },
+  bucket: {
+    // The rain line of the opening lives here (spec §6.1 row 11, moved out
+    // of the opening for its 45 s).
+    lookat: async (ctx) => {
+      await kit(ctx, t('The bucket is a flower pot now. With a TREE in it.', 'Der Eimer ist jetzt ein Blumentopf. Mit einem BAUM drin.'));
+      await kit(ctx, t('Rain. All night. Into the bucket… Oops.', 'Regen. Die ganze Nacht. In den Eimer … Ups.'));
+    },
+    pickup: t('With a tree in it? No.', 'Mit einem Baum drin? Nein.'),
+  },
+  boxdad: { open: openDadBoxC3, use: openDadBoxC3, pickup: openDadBoxC3 },
+  boxphotos: {
+    open: t('Our family album. No Vikings in it. … Only Dad with horns.', 'Unser Familienalbum. Keine Wikinger drin. … Nur Papa mit Hörnern.'),
+    use: t('Our family album. No Vikings in it. … Only Dad with horns.', 'Unser Familienalbum. Keine Wikinger drin. … Nur Papa mit Hörnern.'),
+  },
+  viking: {
+    lookat: async (ctx) =>
+      kit(ctx, on(ctx.state, 'c3DadReady') ? t('Only the fur. Dad has got his helmet now.', 'Nur noch das Fell. Papa hat jetzt seinen Helm.') : t("Dad's helmet with horns. Dad can get it.", 'Papas Helm mit Hörnern. Den kann Papa holen.')),
+    pickup: t("It's Dad's. He can get it.", 'Der gehört Papa. Den kann er selbst holen.'),
+  },
+  tray: { lookat: trayLookC3, pickup: trayPickupC3 },
+  mice: { lookat: t('The mice are playing football. To music now!', 'Die Mäuse spielen Fußball. Jetzt mit Musik!') },
+};
+
+/** A chapter-2 hotspot with its chapter-3 reactions (C3_VERBS) laid over:
+ *  while `c3Started`, a listed verb answers instead. Chapters 1 and 2 see
+ *  no difference. */
+function withC3(hs: HotspotDef): HotspotDef {
+  const verbs = C3_VERBS[hs.id];
+  if (!verbs) return hs;
+  const ons: HotspotDef['on'] = { ...hs.on };
+  for (const [verb, r] of Object.entries(verbs) as Array<[VerbId, ScriptOrLine]>) {
+    const ch2 = hs.on?.[verb];
+    ons[verb] = async (ctx) => run(ctx, c3(ctx.state) ? r : (ch2 ?? engine.strings.defaultResponses[verb]));
+  }
+  return { ...hs, on: ons };
+}
+
+/** The new hotspots of chapter 3: the plant and the leaf. */
+function c3Hotspots(): { plant: HotspotDef; leaf: HotspotDef } {
+  const plant = spot('plant3', t('singing plant', 'singende Pflanze'), [730, 0, 130, 372], P(780, 390), 'up', {
+    visible: c3On,
+    on: {
+      lookat: t("Our singing plant. It's a TREE now! Through the roof!", 'Unsere singende Pflanze. Jetzt ist sie ein BAUM! Durchs Dach!'),
+      talkto: PLANT_TALK,
+      pickup: t("It's a TREE now. Trees don't go in pockets.", 'Das ist jetzt ein BAUM. Bäume passen nicht in die Hosentasche.'),
+      push: t("It's very strong. And it giggles.", 'Sie ist sehr stark. Und sie kichert.'),
+      pull: t("It's very strong. And it giggles.", 'Sie ist sehr stark. Und sie kichert.'),
+    },
+    onItem: { use: { wateringcan: t('NO! No MORE water!', 'NEIN! Kein Wasser MEHR!') } },
+  });
+  const leafSpot = spot('leaf', t('big leaf', 'großes Blatt'), [A.LEAF_BOX.x, A.LEAF_BOX.y, A.LEAF_BOX.w, A.LEAF_BOX.h], HATCH_SPOT, 'left', {
+    visible: (s) => c3(s) && !on(s, 'c3HatchFree'),
+    defaultVerb: 'push',
+    on: {
+      lookat: t('A big leaf. On the hatch. My door is GREEN now.', 'Ein großes Blatt. Auf der Dachluke. Meine Tür ist jetzt GRÜN.'),
+      talkto: async (ctx) => {
+        await kit(ctx, t('Excuse me…', 'Entschuldigung …'));
+        await leafSays(ctx, LA_SOFT, 2);
+      },
+      // In the opening's turn the cuckoo wakes first (its commentary on the
+      // push and the tickle needs it awake); the next click does it.
+      push: orWake(pushLeaf),
+      pull: orWake(pushLeaf),
+      pickup: orWake(pushLeaf),
+      open: orWake(pushLeaf),
+      use: orWake(pushLeaf),
+    },
+    onItem: {
+      use: { peanut: orWake(tickle), peanuts: peanutsOnLeaf, phone: phoneOnLeaf },
+      give: { peanut: orWake(tickle), peanuts: peanutsOnLeaf },
+    },
+  });
+  return { plant, leaf: leafSpot };
+}
+
+/** How often the chapter-3 starters poll: not the evening starter's 200 ms,
+ *  so that one stays the attic's only 200-ms timer (verify-chapter2.mjs
+ *  finds it by its period to load in the frame the evening turn runs out). */
+const C3_POLL: [number, number] = [250, 250];
+
+/** The chapter-3 starters and ambient life of the attic (spec §2.3). */
+function c3Ambients(): AmbientDef[] {
+  return [
+    {
+      // The cuckoo wakes after the opening's turn (polled also while busy:
+      // c2.ts counts how long the player's own action keeps them watching).
+      every: C3_POLL,
+      run: async (ctx) => {
+        if (!c3(ctx.state) || ctx.flag(`once:${CUCKOO_TURN}`)) return;
+        if (turnTaken(ctx, CUCKOO_TURN)) await ctx.cutscene((c) => cuckooWakes(c));
+      },
+    },
+    {
+      // The idle nudge in the evening attic: 25 s without a click.
+      every: [500, 500],
+      run: async (ctx) => {
+        const s = ctx.state;
+        if (!on(s, 'chapter2Done') || c3(s) || nudged) return;
+        if (ctx.busy || engine.menuOpen || ctx.playerActs !== idleActs) {
+          idleActs = ctx.playerActs;
+          idleSince = ctx.gameTime;
+          return;
+        }
+        if (ctx.gameTime - idleSince < 25000) return;
+        nudged = true;
+        await ctx.cutscene((c) => nudge(c));
+      },
+    },
+    {
+      // Easy mode: the folded photo, 30 s after the box (once).
+      every: [1000, 1000],
+      run: async (ctx) => {
+        const s = ctx.state;
+        if (!ctx.easyMode || ctx.busy || boxAt < 0 || !on(s, 'c3BoxOpened') || on(s, 'c3BandKnown') || ctx.flag('once:c3PhotoEasy')) return;
+        if (ctx.gameTime - boxAt < 30000) return;
+        await ctx.cutscene(async (c) => {
+          if (await c.once('c3PhotoEasy')) await easy(c, C3_EASY.R3);
+        });
+      },
+    },
+    {
+      // The plant sings, and its notes bob.
+      every: [12000, 18000],
+      run: async (ctx) => {
+        if (ctx.busy || !c3(ctx.state)) return;
+        await Promise.all([ctx.say('sprout', Math.random() < 0.5 ? LA_LOUD : LA_SOFT), notesBob(ctx, 2, NOSKIP)]);
+      },
+    },
+    {
+      // The leaf on the hatch breathes.
+      every: [3300, 3300],
+      run: async (ctx) => {
+        if (ctx.busy || !c3(ctx.state) || on(ctx.state, 'c3HatchFree')) return;
+        const lf = layer(ctx, 'leaf');
+        await ctx.tween(lf, { scaleY: 1.03, ease: 'Sine.easeInOut' }, 1600, NOSKIP);
+        await ctx.tween(lf, { scaleY: 1, ease: 'Sine.easeInOut' }, 1600, NOSKIP);
+      },
+    },
+    {
+      // The cuckoo, now and then, while the clock is in view.
+      every: [40000, 60000],
+      run: async (ctx) => {
+        if (ctx.busy || !c3(ctx.state) || !ctx.flag(`once:${CUCKOO_TURN}`) || ctx.scene.cameras.main.scrollX >= 40) return;
+        await cuckooOut(ctx, NOSKIP);
+        await cuckooSay(ctx, Math.random() < 0.5 ? LATE : t('Cuckoo! … Late!', 'Kuckuck! … Spät!'));
+        await cuckooIn(ctx, NOSKIP);
+      },
+    },
+    { ...roofStarter, every: C3_POLL },
+  ];
+}
+
+c3Hooks.unfoldPhoto = unfoldPhoto;
+
 // ---- layers ---------------------------------------------------------------------------------
 
 function svgLayer(id: string, depth: number, b: A.Box, svg: LayerDef['svg'], visible?: (s: GameState) => boolean, alpha?: number): LayerDef {
@@ -701,13 +1461,23 @@ const stage = (id: string, w: number, h: number, svg: string): LayerDef => ({ id
 
 const LAYERS: LayerDef[] = [
   svgLayer('bg', Layer.BEHIND, FULL, A.atticBg()),
+  // Chapter 3: the giant plant, its floor shoot, the leaf rolled up off the
+  // hatch, Dad's box open, the clock at seven and its cuckoo (staging).
+  svgLayer('plant3', Layer.BEHIND, A.PLANT3_BOX, A.plant3(), c3On),
+  svgLayer('plantnotes', Layer.BEHIND, A.PLANT3_BOX, A.plantNotes(), c3On),
+  svgLayer('shoot', Layer.BEHIND, A.SHOOT_BOX, A.shoot(), c3On),
+  svgLayer('leafup', Layer.BEHIND, A.LEAFUP_BOX, A.leafUp(), (s) => on(s, 'c3HatchFree')),
+  svgLayer('dadopen', Layer.BEHIND, A.DADOPEN_BOX, A.dadOpen(), (s) => on(s, 'c3BoxOpened')),
+  svgLayer('clock7', Layer.BEHIND, A.CLOCK7_BOX, A.clock7(), c3On),
+  svgLayer('cuckoodoors', Layer.BEHIND, A.CUCKOODOORS_BOX, A.cuckooDoors(), undefined, 0),
+  svgLayer('cuckoo3', Layer.BEHIND, A.CUCKOO3_BOX, A.cuckoo3(), undefined, 0),
   svgLayer('sheeta', Layer.BEHIND, A.SHEETA_BOX, A.sheetA(), (s) => !on(s, 'vikingFound')),
-  svgLayer('viking', Layer.BEHIND, A.SHEETA_BOX, A.viking(), (s) => on(s, 'vikingFound')),
+  svgLayer('viking', Layer.BEHIND, A.SHEETA_BOX, (s) => A.viking(!on(s, 'c3DadReady')), (s) => on(s, 'vikingFound')),
   svgLayer('horse', Layer.BEHIND, A.HORSE_BOX, A.horse()),
   svgLayer('sheetb', Layer.BEHIND, A.SHEETB_BOX, A.sheetB(), (s) => !on(s, 'trunkFound')),
   svgLayer('trunk', Layer.BEHIND, A.TRUNK_BOX, A.trunk(), (s) => on(s, 'trunkFound') && !on(s, 'trunkOpen')),
   svgLayer('trunkopen', Layer.BEHIND, A.TRUNK_BOX, A.trunkOpen(), (s) => on(s, 'trunkOpen') && !on(s, 'trayOpen')),
-  svgLayer('tray', Layer.BEHIND, A.TRUNK_BOX, (s) => A.tray(!on(s, 'chapter2Done')), (s) => on(s, 'trayOpen')),
+  svgLayer('tray', Layer.BEHIND, A.TRUNK_BOX, (s) => (c3(s) ? A.trayC3(!on(s, 'c3HairTaken')) : A.tray(!on(s, 'chapter2Done'))), (s) => on(s, 'trayOpen')),
   svgLayer('sheetc', Layer.BEHIND, A.SHEETC_BOX, A.sheetC(), (s) => !on(s, 'pramFound')),
   svgLayer('pram', Layer.BEHIND, A.SHEETC_BOX, A.pram(), (s) => on(s, 'pramFound')),
   svgLayer('treeball', Layer.BEHIND, A.BALL_BOX, A.treeBall(), (s) => !on(s, 'ballTaken')),
@@ -718,12 +1488,15 @@ const LAYERS: LayerDef[] = [
   ),
   // The ladder's top rails stick up out of the hatch: Kit passes behind them
   // only when her feet are above the hole's back edge.
-  svgLayer('rails', 372, A.RAILS_BOX, A.ladderRails()),
-  { id: 'sprout', depth: 372, ...A.SPROUT_BOX, anim: 'attic-sprout', visible: (s) => on(s, 'chapter2Done') },
+  svgLayer('rails', 372, A.RAILS_BOX, A.ladderRails(), (s) => !c3(s) || on(s, 'c3HatchFree')),
+  { id: 'sprout', depth: 372, ...A.SPROUT_BOX, anim: 'attic-sprout', visible: (s) => on(s, 'chapter2Done') && !c3(s) },
+  // Chapter 3: the giant leaf on the hatch (Kit at the hatch stands behind its front edge).
+  svgLayer('leaf', 405, A.LEAF_BOX, A.leaf(), (s) => c3(s) && !on(s, 'c3HatchFree')),
   { id: 'miceball', depth: 390, ...A.MICE_BOX, anim: 'attic-miceball', visible: (s) => lit(s) && !on(s, 'capsuleTraded') },
   { id: 'micegold', depth: 390, ...A.MICE_BOX, anim: 'attic-micegold', visible: (s) => on(s, 'capsuleTraded') },
   svgLayer('sunbeam', Layer.FRONT, FULL, A.sunbeam(), (s) => !evening(s), 0.25),
   svgLayer('specks', Layer.FRONT, FULL, A.specks(), (s) => !evening(s), 0.9),
+  svgLayer('roofbeam', Layer.FRONT, A.ROOFBEAM_BOX, A.roofBeam(), c3On, 0.28),
   svgLayer('lightsglow', Layer.FRONT, FULL, A.lightsGlow(), lit, 0.18),
   svgLayer('dark', Layer.FRONT, A.DARK_BOX, A.darkness(), dark),
   ...A.EYES.map(([x, y], i) =>
@@ -742,6 +1515,13 @@ const LAYERS: LayerDef[] = [
   stage('fetchpaper', A.FETCH_SIZE.w, A.FETCH_SIZE.h, A.fetchPaper()),
   stage('ballroll', A.BALLROLL_SIZE, A.BALLROLL_SIZE, A.ballRoll()),
   stage('capsuleroll', A.CAPSULE_SIZE.w, A.CAPSULE_SIZE.h, A.capsuleRoll()),
+  // Chapter 3: the hatch's twinkle (the idle nudge), the band photo close-up
+  // (folded, its right half, open), and the black of the seam (last).
+  { ...stage('hatchtwinkle', A.HATCHTWINKLE_BOX.w, A.HATCHTWINKLE_BOX.h, A.hatchTwinkle()), x: A.HATCHTWINKLE_BOX.x, y: A.HATCHTWINKLE_BOX.y },
+  stage('photofold', A.PHOTO_CLOSE.w, A.PHOTO_CLOSE.h, A.photoFolded()),
+  stage('photoright', A.PHOTO_CLOSE.w - A.PHOTO_CLOSE.fold, A.PHOTO_CLOSE.h, A.photoRight()),
+  stage('photoopen', A.PHOTO_CLOSE.w, A.PHOTO_CLOSE.h, A.photoOpen()),
+  stage('blackout', A.AT.w, A.AT.h, A.blackout()),
 ];
 
 // ---- hotspots -----------------------------------------------------------------------------
@@ -751,7 +1531,11 @@ function spot(id: string, name: string, r: [number, number, number, number], wal
   return { id, name, rect: { x: r[0], y: r[1], w: r[2], h: r[3] }, walkTo: walk, facing, ...rest };
 }
 
+const C3_SPOTS = c3Hotspots();
+
 const HOTSPOTS: HotspotDef[] = [
+  // Chapter 3: the plant, first (the lowest: every other hotspot on it wins).
+  C3_SPOTS.plant,
   spot('window', t('round window', 'rundes Fenster'), [60, 70, 120, 120], P(120, 404), 'up', {
     on: {
       lookat: async (ctx) =>
@@ -777,6 +1561,8 @@ const HOTSPOTS: HotspotDef[] = [
     },
   }),
   spot('hatch', t('hatch', 'Dachluke'), [208, 366, 98, 54], HATCH_SPOT, 'left', {
+    // In chapter 3 the leaf covers it until the tickle.
+    visible: (s) => !c3(s) || on(s, 'c3HatchFree'),
     defaultVerb: 'use',
     on: {
       lookat: t('The hatch. My room is down there.', 'Die Dachluke. Da unten ist mein Zimmer.'),
@@ -784,6 +1570,7 @@ const HOTSPOTS: HotspotDef[] = [
       open: leave,
     },
   }),
+  C3_SPOTS.leaf,
   spot('mirror', t('mirror', 'Spiegel'), [234, 194, 62, 126], P(196, 384), 'right', {
     on: {
       lookat: async (ctx) => {
@@ -835,9 +1622,11 @@ const HOTSPOTS: HotspotDef[] = [
   box('boxbaby', t('box "KIT – BABY THINGS"', 'Kiste „KIT – BABY THINGS“'), [566, 262, 76, 60], P(604, 380), t(`"KIT – BABY THINGS." That's me!`, '„KIT – BABY THINGS“. Babysachen. Das bin ich!'), {
     open: async (ctx) => {
       await kit(ctx, t('My first shoes! And a toy elephant.', 'Meine ersten Schuhe! Und ein Spielzeugelefant.'));
-      if (evening(ctx.state)) return;
+      if (noWanda(ctx.state)) return;
       await ctx.say('wanda', t("Your first shoes? They're tiny!", 'Deine ersten Schuhe? Die sind winzig!'));
-      await kit(ctx, t('Like Peanut! Well… like Peanut this morning.', 'Wie Peanut! Na ja … wie Peanut heute Morgen.'));
+      // Chapter 3 (Saturday): Peanut is small all day.
+      if (c3(ctx.state)) await kit(ctx, t('Like Peanut! Small again!', 'Wie Peanut! Wieder klein!'));
+      else await kit(ctx, t('Like Peanut! Well… like Peanut this morning.', 'Wie Peanut! Na ja … wie Peanut heute Morgen.'));
     },
   }),
   box('boxold', t('box "OLD BOXES"', 'Kiste „OLD BOXES“'), [562, 214, 78, 48], P(600, 380), t('"OLD BOXES."', '„OLD BOXES“ – alte Kisten.'), {
@@ -862,6 +1651,7 @@ const HOTSPOTS: HotspotDef[] = [
     },
   }),
   spot('chimney', t('chimney', 'Schornstein'), [760, 0, 70, 322], P(780, 390), 'up', {
+    visible: (s) => !c3(s),
     on: {
       lookat: async (ctx) =>
         kit(ctx, lit(ctx.state) ? t("The chimney. It's warm.", 'Der Schornstein. Er ist warm.') : t("The chimney. It's warm. Over there, it's dark.", 'Der Schornstein. Er ist warm. Da drüben ist es dunkel.')),
@@ -1040,7 +1830,7 @@ const HOTSPOTS: HotspotDef[] = [
     },
   }),
   spot('sprout', t('singing plant', 'singende Pflanze'), [762, 232, 60, 142], P(780, 380), 'up', {
-    visible: (s) => on(s, 'chapter2Done'),
+    visible: (s) => on(s, 'chapter2Done') && !c3(s),
     on: {
       lookat: t('A singing plant. In our attic!', 'Eine singende Pflanze. Auf unserem Dachboden!'),
       talkto: async (ctx) => ctx.say('sprout', t('La la LAAA!', 'La la LAAA!')),
@@ -1048,7 +1838,7 @@ const HOTSPOTS: HotspotDef[] = [
     },
   }),
   wandaHotspot(),
-];
+].map(withC3);
 
 /** A family box (Look, Open and Use, the same reaction). */
 function box(id: string, name: string, r: [number, number, number, number], walk: Vec2, look: string, verbs: { open: ScriptOrLine; pickup?: string }): HotspotDef {
@@ -1059,7 +1849,8 @@ function box(id: string, name: string, r: [number, number, number, number], walk
 }
 
 async function leave(ctx: ScriptContext): Promise<void> {
-  if (on(ctx.state, 'chapter2Done')) return kit(ctx, t("That's chapter three. Not now!", 'Das ist Kapitel drei. Nicht jetzt!'));
+  // After the sting: chapter 3 starts (chapter3-spec.md §1.3).
+  if (on(ctx.state, 'chapter2Done')) return hatchNow(ctx);
   // The evening before the sting: not down yet. The click is the player's
   // turn (c2.ts counts it, also where Kit already stands at the hatch and it
   // is over at once), and the sting follows.
@@ -1088,7 +1879,7 @@ async function openDadBox(ctx: ScriptContext): Promise<void> {
 async function findViking(ctx: ScriptContext): Promise<void> {
   await pullSheet(ctx, 'sheeta', 'vikingFound');
   await kit(ctx, t(`Horns… and a helmet! And a sign: "THE SINGING VIKINGS". That's Dad's band!`, 'Hörner … und ein Helm! Und ein Schild: „DIE SINGENDEN WIKINGER“. Das ist Papas Band!'));
-  if (evening(ctx.state)) return;
+  if (noWanda(ctx.state)) return;
   await ctx.say('wanda', t('Your dad is a Viking?', 'Dein Papa ist ein Wikinger?'));
   await kit(ctx, t('A SINGING Viking. Long, long ago.', 'Ein SINGENDER Wikinger. Vor langer, langer Zeit.'));
 }
@@ -1124,7 +1915,7 @@ async function miceLook(ctx: ScriptContext): Promise<void> {
   if (on(s, 'capsuleTraded')) return kit(ctx, t('They love their new gold ball.', 'Sie lieben ihren neuen goldenen Ball.'));
   if (on(s, 'trayOpen')) return kit(ctx, t("Wait… that isn't a ball. That's the SMALL-AGAIN capsule!", 'Moment … das ist kein Ball. Das ist die WIEDER-KLEIN-Kapsel!'));
   await kit(ctx, t("Mice! They're playing football. With a little blue ball!", 'Mäuse! Sie spielen Fußball. Mit einem kleinen blauen Ball!'));
-  if (evening(s)) return;
+  if (noWanda(s)) return;
   await ctx.once('miceWanda', async () => {
     await ctx.say('wanda', t("That's Number Seven's family! One, two, three, four, five, six mice!", 'Das ist die Familie von Nummer Sieben! Eins, zwei, drei, vier, fünf, sechs Mäuse!'));
   });
@@ -1328,6 +2119,8 @@ const room: RoomDef = {
     { id: 'micevoice', x: MICE_VOICE.x, y: MICE_VOICE.y },
     { id: 'sprout', x: SPROUT_VOICE.x, y: SPROUT_VOICE.y },
     { id: 'echovoice', x: AWAY.x, y: AWAY.y },
+    // Chapter 3: the talking cuckoo (placed under its clock in onEnter).
+    { id: 'cuckoo', x: AWAY.x, y: AWAY.y },
   ]),
   assets: withC2Casts({
     svgImages: [...A.MICE_FRAMES, ...A.MICEGOLD_FRAMES, ...A.SPROUT_FRAMES],
@@ -1360,6 +2153,11 @@ const room: RoomDef = {
   async onEnter(ctx) {
     // Turns aren't saved: the evening's comes again after its card.
     dropTurn();
+    c3Items(ctx);
+    nudged = false;
+    idleActs = -1;
+    boxAt = -1;
+    restC3(ctx);
     darkSaid = false;
     eveningShown = false;
     tinOpened = false;
@@ -1373,13 +2171,22 @@ const room: RoomDef = {
     // Dad, from below by the hatch (the high note's "Bless you!", the sting).
     ctx.place('dadvoice', DAD_VOICE.x, DAD_VOICE.y);
     placeWanda(ctx, 'hatch');
-    // Kit rises in out of the hatch (not after loading a save elsewhere).
-    if (Math.hypot(ctx.player.x - HATCH_SPOT.x, ctx.player.y - HATCH_SPOT.y) < 4) {
+    // Kit rises in out of the hatch (not after loading a save elsewhere, nor
+    // while the leaf of chapter 3 lies on it).
+    const leafOn = c3(ctx.state) && !on(ctx.state, 'c3HatchFree');
+    if (atHatch(ctx) && !leafOn) {
       ctx.place('player', 300, 430, 'right');
       const p = ctx.player.sprite;
       p.setAlpha(0);
       await ctx.tween(p, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 600);
       p.setAlpha(1);
+    }
+    // Chapter 3: the cuckoo's turn again after a load in the opening (turns
+    // aren't saved), then the trip to the roof if it is due.
+    if (c3(ctx.state)) {
+      if (!ctx.flag(`once:${CUCKOO_TURN}`)) giveTurn(ctx, CUCKOO_TURN);
+      giveRoofTurn(ctx);
+      return;
     }
     if (evening(ctx.state)) return; // the card and the sting starters take over (or just the evening room)
     await ctx.once('c2Attic', firstEntry);
@@ -1398,6 +2205,7 @@ const room: RoomDef = {
       // The drip from the damp spot into the bucket.
       every: [2500, 3500],
       run: async (ctx) => {
+        if (c3(ctx.state)) return; // the bucket holds the plant now
         if (ctx.busy && evening(ctx.state)) return; // the sting drops its own
         const o = ctx.layerObj('drop');
         o.setPosition(A.AT.drip.x - A.DROP_SIZE.w / 2, A.AT.drip.y).setAlpha(0);
@@ -1443,7 +2251,7 @@ const room: RoomDef = {
       // From the end of the chapter, the singing plant sings.
       every: [12000, 18000],
       run: async (ctx) => {
-        if (ctx.busy || !on(ctx.state, 'chapter2Done')) return;
+        if (ctx.busy || !on(ctx.state, 'chapter2Done') || c3(ctx.state)) return;
         await ctx.say('sprout', t('La la la!', 'La la la!'));
       },
     },
@@ -1460,6 +2268,7 @@ const room: RoomDef = {
         }
       },
     },
+    ...c3Ambients(),
   ],
 };
 
@@ -1538,7 +2347,7 @@ const TRUNK_OPEN = { ...C2_LIT, knowsAge: true, trunkFound: true, trunkOpen: tru
 export const ATTIC: RoomModule = {
   room,
   items: ITEMS,
-  dialogs: { album, lock, tinlock, fetch: fetchDialog, mice: miceDialog },
+  dialogs: { album, lock, tinlock, fetch: fetchDialog, mice: miceDialog, cuckoo: cuckooDialog },
   icons: A.ATTIC_ICONS,
   devScenes: [
     devScene('c2-attic', 'Ch2 · attic, dark', 'attic', 'hatch', { ...C2_HOUSE, 'once:c2Attic': false }, I2),
@@ -1549,6 +2358,13 @@ export const ATTIC: RoomModule = {
     devScene('c2-attic-tray', 'Ch2 · capsule slot empty, mice playing', 'attic', 'hatch', { ...TRUNK_OPEN, trayOpen: true }, I2),
     devScene('c2-attic-ball', 'Ch2 · gold ball in hand', 'attic', 'hatch', { ...TRUNK_OPEN, trayOpen: true, ballTaken: true }, [...I2, 'goldball']),
     devScene('c2-evening', 'Ch2 · that evening (the sting)', 'attic', 'hatch', EVENING, IEND),
-    devScene('c2-end', 'Ch2 · to be continued', 'attic', 'hatch', { ...EVENING, chapter2Done: true }, IEND),
+    // a chapter-2 save knows no chapter-3 once key: the hatch plays the seam as it will
+    devScene('c2-end', 'Ch2 · to be continued', 'attic', 'hatch', { ...EVENING, chapter2Done: true, ...C3_FRESH }, IEND),
+    // Chapter 3 (chapter3-spec.md §9.4).
+    devScene('c3-opening', 'Ch3 · Saturday morning, the cuckoo wakes', 'attic', 'hatch', { ...C3, 'once:c3Cuckoo': false }, IEND),
+    devScene('c3-attic', 'Ch3 · attic, card read, box shut', 'attic', 'hatch', { ...C3, c3CardRead: true, 'once:c3PhotoEasy': false }, IEND),
+    devScene('c3-attic-known', "Ch3 · attic, Dad's box and the Viking known from chapter 2", 'attic', 'hatch', { ...C3, c3CardRead: true, dadBoxSeen: true, vikingFound: true }, IEND),
+    devScene('c3-attic-photo', 'Ch3 · the folded photo', 'attic', 'hatch', { ...C3, c3CardRead: true, c3BoxOpened: true, dadBoxSeen: true }, [...IEND, 'goldtrousers', 'bandphoto']),
+    devScene('c3-attic-leaf', 'Ch3 · all three things, the leaf on the hatch', 'attic', 'hatch', { ...C3, c3CardRead: true, c3BoxOpened: true, dadBoxSeen: true, c3BandKnown: true, c3HairTaken: true, c3Ticklish: true }, I3A),
   ],
 };
