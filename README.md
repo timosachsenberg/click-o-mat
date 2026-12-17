@@ -1772,8 +1772,9 @@ chapter played through twice — in the design's order with the German help on,
 and with the canal before the market and Esc in every scene —, the wrong tries
 and the song's falling score, "What now?" in every reachable state, every turn
 given again after a save and a load, the time of every long scene (a warning
-above 45 s, a failure above 60 s), every speaker in the picture and every
-chapter-3 dev scene; twelve tabs side by side, about 7½ minutes).
+above 45 s or more than 15 % off the suite's own baseline, a failure above
+60 s), every speaker in the picture, every chapter-3 dev scene and the phone
+in every part of the chapter; fourteen tabs side by side, about 8 minutes).
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn

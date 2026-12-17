@@ -891,7 +891,7 @@ export function tomatoesArt(flat: boolean): string {
       }
       s.push(potShape(x, y, r));
     }
-    s.push(group(inked('M0 0h22v12h-22z', '#f6f1e6', 1.2) + text(11, 9, 'TOMS', { size: 7, fill: '#c03a2a', family: "'Comic Sans MS', 'Trebuchet MS', sans-serif" }), 'translate(150 368) rotate(-8)'));
+    s.push(group(inked('M0 0h44v12h-44z', '#f6f1e6', 1.2) + text(22, 9, 'TOMATOES', { size: 7, fill: '#c03a2a', family: "'Comic Sans MS', 'Trebuchet MS', sans-serif" }), 'translate(150 368) rotate(-8)'));
     return cut(TOMATOES_BOX.x, TOMATOES_BOX.y, s.join(''));
   }
   // Squashed: splats on the floor, plants flat, the pots cracked open.
@@ -1151,26 +1151,34 @@ export function drumArt(): string {
 
 /** The low parapet along the front, with its gutter and two flower pots at
  *  the corners (depth 448). */
-export const PARAPET_BOX = B(0, 404, 960, 46);
+export const PARAPET_BOX = B(0, 370, 960, 80);
 export function parapetArt(): string {
   const s: string[] = [];
   s.push(defs(bricks('rfPBrick', BRICK, '#e8a690', BRICK_SH, 18, 9)));
-  s.push(rect(0, 441, W, 9, { fill: 'url(#rfPBrick)' }));
-  s.push(rect(0, 437, W, 6, { fill: TRIM, stroke: INK, sw: 1.8 }));
-  s.push(path(`M0 438H${W}`, { stroke: '#ffffff', sw: 1.4 }));
-  for (let x = 40; x < W; x += 64) s.push(line([x, 437], [x, 443], INK, 1));
-  // Flower pots on the corners (outside the walk area).
+  // A low brick wall the full width of the roof's front edge, with a white
+  // coping on top: the street crowd stays below it (only its phones come
+  // up over it), so the wall is always seen between the band and the drop.
+  s.push(rect(0, 434, W, 16, { fill: 'url(#rfPBrick)' }));
+  s.push(rect(0, 434, W, 4, { fill: BRICK_SH, opacity: 0.55 }));
+  s.push(path(`M0 434H${W}M0 449H${W}`, { stroke: INK, sw: 1.6 }));
+  s.push(rect(0, 426, W, 8, { fill: TRIM, stroke: INK, sw: 1.8 }));
+  s.push(path(`M0 427.6H${W}`, { stroke: '#ffffff', sw: 1.6 }));
+  s.push(path(`M0 432.4H${W}`, { stroke: '#d6ccb8', sw: 1.6 }));
+  for (let x = 40; x < W; x += 64) s.push(line([x, 426], [x, 434], INK, 1));
+  // Flower pots on the corners (outside the walk area), on the coping.
   for (const [x, seed] of [[46, 3], [918, 9]]) {
-    s.push(inked(`M${x - 18} 438l4 -26h28l4 26z`, POT, 1.8));
-    s.push(inked(`M${x - 20} 414h40v-6h-40z`, POT_HI, 1.5));
-    s.push(path(puff(x, 398, 22, 14, 7, seed, 0.3), { fill: LEAF, stroke: INK, sw: 1.8 }));
-    for (let k = 0; k < 5; k++) s.push(circle(x - 14 + k * 7, 392 + ((k * 5) % 9), 3.8, { fill: k % 2 ? '#ffd23a' : '#ff6a8a', stroke: INK, sw: 1 }));
+    s.push(inked(`M${x - 18} 427l4 -26h28l4 26z`, POT, 1.8));
+    s.push(inked(`M${x - 20} 403h40v-6h-40z`, POT_HI, 1.5));
+    s.push(path(puff(x, 387, 22, 14, 7, seed, 0.3), { fill: LEAF, stroke: INK, sw: 1.8 }));
+    for (let k = 0; k < 5; k++) s.push(circle(x - 14 + k * 7, 381 + ((k * 5) % 9), 3.8, { fill: k % 2 ? '#ffd23a' : '#ff6a8a', stroke: INK, sw: 1 }));
   }
   return cut(PARAPET_BOX.x, PARAPET_BOX.y, s.join(''));
 }
 
-/** The street crowd's layer (two frames: the phones sway). */
-export const CROWD_BOX = B(552, 396, 408, 54);
+/** The street crowd's layer (two frames: the phones sway). It reaches
+ *  below the picture, so the crowd can jump up (the TOOT) without showing
+ *  its cut edge. */
+export const CROWD_BOX = B(552, 386, 408, 84);
 
 /** Steve's silver face paint. */
 const SILVER = '#c9ced6';
@@ -1203,7 +1211,8 @@ function steve(x: number, y: number, f: number, still: boolean): string {
   return group(s.join(''), `translate(${n1(x + dx)} ${n1(y)}) rotate(${tilt})`);
 }
 
-/** The tops of heads and the phones held up to film, over the parapet;
+/** The tops of heads (below the parapet's coping) and the phones held up
+ *  to film over it;
  *  Steve's silver head with Mr Bellows' flat cap among them (`still`: the
  *  plant asleep, Steve a statue again). */
 function crowdFrame(f: number, still = false): string {
@@ -1211,7 +1220,7 @@ function crowdFrame(f: number, still = false): string {
   const hair = ['#3a2a1a', '#f0c060', '#7a4a24', '#1e1424', '#c85a2a', '#9a9aa4', '#5a3a2a', '#e8d8a0'];
   const r = rng(71);
   const heads: Pt[] = [];
-  for (let x = 566; x < 960; x += 30 + r() * 10) heads.push([x, 446 + r() * 4]);
+  for (let x = 566; x < 960; x += 30 + r() * 10) heads.push([x, 451 + r() * 4]);
   let steveAt: Pt | null = null;
   heads.forEach(([x, y], i) => {
     const bob = f && i % 2 ? -2 : 0;
@@ -1229,7 +1238,7 @@ function crowdFrame(f: number, still = false): string {
     if (i % 2 === 1 || i === 10) continue;
     const sway = (f ? 1 : -1) * (i % 4 === 0 ? 7 : -5);
     const px = x + 14;
-    const py = y - 30;
+    const py = y - 40;
     s.push(path(`M${px - 2} ${y - 4}L${px + sway * 0.4} ${py + 10}`, { stroke: INK, sw: 6 }) + path(`M${px - 2} ${y - 4}L${px + sway * 0.4} ${py + 10}`, { stroke: SKIN, sw: 3.6 }));
     s.push(group(inked('M-6 -10h12v20h-12z', '#2a2a34', 1.4) + rect(-4.4, -8.4, 8.8, 15, { fill: i % 4 ? '#9ad8ff' : '#ffe680' }) + circle(-1, -2, 2, { fill: '#ffffff', opacity: 0.7 }), `translate(${n1(px + sway * 0.5)} ${py}) rotate(${sway})`));
   }

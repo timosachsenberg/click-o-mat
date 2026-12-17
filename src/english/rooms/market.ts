@@ -1112,7 +1112,7 @@ async function helloLondon(ctx: ScriptContext): Promise<void> {
     // … and the cap drops back onto his head: plop.
     await ctx.animate('bellows', 'capland', 240);
   } else await bellowsShout(ctx, hello);
-  await ctx.say('statue', t('(whispers) Whoa!', '(flüstert) Hoppla!'));
+  await ctx.say('statue', t('(whispers) Whoa!', '(flüstert) Wow!'));
   ctx.face(ctx.state.activeChar, 'right');
   ctx.face('wanda', ctx.actor('wanda').x < BELLOWS_STALL.x ? 'right' : 'left');
   await ctx.say('wanda', t("He's BACK!", 'Er ist ZURÜCK!'));

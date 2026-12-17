@@ -1014,6 +1014,8 @@ const THERE = t('There!', 'So!');
 const DONT_RUN = t("DON'T RUN!", 'NICHT RENNEN!');
 const LATER = t('Er… later.', 'Äh … später.');
 const NEED_CHALK = t('I need chalk.', 'Ich brauche Kreide.');
+/** …and where it is, once Mrs Twigg has run past (the market's chalkboard). */
+const NEED_CHALK_BELLOWS = t('I need chalk. … Mr Bellows writes his prices in chalk!', 'Ich brauche Kreide. … Herr Bellows schreibt seine Preise mit Kreide!');
 const ONE_RULE = t('One rule is enough.', 'Eine Regel reicht.');
 const TOO_HEAVY = t("It's too heavy.", 'Das ist zu schwer.');
 const BYE_DONT_RUN = t("Bye, Kit. And DON'T RUN!", 'Tschüss, Kit. Und NICHT RENNEN!');
@@ -1393,11 +1395,18 @@ async function photoLines(ctx: ScriptContext): Promise<void> {
   await ctx.tween(ph, { alpha: 1, scale: 0.5, x: cx - (PHOTO_W * 0.5) / 2, y: 14, ease: 'Back.easeOut' }, 400);
   await ctx.wait(500);
   await ctx.say('twigg', t('… Where is that from?!', '… Woher hast du das?!'));
-  await ctx.playerSay(t('One pencil, Mrs Twigg.', 'Ein Bleistift, Frau Twigg.'));
-  void ctx.tween(ph, { alpha: 0, y: 0 }, 400).then(() => ph.setAlpha(0));
+  await ctx.playerSay(t("From Dad's box! … And look: ONE pencil!", 'Aus Papas Kiste! … Und schauen Sie: EIN Bleistift!'));
+  // She stands up straight (jogging on the spot, to the front), the three
+  // pencils in her bun up in the picture, while the photo's one is still
+  // up beside her.
+  const upright = ctx.scene.anims.exists(`${ctx.actor('twigg').def.textureSet}-jog-front`);
+  if (upright) await ctx.animate('twigg', 'jog', { talk: 'jogtalk' });
+  ctx.face('twigg', 'down');
   await ctx.say('twigg', t("Now I've got THREE. … DON'T tell the class.", 'Jetzt habe ich DREI. … Erzählt das NICHT der Klasse.'));
+  void ctx.tween(ph, { alpha: 0, y: 0 }, 400).then(() => ph.setAlpha(0));
   await ctx.say('twigg', t('Yes. I play the drums. And the words are MINE!', 'Ja. Ich spiele Schlagzeug. Und der Text ist von MIR!'));
   await ctx.say('twigg', t('Mr Plum only sings "la la la".', 'Herr Plum singt nur „la la la“.'));
+  if (upright) await ctx.animate('twigg', null);
 }
 const PLANT_SINGS = t('The plant sings "la la la" too! All day!', 'Die Pflanze singt auch „la la la“! Den ganzen Tag!');
 const AND_NOW = t('And now? What do you want, Kit Plum?', 'Und jetzt? Was willst du, Kit Plum?');
@@ -1685,7 +1694,9 @@ const c3Hotspots: HotspotDef[] = [
           async (ctx: ScriptContext) => {
             // After rule seven the chalk is gone and the board is full.
             if (ctx.flag('c3TwiggStopped')) return ctx.playerSay(ONE_RULE);
-            await ctx.playerSay(NEED_CHALK);
+            // Use with the chalk in the pocket: write (as Use chalk on it).
+            if (v === 'use' && ctx.hasItem('chalk')) return useChalkOnBoard(ctx);
+            await ctx.playerSay(ctx.flag('c3TwiggSeen') && !ctx.flag('c3ChalkTaken') ? NEED_CHALK_BELLOWS : NEED_CHALK);
             await nextEasy(ctx);
           },
         ])
@@ -1833,13 +1844,17 @@ async function c3Enter(ctx: ScriptContext): Promise<void> {
   lapTalkWalk = false;
   if (ctx.flag('c3TwiggJoined')) ctx.place('twigg', AWAY.x, AWAY.y);
   else if (ctx.flag('c3TwiggStopped')) ctx.place('twigg', TWIGG_STOP.x, TWIGG_STOP.y, 'right');
-  else if (!ctx.flag('once:c3Canal')) ctx.place('twigg', TWIGG_START.x, TWIGG_START.y, 'left');
+  else if (!ctx.flag('c3TwiggSeen')) ctx.place('twigg', TWIGG_START.x, TWIGG_START.y, 'left');
   else ctx.place('twigg', 520, LAP_L.y, 'left');
   if (ctx.flag('c3DrumKnown') && ctx.flag('c3TwiggWords') && !ctx.flag('c3TwiggJoined')) giveTurn(ctx, DRUM_TURN);
   giveRoofTurn(ctx);
-  // Kit's first step clears the board (the arrival takes it along with Mrs Twigg's jog).
-  if (ctx.flag('once:c3Canal')) await stepOffStairs(ctx);
-  await ctx.once('c3Canal', canalArrival);
+  // Kit's first step clears the board (the arrival takes it along with Mrs
+  // Twigg's jog). The arrival goes by `c3TwiggSeen`, which it sets and the
+  // chalk needs: a state that has seen its once key without it (a dev
+  // scene) still gets it.
+  if (ctx.flag('c3TwiggSeen')) return stepOffStairs(ctx);
+  ctx.setFlag('once:c3Canal');
+  await canalArrival(ctx);
 }
 
 // ---- the hotspots ----
@@ -2483,6 +2498,6 @@ export const CANAL: RoomModule = {
     devScene('c3-twigg-stopped', 'Ch3 · Mrs Twigg stopped (rule seven)', 'canal', 'steps', { ...C3_CHALK, c3TwiggStopped: true, 'once:c3TwiggMouse': false }, I3F),
     devScene('c3-twigg-words', 'Ch3 · Mrs Twigg wants a drum', 'canal', 'steps', C3_WORDS, I3F),
     devScene('c3-canal-drum', 'Ch3 · drum known, her words: the drum turn', 'canal', 'steps', { ...C3_WORDS, c3DrumKnown: true }, I3F),
-    devScene('c3-canal-last', 'Ch3 · Mrs Twigg the last to join: drum, then the roof', 'canal', 'steps', { ...C3_WORDS, ...C3_BELLOWS, c3DrumKnown: true }, I3F),
+    devScene('c3-canal-last', 'Ch3 · Mrs Twigg the last to join: drum, then the roof', 'canal', 'steps', { ...C3_WORDS, ...C3_BELLOWS, c3DrumKnown: true, 'once:c3Stuck': false }, I3F),
   ],
 };

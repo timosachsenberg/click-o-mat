@@ -1036,6 +1036,11 @@ const TENDRIL3_SPOT: HotspotDef = at('tendril3', t('singing plant', 'singende Pf
   on: {
     lookat: t('The plant is in my room too. Good morning, plant.', 'Die Pflanze ist auch in meinem Zimmer. Guten Morgen, Pflanze.'),
     pull: t('No! The whole plant comes down. Into my room!', 'Nein! Dann kommt die ganze Pflanze runter. In mein Zimmer!'),
+    // Quiet, please… and it sings louder.
+    talkto: async (ctx) => {
+      await ctx.playerSay(t('Shhh! Mum is sleeping!', 'Pssst! Mama schläft!'));
+      await Promise.all([ctx.say('sprout', t('La la LAAAA!', 'La la LAAAA!')), swayTendril(ctx, 2)]);
+    },
   },
 });
 

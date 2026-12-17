@@ -165,6 +165,9 @@ const VOICE: Record<string, Vec2> = {
   dollopvoice: P(680, 540),
   everybody: P(450, 430),
 };
+/** Peanut on the jammed guitar's body, his trunk up at Mr Bellows'
+ *  moustache (step 13, the Peanut way). */
+const GUITAR = P(130, 292);
 /** Peanut's voice in the toy elephant (step 16). */
 const PEANUT_DRUM = P(524, 360);
 
@@ -271,6 +274,13 @@ function resetStaging(ctx: ScriptContext): void {
   layer(ctx, 'bellowsstuck').setAlpha(1);
   const d = ctx.actor('dad').sprite;
   if (d.active) d.setAngle(0);
+  for (const id of ['streetcrowd', 'streetcrowdstill']) {
+    const c = sprite(ctx, id);
+    if (c.active) {
+      c.y = CROWD_BOX.y;
+      c.anims.timeScale = 1;
+    }
+  }
 }
 
 // ---- who says it ------------------------------------------------------------------------
@@ -595,9 +605,9 @@ async function roofArrival(ctx: ScriptContext): Promise<void> {
 async function stuckHair(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('c3BellowsOut') || !(await ctx.once(TURN.stuck))) return;
   ctx.face('player', 'left');
-  await stuckSay(ctx, t("HELP! I'm STUCK!", 'HILFE! Ich stecke FEST!'));
+  await stuckSay(ctx, t("HELP! I'M STUCK!", 'HILFE! ICH STECKE FEST!'));
   await ctx.say('twiggvoice', t("Rule number eight: DON'T get stuck in windows!", 'Regel Nummer acht: NICHT in Fenstern stecken bleiben!'));
-  await stuckSay(ctx, t("It's my HAIR! It's too BIG!", 'Das sind meine HAARE! Die sind zu GROSS!'));
+  await stuckSay(ctx, t("IT'S MY HAIR! IT'S TOO BIG!", 'DAS SIND MEINE HAARE! DIE SIND ZU GROSS!'));
   await ctx.say('wanda', t('Your hair is HUGE, Mr Bellows!', 'Ihre Haare sind RIESIG, Herr Bellows!'));
   await stuckSay(ctx, t('THANK YOU!', 'DANKE!'));
   resetStaging(ctx);
@@ -683,14 +693,16 @@ async function splooop(ctx: ScriptContext, viaPeanut: boolean): Promise<void> {
   ctx.face('player', 'left');
   if (viaPeanut) {
     await ctx.playerSay(t('Peanut! Tickle him!', 'Peanut! Kitzle ihn!'));
-    ctx.face('player', 'down');
-    ctx.place('peanutonkit', ctx.player.x, ctx.player.y + 1, 'down');
-    // He laughs as soon as the trunk gets him.
-    const sniff = ctx.animate('peanutonkit', 'sniff', 1000).then(() => {
-      ctx.place('peanutonkit', AWAY.x, AWAY.y);
-      ctx.face('player', 'left');
+    // Peanut hops from Kit's hair onto the jammed guitar and puts his trunk
+    // up to the moustache: Mr Bellows laughs (arms up) as soon as it gets
+    // him, and Peanut hops back into Kit's hair while he does.
+    const hair = P(ctx.player.x, ctx.player.y - 106 * ctx.player.sprite.scaleY);
+    await hop(ctx, 'peanut', hair, GUITAR, 420, 30, 'left');
+    const sniff = ctx.animate('peanut', 'sniff', 1000).then(async () => {
+      await hop(ctx, 'peanut', GUITAR, hair, 420, 30, 'right');
+      ctx.place('peanut', AWAY.x, AWAY.y);
     });
-    await Promise.all([sniff, ctx.wait(400).then(() => stuckSay(ctx, t('HA HA HA! NOT MY NOSE!', 'HA HA HA! NICHT MEINE NASE!')))]);
+    await Promise.all([sniff, ctx.wait(300).then(() => stuckSay(ctx, t('HA HA HA! NOT MY NOSE!', 'HA HA HA! NICHT MEINE NASE!')))]);
   } else {
     // Rub-rub while she says it: soap bubbles round the window.
     const rub = ctx.wait(500).then(() => Promise.all([ctx.animate('player', 'reach', 800), fadeIn(ctx, 'soapfoam', 700)]));
@@ -707,6 +719,9 @@ async function splooop(ctx: ScriptContext, viaPeanut: boolean): Promise<void> {
   ctx.face('player', 'right');
   await twiggOut(ctx, () => ctx.say('classvoice', DONT_RUN));
   await twiggSay(ctx, t("Sorry, I'm late!", 'Entschuldigung, dass ich zu spät komme!'));
+  // Chapter 1's classroom the other way round: the pupil forgives the teacher.
+  ctx.face('player', 'right');
+  await ctx.playerSay(t("That's OK.", 'Schon in Ordnung.'));
   await Promise.all([grandmaOut(ctx), ctx.wait(100).then(() => ctx.say('grandma', t('Wheee!', 'Juhuuu!')))]);
   await ctx.say('grandma', t('What a BIG plant! Can I water it, dear?', 'Was für eine GROSSE Pflanze! Darf ich sie gießen, Schätzchen?'));
   await ctx.say('everybody', t('NO, GRANDMA!', 'NEIN, OMA!'));
@@ -1058,13 +1073,23 @@ async function achoo(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t('Dad, can you sing the high note, please?', 'Papa, kannst du bitte den hohen Ton singen?'));
   await drumRoll(ctx, 1200);
   await dadSay(ctx, t('For you? Of course! LA LA LAAAAAA!', 'Für dich? Na klar! LA LA LAAAAAA!'), true);
-  // A big breath, the helmet rises… (a line of its own: nobody reads it before it happens)
+  // Ah… ah… (a line of its own: nobody reads it before it happens): his
+  // head goes back, comes forward, goes back further — the big breath (the
+  // pose's first frame: at 2 fps its sneeze frame comes 500 ms later, as
+  // the line does) — and ACHOO!
+  const d = ctx.actor('dad').sprite;
+  const y0 = d.y;
   const sneeze = ctx.scene.anims.exists(`${ctx.actor('dad').def.textureSet}-achoo-front`);
+  await ctx.tween(d, { angle: -4, y: y0 - 4, ease: 'Sine.easeOut' }, 350);
+  await ctx.tween(d, { angle: 0, y: y0, ease: 'Sine.easeIn' }, 150);
   if (sneeze) await ctx.animate('dad', 'achoo', { talk: 'achoo' });
-  await ctx.wait(500);
+  await ctx.tween(d, { angle: -7, y: y0 - 8, ease: 'Sine.easeOut' }, 450);
+  await ctx.wait(50);
   ctx.sfx('zap');
   ctx.shake(250, 0.006);
+  void ctx.tween(d, { angle: 0, y: y0, ease: 'Back.easeOut' }, 120);
   await ctx.say('dad', t('ACHOO!', 'HATSCHI!'));
+  if (d.active) d.setAngle(0).setY(y0);
   await ctx.animate('dad', null);
   await ctx.playerSay(t('Bless you!', 'Gesundheit!'));
   await dadSay(ctx, t('My voice! All that water!', 'Meine Stimme! Das ganze Wasser!'));
@@ -1162,9 +1187,19 @@ async function toot(ctx: ScriptContext, viaTwigg: boolean): Promise<void> {
   flat.setAlpha(0);
   await ctx.animate('bellows', null);
   ctx.place('peanutvoice', AWAY.x, AWAY.y);
-  await ctx.say('crowdvoice', t('The BIG elephant is BACK!', 'Der GROSSE Elefant ist ZURÜCK!'));
-  await ctx.wait(500);
+  // The street jumps up to see, heads over the wall and the phones waving
+  // fast… and sinks back down: it's only a toy.
+  const crowd = ['streetcrowd', 'streetcrowdstill'].map((id) => sprite(ctx, id));
+  const crowdTo = (dy: number, ms: number, ease: string) => Promise.all(crowd.map((c) => ctx.tween(c, { y: CROWD_BOX.y + dy, ease }, ms)));
+  const sway = (k: number) => crowd.forEach((c) => c.active && (c.anims.timeScale = k));
+  sway(3);
+  await Promise.all([crowdTo(-10, 200, 'Back.easeOut'), ctx.say('crowdvoice', t('The BIG elephant is BACK!', 'Der GROSSE Elefant ist ZURÜCK!'))]);
+  sway(0.4);
+  await crowdTo(14, 500, 'Sine.easeIn');
+  ctx.sfx('deny');
   await ctx.say('crowdvoice', t("… Oh. It's a toy.", '… Ach. Das ist ein Spielzeug.'));
+  sway(1);
+  void crowdTo(0, 700, 'Sine.easeOut');
   ctx.stopMusic();
   await ctx.animate('twigg', null);
   await ctx.wait(700);
@@ -1725,6 +1760,7 @@ const room: RoomDef = {
     { id: 'bellows', x: AWAY.x, y: AWAY.y },
     { id: 'twigg', x: AWAY.x, y: AWAY.y },
     { id: 'grandma', x: AWAY.x, y: AWAY.y },
+    { id: 'peanut', x: AWAY.x, y: AWAY.y },
     ...Object.entries(VOICE).map(([id, at]) => ({ id, x: at.x, y: at.y })),
   ]),
   assets: withC2Casts({

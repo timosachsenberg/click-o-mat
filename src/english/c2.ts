@@ -829,8 +829,9 @@ async function schoolCall(ctx: ScriptContext): Promise<void> {
 const DAD_PHONE_HELLO = t("Hello? Kit? Why are you phoning me? I'm in the shower!", 'Hallo? Kit? Warum rufst du mich an? Ich bin unter der Dusche!');
 
 /** Chapter 3: Dad's puppet stands in the kitchen (out of the shower, not
- *  yet THE VIKING), so the phone book's "Dad" is no call. */
-const dadHere = (s: GameState): boolean => s.currentRoom === 'kitchen' && on(s, 'c3DadOut') && !on(s, 'c3DadReady');
+ *  yet off upstairs to change into THE VIKING), so the phone book's "Dad"
+ *  is no call. */
+const dadHere = (s: GameState): boolean => s.currentRoom === 'kitchen' && on(s, 'c3DadOut') && !on(s, 'c3TrousersWoolly') && !on(s, 'c3DadReady');
 
 /** Chapter 3's call to Dad (chapter3-spec.md §5.11): one line, and he hangs
  *  up — never `dad2` (its talk is about the canal). */
@@ -1154,7 +1155,7 @@ const wanda2: DialogDef = {
         howMany('kitchen', t('How many biscuits are in the jar?', 'Wie viele Kekse sind in der Dose?'), () => t('Twelve. … Eleven. Sorry!', 'Zwölf. … Elf. Entschuldigung!')),
         howMany('bedroom', t('How many elephants are in your room?', 'Wie viele Elefanten sind in deinem Zimmer?'), (s) =>
           on(s, 'c3Started')
-            ? t('Five on the shelf. And one on Kit!', 'Fünf im Regal. Und einer auf Kit!')
+            ? t('Five on the shelf. And one on your head!', 'Fünf im Regal. Und einer auf deinem Kopf!')
             : t('Five on the shelf. And no real one. Not now.', 'Fünf im Regal. Und kein echter. Gerade nicht.')
         ),
         howMany(

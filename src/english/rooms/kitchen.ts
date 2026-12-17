@@ -1038,9 +1038,14 @@ async function grandmaTo(ctx: ScriptContext, to: Vec2): Promise<void> {
  * Keep the staging layer `id` at actor `who`'s hand: `dx`, `dy` in the
  * actor's own frame px from its feet, for facing right (mirrored facing
  * left), just in front of the actor (behind it seen from the back). Until
- * the returned function is called.
+ * the returned function is called. (`holdAt`: the hand at `at`, read on
+ * every frame, so a tween of it moves the hand.)
  */
 function hold(ctx: ScriptContext, id: string, who: string, dx: number, dy: number, artFacesLeft = false): () => void {
+  return holdAt(ctx, id, who, { dx, dy }, artFacesLeft);
+}
+
+function holdAt(ctx: ScriptContext, id: string, who: string, at: { dx: number; dy: number }, artFacesLeft = false): () => void {
   const o = ctx.layerObj(id);
   const a = ctx.actor(who);
   const scene = ctx.scene;
@@ -1052,7 +1057,7 @@ function hold(ctx: ScriptContext, id: string, who: string, dx: number, dy: numbe
     }
     const k = a.sprite.scaleY;
     const dir = a.facing === 'left' ? -1 : 1;
-    o.setPosition(a.x + dir * dx * k, a.y + dy * k).setDepth(a.y + (a.facing === 'up' ? -1 : 1));
+    o.setPosition(a.x + dir * at.dx * k, a.y + at.dy * k).setDepth(a.y + (a.facing === 'up' ? -1 : 1));
     // A thing with a front (the can's spout) points the way its holder faces.
     if (artFacesLeft) {
       const flip = dir > 0;
@@ -1251,7 +1256,7 @@ async function wandaArrives(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t("It's our plant. It grows through our roof!", 'Das ist unsere Pflanze. Sie wächst durch unser Dach!'));
   await ctx.say('wanda', t('I can hear it in MY house!', 'Ich kann sie in MEINEM Haus hören!'));
   await sevenSay(ctx, t('Squeak, squeak, SQUEAAAK!', 'Piep, piep, PIEEEP!'));
-  await ctx.say('wanda', t('He sings it ALL night! … Can we help?', 'Er singt es die GANZE Nacht! … Können wir helfen?'));
+  await ctx.say('wanda', t('He sings the song ALL night! … Can we help?', 'Er singt das Lied die GANZE Nacht! … Können wir helfen?'));
   await ctx.playerSay(t("Yes! We need Dad's old band!", 'Ja! Wir brauchen Papas alte Band!'));
 }
 
@@ -1636,16 +1641,20 @@ async function flask(ctx: ScriptContext): Promise<void> {
 /** Wanda's "become" (spec §6.10 rows 6–9): in you go, dear. */
 async function becomeGag(ctx: ScriptContext): Promise<void> {
   const w = ctx.actor('wanda');
+  const g = ctx.actor('grandma');
   const f = ctx.layerObj('flask');
   await ctx.say('wanda', t('Can I become a tea, too?', 'Kann ich auch einen Tee werden?'));
-  ctx.face('grandma', 'left');
-  const hand = P(f.x, f.y);
-  // The open flask, upside down over Wanda's head.
-  const top = w.y - w.sprite.displayHeight + 4;
+  // Grandma skates up to her, the open flask in her hand, lifts it and
+  // tips its steaming neck at Wanda's head: in you go!
+  const home = P(g.x, g.y);
+  const hand = { dx: 26, dy: -58 };
+  const letGo = holdAt(ctx, 'flask', 'grandma', hand);
   const inYouGo = grandma(ctx, t('A tea? OK, dear. In you go!', 'Ein Tee? Okay, Schätzchen. Rein mit dir!'));
-  await ctx.tween(f.setDepth(KI.h), { x: w.x + 4, y: top + 4, angle: 180, ease: 'Back.easeOut' }, 500);
-  // … and down it comes, slowly, to pour her in.
-  void ctx.tween(f, { y: top + 20, ease: 'Sine.easeIn' }, 1400);
+  await grandmaDash(ctx, w.x + 50, g.y);
+  ctx.face('grandma', 'left');
+  await Promise.all([ctx.tween(hand, { dy: -74, ease: 'Sine.easeOut' }, 350), ctx.tween(f, { angle: -60, ease: 'Back.easeOut' }, 400)]);
+  // … and on, slowly, to pour her in.
+  void ctx.tween(f, { angle: -40, ease: 'Sine.easeInOut' }, 1400);
   await inYouGo;
   // Wanda hops back as she shouts.
   ctx.sfx('deny');
@@ -1655,11 +1664,12 @@ async function becomeGag(ctx: ScriptContext): Promise<void> {
   void ctx.tween(sp, { y: y0 - 16, yoyo: true, ease: 'Quad.easeOut' }, 160).then(() => sp.active && sp.setY(y0));
   await ctx.tween(sp, { x: w.x - 26 }, 320);
   ctx.face('wanda', 'right');
-  // Grandma takes the flask back while Wanda still protests (no line of her
-  // own after it: the scene stays under 45 s).
+  // Grandma puts the flask upright and skates back while Wanda still
+  // protests (no line of her own after it: the scene stays under 45 s).
   await ctx.wait(300);
-  ctx.face('grandma', 'left');
-  await ctx.tween(f, { x: hand.x, y: hand.y, angle: 0, ease: 'Sine.easeInOut' }, 400);
+  await Promise.all([ctx.tween(f, { angle: 0, ease: 'Sine.easeInOut' }, 400), ctx.tween(hand, { dy: -58 }, 400), grandmaDash(ctx, home.x, home.y)]);
+  f.setAngle(0);
+  letGo();
   await no;
 }
 
@@ -1942,8 +1952,9 @@ const DADP_HOTSPOT: HotspotDef = {
   walkTo: DADP_SPOT,
   facing: 'left',
   defaultVerb: 'talkto',
-  // (Not while he runs up the stairs after the knitting: he is going.)
-  visible: (s) => c3(s) && on3(s, 'c3DadOut') && !on3(s, 'c3DadReady') && !dadGoing,
+  // Where `dadIn` puts him; not while he runs up the stairs after the
+  // knitting either (he is going).
+  visible: (s) => c3(s) && on3(s, 'c3DadOut') && !on3(s, 'c3TrousersWoolly') && !dadGoing,
   on: {
     lookat: (ctx) =>
       ctx.playerSay(

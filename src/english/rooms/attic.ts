@@ -119,6 +119,26 @@ const mice = (ctx: ScriptContext, line: string) => ctx.say('micevoice', line);
 const reach = (ctx: ScriptContext) => ctx.animate('player', 'reach', 300);
 const layer = (ctx: ScriptContext, id: string) => ctx.layerObj(id);
 
+/** An actor jumps from `a` to `b` in an arc `high` px high. */
+async function hop(ctx: ScriptContext, id: string, a: Vec2, b: Vec2, ms: number, high: number, facing?: Facing): Promise<void> {
+  const sp = ctx.actor(id).sprite;
+  ctx.place(id, a.x, a.y, facing);
+  const o = { k: 0 };
+  const step = () => {
+    if (!sp.active) return;
+    sp.x = a.x + (b.x - a.x) * o.k;
+    sp.y = a.y + (b.y - a.y) * o.k - Math.sin(Math.PI * o.k) * high;
+  };
+  await ctx.tween(o, { k: 1, onUpdate: step }, ms);
+  ctx.place(id, b.x, b.y, facing);
+}
+
+/** Where tiny Peanut sits on Kit's hair (as `peanutonkit` draws him). */
+function onKitsHair(ctx: ScriptContext): Vec2 {
+  const p = ctx.player;
+  return P(p.x, p.y - 106 * p.sprite.scaleY);
+}
+
 /** Word gag (b) of `wordSheet` (spec §1.8): before the first sheet Look in
  *  the lit attic, if the ghosts never taught the word. */
 async function sheetGag(ctx: ScriptContext): Promise<void> {
@@ -720,6 +740,16 @@ const LEAF_VOICE = P(258, 452);
 const KIT_STALK = P(420, 404);
 /** The leaf's bottom middle: its pivot (it breathes and flops from there). */
 const LEAF_FOOT = P(A.LEAF_BOX.x + A.LEAF_BOX.w / 2, A.LEAF_BOX.y + A.LEAF_BOX.h);
+/** The leaf's stem where it leaves the floor shoot (art/attic.ts `leaf`): it
+ *  grows out of there in the opening and swings down onto the hatch. */
+const LEAF_STEM = P(306, 360);
+/** The middle of the rolled-up leaf on the wall (art/attic.ts `leafUp`). */
+const LEAF_CURL = P(190, 268);
+/** Where tiny Peanut stands to tickle the leaf: on top of it, near its tip.
+ *  (The leaf lies at depth 405, so for the tickle it goes down under his
+ *  feet' y; it is off the hatch at the end of the scene anyway.) */
+const PEANUT_LEAF = P(262, 352);
+const LEAF_DEPTH = 405;
 
 const LATE = t('LATE!', 'SPÄT!');
 const CUCKOO_LINE = t('CUCKOO!', 'KUCKUCK!');
@@ -745,6 +775,14 @@ const cuckooAwake = (ctx: ScriptContext) => !!ctx.flag(`once:${CUCKOO_TURN}`);
 async function nextEasy(ctx: ScriptContext, said?: string): Promise<void> {
   const k = goalLines(ctx.state, 'attic').kit;
   if (k && k !== said) await easy(ctx, k);
+}
+
+/** After a wrong try at the leaf itself: easy mode points at the leaf (push
+ *  it; then Peanut), not at the next row of the table, which may be another
+ *  thing in the attic while the player is one step from the answer here. */
+async function leafEasy(ctx: ScriptContext, said?: string): Promise<void> {
+  const k = on(ctx.state, 'c3Ticklish') ? C3_EASY.R5B : C3_EASY.R5A;
+  if (k !== said) await easy(ctx, k);
 }
 
 /** A "Picked up" toast for an item a scene added silently at its start. */
@@ -797,8 +835,9 @@ async function clockInView(ctx: ScriptContext): Promise<boolean> {
 function restC3(ctx: ScriptContext): void {
   layer(ctx, 'blackout').setAlpha(0);
   const lf = layer(ctx, 'leaf');
-  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1);
-  layer(ctx, 'leafup').setAlpha(1);
+  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1).setDepth(LEAF_DEPTH);
+  layer(ctx, 'leafup').setOrigin(0).setPosition(A.LEAFUP_BOX.x, A.LEAFUP_BOX.y).setScale(1).setAlpha(1);
+  ctx.place('peanut', AWAY.x, AWAY.y);
   // The bird springs out round the door (its pivot).
   const { x: bx, y: by, w: bw, h: bh } = A.CUCKOO3_BOX;
   layer(ctx, 'cuckoo3')
@@ -888,11 +927,22 @@ async function startChapter3(ctx: ScriptContext): Promise<void> {
     })(),
   ]);
   ctx.face('player', 'right');
-  await kit(ctx, t("The plant! It's HUGE!", 'Die Pflanze! Sie ist RIESIG!'));
-  // FLOP: the giant leaf drops onto the hatch behind her (and over the
-  // ladder's top).
-  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y - 150).setScale(1, 0.8).setAlpha(1);
-  await ctx.tween(lf, { y: LEAF_FOOT.y, scaleY: 1, ease: 'Quad.easeIn' }, 320);
+  // She leans back to look up it while she says it — and behind her a giant
+  // leaf unfurls out of the floor shoot's end and stands up…
+  const y0 = p.y;
+  const lean = ctx.tween(p, { angle: -8, y: y0 - 4, ease: 'Sine.easeOut' }, 350);
+  const rise = (async () => {
+    await ctx.wait(2600);
+    const { x: bx, y: by, w: bw, h: bh } = A.LEAF_BOX;
+    lf.setOrigin((LEAF_STEM.x - bx) / bw, (LEAF_STEM.y - by) / bh).setPosition(LEAF_STEM.x, LEAF_STEM.y).setScale(0.12, 0.3).setAngle(96).setAlpha(1);
+    ctx.sfx('open');
+    await ctx.tween(lf, { scaleX: 1, scaleY: 0.9, angle: 78, ease: 'Back.easeOut' }, 280);
+  })();
+  await Promise.all([lean, rise, kit(ctx, t("The plant! It's HUGE!", 'Die Pflanze! Sie ist RIESIG!'))]);
+  // … and FLOP: it swings down onto the hatch (and over the ladder's top).
+  await Promise.all([ctx.tween(p, { angle: 0, y: y0, ease: 'Sine.easeIn' }, 180), ctx.tween(lf, { angle: 0, scaleY: 1, ease: 'Quad.easeIn' }, 300)]);
+  if (p.active) p.setAngle(0).setY(y0);
+  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0);
   rails.setVisible(on(ctx.state, 'c3HatchFree'));
   ctx.sfx('deny');
   ctx.shake(300, 0.006);
@@ -1188,7 +1238,7 @@ async function pushLeaf(ctx: ScriptContext): Promise<void> {
     await leafWiggle(ctx, 1);
     const line = t("Hee hee! … It doesn't move. It only giggles.", 'Hi hi! … Es bewegt sich nicht. Es kichert nur.');
     await kit(ctx, line);
-    return nextEasy(ctx, line);
+    return leafEasy(ctx, line);
   }
   ctx.setFlag('c3Ticklish');
   ctx.face('player', 'left');
@@ -1239,30 +1289,46 @@ async function pushLeaf(ctx: ScriptContext): Promise<void> {
   await easy(ctx, C3_EASY.LEAF);
 }
 
-/** Use Peanut on the leaf: the tickle (spec §6.5). */
+/** Use Peanut on the leaf: the tickle (spec §6.5). Peanut hops off Kit's
+ *  hair to the leaf's edge and tickles it with his trunk; it laughs, and
+ *  rolls up off the hatch into a curl on the wall. */
 async function tickle(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c3Ticklish');
   ctx.setFlag('c3HatchFree');
   const p = ctx.player;
   ctx.face('player', 'left');
-  await kit(ctx, t('Peanut, can you tickle it? With your trunk?', 'Peanut, kannst du es kitzeln? Mit deinem Rüssel?'));
-  ctx.place('peanutonkit', p.x, p.y + 1, 'left');
-  await Promise.all([ctx.animate('peanutonkit', 'sniff', 1000), (async () => {
-    await ctx.wait(200);
-    await leafWiggle(ctx, 4);
-  })()]);
-  await leafSays(ctx, t('HEE HEE HEE! LA LA LA!', 'HI HI HI! LA LA LA!'), 6);
-  ctx.place('peanutonkit', AWAY.x, AWAY.y);
-  // The leaf rolls up and lifts off the hatch, and curls up by the wall.
+  // She steps back from the leaf while she asks (room for Peanut's hop).
+  const step = ctx.walkTo('player', HATCH_SPOT.x + 26, HATCH_SPOT.y).then(() => ctx.face('player', 'left'));
+  await Promise.all([step, kit(ctx, t('Peanut, can you tickle it? With your trunk?', 'Peanut, kannst du es kitzeln? Mit deinem Rüssel?'))]);
+  // Off her hair, onto the leaf…
   const lf = layer(ctx, 'leaf');
+  lf.setDepth(PEANUT_LEAF.y - 20);
+  ctx.place('peanutonkit', AWAY.x, AWAY.y);
+  await hop(ctx, 'peanut', onKitsHair(ctx), PEANUT_LEAF, 420, 34, 'left');
+  ctx.face('peanut', 'down');
+  // … the trunk on it: it shivers, and laughs. He hops back up while it does.
+  await Promise.all([ctx.animate('peanut', 'sniff', 1000), ctx.wait(250).then(() => leafWiggle(ctx, 4))]);
+  const back = (async () => {
+    await ctx.wait(1100);
+    await hop(ctx, 'peanut', PEANUT_LEAF, onKitsHair(ctx), 420, 36, 'right');
+    ctx.place('peanut', AWAY.x, AWAY.y);
+    ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+  })();
+  await Promise.all([leafSays(ctx, t('HEE HEE HEE! LA LA LA!', 'HI HI HI! LA LA LA!'), 6), back]);
+  // The leaf rolls up off the hatch, up the wall into a curl (no fade: the
+  // curl is in the same frame), and boings.
   const up = layer(ctx, 'leafup');
+  const { x: bx, y: by, w: bw, h: bh } = A.LEAF_BOX;
+  lf.setOrigin(0.5, 0.5).setPosition(bx + bw / 2, by + bh / 2);
   ctx.sfx('step');
-  await ctx.tween(lf, { scaleX: 0.25, angle: -24, x: LEAF_FOOT.x - 50, y: LEAF_FOOT.y - 40, alpha: 0, ease: 'Back.easeIn' }, 600);
-  up.setAlpha(0);
-  await ctx.repaint();
-  await ctx.tween(up, { alpha: 1 }, 400);
-  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1);
-  up.setAlpha(1);
+  await ctx.tween(lf, { x: LEAF_CURL.x, y: LEAF_CURL.y, scaleX: 0.42, scaleY: 0.58, angle: -30, ease: 'Back.easeIn' }, 600);
+  const { x: ux, y: uy, w: uw, h: uh } = A.LEAFUP_BOX;
+  up.setOrigin((LEAF_CURL.x - ux) / uw, (LEAF_CURL.y - uy) / uh).setPosition(LEAF_CURL.x, LEAF_CURL.y).setScale(0.8, 1.15).setAlpha(1);
+  await ctx.repaint(); // c3HatchFree: the leaf off, the curl on, the hatch open
+  ctx.sfx('open');
+  await ctx.tween(up, { scaleX: 1, scaleY: 1, ease: 'Back.easeOut' }, 320);
+  up.setOrigin(0).setPosition(ux, uy).setScale(1);
+  lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1).setDepth(LEAF_DEPTH);
   ctx.face('player', 'down');
   await kit(ctx, t('Good boy, Peanut!', 'Braver Junge, Peanut!'));
   ctx.sfx('toot');
@@ -1275,14 +1341,14 @@ async function peanutsOnLeaf(ctx: ScriptContext): Promise<void> {
   const line = t('Peanuts for a leaf? Peanut says NO!', 'Erdnüsse für ein Blatt? Peanut sagt NEIN!');
   await kit(ctx, line);
   await peanutSay(ctx, TOOT);
-  await nextEasy(ctx, line);
+  await leafEasy(ctx, line);
 }
 
 /** The phone on the leaf (a wrong try). */
 async function phoneOnLeaf(ctx: ScriptContext): Promise<void> {
   const line = t("Hello, leaf? … It doesn't answer. It sings.", 'Hallo, Blatt? … Es antwortet nicht. Es singt.');
   await kit(ctx, line);
-  await nextEasy(ctx, line);
+  await leafEasy(ctx, line);
 }
 
 // -- the hatch in chapter 3 (spec §2.3) --
@@ -1522,7 +1588,7 @@ const LAYERS: LayerDef[] = [
   svgLayer('rails', 372, A.RAILS_BOX, A.ladderRails(), (s) => !c3(s) || on(s, 'c3HatchFree')),
   { id: 'sprout', depth: 372, ...A.SPROUT_BOX, anim: 'attic-sprout', visible: (s) => on(s, 'chapter2Done') && !c3(s) },
   // Chapter 3: the giant leaf on the hatch (Kit at the hatch stands behind its front edge).
-  svgLayer('leaf', 405, A.LEAF_BOX, A.leaf(), (s) => c3(s) && !on(s, 'c3HatchFree')),
+  svgLayer('leaf', LEAF_DEPTH, A.LEAF_BOX, A.leaf(), (s) => c3(s) && !on(s, 'c3HatchFree')),
   { id: 'miceball', depth: 390, ...A.MICE_BOX, anim: 'attic-miceball', visible: (s) => lit(s) && !on(s, 'capsuleTraded') },
   { id: 'micegold', depth: 390, ...A.MICE_BOX, anim: 'attic-micegold', visible: (s) => on(s, 'capsuleTraded') },
   svgLayer('sunbeam', Layer.FRONT, FULL, A.sunbeam(), (s) => !evening(s), 0.25),
@@ -2150,8 +2216,10 @@ const room: RoomDef = {
     { id: 'micevoice', x: MICE_VOICE.x, y: MICE_VOICE.y },
     { id: 'sprout', x: SPROUT_VOICE.x, y: SPROUT_VOICE.y },
     { id: 'echovoice', x: AWAY.x, y: AWAY.y },
-    // Chapter 3: the talking cuckoo (placed under its clock in onEnter).
+    // Chapter 3: the talking cuckoo (placed under its clock in onEnter), and
+    // tiny Peanut off Kit's hair for the tickle.
     { id: 'cuckoo', x: AWAY.x, y: AWAY.y },
+    { id: 'peanut', x: AWAY.x, y: AWAY.y },
   ]),
   assets: withC2Casts({
     svgImages: [...A.MICE_FRAMES, ...A.MICEGOLD_FRAMES, ...A.SPROUT_FRAMES],

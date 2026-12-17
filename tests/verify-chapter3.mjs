@@ -14,7 +14,8 @@ import { makeSettle, untilClickMayAct } from './helpers.mjs';
 // state, and the dialog itself); every turn of §6.0 given again after a quick
 // save and load; the timing of every scene of §6.27 at the normal text
 // speed; every speaker on screen for their lines; every chapter-3 developer
-// scene; the stretches across scenes that need a click.
+// scene; the stretches across scenes that need a click; the phone, every
+// contact in every part of the chapter (§5.11).
 //
 // As verify-chapter2.mjs: the jobs below run side by side, each in a tab of
 // its own (a new browser context: no saves, no settings, easy mode off);
@@ -528,64 +529,77 @@ function pageLib() {
  *  to the next moment the player can click — control, a turn or a dialog's
  *  choices. Warn above 45 s (the spec's target), fail above 60 s. Each with
  *  the spec's total (its lines at the spec's 2.4 s / 0.165 s per character;
- *  the game's lines take about 1.2 times that) and the time measured when
- *  the chapter was integrated, for comparison. */
+ *  the game's lines take about 1.2 times that) and the suite's own baseline:
+ *  the time it measured last (a full run on c3-int with the review's minor
+ *  fixes in), which `measure` holds each scene to within ±15 %. A scene
+ *  changed on purpose gets its new time here. */
 const SPEC_TARGET = 45;
 const SPEC_LIMIT = 60;
+/** §9.8.7: a scene's time against what it is expected to take — the
+ *  suite's own measured baseline (TIMING's second number), else the spec's
+ *  total × 1.225 (a line stays up 1.225 × the spec's time at the default
+ *  speed): a warning outside ±15 %, a failure when it is more than 30 % and
+ *  at least 5 s shorter (beats lost: an early return, a line not said). */
+const BAND = 0.15;
+const LOST = { part: 0.3, s: 5 };
+const expectedOf = (name) => {
+  const [spec, before] = TIMING[name] ?? [null, null];
+  return before ?? (spec == null ? null : spec * 1.225);
+};
 const TIMING = {
-  '6.1 the seam and the opening (the hatch to the turn)': [42.7, 43.7],
-  '6.2 the cuckoo wakes (after the turn)': [22.3, 20.8],
-  '6.3 the card': [38.3, 42.6],
-  "6.4a Dad's box": [21.1, 14.4],
-  '6.4b the photo unfolds': [38.5, 43.5],
+  '6.1 the seam and the opening (the hatch to the turn)': [42.7, 44.4],
+  '6.2 the cuckoo wakes (after the turn)': [22.3, 21.2],
+  '6.3 the card': [38.3, 42.7],
+  "6.4a Dad's box": [21.1, 14.5],
+  '6.4b the photo unfolds': [38.5, 43.7],
   'TURBO HAIR (step 2b)': [null, 6.8],
-  'the leaf, first push (step 3)': [null, 17.6],
-  '6.5 the tickle': [25.3, 28.8],
-  'the hatch to the bedroom (first entry)': [null, 20.3],
-  '6.6a kitchen arrival (the bedroom door to the turn)': [42.1, 43.5],
-  '6.6b Wanda (after the turn)': [33.6, 40.4],
-  '6.7 AAAAH! COLD!': [41.1, 44.2],
-  '6.8 RRRIP': [35.0, 44.0],
-  '6.9a Grandma knits (to the turn)': [36.3, 43.9],
+  'the leaf, first push (step 3)': [null, 17.9],
+  '6.5 the tickle': [25.3, 28.2],
+  'the hatch to the bedroom (first entry)': [null, 20.4],
+  '6.6a kitchen arrival (the bedroom door to the turn)': [42.1, 39.6],
+  '6.6b Wanda (after the turn)': [33.6, 41.6],
+  '6.7 AAAAH! COLD!': [41.1, 42.6],
+  '6.8 RRRIP': [35.0, 43.5],
+  '6.9a Grandma knits (to the turn)': [36.3, 40.2],
   '6.9b THE VIKING (after the turn)': [43.7, 43.4],
-  '6.10 the flask (the front door)': [38.2, 42.2],
-  '6.11 market arrival (the front door again)': [20.5, 26.4],
-  '6.12a Mr Bellows whispers (Talk to the choices)': [16.9, 20.7],
+  '6.10 the flask (the front door)': [38.2, 40.9],
+  '6.11 market arrival (the front door again)': [20.5, 26.9],
+  '6.12a Mr Bellows whispers (Talk to the choices)': [16.9, 20.0],
   "What's wrong, Mr Bellows?": [null, 30.8],
-  '6.12b the photo for Mr Bellows': [30.4, 37.8],
-  '6.12d TURBO HAIR for Mr Bellows': [19.9, 24.1],
-  '6.12e one drop': [28.2, 35.8],
-  '6.12c HELLO, LONDON!!! (the last to join: to the turn)': [34.4, 42.4],
-  '6.13 canal arrival': [22.7, 27.1],
-  '6.14b wrong rule: PLEASE STOP!': [29.3, 22.1],
-  '6.14c wrong rule: PLEASE RUN!': [24.8, 16.4],
-  "6.14d wrong rule: DON'T SING!": [25.9, 21.7],
-  '6.14a rule number seven': [34.1, 37.5],
+  '6.12b the photo for Mr Bellows': [30.4, 37.9],
+  '6.12d TURBO HAIR for Mr Bellows': [19.9, 22.1],
+  '6.12e one drop': [28.2, 33.8],
+  '6.12c HELLO, LONDON!!! (the last to join: to the turn)': [34.4, 41.6],
+  '6.13 canal arrival': [22.7, 27.6],
+  '6.14b wrong rule: PLEASE STOP!': [29.3, 22.4],
+  '6.14c wrong rule: PLEASE RUN!': [24.8, 16.6],
+  "6.14d wrong rule: DON'T SING!": [25.9, 24.1],
+  '6.14a rule number seven': [34.1, 37.6],
   'the toy elephant (a knock)': [null, 10.2],
-  '6.15a an elephant in your hair? (Talk to the choice)': [24.7, 25.9],
-  '6.15b the photo (to the choice)': [43.2, 38.6],
+  '6.15a an elephant in your hair? (Talk to the choice)': [24.7, 25.8],
+  '6.15b the photo (to the choice)': [43.2, 42.0],
   'the plant sings "la la la" too (to the choices)': [null, 15.4],
   'a wrong argument (back to the choices)': [null, 9.7],
   '6.15c the right argument (to the turn)': [32.1, 39.4],
-  '6.16 the elephant drum (after the turn)': [31.2, 31.9],
-  '6.17 to the roof (after the turn)': [43.5, 26.9],
+  '6.16 the elephant drum (after the turn)': [31.2, 32.0],
+  '6.17 to the roof (after the turn)': [43.5, 26.8],
   'the stuck rest (after the turn)': [null, 27.1],
-  '6.18 SPLOOOP (to the turn)': [42.0, 43.6],
-  '6.19 stage fright (after the turn)': [42.7, 36.8],
-  'the shy rest (after the turn)': [null, 16.1],
-  '6.20 At LAST! (to the first word)': [36.1, 43.9],
-  '6.21d a wrong word: SOCKS (back to the words)': [32.7, null],
-  '6.21a the right word: SONG': [24.8, 34.4],
-  'the right word: FUN': [null, 24.7],
-  '6.21b the right word: MICE': [23.7, 33.4],
-  '6.21c the last word: BED (to the turn)': [9.0, 15.0],
-  '6.22 ACHOO (after the turn)': [44.4, 34.3],
+  '6.18 SPLOOOP (to the turn)': [42.0, 43.2],
+  '6.19 stage fright (after the turn)': [42.7, 37.2],
+  'the shy rest (after the turn)': [null, 16.2],
+  '6.20 At LAST! (to the first word)': [36.1, 43.1],
+  '6.21d a wrong word: SOCKS (back to the words)': [32.7, 35.6],
+  '6.21a the right word: SONG': [24.8, 34.7],
+  'the right word: FUN': [null, 24.9],
+  '6.21b the right word: MICE': [23.7, 33.6],
+  '6.21c the last word: BED (to the turn)': [9.0, 15.2],
+  '6.22 ACHOO (after the turn)': [44.4, 35.0],
   'the again rest (after the turn)': [null, 20.0],
-  '6.23 TOOOOOOOOT (to the turn)': [43.3, 38.5],
-  '6.24 tag a (after the turn)': [39.8, 36.1],
+  '6.23 TOOOOOOOOT (to the turn)': [43.3, 36.4],
+  '6.24 tag a (after the turn)': [39.8, 36.3],
   'the ten rest (after the turn)': [null, 24.2],
   '6.25 tag b (after the turn)': [44.4, 32.6],
-  'the rain rest (after the turn)': [null, 19.6],
+  'the rain rest (after the turn)': [null, 19.7],
 };
 const timings = [];
 
@@ -1025,9 +1039,13 @@ async function newDriver(name) {
       250
     );
     const [spec, before] = TIMING[name] ?? [null, null];
-    timings.push({ name, game: span?.game, wall: span?.wall });
-    const warn = !!span && span.game > SPEC_TARGET ? ` WARN: over the ${SPEC_TARGET} s target` : '';
-    ok(`timing: ${name} under ${SPEC_LIMIT} s`, !!span && span.game < SPEC_LIMIT, span ? `(${span.game.toFixed(1)} s on the game clock, ${span.wall.toFixed(1)} s by the stopwatch; spec ${spec ?? '–'} s, measured before ${before ?? '–'} s)${warn}` : '(never ended)');
+    const exp = expectedOf(name);
+    const off = !!span && exp != null && Math.abs(span.game / exp - 1) > BAND;
+    const lost = !!span && exp != null && span.game < exp * (1 - LOST.part) && exp - span.game >= LOST.s;
+    timings.push({ name, game: span?.game, wall: span?.wall, exp, off });
+    const warn = (!!span && span.game > SPEC_TARGET ? ` WARN: over the ${SPEC_TARGET} s target` : '') + (off ? ` WARN: ${Math.round((span.game / exp) * 100)} % of the expected ${exp.toFixed(1)} s` : '');
+    ok(`timing: ${name} under ${SPEC_LIMIT} s`, !!span && span.game < SPEC_LIMIT, span ? `(${span.game.toFixed(1)} s on the game clock, ${span.wall.toFixed(1)} s by the stopwatch; spec ${spec ?? '–'} s, baseline ${before ?? '–'} s)${warn}` : '(never ended)');
+    if (lost) ok(`timing: ${name} not ${Math.round(LOST.part * 100)} % shorter than expected (beats lost?)`, false, `(${span.game.toFixed(1)} s, expected ${exp.toFixed(1)} s)`);
     return span;
   };
 
@@ -1786,9 +1804,21 @@ async function playthroughEsc(d) {
   const t0 = await d.clock();
   await d.untilGame(() => said(NUDGE), 60000);
   const at = (await d.clock()) - t0;
+  // How long nothing ran before it (the recorder's game time from the last
+  // end of a scene, or the last action, to the line — its scene starts in
+  // the frame of the line): 25 s, plus at most the ambient's 500 ms poll
+  // and a frame or two.
+  const r = await d.rec();
+  const iLine = r.findIndex((x) => x.k === 'text' && x.text === NUDGE);
+  const iCalm = r.findLastIndex((x, k) => k < iLine && (x.k === 'idle' || x.k === 'act'));
+  const idle = iLine >= 0 && iCalm >= 0 ? r[iLine].t - r[iCalm].t : NaN;
   await d.gameWait(30000);
   const nudges = await count(NUDGE);
-  ok('the evening attic: 25 s idle — "Bedtime, Kit. The hatch!", and not again 30 s later', nudges === 1, `(${nudges} times; the first ${Math.round(at / 1000)} s after the room was up and settled)`);
+  ok(
+    'the evening attic: 25 s idle — "Bedtime, Kit. The hatch!", and not again 30 s later',
+    nudges === 1 && idle >= 24500 && idle < 27000,
+    `(${nudges} times; ${(idle / 1000).toFixed(1)} s without a scene or a click before it; the first ${Math.round(at / 1000)} s after the room was up and settled)`
+  );
   /** Esc through the scene a click started; then its flags, items and turn. */
   const escStep = async (label, act, want, turnKey, extra = {}) => {
     await act();
@@ -2177,7 +2207,7 @@ const WRONGS = [
     ['lookat', 'tray', []],
     ['use', 'hatch', ["The band photo first! It's in Dad's box."]],
     ['open', 'boxdad', []],
-    ['use', 'hatch', ["The photo is folded. Look at it! It's in my pocket."]],
+    ['use', 'hatch', ["The photo in my pocket is folded. Let's look at it!"]],
     ['look:bandphoto', null, []],
     ['use', 'hatch', ["Mr Bellows' old hair… Wait! Grandpa's TURBO HAIR!"]],
   ]],
@@ -2276,6 +2306,81 @@ async function wrongTries(d) {
   ok('… the phone to Dad in the shower: no chapter-2 dialog', !(await said('Dad, sing with me!')));
 }
 
+// ---- the phone (§5.11) ----------------------------------------------------------------------------
+
+/** Each contact's chapter-3 answer (Dad's by where he is), and the
+ *  chapter-2 calls' first lines, which must not come. */
+const PHONE3 = {
+  Grandpa: 'Krrr… beep. "Hello! This is Grandpa. I\'m in India. Bye!"',
+  Mum: "Mmmf… Kit? I'm SLEEPING! Bye!",
+  Grandma: "Grandma? She hasn't got a mobile phone. She's got skates!",
+};
+const DAD3 = {
+  shower: "Hello? Kit? Why are you phoning me? I'm in the shower!",
+  here: 'Dad is HERE. I can talk to him!',
+  practising: "La la la! Kit? I'm practising! Bye!",
+};
+const PHONE2 = ["I'm in the shower, Kit! What is it?", "Hello, Kit! It's Grandpa! Krrr… India… krrr…", "Kit? I'm at a bus stop! Quick!", 'Dad, sing with me!'];
+const PHONE_SCENES = [
+  ['c3-attic', 'shower'],
+  ['c3-kitchen-wanda', 'shower'],
+  ['c3-dad-out', 'here'],
+  ['c3-viking', 'practising'], // Dad upstairs in the turn (P1)
+  ['c3-flask', 'practising'],
+  ['c3-market', 'practising'],
+  ['c3-canal', 'practising'],
+];
+
+async function phoneCalls(d) {
+  const { ok, mark, said, pick } = d;
+  await d.start(withGame('english', { dev: 'c3-attic' }));
+  for (const [scene, dad] of PHONE_SCENES) {
+    await d.jump(scene);
+    for (const [who, line] of [...Object.entries(PHONE3), ['Dad', DAD3[dad]]]) {
+      const h = await mark();
+      await d.useItem('phone');
+      await pick(who);
+      await d.settleAll();
+      const c2 = [];
+      for (const l of PHONE2) if (await said(l, h)) c2.push(l);
+      const open = await d.choicesShowing();
+      const good = (await said(line, h)) && !c2.length && !open;
+      ok(`the phone (${scene}): ${who} — "${line}", no chapter-2 call or dialog`, good, good ? '' : `heard: ${(await d.heard()).slice(h, h + 6).join(' | ')}${open ? ' — a dialog is open' : ''}`);
+    }
+  }
+  for (const [scene, line] of [
+    ['c3-roof', 'Not now! The concert!'],
+    ['c3-end', 'Shhh. Not now.'],
+  ]) {
+    await d.jump(scene);
+    const h = await mark();
+    await d.useItem('phone');
+    await d.settleAll();
+    const good = (await said(line, h)) && !(await d.choicesShowing());
+    ok(`the phone (${scene}): "${line}", no phone book`, good, good ? '' : `heard: ${(await d.heard()).slice(h, h + 4).join(' | ')}`);
+  }
+}
+
+/** From the market's developer scene (the canal not yet seen): down the
+ *  steps the canal's arrival plays (Mrs Twigg seen), and back up Mr Bellows
+ *  offers the chalk — the arrival hangs on c3TwiggSeen, not on a once key
+ *  the scene's BASE has set. */
+async function marketCanal(d) {
+  const { ok, doVerb, pick } = d;
+  await d.start(withGame('english', { dev: 'c3-market' }));
+  await d.settleAll();
+  await doVerb('use', 'steps');
+  await d.settleAll();
+  ok('from c3-market down the steps: the canal arrival plays (c3TwiggSeen)', (await d.room()) === 'canal' && !!(await d.flag('c3TwiggSeen')) && (await d.said('No school rules on Saturdays, Kit!')));
+  await doVerb('use', 'steps');
+  await d.settleAll();
+  await doVerb('talkto', 'bellows');
+  const list = await d.allChoices();
+  ok('… back up at the market, Mr Bellows has the chalk for her', list.includes('Can I have the chalk, please?'), list.join(' | '));
+  const bye = list.find((c) => /^(Bye|Er… later)/.test(c));
+  if (bye) await pick(bye);
+}
+
 // ---- the spec's static checks (§9.8.9) ----------------------------------------------------------
 
 /** gloss-clash: every English text of the game has one German. */
@@ -2321,6 +2426,8 @@ const JOBS = [
   ['turns', turnsAndLoads],
   ['dev-hints', devScenesAndHints],
   ['wrongs', wrongTries],
+  ['phone', phoneCalls],
+  ['market-canal', marketCanal],
 ].filter(([name]) => !only?.length || only.includes(name));
 const limit = Math.max(1, Number(process.env.C3_PARALLEL ?? JOBS.length));
 let next = 0;
@@ -2335,11 +2442,13 @@ await Promise.all(
   })
 );
 
-console.log(`\nTIMING (normal text speed, German help off; game clock / stopwatch; warn above ${SPEC_TARGET} s, fail above ${SPEC_LIMIT} s; the spec's total / measured at the integration):`);
+console.log(`\nTIMING (normal text speed, German help off; game clock / stopwatch; warn above ${SPEC_TARGET} s or ±${BAND * 100} % off the expected time, fail above ${SPEC_LIMIT} s; the spec's total / the suite's baseline):`);
 for (const t of timings) {
   const [spec, before] = TIMING[t.name] ?? [null, null];
-  const flag = t.game === undefined ? ' NEVER ENDED' : t.game > SPEC_LIMIT ? ' FAIL' : t.game > SPEC_TARGET ? ' WARN (over 45 s)' : '';
-  console.log(`  ${t.name.padEnd(58)} ${t.game?.toFixed(1) ?? '–'} s / ${t.wall?.toFixed(1) ?? '–'} s  (spec ${spec ?? '–'} s, before ${before ?? '–'} s)${flag}`);
+  const flag =
+    (t.game === undefined ? ' NEVER ENDED' : t.game > SPEC_LIMIT ? ' FAIL' : t.game > SPEC_TARGET ? ' WARN (over 45 s)' : '') +
+    (t.off ? ` WARN (${Math.round((t.game / t.exp) * 100)} % of the expected ${t.exp.toFixed(1)} s)` : '');
+  console.log(`  ${t.name.padEnd(58)} ${t.game?.toFixed(1) ?? '–'} s / ${t.wall?.toFixed(1) ?? '–'} s  (spec ${spec ?? '–'} s, baseline ${before ?? '–'} s)${flag}`);
 }
 const unmeasured = Object.keys(TIMING).filter((k) => !timings.some((t) => t.name === k));
 if (!only?.length) check('TIMING: every scene of the table measured', unmeasured.length === 0, unmeasured.join(' | '));

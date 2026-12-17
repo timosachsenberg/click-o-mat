@@ -82,7 +82,12 @@ const FRILL = '#f6a6cc';
 const ROBE = '#f4f4f8';
 const ROBE_SH = '#c8ccd8';
 const ROBE_DK = '#a8adbd';
-const LOOP = '#dcdde8';
+const LOOP = '#b9c4d2';
+/** The robe's cool cel shadow (away from the light: his left in the
+ *  front view, his back in the side view; under the arms and the belt,
+ *  the hem's inner fold) and its highlight (the shoulder, the front). */
+const ROBE_CEL = '#c8d2df';
+const ROBE_HI = '#ffffff';
 const SLIPPER = '#f590c0';
 const SLIPPER_SH = '#cf6a9c';
 const SLIPPER_HI = '#ffd0e6';
@@ -713,7 +718,7 @@ function terry(id: string, x0: number, y0: number, x1: number, y1: number, seed:
       if (v < 0.5) s += `M${r1(x + v * 3)} ${r1(y + v * 2)}a0.9 0.9 0 1 1 0.1 0`;
     }
   }
-  return clipped(id, path(s, { stroke: LOOP, sw: 0.7 }));
+  return clipped(id, path(s, { stroke: LOOP, sw: 0.8, opacity: 0.85 }));
 }
 
 /** Chunky knit: V stitches in rows inside a clip. */
@@ -769,8 +774,17 @@ function robeFront(p: DPose, back: boolean, id: (n: string) => string): string {
   s.push(
     clipped(
       id('robe'),
-      ellipse(hip[0] + 22, hip[1] - 12, 9, 40, { fill: ROBE_SH }) +
+      // The cel shadow: down his left side (a band, then the darker edge),
+      // under both arms, below the belt and along the hem.
+      path(`M${r1(hip[0] + 11)} ${r1(hip[1] - 50)}Q${r1(hip[0] + 15)} ${r1(hip[1] - 14)} ${r1(hip[0] + 10)} ${r1(hip[1] + 30)}L${r1(hip[0] + 30)} ${r1(hip[1] + 30)}L${r1(hip[0] + 30)} ${r1(hip[1] - 50)}Z`, { fill: ROBE_CEL }) +
+        ellipse(hip[0] + 22, hip[1] - 12, 9, 40, { fill: ROBE_SH }) +
+        ellipse(hip[0] - 21, hip[1] - 30, 4, 9, { fill: ROBE_CEL }) +
+        ellipse(hip[0] + 21, hip[1] - 30, 4, 9, { fill: ROBE_SH }) +
+        path(`M${r1(hip[0] - 26)} ${r1(hip[1] - 2)}Q${r1(hip[0])} ${r1(hip[1] + 3)} ${r1(hip[0] + 26)} ${r1(hip[1] - 2)}L${r1(hip[0] + 26)} ${r1(hip[1] + 5)}Q${r1(hip[0])} ${r1(hip[1] + 9)} ${r1(hip[0] - 26)} ${r1(hip[1] + 5)}Z`, { fill: ROBE_CEL }) +
         path(`M${r1(hip[0] - 26)} ${r1(hip[1] + 18)}Q${r1(hip[0])} ${r1(hip[1] + 24)} ${r1(hip[0] + 26)} ${r1(hip[1] + 18)}L${r1(hip[0] + 26)} ${r1(hip[1] + 30)}L${r1(hip[0] - 26)} ${r1(hip[1] + 30)}Z`, { fill: ROBE_SH }) +
+        // The light on his right shoulder and down the front of that side.
+        ellipse(hip[0] - 13, hip[1] - 43, 6.4, 3, { fill: ROBE_HI }) +
+        path(`M${r1(hip[0] - 19)} ${r1(hip[1] - 36)}Q${r1(hip[0] - 20)} ${r1(hip[1] - 20)} ${r1(hip[0] - 18)} ${r1(hip[1] - 10)}`, { stroke: ROBE_HI, sw: 2.2 }) +
         // Soft folds down the skirt of the robe.
         path(`M${r1(hip[0] - 12)} ${r1(hip[1] + 6)}Q${r1(hip[0] - 13 + p.hemSway)} ${r1(hip[1] + 16)} ${r1(hip[0] - 11 + p.hemSway)} ${r1(hip[1] + 26)}M${r1(hip[0] + 13)} ${r1(hip[1] + 6)}Q${r1(hip[0] + 14 + p.hemSway)} ${r1(hip[1] + 16)} ${r1(hip[0] + 13 + p.hemSway)} ${r1(hip[1] + 26)}`, { stroke: ROBE_SH, sw: 1.3 })
     ) + terry(id('robe'), hip[0] - 26, hip[1] - 52, hip[0] + 26, hip[1] + 30, 1)
@@ -965,8 +979,15 @@ function robeSide(p: DPose, id: (n: string) => string): string {
   s.push(
     clipped(
       id('robe'),
-      ellipse(hip[0] - 12, hip[1] - 14, 8, 40, { fill: ROBE_SH }) +
-        path(`M${r1(hip[0] - 20)} ${r1(hip[1] + 4)}Q${r1(hip[0] + 6)} ${r1(hip[1] + 12)} ${r1(hip[0] + 28)} ${r1(hip[1] + 2)}L${r1(hip[0] + 28)} ${r1(hip[1] + 32)}L${r1(hip[0] - 20)} ${r1(hip[1] + 32)}Z`, { fill: ROBE_SH, opacity: 0.6 })
+      // The cel shadow down his back, under the arm and the belt, and the
+      // hem's fold; the light on the shoulder and down the tummy's front.
+      path(`M${r1(hip[0] - 3)} ${r1(hip[1] - 52)}Q${r1(hip[0] + 1)} ${r1(hip[1] - 14)} ${r1(hip[0] - 4)} ${r1(hip[1] + 32)}L${r1(hip[0] - 22)} ${r1(hip[1] + 32)}L${r1(hip[0] - 22)} ${r1(hip[1] - 52)}Z`, { fill: ROBE_CEL }) +
+        ellipse(hip[0] - 12, hip[1] - 14, 8, 40, { fill: ROBE_SH }) +
+        ellipse(hip[0] + 4, hip[1] - 28, 5, 9, { fill: ROBE_CEL }) +
+        path(`M${r1(hip[0] - 16)} ${r1(hip[1] - 2)}Q${r1(hip[0] + 6)} ${r1(hip[1] + 4)} ${r1(hip[0] + 26)} ${r1(hip[1] - 2)}L${r1(hip[0] + 26)} ${r1(hip[1] + 5)}Q${r1(hip[0] + 6)} ${r1(hip[1] + 10)} ${r1(hip[0] - 16)} ${r1(hip[1] + 5)}Z`, { fill: ROBE_CEL }) +
+        path(`M${r1(hip[0] - 20)} ${r1(hip[1] + 4)}Q${r1(hip[0] + 6)} ${r1(hip[1] + 12)} ${r1(hip[0] + 28)} ${r1(hip[1] + 2)}L${r1(hip[0] + 28)} ${r1(hip[1] + 32)}L${r1(hip[0] - 20)} ${r1(hip[1] + 32)}Z`, { fill: ROBE_SH, opacity: 0.6 }) +
+        ellipse(hip[0] + 6, hip[1] - 44 - lift, 6, 3, { fill: ROBE_HI }) +
+        path(`M${r1(hip[0] + 16 * k)} ${r1(hip[1] - 34)}Q${r1(hip[0] + 21 * k)} ${r1(hip[1] - 22)} ${r1(hip[0] + 19 * k)} ${r1(hip[1] - 10)}`, { stroke: ROBE_HI, sw: 2 })
     ) + terry(id('robe'), hip[0] - 18, hip[1] - 52, hip[0] + 30, hip[1] + 30, 2)
   );
   s.push(path(d, { stroke: INK, sw: OUT }));
