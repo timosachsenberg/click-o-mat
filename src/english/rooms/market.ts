@@ -7,7 +7,7 @@ import { C2_CAPSULE, C2_SCHOOL, C2_STEPS, C3_BELLOWS, C3_FLASK, I2, I3, I3D, I3F
 import { AWAY, EASY, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, wandaInView, wandaSay, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
 import { KIT_HAIR_TOP, KIT_REACH_HAND } from '../art/cast/kit';
-import { BELLOWS_ACTOR, BELLOWS_HAIR_ACTOR } from '../art/cast/bellows';
+import { BELLOWS_ACTOR, BELLOWS_HAIR_ACTOR, BELLOWS_LOUD_ANIMS, BELLOWS_LOUD_FRAMES } from '../art/cast/bellows';
 import {
   BAG50,
   BAG50_FRAMES,
@@ -241,6 +241,17 @@ const PIGEONS: Pigeon[] = [
   { id: 'pigeon1', x: 330, y: 432, away: false },
   { id: 'pigeon2', x: 712, y: 420, away: false },
   { id: 'pigeon3', x: 1236, y: 384, away: false },
+];
+/** Chapter 3, while Mr Bellows can only whisper: pigeons sit on his awning
+ *  and on the chimneys over it (feet at x, y). HELLO, LONDON!!! blows them
+ *  up into the sky, and they don't come back (`c3BellowsVoice`). */
+const AWNING_PIGEONS = [
+  { id: 'awningpigeon1', x: 318, y: 149 },
+  { id: 'awningpigeon2', x: 446, y: 150 },
+  { id: 'awningpigeon3', x: 602, y: 149 },
+  { id: 'awningpigeon4', x: 700, y: 150 },
+  { id: 'awningpigeon5', x: 385, y: 40 },
+  { id: 'awningpigeon6', x: 628, y: 40 },
 ];
 
 // ---- texts used more than once ---------------------------------------------------------
@@ -971,12 +982,13 @@ async function easyNext(ctx: ScriptContext): Promise<void> {
   if (kit) await easy(ctx, kit);
 }
 
-/** Mr Bellows says a loud line; with his TURBO HAIR in his rock-star pose. */
+/** Mr Bellows says a loud line in his shout pose: chest out, arms up (with
+ *  his TURBO HAIR the rock-star one, the mane blown back). */
 async function bellowsShout(ctx: ScriptContext, line: string): Promise<void> {
-  const rock = ctx.actor('bellows').def.textureSet === 'bellows-hair' && ctx.scene.anims.exists('bellows-hair-shout-front');
-  if (rock) await ctx.animate('bellows', 'shout', { talk: 'shout' });
+  const loudPose = ctx.scene.anims.exists(`${ctx.actor('bellows').def.textureSet}-shout-front`);
+  if (loudPose) await ctx.animate('bellows', 'shout', { talk: 'shout' });
   await ctx.say('bellows', line);
-  if (rock) await ctx.animate('bellows', null);
+  if (loudPose) await ctx.animate('bellows', null);
 }
 
 /** A staging layer (alpha 0 → 1 → 0) over Mr Bellows, who is hidden meanwhile. */
@@ -1077,15 +1089,31 @@ async function helloLondon(ctx: ScriptContext): Promise<void> {
     flask.setAlpha(0);
   }
   await ctx.say('bellows', t('Ahem. … Hello?', 'Ähem. … Hallo?'));
-  // A short beat of silence before the big one (kept short: the scene's
-  // worst case, Kit coming from the right end, is close to 45 s).
-  await ctx.wait(250);
   await wandaHere();
-  // The pigeons burst up, the street shakes.
+  // Kit and Wanda look out at us (here it comes), and he fills his lungs:
+  // the chest swells, the eyes shut. (A short beat: the scene's worst case,
+  // Kit coming from the right end, stays under 45 s.)
+  ctx.face(ctx.state.activeChar, 'down');
+  ctx.face('wanda', 'down');
+  // (Under his cap: with the TURBO HAIR, the cap is on Steve already and he
+  // shouts in his rock-star pose.)
+  const capped = ctx.actor('bellows').def.textureSet === 'bellows' && ctx.scene.anims.exists('bellows-blast-front');
+  if (capped) await ctx.animate('bellows', 'inhale', 700);
+  else await ctx.wait(250);
+  // The blast: his cap flies off, the street shakes, the bunting flaps, and
+  // every pigeon in the street goes up into the sky.
   ctx.shake(600, 0.012);
   burstPigeons(ctx);
-  await bellowsShout(ctx, t('HELLO, LONDON!!!', 'HALLO, LONDON!!!'));
+  flapBunting(ctx);
+  const hello = t('HELLO, LONDON!!!', 'HALLO, LONDON!!!');
+  if (capped) {
+    await ctx.animate('bellows', 'blast', { talk: 'blast' });
+    await ctx.say('bellows', hello);
+    // … and the cap drops back onto his head: plop.
+    await ctx.animate('bellows', 'capland', 240);
+  } else await bellowsShout(ctx, hello);
   await ctx.say('statue', t('(whispers) Whoa!', '(flüstert) Hoppla!'));
+  ctx.face(ctx.state.activeChar, 'right');
   ctx.face('wanda', ctx.actor('wanda').x < BELLOWS_STALL.x ? 'right' : 'left');
   await ctx.say('wanda', t("He's BACK!", 'Er ist ZURÜCK!'));
   await bellowsShout(ctx, BANANAS());
@@ -2595,9 +2623,30 @@ function flyOff(ctx: ScriptContext, pg: Pigeon, dir: number): void {
   })().catch(() => {});
 }
 
-/** HELLO, LONDON!!!: every pigeon in the street bursts up, away from the stall. */
+/** HELLO, LONDON!!!: every pigeon in the street bursts up, away from the
+ *  stall; the ones on the awning and the chimneys go up into the sky for good. */
 function burstPigeons(ctx: ScriptContext): void {
   for (const pg of PIGEONS) if (!pg.away) flyOff(ctx, pg, pg.x < BELLOWS_STALL.x ? -1 : 1);
+  AWNING_PIGEONS.forEach((pg, i) => {
+    const dir = pg.x < BELLOWS_STALL.x ? -1 : 1;
+    void (async () => {
+      const o = ctx.layerObj(pg.id);
+      await pause(ctx, i * 60);
+      o.setFlipX(dir < 0);
+      if ('play' in o) o.play('market-pigeon-fly');
+      await ctx.tween(o, { x: o.x + dir * 40, y: o.y - 60, ease: 'Quad.easeOut' }, 420, { skippable: false });
+      await ctx.tween(o, { x: o.x + dir * 180, y: -60, ease: 'Sine.easeIn' }, 1000, { skippable: false });
+    })().catch(() => {});
+  });
+}
+
+/** HELLO, LONDON!!!: the bunting over the street flaps in the blast. */
+function flapBunting(ctx: ScriptContext): void {
+  const b = ctx.layerObj('bunting');
+  void ctx
+    .tween(b, { y: BUNTING.y - 5, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' }, 110, { skippable: false })
+    .then(() => b.active && b.setY(BUNTING.y))
+    .catch(() => {});
 }
 
 const ambients: RoomDef['ambients'] = [
@@ -2814,7 +2863,13 @@ const BASE_ASSETS: AssetManifest = {
 };
 /** Chapter 3: Mr Bellows with his TURBO HAIR too (his actor's texture set
  *  swaps to it from `c3BellowsHair`). */
-const C3_ASSETS: AssetManifest = { ...BASE_ASSETS, svgActors: [BELLOWS_ACTOR, BELLOWS_HAIR_ACTOR] };
+const C3_ASSETS: AssetManifest = {
+  ...BASE_ASSETS,
+  svgActors: [BELLOWS_ACTOR, BELLOWS_HAIR_ACTOR],
+  // His loud poses under the cap, once Grandma's tea is in him.
+  svgImages: [...(BASE_ASSETS.svgImages ?? []), ...BELLOWS_LOUD_FRAMES],
+  anims: [...(BASE_ASSETS.anims ?? []), ...BELLOWS_LOUD_ANIMS],
+};
 
 /** Chapter 1's actors; chapter 2 adds the shared ones and Mrs Twigg's far voice. */
 const ACTORS: RoomActorPlacement[] = [
@@ -2974,6 +3029,8 @@ const room: RoomDef = {
       visible: statueSitVisible,
     },
     ...PIGEONS.map(pigeonLayer),
+    // Chapter 3: the pigeons on the awning and the chimneys, until the blast.
+    ...AWNING_PIGEONS.map((pg) => ({ ...pigeonLayer({ ...pg, away: false }), depth: Layer.BEHIND, visible: (s: FlagState) => inC3(s) && !on(s, 'c3BellowsVoice') })),
     // Chapter 2: Steve minds the stall, frozen behind the counter.
     {
       id: 'stevestall',

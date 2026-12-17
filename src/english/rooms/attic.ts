@@ -1193,16 +1193,47 @@ async function pushLeaf(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c3Ticklish');
   ctx.face('player', 'left');
   const lf = layer(ctx, 'leaf');
-  const strain = async () => {
-    for (let k = 0; k < 3; k++) {
-      await Promise.all([ctx.animate('player', 'reach', 420), ctx.tween(lf, { scaleX: 0.95, x: LEAF_FOOT.x - 4 }, 210)]);
-      await ctx.tween(lf, { scaleX: 1, x: LEAF_FOOT.x }, 180);
+  // Kit pushes harder each time (as long as the commentary runs, at least
+  // three times), and the leaf gives a little more…
+  const strain = async (until: Promise<void> = Promise.resolve()) => {
+    let talking = true;
+    void until.then(() => (talking = false));
+    for (let k = 0; k < 6 && (k < 3 || talking); k++) {
+      const sx = 0.95 - k * 0.015;
+      await Promise.all([ctx.animate('player', 'reach', 420), ctx.tween(lf, { scaleX: sx, x: LEAF_FOOT.x - 4 }, 210)]);
+      await ctx.tween(lf, { scaleX: sx + 0.03, x: LEAF_FOOT.x - 2 }, 180);
     }
+    await ctx.tween(lf, { scaleX: 0.88, x: LEAF_FOOT.x - 5 }, 200);
+  };
+  // … and springs back: BOING! Kit staggers back with a little hop.
+  const boing = async () => {
+    ctx.sfx('deny');
+    const sp = ctx.player.sprite;
+    const x0 = ctx.player.x;
+    const y0 = sp.y;
+    const back = Promise.all([
+      ctx.tween(sp, { x: x0 + 26, ease: 'Quad.easeOut' }, 320),
+      ctx.tween(sp, { y: y0 - 9, yoyo: true, ease: 'Quad.easeOut' }, 160),
+    ]).then(() => {
+      if (sp.active) sp.setY(y0);
+      ctx.place('player', x0 + 26, ctx.player.y, 'left');
+    });
+    await ctx.tween(lf, { scaleX: 1.08, x: LEAF_FOOT.x + 2 }, 90);
+    await ctx.tween(lf, { scaleX: 1, x: LEAF_FOOT.x, ease: 'Back.easeOut' }, 260);
+    await back;
   };
   // The cuckoo commentates (it is awake: a leaf click in the opening's turn
-  // wakes it instead, `orWake`).
-  const commentary = cuckooAwake(ctx) ? cuckooPops(ctx, t('Kit pushes… and… NO! The leaf wins!', 'Kit schiebt … und … NEIN! Das Blatt gewinnt!')) : Promise.resolve();
-  await Promise.all([strain(), commentary]);
+  // wakes it instead, `orWake`): the push, then the leaf's win as it bounces.
+  if (cuckooAwake(ctx)) {
+    await cuckooOut(ctx);
+    const pushes = cuckooSay(ctx, t('Kit pushes… and…', 'Kit schiebt … und …'));
+    await Promise.all([strain(pushes), pushes]);
+    await Promise.all([boing(), cuckooSay(ctx, t('NO! The leaf wins!', 'NEIN! Das Blatt gewinnt!'))]);
+    await cuckooIn(ctx);
+  } else {
+    await strain();
+    await boing();
+  }
   await leafSays(ctx, t('Hee hee hee!', 'Hi hi hi!'), 3);
   await kit(ctx, t("It giggles? … It's TICKLISH!", 'Es kichert? … Es ist KITZLIG!'));
   await easy(ctx, C3_EASY.LEAF);

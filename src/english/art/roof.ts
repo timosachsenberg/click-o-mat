@@ -1037,8 +1037,8 @@ function stuckFrame(f: number): string {
   const cloud = curlyCloud(mx, my, 63, 60, 17, 3, 0.1);
   const face = (x: number, y: number) => Math.hypot((x - cx) / 34, (y - fy) / 40) < 1;
   s.push(maneMass(`rfStuckMane${f}`, cloud, mx, my, 63, 60, 46, 5.2, face));
-  // Inner rings of curls, so the mane reads as layers of hair, not a disc.
-  s.push(path(curlyCloud(mx, my + 4, 46, 44, 13, 7, 0.3), { stroke: MANE_SH, sw: 1.6, opacity: 0.8 }));
+  // Inner rings of curls, squashed small inside the window's ring.
+  s.push(path(curlyCloud(mx, my + 6, 38, 36, 12, 7, 0.3), { stroke: MANE_SH, sw: 1.6, opacity: 0.8 }));
   // His shirt and apron straps, squeezed in the ring.
   s.push(inked(`M${cx - 34} ${cy + 46}Q${cx - 30} ${cy + 22} ${cx} ${cy + 20}Q${cx + 30} ${cy + 22} ${cx + 34} ${cy + 46}Z`, '#f7f4ec', 2));
   s.push(path(`M${cx - 14} ${cy + 22}V${cy + 46}M${cx + 14} ${cy + 22}V${cy + 46}`, { stroke: '#3f9a52', sw: 5 }));
@@ -1053,6 +1053,22 @@ function stuckFrame(f: number): string {
   }
   // The quiff, high over his forehead and into the mane: no bare dome.
   s.push(quiff([cx, fy - 9], 1.18));
+  // The window's wooden ring, round his head like a collar a size too
+  // small: the hair bulges out past it on all sides, a cork in a bottle.
+  const { r } = RF.window;
+  s.push(circle(cx, cy, r, { stroke: INK, sw: 15 }));
+  s.push(circle(cx, cy, r, { stroke: WOOD, sw: 10 }));
+  const arc = (a0: number, a1: number, rr: number) => `M${n1(cx + Math.cos(a0) * rr)} ${n1(cy + Math.sin(a0) * rr)}A${rr} ${rr} 0 0 1 ${n1(cx + Math.cos(a1) * rr)} ${n1(cy + Math.sin(a1) * rr)}`;
+  s.push(path(arc(-0.2, 2.2, r + 2.5), { stroke: WOOD_SH, sw: 3.6 }));
+  s.push(path(arc(-2.7, -1.0, r - 2.4), { stroke: WOOD_HI, sw: 2.6 }));
+  s.push(path(arc(2.4, 3.0, r), { stroke: WOOD_HI, sw: 1.6, opacity: 0.7 }));
+  // Where the hair is squeezed through the ring: bent locks pushing out.
+  for (const a of [-2.75, -2.15, -1.05, -0.4, 0.25, 2.9]) {
+    const p0: Pt = [cx + Math.cos(a) * (r + 7), cy + Math.sin(a) * (r + 7)];
+    const p1: Pt = [cx + Math.cos(a + 0.08) * (r + 15), cy + Math.sin(a + 0.08) * (r + 15)];
+    const q: Pt = [cx + Math.cos(a - 0.12) * (r + 13), cy + Math.sin(a - 0.12) * (r + 13)];
+    s.push(path(`M${P(p0)}Q${P(q)} ${P(p1)}`, { stroke: '#8a4012', sw: 2.4 }));
+  }
   // Bushy brows up in panic, under the quiff; eyes wide.
   s.push(path(`M${cx - 19} ${fy - 13}q8 -7 15 -2M${cx + 4} ${fy - 15}q8 -5 15 2`, { stroke: MANE_SH, sw: 4.4 }));
   s.push(ellipse(cx - 10, fy - 5, 5.6, 6.4, { fill: '#ffffff', stroke: INK, sw: 1.6 }) + ellipse(cx + 10, fy - 5, 5.6, 6.4, { fill: '#ffffff', stroke: INK, sw: 1.6 }));
@@ -1063,6 +1079,14 @@ function stuckFrame(f: number): string {
   s.push(path(`M${cx - 10} ${fy + 12}Q${cx} ${fy + 14} ${cx + 10} ${fy + 12}Q${cx + 9} ${fy + 26} ${cx} ${fy + 27}Q${cx - 9} ${fy + 26} ${cx - 10} ${fy + 12}Z`, { fill: '#5a1420', stroke: INK, sw: 1.8 }));
   s.push(path(`M${cx - 5} ${fy + 24}Q${cx} ${fy + 20} ${cx + 5} ${fy + 24}`, { fill: '#e8607a' }));
   s.push(group(moustache(true), `translate(${cx} ${fy + 3}) scale(1.5)`));
+  // Arms up, he sweats: drops by his temples.
+  if (f) {
+    for (const sg of [-1, 1]) {
+      const dx = cx + sg * 24;
+      const dy = fy - 20;
+      s.push(path(`M${dx} ${dy - 5}Q${dx + sg * 4} ${dy + 1} ${dx} ${dy + 3}Q${dx - sg * 4} ${dy + 1} ${dx} ${dy - 5}Z`, { fill: '#bfe6ff', stroke: INK, sw: 1.2 }));
+    }
+  }
   // The guitar, jammed sideways across the ring.
   s.push(group(guitarFlat(), `translate(${cx + 6} ${cy + 40}) rotate(-6)`));
   // Arms: down on the guitar, or up and flapping.

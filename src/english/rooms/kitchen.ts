@@ -1278,8 +1278,8 @@ async function hotSwitch(ctx: ScriptContext): Promise<void> {
 }
 
 async function cold(ctx: ScriptContext): Promise<void> {
+  // (The soap comes into the inventory where Kit catches it, below.)
   ctx.setFlag('c3DadOut');
-  ctx.addItem('soap', { silent: true });
   void ctx.walkTo('wanda', WANDA_LEFT.x, WANDA_LEFT.y);
   // (Kit is at the boiler: the camera is there already, or nearly.)
   void cameraLeft(ctx, 400);
@@ -1360,8 +1360,9 @@ async function soapSlide(ctx: ScriptContext, oops: Promise<void>): Promise<void>
 
 async function rrrip(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c3TrousersRipped');
+  // Kit gives the trousers away; the ripped ones come back to her at
+  // "Here. They're no good now." (takeNow), not before the RRRIP.
   ctx.removeItem('goldtrousers');
-  ctx.addItem('rippedtrousers', { silent: true });
   void cameraLeft(ctx, 400);
   let wandaIn: Promise<void> = Promise.resolve();
   if (!wandaInView(ctx)) wandaIn = ctx.walkTo('wanda', WANDA_LEFT.x, WANDA_LEFT.y);
@@ -1580,8 +1581,8 @@ async function frontDoor3(ctx: ScriptContext): Promise<void> {
 }
 
 async function flask(ctx: ScriptContext): Promise<void> {
+  // (The flask comes into the inventory where Grandma hands it over: take().)
   ctx.setFlag('c3FlaskTaken');
-  ctx.addItem('flask', { silent: true });
   const w = ctx.actor('wanda');
   let wandaIn: Promise<void> = Promise.resolve();
   if (Math.hypot(w.x - WANDA_DOOR.x, w.y - WANDA_DOOR.y) > 6) wandaIn = ctx.walkTo('wanda', WANDA_DOOR.x, WANDA_DOOR.y);

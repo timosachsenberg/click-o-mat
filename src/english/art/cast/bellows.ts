@@ -1,4 +1,4 @@
-import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
+import type { ActorVariant, AnimAsset, SvgActorAsset, SvgImageAsset } from '../../../engine/types';
 import { INK, blob, circle, ellipse, group, path, type Pt } from '../../../game/art/toon';
 import { OUT, P, clipped, far, fist, idsFor, ik, limb, openHand, r1, rot, shaded, toward, walkFront, walkSide, dirOf, type LegJ } from './people';
 
@@ -55,6 +55,8 @@ interface BPose {
   tilt: number;
   headDy: number;
   roll: number;
+  /** The cap blown off his head (chapter 3's loud poses): [dy, rotation°]. */
+  cap?: [number, number];
 }
 
 // ---- head ------------------------------------------------------------------------
@@ -130,7 +132,16 @@ function capFront(): string {
   );
 }
 
-function headFront(r: { mouth: BMouth; blink: boolean }, id: (n: string) => string, hair?: Hair): string {
+/** The cap, lifted off his head by `cap` ([dy, rotation°]; none: on his
+ *  head as ever), with motion lines under it while it flies. */
+function liftCap(art: string, cap?: [number, number]): string {
+  if (!cap) return art;
+  const [dy, rot] = cap;
+  const lines = dy < -8 ? path(`M-9 -23v${r1(dy * 0.5)}M0 -26v${r1(dy * 0.55)}M9 -23v${r1(dy * 0.5)}`, { stroke: INK, sw: 1.3 }) : '';
+  return lines + group(art, `translate(0 ${r1(dy)}) rotate(${r1(rot)} 0 -18)`);
+}
+
+function headFront(r: { mouth: BMouth; blink: boolean; cap?: [number, number] }, id: (n: string) => string, hair?: Hair): string {
   const s: string[] = [];
   const shout = r.mouth === 'shout';
   // The jaw drops when he shouts: the lower half of the head stretches.
@@ -177,11 +188,11 @@ function headFront(r: { mouth: BMouth; blink: boolean }, id: (n: string) => stri
   // The nose: a big round red-tipped bulb.
   s.push(ellipse(0, 3, 5.4, 5, { fill: '#f0a080', stroke: INK, sw: 1.8 }));
   s.push(circle(-1.8, 1.4, 1.4, { fill: '#ffffff', opacity: 0.7 }));
-  s.push(hair ? quiffFront(hair.blown) : capFront());
+  s.push(hair ? quiffFront(hair.blown) : liftCap(capFront(), r.cap));
   return s.join('');
 }
 
-function headBack(hair?: Hair, id?: (n: string) => string): string {
+function headBack(hair?: Hair, id?: (n: string) => string, cap?: [number, number]): string {
   if (hair && id) return headBackHair(hair, id('mane'));
   const s: string[] = [];
   for (const x of [-18.4, 18.4]) s.push(ellipse(x, 2, 3.6, 5.4, { fill: SKIN, stroke: INK, sw: OUT }));
@@ -201,7 +212,7 @@ function headBack(hair?: Hair, id?: (n: string) => string): string {
   s.push(path('M-17.4 -3Q-15 2 -10 4M17.4 -3Q15 2 10 4', { stroke: STACHE_HI, sw: 0.9 }));
   s.push(ellipse(-7, -9, 5, 2.6, { fill: '#ffffff', opacity: 0.6, extra: 'transform="rotate(-22 -7 -9)"' }));
   s.push(path('M-6 18Q0 20 6 18', { stroke: SKIN_SH, sw: 1.3 }));
-  s.push(capFront().replace(/#9a6a44/g, CAP_SH));
+  s.push(liftCap(capFront().replace(/#9a6a44/g, CAP_SH), cap));
   return s.join('');
 }
 
@@ -219,7 +230,7 @@ const PROFILE: Pt[] = [
   [-13, 12],
 ];
 
-function headSide(r: { mouth: BMouth; blink: boolean }, id: (n: string) => string, hair?: Hair): string {
+function headSide(r: { mouth: BMouth; blink: boolean; cap?: [number, number] }, id: (n: string) => string, hair?: Hair): string {
   const s: string[] = [];
   const shout = r.mouth === 'shout';
   const shape = PROFILE.map(([x, y]) => [x, y + (shout && y > 4 ? 2.6 : 0)] as Pt);
@@ -261,11 +272,14 @@ function headSide(r: { mouth: BMouth; blink: boolean }, id: (n: string) => strin
   }
   // The cap from the side: a flat crown and the peak forward.
   s.push(
-    group(
-      path('M-11 -17Q-10.6 -25.6 2 -26.4Q12 -26.6 14 -20Q13.6 -16.6 12 -16Q0 -14.6 -11 -17Z', { fill: CAP, stroke: INK, sw: OUT }) +
-        path('M10.6 -16.4Q17 -16 21.6 -14Q20.4 -11.4 14 -12Q10.6 -12.6 10.6 -16.4Z', { fill: CAP_SH, stroke: INK, sw: OUT }) +
-        path('M-6 -23Q2 -25.6 9 -23', { stroke: '#9a6a44', sw: 1.1 }),
-      'rotate(-6 0 -18)'
+    liftCap(
+      group(
+        path('M-11 -17Q-10.6 -25.6 2 -26.4Q12 -26.6 14 -20Q13.6 -16.6 12 -16Q0 -14.6 -11 -17Z', { fill: CAP, stroke: INK, sw: OUT }) +
+          path('M10.6 -16.4Q17 -16 21.6 -14Q20.4 -11.4 14 -12Q10.6 -12.6 10.6 -16.4Z', { fill: CAP_SH, stroke: INK, sw: OUT }) +
+          path('M-6 -23Q2 -25.6 9 -23', { stroke: '#9a6a44', sw: 1.1 }),
+        'rotate(-6 0 -18)'
+      ),
+      r.cap
     )
   );
   return s.join('');
@@ -706,7 +720,7 @@ function drawFront(p: BPose, back: boolean, id: (n: string) => string, hair?: Ha
   if (back) upper += arms + torsoFront(p.hip, p.breath, true, id) + (hair ? guitarFront(p, true, hair.front) : '');
   else upper += (hair && !hair.front ? guitarFront(p, false, false) : '') + torsoFront(p.hip, p.breath, false, id) + (hair ? strapFront(p, sy, hair.front) + (hair.front ? guitarFront(p, false, true) : '') : '') + arms;
   const hc: Pt = [p.hip[0], sy - 16 + p.headDy];
-  upper += group(back ? headBack(hair, id) : headFront({ mouth: p.mouth, blink: p.blink }, id, hair), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
+  upper += group(back ? headBack(hair, id, p.cap) : headFront({ mouth: p.mouth, blink: p.blink, cap: p.cap }, id, hair), `translate(${P(hc)}) rotate(${r1(p.tilt)})`);
   s.push(rot(upper, p.roll, p.hip));
   return s.join('');
 }
@@ -723,7 +737,7 @@ function drawSide(p: BPose, id: (n: string) => string, hair?: Hair): string {
   if (hair) s.push(strapSide(p, sy, hair.front), hair.front ? guitarSide(p, sy, true) : '');
   s.push(arm([p.hip[0], sy], p.hands[1], -1, p.open[1], false, -1));
   const hc: Pt = [p.hip[0] + 4, sy - 15 + p.headDy];
-  s.push(group(headSide({ mouth: p.mouth, blink: p.blink }, id, hair), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
+  s.push(group(headSide({ mouth: p.mouth, blink: p.blink, cap: p.cap }, id, hair), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
   return s.join('');
 }
 
@@ -1016,3 +1030,67 @@ export const BELLOWS_HAIR_ACTOR: SvgActorAsset = {
   },
   draw: drawHair,
 };
+
+// ---- chapter 3: loud again, under his cap --------------------------------------------
+
+/*
+ * Grandma's tea gives him his voice back (market, HELLO, LONDON!!!): poses of
+ * the capped `bellows` for chapter 3 only, as room images and animations
+ * (`BELLOWS_LOUD_FRAMES`, `BELLOWS_LOUD_ANIMS`), not as poses of
+ * `BELLOWS_ACTOR`, so chapters 1 and 2 load and draw him as before. The
+ * frames are `BELLOWS_LOUD_LIFT` px taller (the drawing moved down): room
+ * over his head for the cap he blows off; anchored at his feet, he stands
+ * where he stood.
+ *
+ * - `inhale` (2): he fills his lungs — the chest swells, eyes shut, arms out;
+ * - `shout` (2): chest out, both arms up, mouth wide, the cap on;
+ * - `blast` (2): the same, and the cap blown off his head, hopping up there;
+ * - `capland` (3): standing again as the cap drops back on: down, squash, up.
+ */
+export const BELLOWS_LOUD_LIFT = 30;
+
+/** INHALE: the chest swells, the shoulders rise, eyes shut, arms out. */
+function inhalePose(view: View, f: number): BPose {
+  const { hip, legs } = standLegs(view);
+  const breath = 3.5 + f * 3;
+  const sy = hip[1] - TORSO - breath * 0.8;
+  const hands: [Pt, Pt] = view === 'side'
+    ? [[hip[0] + 12, sy + 14 - f * 3], [hip[0] + 18, sy + 10 - f * 3]]
+    : [[hip[0] - 38, sy + 8 - f * 5], [hip[0] + 38, sy + 6 - f * 5]];
+  return { hip, legs, breath, hands, open: [false, false], mouth: 'o', blink: true, tilt: view === 'side' ? -5 - f * 3 : 0, headDy: -2 - f * 2.4, roll: 0 };
+}
+
+const LOUD_POSES: Record<string, { frames: number; frameRate: number }> = {
+  inhale: { frames: 2, frameRate: 3 },
+  shout: { frames: 2, frameRate: 4 },
+  blast: { frames: 2, frameRate: 6 },
+  capland: { frames: 3, frameRate: 12 },
+};
+const BLAST_CAP: [number, number][] = [[-24, -14], [-31, 12]];
+const LAND_CAP: [number, number][] = [[-12, 7], [2, -2], [-3, 0]];
+
+function drawLoud(variant: ActorVariant, pose: string, f: number): string {
+  const id = idsFor('bellows', variant, pose, f);
+  const view: View = variant;
+  let p: BPose;
+  if (pose === 'inhale') p = inhalePose(view, f);
+  else if (pose === 'capland') p = { ...idlePose(view, 0), cap: LAND_CAP[f] };
+  else p = { ...shoutPose(view, f), cap: pose === 'blast' ? BLAST_CAP[f] : undefined };
+  const art = view === 'back' ? drawFront(mirrored(p), true, id) : view === 'side' ? drawSide(p, id) : drawFront(p, false, id);
+  return group(art, `translate(0 ${BELLOWS_LOUD_LIFT})`);
+}
+
+const LOUD_VIEWS: ActorVariant[] = ['front', 'back', 'side'];
+const loudKey = (variant: ActorVariant, pose: string, f: number) => `bellows-${variant}-${pose}-${f}`;
+
+/** The loud poses' frames (keys as an actor's: `bellows-<variant>-<pose>-<n>`). */
+export const BELLOWS_LOUD_FRAMES: SvgImageAsset[] = LOUD_VIEWS.flatMap((v) =>
+  Object.entries(LOUD_POSES).flatMap(([pose, { frames }]) =>
+    Array.from({ length: frames }, (_, f) => ({ key: loudKey(v, pose, f), width: W, height: H + BELLOWS_LOUD_LIFT, svg: drawLoud(v, pose, f) }))
+  )
+);
+
+/** …and their animations (`bellows-<pose>-<variant>`, for `ctx.animate`). */
+export const BELLOWS_LOUD_ANIMS: AnimAsset[] = LOUD_VIEWS.flatMap((v) =>
+  Object.entries(LOUD_POSES).map(([pose, { frames, frameRate }]) => ({ key: `bellows-${pose}-${v}`, frameRate, textures: Array.from({ length: frames }, (_, f) => loudKey(v, pose, f)) }))
+);
