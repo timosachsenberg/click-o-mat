@@ -55,6 +55,12 @@ export const C3_ONCE_KEYS = [
   'c3Bubbles',
   'c3TwiggMouse',
   'c3PhotoEasy',
+  // the roof's rests after the player's turns
+  'c3Stuck',
+  'c3Shy',
+  'c3Again',
+  'c3Ten',
+  'c3Rain',
   // Wanda's word gags (German false friends, spec §1.5)
   'wordHose',
   'wordBecome',

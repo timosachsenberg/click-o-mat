@@ -947,52 +947,122 @@ function splat(x: number, y: number, r: number, seed: number): string {
 /** His layer (two frames: arms down, arms up). */
 export const STUCK_BOX = B(40, 186, 154, 156);
 
-/** Mr Bellows' upper half out of the round window: the huge ginger mane
- *  fills the whole ring like a lion's, the guitar is jammed across it, his
+// The mane is drawn like the `bellows-hair` puppet's (art/cast/bellows.ts):
+// a cloud of round curl lobes, shade on its lower right, a highlight on its
+// upper left, little C-shaped curls inside, a rolled quiff over his head.
+
+/** A curly outline: round scallops (one per curl) round an ellipse, their
+ *  size varied a little (deterministic); `tilt` turns where they start. */
+function curlyCloud(cx: number, cy: number, rx: number, ry: number, n: number, seed: number, tilt = 0): string {
+  const pts: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + seed * 0.37 + tilt;
+    const h = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
+    const j = 0.93 + (h - Math.floor(h)) * 0.12;
+    pts.push([cx + Math.cos(a) * rx * j, cy + Math.sin(a) * ry * j]);
+  }
+  let d = `M${P(pts[0])}`;
+  for (let i = 0; i < n; i++) {
+    const q = pts[(i + 1) % n];
+    const p = pts[i];
+    const r = Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.6;
+    d += `A${n1(r)} ${n1(r)} 0 0 1 ${P(q)}`;
+  }
+  return d + 'Z';
+}
+
+/** Curls inside a mass of hair: C-shaped strokes in shade and light on a
+ *  golden-angle spiral over an ellipse, `size` px big, none inside `skip`. */
+function curls(cx: number, cy: number, rx: number, ry: number, n: number, size: number, skip?: (x: number, y: number) => boolean): string {
+  let sh = '';
+  let hi = '';
+  for (let i = 1; i <= n; i++) {
+    const a = i * 2.39996;
+    const r = Math.sqrt(i / n) * 0.86;
+    const x = cx + Math.cos(a) * rx * r;
+    const y = cy + Math.sin(a) * ry * r;
+    if (skip?.(x, y)) continue;
+    const z = size * (0.8 + (i % 3) * 0.22);
+    sh += `M${n1(x - z)} ${n1(y)}a${n1(z)} ${n1(z * 0.9)} 0 1 0 ${n1(z * 1.2)} ${n1(-z * 1.1)}`;
+    if (i % 2) hi += `M${n1(x - z * 0.6)} ${n1(y - z * 0.9)}q${n1(z * 0.6)} ${n1(-z * 0.6)} ${n1(z * 1.3)} 0`;
+  }
+  return path(sh, { stroke: MANE_SH, sw: size * 0.42 }) + path(hi, { stroke: MANE_HI, sw: size * 0.36 });
+}
+
+/** A mass of mane: the curly cloud `d`, shade on its lower right, a light on
+ *  its upper left, curls inside (clipped to it), the ink outline. */
+function maneMass(id: string, d: string, cx: number, cy: number, rx: number, ry: number, n: number, size: number, skip?: (x: number, y: number) => boolean): string {
+  return (
+    defs(clipDef(id, d)) +
+    path(d, { fill: MANE }) +
+    clipped(id, [
+      ellipse(cx + rx * 0.42, cy + ry * 0.46, rx * 0.78, ry * 0.74, { fill: MANE_SH, opacity: 0.5 }),
+      ellipse(cx - rx * 0.38, cy - ry * 0.48, rx * 0.46, ry * 0.32, { fill: MANE_HI, opacity: 0.8 }),
+      ellipse(cx - rx * 0.46, cy - ry * 0.56, rx * 0.2, ry * 0.12, { fill: '#ffd09a', opacity: 0.8 }),
+      curls(cx, cy, rx, ry, n, size, skip),
+    ]) +
+    path(d, { stroke: INK, sw: 2.4 })
+  );
+}
+
+/** His quiff: a big rolled wave over the top of his head (centre `c`, `k`
+ *  times the puppet's size), so no bare dome shows under the mane. */
+function quiff(c: Pt, k: number): string {
+  const at = ([x, y]: Pt): Pt => [c[0] + x * k, c[1] + y * k];
+  const pts = ([[-19, -9], [-21, -21], [-16, -33], [-5, -41], [7, -42], [17, -36], [21, -25], [19, -10], [12, -15], [3, -17], [-7, -14]] as Pt[]).map(at);
+  const d = blob(pts);
+  const w = at([4, -29]);
+  return (
+    path(d, { fill: MANE }) +
+    path(`M${P(at([-15, -25]))}Q${P(at([-8, -39]))} ${P(at([6, -39]))}`, { stroke: MANE_HI, sw: 3 }) +
+    path(`M${P(at([16, -32]))}Q${P(at([20, -21]))} ${P(at([14, -13]))}`, { stroke: MANE_SH, sw: 3 }) +
+    // The big curl of the wave and two smaller ones.
+    path(`M${n1(w[0] - 2 * k)} ${n1(w[1] + 7 * k)}C${n1(w[0] - 10 * k)} ${n1(w[1] + 3 * k)} ${n1(w[0] - 6 * k)} ${n1(w[1] - 8 * k)} ${n1(w[0] + 3 * k)} ${n1(w[1] - 6 * k)}C${n1(w[0] + 10 * k)} ${n1(w[1] - 4 * k)} ${n1(w[0] + 9 * k)} ${n1(w[1] + 5 * k)} ${n1(w[0] + 3 * k)} ${n1(w[1] + 4 * k)}`, { stroke: MANE_SH, sw: 1.8 }) +
+    path(`M${P(at([-13, -18]))}q${n1(3 * k)} ${n1(-5 * k)} ${n1(8 * k)} ${n1(-6 * k)}M${P(at([10, -19]))}q${n1(2 * k)} ${n1(-3 * k)} ${n1(6 * k)} ${n1(-2 * k)}`, { stroke: MANE_SH, sw: 1.4 }) +
+    path(d, { stroke: INK, sw: 2.2 })
+  );
+}
+
+/** Mr Bellows' upper half out of the round window: the huge ginger mane of
+ *  his new hair fills the whole ring like a lion's, a quiff high on his
+ *  head and curly locks over his ears; the guitar is jammed across it, his
  *  arms down (frame 0) or flapping up (frame 1). */
 function stuckFrame(f: number): string {
   const s: string[] = [];
   const { cx, cy } = RF.window;
-  const r = rng(61);
-  // The mane: a huge scalloped cloud of curls round the ring.
-  const mane: Pt[] = [];
-  for (let k = 0; k < 26; k++) {
-    const a = (k / 26) * Math.PI * 2;
-    const d = k % 2 ? 58 + r() * 6 : 70 + r() * 8;
-    mane.push([cx + Math.cos(a) * d, cy - 6 + Math.sin(a) * d * 0.94]);
-  }
-  const md = blob(mane);
-  s.push(path(md, { fill: MANE_SH }));
-  s.push(group(path(md, { fill: MANE }), `translate(${n1(cx * 0.08 - 2)} ${n1(cy * 0.08 - 4)}) scale(0.92)`));
-  for (let k = 0; k < 34; k++) {
-    const a = k * 2.39996;
-    const d = Math.sqrt(k / 34) * 62;
-    const x = cx + Math.cos(a) * d;
-    const y = cy - 6 + Math.sin(a) * d * 0.94;
-    if (Math.hypot(x - cx, y - cy - 6) < 30) continue;
-    const z = 3 + (k % 3);
-    s.push(path(`M${n1(x - z)} ${n1(y)}a${z} ${n1(z * 0.9)} 0 1 0 ${n1(z * 1.2)} ${n1(-z * 1.1)}`, { stroke: MANE_SH, sw: 1.8 }));
-    if (k % 2) s.push(path(`M${n1(x - z * 0.6)} ${n1(y - z)}q${n1(z * 0.6)} ${n1(-z * 0.6)} ${n1(z * 1.3)} 0`, { stroke: MANE_HI, sw: 1.4 }));
-  }
-  s.push(path(md, { stroke: INK, sw: 2.4 }));
+  const fy = cy + 2;
+  // The mane: a big cloud of round curls round the ring, bigger than the window.
+  const mx = cx + 2;
+  const my = cy - 8;
+  const cloud = curlyCloud(mx, my, 63, 60, 17, 3, 0.1);
+  const face = (x: number, y: number) => Math.hypot((x - cx) / 34, (y - fy) / 40) < 1;
+  s.push(maneMass(`rfStuckMane${f}`, cloud, mx, my, 63, 60, 46, 5.2, face));
+  // Inner rings of curls, so the mane reads as layers of hair, not a disc.
+  s.push(path(curlyCloud(mx, my + 4, 46, 44, 13, 7, 0.3), { stroke: MANE_SH, sw: 1.6, opacity: 0.8 }));
   // His shirt and apron straps, squeezed in the ring.
   s.push(inked(`M${cx - 34} ${cy + 46}Q${cx - 30} ${cy + 22} ${cx} ${cy + 20}Q${cx + 30} ${cy + 22} ${cx + 34} ${cy + 46}Z`, '#f7f4ec', 2));
   s.push(path(`M${cx - 14} ${cy + 22}V${cy + 46}M${cx + 14} ${cy + 22}V${cy + 46}`, { stroke: '#3f9a52', sw: 5 }));
   // The face: big, red-cheeked, eyes wide, mouth open, the moustache.
-  const fy = cy + 2;
   s.push(ellipse(cx, fy, 27, 29, { fill: SKIN, stroke: INK, sw: 2.2 }));
   s.push(path(`M${cx + 10} ${fy - 26}Q${cx + 30} ${fy - 6} ${cx + 18} ${fy + 22}Q${cx + 26} ${fy} ${cx + 10} ${fy - 26}Z`, { fill: SKIN_SH, opacity: 0.5 }));
   s.push(ellipse(cx - 17, fy + 6, 7, 5, { fill: '#ea4a44', opacity: 0.6 }) + ellipse(cx + 17, fy + 6, 7, 5, { fill: '#ea4a44', opacity: 0.6 }));
-  // Bushy brows up in panic; eyes wide.
-  s.push(path(`M${cx - 20} ${fy - 16}q8 -8 15 -2M${cx + 5} ${fy - 18}q8 -6 15 2`, { stroke: MANE_SH, sw: 4.4 }));
-  s.push(ellipse(cx - 10, fy - 7, 5.6, 6.4, { fill: '#ffffff', stroke: INK, sw: 1.6 }) + ellipse(cx + 10, fy - 7, 5.6, 6.4, { fill: '#ffffff', stroke: INK, sw: 1.6 }));
-  s.push(circle(cx - 9 + f, fy - 6, 2.4, { fill: INK }) + circle(cx + 11 + f, fy - 6, 2.4, { fill: INK }));
+  // Curly locks over his ears, down to his cheeks.
+  for (const sg of [-1, 1]) {
+    const lx = cx + sg * 26;
+    s.push(maneMass(`rfStuckLock${f}${sg > 0 ? 'r' : 'l'}`, curlyCloud(lx, fy - 2, 9, 19, 9, sg > 0 ? 11 : 13), lx, fy - 2, 9, 19, 5, 3.4));
+  }
+  // The quiff, high over his forehead and into the mane: no bare dome.
+  s.push(quiff([cx, fy - 9], 1.18));
+  // Bushy brows up in panic, under the quiff; eyes wide.
+  s.push(path(`M${cx - 19} ${fy - 13}q8 -7 15 -2M${cx + 4} ${fy - 15}q8 -5 15 2`, { stroke: MANE_SH, sw: 4.4 }));
+  s.push(ellipse(cx - 10, fy - 5, 5.6, 6.4, { fill: '#ffffff', stroke: INK, sw: 1.6 }) + ellipse(cx + 10, fy - 5, 5.6, 6.4, { fill: '#ffffff', stroke: INK, sw: 1.6 }));
+  s.push(circle(cx - 9 + f, fy - 4, 2.4, { fill: INK }) + circle(cx + 11 + f, fy - 4, 2.4, { fill: INK }));
   // Nose.
-  s.push(ellipse(cx, fy + 2, 6, 5, { fill: '#f0a882', stroke: INK, sw: 1.6 }));
+  s.push(ellipse(cx, fy + 3, 6, 5, { fill: '#f0a882', stroke: INK, sw: 1.6 }));
   // Mouth open in a shout, under the moustache.
   s.push(path(`M${cx - 10} ${fy + 12}Q${cx} ${fy + 14} ${cx + 10} ${fy + 12}Q${cx + 9} ${fy + 26} ${cx} ${fy + 27}Q${cx - 9} ${fy + 26} ${cx - 10} ${fy + 12}Z`, { fill: '#5a1420', stroke: INK, sw: 1.8 }));
   s.push(path(`M${cx - 5} ${fy + 24}Q${cx} ${fy + 20} ${cx + 5} ${fy + 24}`, { fill: '#e8607a' }));
-  s.push(group(moustache(true), `translate(${cx} ${fy + 2}) scale(1.5)`));
+  s.push(group(moustache(true), `translate(${cx} ${fy + 3}) scale(1.5)`));
   // The guitar, jammed sideways across the ring.
   s.push(group(guitarFlat(), `translate(${cx + 6} ${cy + 40}) rotate(-6)`));
   // Arms: down on the guitar, or up and flapping.
@@ -1078,23 +1148,52 @@ export function parapetArt(): string {
 /** The street crowd's layer (two frames: the phones sway). */
 export const CROWD_BOX = B(552, 396, 408, 54);
 
+/** Steve's silver face paint. */
+const SILVER = '#c9ced6';
+const SILVER_SH = '#8e96a4';
+const SILVER_HI = '#f4f6fa';
+
+/** Steve, the silver statue man, head and shoulders over the crowd, in Mr
+ *  Bellows' flat cap: he dances (sways and waves) while the plant sings and
+ *  stands still as a statue once it sleeps. */
+function steve(x: number, y: number, f: number, still: boolean): string {
+  const tilt = still ? 0 : f ? 9 : -9;
+  const dx = still ? 0 : f ? 2 : -2;
+  const s: string[] = [];
+  s.push(inked('M-26 22Q-25 8 -9 6h18Q25 8 26 22Z', SILVER_SH, 1.6));
+  if (!still) {
+    // The waving arm, the other way from the head.
+    const [hx, hy] = f ? [-26, -18] : [28, -16];
+    const sx = f ? -18 : 18;
+    s.push(path(`M${sx} 12L${hx} ${hy + 8}`, { stroke: INK, sw: 7.6 }) + path(`M${sx} 12L${hx} ${hy + 8}`, { stroke: SILVER_SH, sw: 4.8 }));
+    s.push(circle(hx, hy + 4, 5.4, { fill: SILVER, stroke: INK, sw: 1.4 }));
+  }
+  s.push(ellipse(0, 0, 16, 15, { fill: SILVER, stroke: INK, sw: 1.8 }));
+  s.push(ellipse(-6, -3, 6, 4, { fill: SILVER_HI, opacity: 0.85 }));
+  s.push(ellipse(-6, 0, 3.6, 4.2, { fill: '#ffffff', stroke: INK, sw: 1.1 }) + ellipse(6, 0, 3.6, 4.2, { fill: '#ffffff', stroke: INK, sw: 1.1 }));
+  s.push(circle(-5.4, 0.6, 1.9, { fill: INK }) + circle(6.6, 0.6, 1.9, { fill: INK }));
+  s.push(path(still ? 'M-5 8h10' : 'M-6 7q6 5 12 0', { stroke: INK, sw: 1.5 }));
+  // The flat cap.
+  s.push(inked('M-17 -4Q-15 -21 2 -21Q16 -20 18 -9Q28 -7 23 -3Z', '#7a5232', 1.6));
+  s.push(path('M-6 -16q8 -3 16 0', { stroke: '#a8805a', sw: 1.6 }));
+  return group(s.join(''), `translate(${n1(x + dx)} ${n1(y)}) rotate(${tilt})`);
+}
+
 /** The tops of heads and the phones held up to film, over the parapet;
- *  Steve's silver head with Mr Bellows' flat cap among them. */
-function crowdFrame(f: number): string {
+ *  Steve's silver head with Mr Bellows' flat cap among them (`still`: the
+ *  plant asleep, Steve a statue again). */
+function crowdFrame(f: number, still = false): string {
   const s: string[] = [];
   const hair = ['#3a2a1a', '#f0c060', '#7a4a24', '#1e1424', '#c85a2a', '#9a9aa4', '#5a3a2a', '#e8d8a0'];
   const r = rng(71);
   const heads: Pt[] = [];
   for (let x = 566; x < 960; x += 30 + r() * 10) heads.push([x, 446 + r() * 4]);
+  let steveAt: Pt | null = null;
   heads.forEach(([x, y], i) => {
     const bob = f && i % 2 ? -2 : 0;
     const hy = y + bob;
     if (i === 10) {
-      // Steve: silver face paint, the flat cap.
-      s.push(ellipse(x, hy, 15, 13, { fill: '#c8d0dc', stroke: INK, sw: 1.8 }));
-      s.push(path(`M${x - 8} ${hy - 4}q3 -3 6 0M${x + 2} ${hy - 4}q3 -3 6 0`, { stroke: INK, sw: 1.4 }));
-      s.push(inked(`M${x - 16} ${hy - 6}Q${x - 14} ${hy - 20} ${x + 2} ${hy - 20}Q${x + 16} ${hy - 18} ${x + 18} ${hy - 8}Q${x + 26} ${hy - 6} ${x + 22} ${hy - 4}Z`, '#7a5232', 1.6));
-      s.push(path(`M${x - 6} ${hy - 16}q8 -3 16 0`, { stroke: '#a8805a', sw: 1.6 }));
+      steveAt = [x, y - 12];
       return;
     }
     s.push(ellipse(x, hy, 14, 12, { fill: SKIN, stroke: INK, sw: 1.6 }));
@@ -1110,10 +1209,14 @@ function crowdFrame(f: number): string {
     s.push(path(`M${px - 2} ${y - 4}L${px + sway * 0.4} ${py + 10}`, { stroke: INK, sw: 6 }) + path(`M${px - 2} ${y - 4}L${px + sway * 0.4} ${py + 10}`, { stroke: SKIN, sw: 3.6 }));
     s.push(group(inked('M-6 -10h12v20h-12z', '#2a2a34', 1.4) + rect(-4.4, -8.4, 8.8, 15, { fill: i % 4 ? '#9ad8ff' : '#ffe680' }) + circle(-1, -2, 2, { fill: '#ffffff', opacity: 0.7 }), `translate(${n1(px + sway * 0.5)} ${py}) rotate(${sway})`));
   }
+  const at = steveAt as Pt | null;
+  if (at) s.push(steve(at[0], at[1], f, still));
   return cut(CROWD_BOX.x, CROWD_BOX.y, s.join(''));
 }
 
 export const CROWD_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `roof-crowd-${f}`, width: CROWD_BOX.w, height: CROWD_BOX.h, svg: crowdFrame(f) }));
+/** The crowd once the plant sleeps: Steve stands still. */
+export const CROWDSTILL_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `roof-crowd-still-${f}`, width: CROWD_BOX.w, height: CROWD_BOX.h, svg: crowdFrame(f, true) }));
 
 /** Fine blue cartoon rain over everything (three frames), with splashes on
  *  the terrace. */
@@ -1263,28 +1366,94 @@ export const MANE_FACE: Pt = [56, 60];
 /** Mr Bellows' mane puffing up (the big drop, §6.20): a ring of curls with
  *  a hole for his face, laid over his own mane and scaled up and back. */
 export function manePuffArt(): string {
-  const r = rng(63);
-  const pts: Pt[] = [];
-  for (let k = 0; k < 24; k++) {
-    const a = (k / 24) * Math.PI * 2;
-    const d = k % 2 ? 44 + r() * 4 : 51 + r() * 4;
-    pts.push([56 + Math.cos(a) * d, 54 + Math.sin(a) * d * 0.96]);
-  }
   const [fx, fy] = MANE_FACE;
-  const hole = `M${fx - 24} ${fy}a24 28 0 1 0 48 0a24 28 0 1 0 -48 0z`;
-  const ring = blob(pts) + hole;
-  const s: string[] = [path(ring, { fill: MANE_SH, extra: 'fill-rule="evenodd"' })];
-  s.push(group(path(ring, { fill: MANE, extra: 'fill-rule="evenodd"' }), 'translate(4.5 3) scale(0.92)'));
-  for (let k = 0; k < 26; k++) {
-    const a = k * 2.39996;
-    const dd = 32 + (k % 3) * 5;
-    const x = 56 + Math.cos(a) * dd;
-    const y = 54 + Math.sin(a) * dd * 0.96;
-    if (Math.hypot((x - fx) / 26, (y - fy) / 30) < 1.1) continue;
-    s.push(path(`M${n1(x - 3)} ${n1(y)}a3 2.7 0 1 0 3.6 -3.3`, { stroke: MANE_SH, sw: 1.6 }));
-    if (k % 4 === 0) s.push(path(`M${n1(x - 2)} ${n1(y - 4)}a2.4 2 0 0 1 3.4 -1`, { stroke: MANE_HI, sw: 1.4 }));
+  const cloud = curlyCloud(56, 54, 49, 48, 16, 5, 0.2);
+  const hole = `M${fx - 23} ${fy}a23 27 0 1 0 46 0a23 27 0 1 0 -46 0z`;
+  const ring = cloud + hole;
+  const face = (x: number, y: number) => Math.hypot((x - fx) / 30, (y - fy) / 34) < 1;
+  return (
+    defs(`<clipPath id="rfPuffRing"><path d="${ring}" clip-rule="evenodd"/></clipPath>`) +
+    path(ring, { fill: MANE, extra: 'fill-rule="evenodd"' }) +
+    clipped('rfPuffRing', [
+      ellipse(56 + 20, 54 + 22, 38, 36, { fill: MANE_SH, opacity: 0.5 }),
+      ellipse(56 - 19, 54 - 23, 22, 15, { fill: MANE_HI, opacity: 0.5 }),
+      curls(56, 54, 49, 48, 30, 3.6, face),
+    ]) +
+    path(ring, { stroke: INK, sw: 2.2, extra: 'fill-rule="evenodd"' })
+  );
+}
+
+/** Mr Bellows' mane blown flat by the TOOT (§6.23): swept back away from
+ *  the drum on his right, streaming out to the left in long locks, with a
+ *  hole for his face (at FLAT_FACE) and wind lines on the drum's side. */
+export const FLAT_BOX = B(0, 0, 206, 118);
+export const FLAT_FACE: Pt = [130, 66];
+export function maneFlatArt(): string {
+  const [fx, fy] = FLAT_FACE;
+  const s: string[] = [];
+  // Locks streaming left out of the mass (their roots hidden under it).
+  const locks: [number, number, number, number][] = [
+    [-38, 58, 18, -8],
+    [-22, 74, 20, -2],
+    [-5, 66, 20, 5],
+    [12, 54, 18, 10],
+    [26, 36, 14, 12],
+  ];
+  const x0 = fx - 46;
+  const lockPaths = locks.map(([dy, len, w, bend]) => {
+    const y0 = fy + dy;
+    const tx = x0 - len;
+    const ty = y0 + bend;
+    return {
+      d: `M${x0} ${y0 - w / 2}Q${n1(x0 - len * 0.5)} ${n1(y0 - w / 2 - 7 + bend * 0.3)} ${tx} ${ty}Q${n1(x0 - len * 0.45)} ${n1(y0 + w / 2 - 1 + bend * 0.6)} ${x0} ${y0 + w / 2}Z`,
+      lines:
+        path(`M${x0 - 4} ${y0 - 1}Q${n1(x0 - len * 0.5)} ${n1(y0 - 4 + bend * 0.4)} ${n1(tx + 8)} ${n1(ty - 1)}`, { stroke: MANE_SH, sw: 1.5 }) +
+        path(`M${x0 - 6} ${y0 - w / 2 + 3}Q${n1(x0 - len * 0.4)} ${n1(y0 - w / 2 - 2)} ${n1(x0 - len * 0.7)} ${n1(y0 - w / 2 + 1 + bend * 0.5)}`, { stroke: MANE_HI, sw: 1.6 }),
+    };
+  });
+  // The swept mass round his head: round and sleek on the drum's side.
+  const mass = blob([
+    [fx + 54, fy + 4],
+    [fx + 48, fy - 30],
+    [fx + 24, fy - 50],
+    [fx - 8, fy - 54],
+    [fx - 36, fy - 48],
+    [fx - 56, fy - 34],
+    [fx - 62, fy - 10],
+    [fx - 58, fy + 14],
+    [fx - 42, fy + 30],
+    [fx - 16, fy + 38],
+    [fx + 16, fy + 38],
+    [fx + 40, fy + 28],
+  ]);
+  const hole = `M${fx - 24} ${fy + 3}a24 30 0 1 0 48 0a24 30 0 1 0 -48 0z`;
+  const shape = mass + hole;
+  // One outline round mass and locks together: all the ink first, twice as
+  // wide, then all the fills over it, so only its outer half stays.
+  s.push(path(shape, { stroke: INK, sw: 4.4, extra: 'fill-rule="evenodd"' }));
+  for (const l of lockPaths) s.push(path(l.d, { stroke: INK, sw: 4 }));
+  for (const l of lockPaths) s.push(path(l.d, { fill: MANE }) + l.lines);
+  s.push(defs(`<clipPath id="rfFlatMane"><path d="${shape}" clip-rule="evenodd"/></clipPath>`));
+  s.push(path(shape, { fill: MANE, extra: 'fill-rule="evenodd"' }));
+  // Shade underneath, a long light along the top, and the hair's lines
+  // all streaming the same way.
+  const lines: string[] = [];
+  for (let k = 0; k < 8; k++) {
+    const y = fy - 46 + k * 11;
+    const xr = fx + 44 - Math.abs(k - 3) * 5;
+    lines.push(`M${xr} ${y}Q${fx - 10} ${y - 7 + k} ${fx - 72} ${y + 2 + k}`);
   }
-  s.push(path(ring, { fill: 'none', stroke: INK, sw: 2.2 }));
+  s.push(
+    clipped('rfFlatMane', [
+      ellipse(fx - 20, fy + 30, 84, 20, { fill: MANE_SH, opacity: 0.5 }),
+      path(lines.join(''), { stroke: MANE_SH, sw: 1.6 }),
+      path(`M${fx + 38} ${fy - 30}Q${fx} ${fy - 54} ${fx - 64} ${fy - 38}`, { stroke: MANE_HI, sw: 8, opacity: 0.85 }),
+      path(`M${fx + 24} ${fy - 42}Q${fx - 10} ${fy - 52} ${fx - 50} ${fy - 44}`, { stroke: '#ffd09a', sw: 3, opacity: 0.8 }),
+    ])
+  );
+  // Wind lines on the drum's side.
+  const wind = `M${fx + 60} ${fy - 32}h18M${fx + 64} ${fy - 12}h16M${fx + 60} ${fy + 10}h18`;
+  s.push(path(wind, { stroke: '#ffffff', sw: 3.4 }) + path(wind, { stroke: INK, sw: 1.2, opacity: 0.5 }));
   return s.join('');
 }
 

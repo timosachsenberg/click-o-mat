@@ -12,6 +12,9 @@ import {
   CROWD_BOX,
   CROWD_FRAMES,
   CUCKOO_BOX,
+  CROWDSTILL_FRAMES,
+  FLAT_BOX,
+  FLAT_FACE,
   DRUM_BOX,
   FOAM_BOX,
   H,
@@ -50,6 +53,7 @@ import {
   grainArt,
   lightArt,
   manePuffArt,
+  maneFlatArt,
   mumHeadArt,
   notesArt,
   parapetArt,
@@ -74,7 +78,7 @@ import {
   zzzArt,
   type Box,
 } from '../art/roof';
-import { AWAY, call, dropTurn, easy, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
+import { AWAY, call, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
 import { C3_EASY, c3Hooks, c3Items, peanutSay } from '../c3';
 import { C3_ROOF, IEND, I3R, devScene } from '../dev';
 import { t } from '../lang';
@@ -134,16 +138,18 @@ const STAND = {
   twigg: P(410, 432),
   drum: P(560, 404),
   grandma: P(566, 424),
-  skyline: P(440, 390),
+  skyline: P(388, 388), // between Dad and Mrs Twigg, not in front of her
   skyline2: P(780, 410),
   skylight: P(780, 410),
-  chimney: P(300, 390),
+  chimney: P(272, 386), // beside Dad, not behind him
   plant: P(560, 390),
-  street: P(700, 430),
-  /** Out of Mr Bellows' way once he has landed in the pots. */
-  aside: P(270, 432),
-  /** Back from the drum, so its hole (and Peanut in it) stays in view. */
-  drumBack: P(512, 438),
+  street: P(770, 432), // beside Wanda, not in front of her
+  /** Out of Mr Bellows' way once he has landed in the pots (and clear of
+   *  Grandma's tomato pots before it). */
+  aside: P(278, 432),
+  /** Beside the drum, a step behind it: the drum, its hole (and Peanut in
+   *  it) stay in view, for the TOOT and the picture after it. */
+  toot: P(578, 376),
 };
 /** The voices (spec §2.2): the window, the flower, the skylight, the street. */
 const VOICE: Record<string, Vec2> = {
@@ -167,7 +173,9 @@ const PEANUT_DRUM = P(524, 360);
 const arrived = (s: GameState) => flag(s, 'c3RoofArrived');
 const out = (s: GameState) => flag(s, 'c3BellowsOut');
 const asleep = (s: GameState) => flag(s, 'c3PlantAsleep');
-const done = (s: GameState) => flag(s, 'chapter3Done');
+/** The chapter's end picture: the rain has come (the rest after the turn
+ *  `c3Rain` marks it; `chapter3Done` itself is set as the call begins). */
+const done = (s: GameState) => flag(s, 'chapter3Done') && flag(s, 'once:c3Rain');
 /** Step 16 is open: the ACHOO is over and the plant still sings. */
 const endNeeded = (ctx: ScriptContext) => !!ctx.flag('c3HighNoteFailed') && !ctx.flag('c3PlantAsleep');
 /** The verse the song is at (right words so far, 0–4). */
@@ -175,6 +183,35 @@ const verseOf = (s: GameState): number => Number(s.getFlag('c3Verse') ?? 0) || 0
 
 /** Nobody is busy: no scene, no dialog, no menu (for the ambients). */
 const idle = (ctx: ScriptContext): boolean => !ctx.busy && !engine.dialogMode && !engine.menuOpen;
+
+/**
+ * The player's turns (spec §6.0). Five scenes would run over 45 s in one
+ * piece at the default text speed (a line stays up 1.225 × the spec's
+ * §6.27 time there), so each is split by a turn of its own, and the rest is
+ * a scene of its own, marked played by the once key of the same name (in
+ * `C3_ONCE_KEYS`): `stuck` (§6.17's stuck-hair gag), `shy` (§6.19's stage
+ * fright), `again` (§6.22: the plant sings on), `ten` (§6.24: ten out of
+ * ten, MORE) and `rain` (§6.25: the rain, TO BE CONTINUED…). A click that
+ * plays the next step itself (the soap in `stuck`, the can in `shy`, Peanut
+ * in `again`) closes the turn and marks its rest played.
+ */
+const TURN = {
+  stuck: 'c3Stuck',
+  out: 'c3RoofOut',
+  shy: 'c3Shy',
+  high: 'c3HighNote',
+  again: 'c3Again',
+  tag: 'c3Tag',
+  ten: 'c3Ten',
+  phone: 'c3Phone',
+  rain: 'c3Rain',
+} as const;
+
+/** The rest of a split scene will never play now: its turn closes and its once key is set. */
+function restDone(ctx: ScriptContext, key: string): void {
+  closeTurn(ctx, key);
+  ctx.setFlag(`once:${key}`, true);
+}
 
 // ---- lines used in more than one place --------------------------------------------------
 
@@ -304,6 +341,30 @@ function everybodyFaces(ctx: ScriptContext, f: Facing): void {
   for (const id of ['player', 'dad', 'twigg', 'grandma', 'wanda']) {
     if (ctx.actor(id).x > 0) ctx.face(id, f);
   }
+}
+
+/** §6.19 row 10: everybody turns to Mr Bellows and points — Kit's arm
+ *  shoots up, Dad flings his arms out (his `sing` frames) — for a beat. */
+async function pointAtBellows(ctx: ScriptContext): Promise<void> {
+  everybodyFaces(ctx, 'left');
+  ctx.face('bellows', 'right');
+  const dadSet = ctx.actor('dad').def.textureSet;
+  const jobs: Array<Promise<void>> = [ctx.animate('player', 'reach', 700), ctx.wait(700)];
+  if (ctx.scene.anims.exists(`${dadSet}-sing-side`)) jobs.push(ctx.animate('dad', 'sing', 700));
+  await Promise.all(jobs);
+}
+
+/** An actor jolts up in shock (a 12 px jump) while `line` plays. */
+async function jolt(ctx: ScriptContext, id: string, line: () => Promise<void>): Promise<void> {
+  const s = ctx.actor(id).sprite;
+  const y = s.y;
+  const up = async () => {
+    if (ctx.skipping) return;
+    await ctx.tween(s, { y: y - 12, ease: 'Quad.easeOut' }, 130);
+    await ctx.tween(s, { y, ease: 'Bounce.easeOut' }, 260);
+  };
+  await Promise.all([line(), up()]);
+  if (s.active) s.y = y;
 }
 
 /** The band faces the front again. */
@@ -444,19 +505,37 @@ async function manePuff(ctx: ScriptContext, hold: () => Promise<void>): Promise<
   await ctx.tween(m, { scale: at.s * 1.2, y: at.y - 6 * at.s, ease: 'Back.easeOut' }, 280);
   await hold();
   await ctx.tween(m, { scale: at.s * 0.85, y: at.y, ease: 'Quad.easeIn' }, 260);
-  await ctx.tween(m, { alpha: 0 }, 200);
-  m.setScale(1);
+  // It fades while the scene goes on.
+  void ctx.tween(m, { alpha: 0 }, 200).then(() => m.setScale(1));
 }
 
-/** Music notes float up from the flower (ambient, and the count-in). */
-async function notesUp(ctx: ScriptContext, id: string, skippable: boolean): Promise<void> {
+/** The TOOT blows his mane flat (§6.23 row 6): a swept-back mane laid over
+ *  his head, streaming away from the drum, while the blast lasts. */
+function maneFlat(ctx: ScriptContext): Obj {
+  const m = layer(ctx, 'maneflat');
+  const a = ctx.actor('bellows');
+  const k = a.sprite.scaleY / BELLOWS_SCALE;
+  // His face: 110 px over his feet at his spot (as the mane puff's ring).
+  m.setOrigin(FLAT_FACE[0] / FLAT_BOX.w, FLAT_FACE[1] / FLAT_BOX.h)
+    .setPosition(a.x - 2, a.y - 110 * k)
+    .setScale(k * 0.9, k)
+    .setAlpha(1);
+  void ctx.tween(m, { scaleX: k * 1.08, ease: 'Sine.easeInOut', yoyo: true, repeat: 3 }, 140);
+  return m;
+}
+
+/** Music notes float up from the flower: `notes` and `notes2` (right and
+ *  left) are the ambient's, `notes3` (over the middle) the scenes' own, so
+ *  two tweens never drive one layer at once. */
+async function notesUp(ctx: ScriptContext, id: 'notes' | 'notes2' | 'notes3', skippable: boolean): Promise<void> {
   const n = layer(ctx, id);
-  const left = id === 'notes2';
-  const x = RF.head[0] + (left ? -70 : 34);
-  const y = RF.head[1] + 10;
+  const dx = { notes: 34, notes2: -70, notes3: -18 }[id];
+  const drift = { notes: 30, notes2: -30, notes3: 10 }[id];
+  const x = RF.head[0] + dx;
+  const y = RF.head[1] + (id === 'notes3' ? -60 : 10);
   n.setOrigin(0.5).setPosition(x, y).setAlpha(0).setScale(0.8);
   await ctx.tween(n, { alpha: 1, y: y - 20, scale: 1 }, 400, { skippable });
-  await ctx.tween(n, { alpha: 0, y: y - 80, x: x + (left ? -30 : 30) }, 1300, { skippable });
+  await ctx.tween(n, { alpha: 0, y: y - 80, x: x + drift }, 1300, { skippable });
 }
 
 /** "Z z z" rises from the sleeping flower (ambient). */
@@ -497,15 +576,25 @@ async function roofArrival(ctx: ScriptContext): Promise<void> {
   } finally {
     arriving = false;
   }
-  // Kit hops down from the crate under the window.
+  // Kit hops down from the crate under the window, and steps out of
+  // Grandma's tomato pots while the plant sings.
   await hop(ctx, 'player', CRATE_TOP, WINDOW_SPOT, 500, 26, 'right');
-  ctx.face('player', 'right');
-  await ctx.say('sprout', LA_LA);
+  await Promise.all([ctx.walkTo('player', STAND.aside.x, STAND.aside.y), ctx.say('sprout', LA_LA)]);
+  ctx.face('player', 'left');
   // The cuckoo shouts from the attic behind him — out of his mane.
   await cuckooSays(ctx, RF.window.cx + 4, STUCK_BOX.y + 22, [
     ['cuckoo', t("CUCKOO! Twelve o'clock! You're ALL late!", 'KUCKUCK! Zwölf Uhr! Ihr seid ALLE spät dran!')],
   ]);
   await ctx.say('twiggvoice', t('I am NEVER late!', 'Ich komme NIE zu spät!'));
+  resetStaging(ctx);
+  giveTurn(ctx, TURN.stuck);
+}
+
+/** §6.17 rows 8–12, after the turn `c3Stuck`: Mr Bellows is stuck in the
+ *  window, and it's his hair. Gone if the player has freed him already. */
+async function stuckHair(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('c3BellowsOut') || !(await ctx.once(TURN.stuck))) return;
+  ctx.face('player', 'left');
   await stuckSay(ctx, t("HELP! I'm STUCK!", 'HILFE! Ich stecke FEST!'));
   await ctx.say('twiggvoice', t("Rule number eight: DON'T get stuck in windows!", 'Regel Nummer acht: NICHT in Fenstern stecken bleiben!'));
   await stuckSay(ctx, t("It's my HAIR! It's too BIG!", 'Das sind meine HAARE! Die sind zu GROSS!'));
@@ -540,8 +629,9 @@ async function flyOut(ctx: ScriptContext): Promise<void> {
 }
 
 /** Mrs Twigg bursts out of the window with the drum held up over her head
- *  and jogs to her flower pot; the drum drops into place beside it. */
-async function twiggOut(ctx: ScriptContext): Promise<void> {
+ *  and jogs to her flower pot; `during` plays while she jogs (the street
+ *  shouts her own rule at her); the drum drops into place beside it. */
+async function twiggOut(ctx: ScriptContext, during: () => Promise<void>): Promise<void> {
   const tw = ctx.actor('twigg');
   const drum = layer(ctx, 'drum');
   drum.setDepth(Layer.FRONT - 1).setAlpha(1);
@@ -552,8 +642,9 @@ async function twiggOut(ctx: ScriptContext): Promise<void> {
   };
   ctx.scene.events.on('update', carry);
   try {
+    const shout = ctx.wait(200).then(during);
     await hop(ctx, 'twigg', CRATE_TOP, P(186, 384), 420, 40, 'right');
-    await ctx.walkTo('twigg', SPOT.twigg.x, SPOT.twigg.y);
+    await Promise.all([ctx.walkTo('twigg', SPOT.twigg.x, SPOT.twigg.y), shout]);
   } finally {
     ctx.scene.events.off('update', carry);
   }
@@ -588,40 +679,40 @@ async function grandmaOut(ctx: ScriptContext): Promise<void> {
 async function splooop(ctx: ScriptContext, viaPeanut: boolean): Promise<void> {
   ctx.setFlag('c3BellowsOut');
   c3Items(ctx); // the soap goes in both variants: it has no other use
+  restDone(ctx, TURN.stuck); // freed in the arrival's turn: no stuck-hair gag any more
   ctx.face('player', 'left');
   if (viaPeanut) {
     await ctx.playerSay(t('Peanut! Tickle him!', 'Peanut! Kitzle ihn!'));
     ctx.face('player', 'down');
     ctx.place('peanutonkit', ctx.player.x, ctx.player.y + 1, 'down');
-    await ctx.animate('peanutonkit', 'sniff', 1000);
-    ctx.place('peanutonkit', AWAY.x, AWAY.y);
-    ctx.face('player', 'left');
-    await stuckSay(ctx, t('HA HA HA! NOT MY NOSE!', 'HA HA HA! NICHT MEINE NASE!'));
+    // He laughs as soon as the trunk gets him.
+    const sniff = ctx.animate('peanutonkit', 'sniff', 1000).then(() => {
+      ctx.place('peanutonkit', AWAY.x, AWAY.y);
+      ctx.face('player', 'left');
+    });
+    await Promise.all([sniff, ctx.wait(400).then(() => stuckSay(ctx, t('HA HA HA! NOT MY NOSE!', 'HA HA HA! NICHT MEINE NASE!')))]);
   } else {
-    await ctx.playerSay(t("Dad's soap! Sorry, Mr Bellows!", 'Papas Seife! Entschuldigung, Herr Bellows!'));
-    // Rub-rub: soap bubbles round the window.
-    void ctx.animate('player', 'reach', 800);
-    await fadeIn(ctx, 'soapfoam', 700);
+    // Rub-rub while she says it: soap bubbles round the window.
+    const rub = ctx.wait(500).then(() => Promise.all([ctx.animate('player', 'reach', 800), fadeIn(ctx, 'soapfoam', 700)]));
+    await Promise.all([rub, ctx.playerSay(t("Dad's soap! Sorry, Mr Bellows!", 'Papas Seife! Entschuldigung, Herr Bellows!'))]);
     await dadSay(ctx, t('My lemon soap!', 'Meine Zitronenseife!'));
   }
   // SPLOOOP! (the flight is inside the line)
   await Promise.all([ctx.say('bellowsvoice', t('SPLOOOP!', 'FLUTSCH!')), flyOut(ctx)]);
   ctx.place('bellows', SPOT.bellows.x, SPOT.bellows.y, 'down');
-  // Kit steps out of his way.
-  await ctx.walkTo('player', STAND.aside.x, STAND.aside.y);
-  ctx.face('player', 'left');
-  await ctx.say('bellows', t("I'M OUT! … AND I SMELL OF LEMONS!", 'ICH BIN DRAUSSEN! … UND ICH RIECHE NACH ZITRONE!'));
-  await twiggOut(ctx);
+  // Kit steps out of his way while he shouts.
+  const aside = ctx.walkTo('player', STAND.aside.x, STAND.aside.y).then(() => ctx.face('player', 'left'));
+  await Promise.all([aside, ctx.say('bellows', t("I'M OUT! … AND I SMELL OF LEMONS!", 'ICH BIN DRAUSSEN! … UND ICH RIECHE NACH ZITRONE!'))]);
+  // Mrs Twigg jogs out, and the street shouts her own rule at her.
   ctx.face('player', 'right');
+  await twiggOut(ctx, () => ctx.say('classvoice', DONT_RUN));
   await twiggSay(ctx, t("Sorry, I'm late!", 'Entschuldigung, dass ich zu spät komme!'));
-  await ctx.playerSay(t("That's OK.", 'Schon in Ordnung.'));
-  await ctx.say('classvoice', DONT_RUN);
-  await Promise.all([grandmaOut(ctx), ctx.wait(250).then(() => ctx.say('grandma', t('Wheee!', 'Juhuuu!')))]);
+  await Promise.all([grandmaOut(ctx), ctx.wait(100).then(() => ctx.say('grandma', t('Wheee!', 'Juhuuu!')))]);
   await ctx.say('grandma', t('What a BIG plant! Can I water it, dear?', 'Was für eine GROSSE Pflanze! Darf ich sie gießen, Schätzchen?'));
   await ctx.say('everybody', t('NO, GRANDMA!', 'NEIN, OMA!'));
   placeCast(ctx);
   resetStaging(ctx);
-  giveTurn(ctx, 'c3RoofOut');
+  giveTurn(ctx, TURN.out);
 }
 
 // ---- §6.19 too loud, QUIET PLEASE, stage fright -----------------------------------------
@@ -631,7 +722,7 @@ async function stageFright(ctx: ScriptContext): Promise<void> {
   void ctx.repaint(); // Mrs Twigg drums from now on
   await twiggSay(ctx, t('Places, everybody! One, two, three, four!', 'Auf die Plätze, alle! Eins, zwei, drei, vier!'));
   ctx.playMusic('vikings');
-  await Promise.all([boom(ctx), notesUp(ctx, 'notes', true)]);
+  await Promise.all([boom(ctx), notesUp(ctx, 'notes3', true)]);
   await ctx.say('sprout', t('LA LA LAAAA! LA LA LAAAA!', 'LA LA LAAAA! LA LA LAAAA!'));
   await ctx.playerSay(t('Stop! The plant is too LOUD!', 'Stopp! Die Pflanze ist zu LAUT!'));
   // Mr Bellows breathes in…
@@ -651,14 +742,20 @@ async function stageFright(ctx: ScriptContext): Promise<void> {
   await skylightUp(ctx, false);
   await ctx.say('mumvoice', t('WHO is shouting?!', 'WER schreit hier so?!'));
   // Everybody points at Mr Bellows.
-  everybodyFaces(ctx, 'left');
-  ctx.face('bellows', 'right');
-  await ctx.wait(500);
+  await pointAtBellows(ctx);
   await ctx.say('bellows', t('(quietly) Sorry.', '(leise) Entschuldigung.'));
   await skylightDown(ctx);
   plantMouth(ctx, false);
   bandFront(ctx);
   ctx.face('player', 'right');
+  resetStaging(ctx);
+  giveTurn(ctx, TURN.shy);
+}
+
+/** §6.19 rows 13–15, after the turn `c3Shy`: Dad's stage fright. Gone if
+ *  the player has watered him already. */
+async function shyRest(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('c3DadWatered') || !(await ctx.once(TURN.shy))) return;
   await twiggSay(ctx, SING_PLEASE);
   await dadSay(ctx, t("I… I can't. Everybody is looking at me!", 'Ich … ich kann nicht. Alle schauen mich an!'));
   await dadSay(ctx, t('I only sing in the SHOWER!', 'Ich singe nur unter der DUSCHE!'));
@@ -680,7 +777,7 @@ async function shower(ctx: ScriptContext): Promise<void> {
   const arc = layer(ctx, 'waterarc');
   arc.setPosition(Math.round(rx - 301), Math.round(ry - 200));
   await ctx.tween(arc, { alpha: 1 }, 200);
-  await ctx.wait(450);
+  await ctx.wait(300);
   // One big drop flies on past Dad…
   const drop = layer(ctx, 'bigdrop');
   const mn = maneAt(ctx);
@@ -700,17 +797,20 @@ async function shower(ctx: ScriptContext): Promise<void> {
 async function atLast(ctx: ScriptContext, viaDad: boolean): Promise<void> {
   ctx.setFlag('c3DadWatered');
   c3Items(ctx); // the can goes to Grandma
+  restDone(ctx, TURN.shy); // watered in the stage fright's turn: he is no longer shy
   wrongPicks = 0;
   ctx.face('bellows', 'down'); // the splash lands on his mane from the front
   // He shakes on until the water hits him (his stance ends with the flag).
   if (ctx.scene.anims.exists(`${ctx.actor('dad').def.textureSet}-shy-front`)) await ctx.animate('dad', 'shy');
+  // Kit takes the can to Grandma; the asking is on the way.
+  const toGrandma = ctx.walkTo('player', STAND.grandma.x, STAND.grandma.y).then(() => ctx.face('player', 'right'));
   if (viaDad) {
+    // Grandma asks herself, so Kit only hands her the can.
     ctx.face('grandma', 'left');
-    await ctx.say('grandma', t('Ooh! Can I? Can I water him, dear?', 'Oh! Darf ich? Darf ich ihn gießen, Schätzchen?'));
+    await Promise.all([toGrandma, ctx.say('grandma', t('Ooh! Can I? Can I water him, dear?', 'Oh! Darf ich? Darf ich ihn gießen, Schätzchen?'))]);
+  } else {
+    await Promise.all([toGrandma, ctx.playerSay(t('Grandma, can you water Dad, please?', 'Oma, kannst du bitte Papa gießen?'))]);
   }
-  await ctx.walkTo('player', STAND.grandma.x, STAND.grandma.y);
-  ctx.face('player', 'right');
-  await ctx.playerSay(t('Grandma, can you water Dad, please?', 'Oma, kannst du bitte Papa gießen?'));
   ctx.face('grandma', 'left');
   await ctx.say('grandma', t('At LAST!', 'ENDLICH!'));
   ctx.face('player', 'left');
@@ -879,7 +979,7 @@ async function rightWord(ctx: ScriptContext, v: number): Promise<void> {
   const vs = VERSES[v - 1];
   await dadSay(ctx, vs.right, true);
   ctx.sfx('win');
-  await Promise.all([boom(ctx), notesUp(ctx, 'notes', true)]);
+  await Promise.all([boom(ctx), notesUp(ctx, 'notes3', true)]);
   await vs.after(ctx);
   if (v < 4) {
     await verseLines(ctx, v + 1);
@@ -887,7 +987,7 @@ async function rightWord(ctx: ScriptContext, v: number): Promise<void> {
   }
   // A beat: everybody holds their breath.
   await ctx.wait(1000);
-  giveTurn(ctx, 'c3HighNote');
+  giveTurn(ctx, TURN.high);
 }
 
 async function wrongWord(ctx: ScriptContext, v: number, pick: string): Promise<void> {
@@ -898,7 +998,8 @@ async function wrongWord(ctx: ScriptContext, v: number, pick: string): Promise<v
   await w.react(ctx);
   const [score, answer] = SCORES[Math.min(wrongPicks, 3) - 1];
   await twiggSay(ctx, score);
-  await dadSay(ctx, answer);
+  // THREE?! — he jumps.
+  await jolt(ctx, 'dad', () => dadSay(ctx, answer));
   if (roundWrong === 1) {
     await ctx.say('wanda', t('Listen to the end of the line!', 'Hör auf das Ende der Zeile!'));
     if (ctx.easyMode) await ctx.say('wanda', VERSES[v - 1].rhyme);
@@ -967,8 +1068,16 @@ async function achoo(ctx: ScriptContext): Promise<void> {
   await ctx.animate('dad', null);
   await ctx.playerSay(t('Bless you!', 'Gesundheit!'));
   await dadSay(ctx, t('My voice! All that water!', 'Meine Stimme! Das ganze Wasser!'));
+  resetStaging(ctx);
+  giveTurn(ctx, TURN.again);
+}
+
+/** §6.22 rows 7–9, after the turn `c3Again`: no end, so the plant starts
+ *  again. Gone if the player has played the TOOT already. */
+async function againRest(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('c3PlantAsleep') || !(await ctx.once(TURN.again))) return;
   plantMouth(ctx, false);
-  void notesUp(ctx, 'notes2', true);
+  void notesUp(ctx, 'notes3', true);
   await ctx.say('sprout', VIKINGS);
   await ctx.say('wanda', t('Oh no! It starts AGAIN!', 'Oh nein! Sie fängt WIEDER an!'));
   await twiggSay(ctx, t('No end, no sleep. We need an END! A LOUD one!', 'Kein Ende, kein Schlaf. Wir brauchen ein ENDE! Ein LAUTES!'));
@@ -1001,36 +1110,56 @@ async function foldPlant(ctx: ScriptContext): Promise<void> {
   sleep.setAlpha(1);
 }
 
+/** Peanut hops out of the drum and climbs back onto Kit. */
+async function peanutBack(ctx: ScriptContext): Promise<void> {
+  const p = layer(ctx, 'peanutin');
+  if (p.alpha > 0) await ctx.tween(p, { x: PEANUTIN_BOX.x + 24, y: PEANUTIN_BOX.y - 40, alpha: 0, ease: 'Quad.easeOut' }, 300);
+  p.setAlpha(0);
+  ctx.face('player', 'down');
+  ctx.place('peanutonkit', ctx.player.x, ctx.player.y + 1, 'down');
+  await ctx.wait(600);
+  ctx.place('peanutonkit', AWAY.x, AWAY.y);
+  ctx.face('player', 'left');
+}
+
 async function toot(ctx: ScriptContext, viaTwigg: boolean): Promise<void> {
   ctx.setFlag('c3PlantAsleep');
+  restDone(ctx, TURN.again); // played in the ACHOO's turn: the plant's "again" is over
   // She drums on until the music stops (her stance ends with the flag).
   if (ctx.scene.anims.exists('twigg-sit-drum-front')) await ctx.animate('twigg', 'drum', { talk: 'drumtalk' });
   if (viaTwigg) {
-    await ctx.say('twigg', t('My DRUM, Kit! Not me!', 'Meine TROMMEL, Kit! Nicht ich!'));
-    await ctx.walkTo('player', STAND.drum.x, STAND.drum.y);
+    // Kit is off to the drum while she says it.
+    await Promise.all([
+      ctx.say('twigg', t('My DRUM, Kit! Not me!', 'Meine TROMMEL, Kit! Nicht ich!')),
+      ctx.wait(600).then(() => ctx.walkTo('player', STAND.drum.x, STAND.drum.y)),
+    ]);
   }
   ctx.face('player', 'left');
   await ctx.playerSay(t('Peanut! In you go!', 'Peanut! Rein mit dir!'));
   await peanutIn(ctx);
-  // Kit steps back in front of the drum: the hole stays in view, and Grandma too.
-  await ctx.walkTo('player', STAND.drumBack.x, STAND.drumBack.y);
-  ctx.face('player', 'right');
+  // Kit steps round to the drum's side, a step behind it: the drum, the
+  // hole and Peanut in it stay in view (and in the picture after it).
+  await ctx.walkTo('player', STAND.toot.x, STAND.toot.y);
+  ctx.face('player', 'left');
   await ctx.playerSay(t('Peanut, can you sing the high note, please?', 'Peanut, kannst du bitte den hohen Ton singen?'));
   ctx.place('peanutvoice', PEANUT_DRUM.x, PEANUT_DRUM.y);
   ctx.sfx('toot');
   const blast = layer(ctx, 'tootblast');
   blast.setAlpha(1);
   ctx.shake(900, 0.016);
-  await ctx.animate('bellows', 'shout'); // his mane blown flat
+  // Mr Bellows' mane is blown flat.
+  await ctx.animate('bellows', 'shout');
+  const flat = maneFlat(ctx);
   await Promise.all([
     ctx.say('peanutvoice', t('TOOOOOOOOT!', 'TÖRÖÖÖÖÖÖÖ!')),
     hopTiles(ctx),
     pigeonsUp(ctx),
     pencils(ctx),
     wobbleDad(ctx),
-    ctx.wait(1200).then(() => fadeOut(ctx, 'tootblast', 400)),
+    ctx.wait(1200).then(() => Promise.all([fadeOut(ctx, 'tootblast', 400), ctx.tween(flat, { alpha: 0 }, 400)])),
   ]);
   blast.setAlpha(0);
+  flat.setAlpha(0);
   await ctx.animate('bellows', null);
   ctx.place('peanutvoice', AWAY.x, AWAY.y);
   await ctx.say('crowdvoice', t('The BIG elephant is BACK!', 'Der GROSSE Elefant ist ZURÜCK!'));
@@ -1038,30 +1167,31 @@ async function toot(ctx: ScriptContext, viaTwigg: boolean): Promise<void> {
   await ctx.say('crowdvoice', t("… Oh. It's a toy.", '… Ach. Das ist ein Spielzeug.'));
   ctx.stopMusic();
   await ctx.animate('twigg', null);
-  await ctx.wait(1000);
+  await ctx.wait(700);
   await ctx.say('sprout', t('… The… END?', '… Das … ENDE?'));
+  // It yawns, and its petals fold while it does.
   plantMouth(ctx, true);
-  await ctx.say('sprout', t('Yaaawn…', 'Gääähn …'));
-  await foldPlant(ctx);
+  await Promise.all([ctx.say('sprout', t('Yaaawn…', 'Gääähn …')), ctx.wait(700).then(() => foldPlant(ctx))]);
   await ctx.say('sprout', ZZZ);
-  // Peanut climbs back onto Kit.
-  await fadeOut(ctx, 'peanutin', 200);
-  ctx.face('player', 'down');
-  ctx.place('peanutonkit', ctx.player.x, ctx.player.y + 1, 'down');
-  await ctx.wait(600);
-  ctx.place('peanutonkit', AWAY.x, AWAY.y);
-  ctx.face('player', 'left');
-  await ctx.say('wanda', t("(quietly) It's sleeping!", '(leise) Sie schläft!'));
-  await ctx.say('everybody', t('hooray…', 'hurra …'));
-  await ctx.say('bellows', t('PSST! HOORAY!!!', 'PSSST! HURRA!!!'));
+  await peanutBack(ctx);
   resetStaging(ctx);
-  giveTurn(ctx, 'c3Tag');
+  giveTurn(ctx, TURN.tag);
 }
 
 // ---- §6.24 tag a: Mum, ten out of ten, MORE ---------------------------------------------
 
+/** After the turn `c3Tag`: the whispered hooray (§6.23 rows 16–18, moved
+ *  here behind the turn, so that the HOORAY wakes Mum at once), Mum, rule
+ *  nine and the cuckoo (§6.24 rows 1–4c) → turn `c3Ten`. */
 async function tagA(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c3Tagged');
+  await peanutBack(ctx); // a load in the turn: he is on Kit already
+  await ctx.say('wanda', t("(quietly) It's sleeping!", '(leise) Sie schläft!'));
+  await ctx.say('everybody', t('hooray…', 'hurra …'));
+  await ctx.animate('bellows', 'shout');
+  ctx.shake(300, 0.006);
+  await ctx.say('bellows', t('PSST! HOORAY!!!', 'PSSST! HURRA!!!'));
+  await ctx.animate('bellows', null);
   await skylightUp(ctx, true);
   await ctx.say('mumvoice', t('… Thank you, Kit. Now… SLEEP.', '… Danke, Kit. Und jetzt … SCHLAFEN.'));
   await skylightDown(ctx);
@@ -1072,13 +1202,20 @@ async function tagA(ctx: ScriptContext): Promise<void> {
     ['everybody', SHHH],
     ['cuckoo', t('… cuckoo.', '… kuckuck.')],
   ]);
+  resetStaging(ctx);
+  giveTurn(ctx, TURN.ten);
+}
+
+/** §6.24 rows 5–9, after the turn `c3Ten`: ten out of ten, Steve, MORE → turn `c3Phone`. */
+async function tenRest(ctx: ScriptContext): Promise<void> {
+  if (!(await ctx.once(TURN.ten))) return;
   await twiggSay(ctx, t('Mr Plum… ten out of ten.', 'Herr Plum … zehn von zehn Punkten.'));
-  await dadSay(ctx, t('TEN?! … FANTASTIC!', 'ZEHN?! … FANTASTISCH!'));
+  await jolt(ctx, 'dad', () => dadSay(ctx, t('TEN?! … FANTASTIC!', 'ZEHN?! … FANTASTISCH!')));
   await ctx.say('statue', t('(whispers) At last! I can stand still!', '(flüstert) Endlich! Ich kann stillstehen!'));
   await ctx.say('crowdvoice', t('MORE! MORE!', 'MEHR! MEHR!'));
   await ctx.playerSay(t('NO! No MORE! NEVER again!', 'NEIN! Nicht MEHR! Nie, NIE wieder!'));
   resetStaging(ctx);
-  giveTurn(ctx, 'c3Phone');
+  giveTurn(ctx, TURN.phone);
 }
 
 // ---- §6.25 tag b: Grandpa, the rain, TO BE CONTINUED… -----------------------------------
@@ -1103,28 +1240,30 @@ async function rainBegins(ctx: ScriptContext): Promise<void> {
   const warm = layer(ctx, 'light');
   for (const o of [sky, cloud, rain, grey]) o.setVisible(true).setAlpha(0);
   cloud.setX(330);
-  // The flower grows a little, from the hole (the `plantgrown` picture is it, grown).
+  // The flower grows a little, from the hole (the `plantgrown` picture is it,
+  // grown).
   const pl = layer(ctx, 'plantsleep');
   const piv = P(RF.hole[0] - PLANTSLEEP_BOX.x, RF.hole[1] - PLANTSLEEP_BOX.y);
+  const grow = async () => {
+    await run(
+      ctx,
+      900,
+      (k) => {
+        const s = 1 + (PLANT_GROW - 1) * k;
+        pl.setScale(s).setPosition(PLANTSLEEP_BOX.x + piv.x * (1 - s), PLANTSLEEP_BOX.y + piv.y * (1 - s));
+      },
+      'Back.easeOut'
+    );
+  };
   await Promise.all([
     ctx.tween(sky, { alpha: 1 }, 1600),
     ctx.tween(cloud, { alpha: 1, x: 0, ease: 'Sine.easeOut' }, 1600),
     ctx.tween(rain, { alpha: 1 }, 1200),
     ctx.tween(grey, { alpha: 0.18 }, 1600),
     ctx.tween(warm, { alpha: 0 }, 1600),
-    ctx.wait(1100).then(() =>
-      run(
-        ctx,
-        900,
-        (k) => {
-          const s = 1 + (PLANT_GROW - 1) * k;
-          pl.setScale(s).setPosition(PLANTSLEEP_BOX.x + piv.x * (1 - s), PLANTSLEEP_BOX.y + piv.y * (1 - s));
-        },
-        'Back.easeOut'
-      )
-    ),
+    ctx.wait(1100).then(grow),
   ]);
-  void ctx.repaint(); // chapter3Done: the rain, the grey light and the grown flower, for good
+  void ctx.repaint(); // the rain, the grey light and the grown flower, for good
   pl.setScale(1).setPosition(PLANTSLEEP_BOX.x, PLANTSLEEP_BOX.y);
   cloud.setX(0);
   warm.setAlpha(LIGHT_ALPHA);
@@ -1145,6 +1284,13 @@ async function tagB(ctx: ScriptContext): Promise<void> {
     await ctx.say('grandpavoice', t("Bye, Kit! And DON'T add MORE water!", 'Tschüss, Kit! Und gib NICHT MEHR Wasser dazu!'));
   });
   await phonePose(ctx, false);
+  resetStaging(ctx);
+  giveTurn(ctx, TURN.rain);
+}
+
+/** §6.25 rows 7–11, after the turn `c3Rain`: the rain, TO BE CONTINUED…. */
+async function rainRest(ctx: ScriptContext): Promise<void> {
+  if (!(await ctx.once(TURN.rain))) return;
   await rainBegins(ctx);
   await ctx.say('sprout', t('Zzz… ZZZ… ZZZZZZ!', 'Zzz … ZZZ … ZZZZZZ!'));
   await ctx.playerSay(t('… Too late, Grandpa.', '… Zu spät, Opa.'));
@@ -1481,6 +1627,7 @@ const STAGING = [
   'waterarc',
   'bigdrop',
   'mane',
+  'maneflat',
   'pencil0',
   'pencil1',
   'pencil2',
@@ -1524,7 +1671,9 @@ const layers: LayerDef[] = [
   boxed('potsfront', 400, POTSFRONT_BOX, potsFrontArt(), out),
   boxed('parapet', 448, PARAPET_BOX, parapetArt()),
   // In front: the street's heads and phones, the rain, the light.
-  { id: 'streetcrowd', depth: Layer.FRONT, x: CROWD_BOX.x, y: CROWD_BOX.y, anim: 'roof-crowd', visible: arrived },
+  // Steve dances among them until the plant sleeps; then he stands still.
+  { id: 'streetcrowd', depth: Layer.FRONT, x: CROWD_BOX.x, y: CROWD_BOX.y, anim: 'roof-crowd', visible: (s) => arrived(s) && !asleep(s) },
+  { id: 'streetcrowdstill', depth: Layer.FRONT, x: CROWD_BOX.x, y: CROWD_BOX.y, anim: 'roof-crowd-still', visible: (s) => arrived(s) && asleep(s) },
   { id: 'rain', depth: Layer.FRONT, x: 0, y: 0, anim: 'roof-rain', visible: done },
   { ...boxed('light', Layer.FRONT, FULL, lightArt(false), (s) => !done(s)), alpha: LIGHT_ALPHA },
   { ...boxed('lightrain', Layer.FRONT, FULL, lightArt(true), done), alpha: 0.18 },
@@ -1533,11 +1682,13 @@ const layers: LayerDef[] = [
   stage('waterarc', WATER_BOX, waterArcArt()),
   stage('bigdrop', BIGDROP_BOX, bigDropArt()),
   stage('mane', MANE_BOX, manePuffArt()),
+  stage('maneflat', FLAT_BOX, maneFlatArt()),
   stage('pencil0', PENCIL_BOX, pencilArt(0)),
   stage('pencil1', PENCIL_BOX, pencilArt(1)),
   stage('pencil2', PENCIL_BOX, pencilArt(2)),
   stage('notes', NOTES_BOX, notesArt()),
   stage('notes2', NOTES_BOX, notesArt()),
+  stage('notes3', NOTES_BOX, notesArt()),
   stage('zzz', ZZZ_BOX, zzzArt()),
   stage('tootblast', BLAST_BOX, blastArt()),
   stage('cuckoopop', CUCKOO_BOX, cuckooArt()),
@@ -1577,10 +1728,11 @@ const room: RoomDef = {
   ]),
   assets: withC2Casts({
     svgActors: [...DAD_CAST, ...TWIGG_ROOF_CAST, BELLOWS_HAIR_ACTOR, ...GRANDMA_WATER_CAST],
-    svgImages: [...PLANT_FRAMES, ...STUCK_FRAMES, ...PYJAMA_FRAMES, ...CROWD_FRAMES, ...RAIN_FRAMES],
+    svgImages: [...PLANT_FRAMES, ...STUCK_FRAMES, ...PYJAMA_FRAMES, ...CROWD_FRAMES, ...CROWDSTILL_FRAMES, ...RAIN_FRAMES],
     anims: [
       { key: 'roof-plant', frameRate: 3, textures: PLANT_FRAMES.map((f) => f.key) },
       { key: 'roof-crowd', frameRate: 2, textures: CROWD_FRAMES.map((f) => f.key) },
+      { key: 'roof-crowd-still', frameRate: 2, textures: CROWDSTILL_FRAMES.map((f) => f.key) },
       { key: 'roof-rain', frameRate: 8, textures: RAIN_FRAMES.map((f) => f.key) },
     ],
   }),
@@ -1597,10 +1749,15 @@ const room: RoomDef = {
       // and the song after a load inside it.
       every: [200, 200],
       run: async (ctx) => {
-        if (turnTaken(ctx, 'c3RoofOut') && !ctx.flag('c3StageFright')) return ctx.cutscene(stageFright);
-        if (turnTaken(ctx, 'c3HighNote') && !ctx.flag('c3HighNoteFailed')) return ctx.cutscene(achoo);
-        if (turnTaken(ctx, 'c3Tag') && !ctx.flag('c3Tagged')) return ctx.cutscene(tagA);
-        if (turnTaken(ctx, 'c3Phone') && !ctx.flag('chapter3Done')) return ctx.cutscene(tagB);
+        if (turnTaken(ctx, TURN.stuck)) return ctx.cutscene(stuckHair);
+        if (turnTaken(ctx, TURN.out) && !ctx.flag('c3StageFright')) return ctx.cutscene(stageFright);
+        if (turnTaken(ctx, TURN.shy)) return ctx.cutscene(shyRest);
+        if (turnTaken(ctx, TURN.high) && !ctx.flag('c3HighNoteFailed')) return ctx.cutscene(achoo);
+        if (turnTaken(ctx, TURN.again)) return ctx.cutscene(againRest);
+        if (turnTaken(ctx, TURN.tag) && !ctx.flag('c3Tagged')) return ctx.cutscene(tagA);
+        if (turnTaken(ctx, TURN.ten)) return ctx.cutscene(tenRest);
+        if (turnTaken(ctx, TURN.phone) && !ctx.flag('chapter3Done')) return ctx.cutscene(tagB);
+        if (turnTaken(ctx, TURN.rain)) return ctx.cutscene(rainRest);
         if (songDue && idle(ctx)) {
           songDue = false;
           if (ctx.flag('c3DadWatered') && !ctx.flag('c3SongSung')) await ctx.cutscene(resumeSong);
@@ -1632,11 +1789,11 @@ const room: RoomDef = {
       },
     },
     {
-      // After the ACHOO the plant sings its first line again and again.
+      // After the ACHOO (once it has started again) the plant sings its first
+      // line again and again (the notes ambient goes on meanwhile).
       every: [12000, 18000],
       run: async (ctx) => {
-        if (!endNeeded(ctx) || !idle(ctx)) return;
-        void notesUp(ctx, 'notes2', false);
+        if (!endNeeded(ctx) || !ctx.flag(`once:${TURN.again}`) || !idle(ctx)) return;
         await ctx.say('sprout', VIKINGS);
       },
     },
@@ -1657,19 +1814,31 @@ const room: RoomDef = {
     c3Items(ctx);
     placeWanda(ctx, 'window');
     placeCast(ctx);
+    // The room keeps no track before the count-in and after the TOOT: a load
+    // or a jump must not carry one in (RoomScene plays `music` only when set).
+    if (!(ctx.flag('c3StageFright') && !ctx.flag('c3PlantAsleep'))) ctx.stopMusic();
     if (arriving) {
       // §6.17: Kit comes out of the window onto the crate (roofArrival hops her down).
       ctx.place('player', CRATE_TOP.x, CRATE_TOP.y, 'right');
-    } else if (ctx.flag('c3BellowsOut') && Math.hypot(ctx.player.x - WINDOW_SPOT.x, ctx.player.y - WINDOW_SPOT.y) < 8) {
-      // Mr Bellows stands in the pots by the window now.
-      ctx.place('player', STAND.aside.x, STAND.aside.y, 'right');
+    } else if (Math.hypot(ctx.player.x - WINDOW_SPOT.x, ctx.player.y - WINDOW_SPOT.y) < 8) {
+      // The entry (a jump) is in front of Grandma's tomato pots, where Mr
+      // Bellows lands: Kit stands beside them.
+      ctx.place('player', STAND.aside.x, STAND.aside.y, ctx.flag('c3BellowsOut') ? 'right' : 'left');
     }
-    // The turns (§6.0), from the flags.
-    if (ctx.flag('c3BellowsOut') && !ctx.flag('c3StageFright')) giveTurn(ctx, 'c3RoofOut');
-    else if (ctx.flag('c3DadWatered') && !ctx.flag('c3SongSung')) songDue = true;
-    else if (ctx.flag('c3SongSung') && !ctx.flag('c3HighNoteFailed')) giveTurn(ctx, 'c3HighNote');
-    else if (ctx.flag('c3PlantAsleep') && !ctx.flag('c3Tagged')) giveTurn(ctx, 'c3Tag');
-    else if (ctx.flag('c3Tagged') && !ctx.flag('chapter3Done')) giveTurn(ctx, 'c3Phone');
+    // The turns (§6.0, and the rests of the split scenes), from the flags.
+    const f = (k: string) => !!ctx.flag(k);
+    const played = (k: string) => f(`once:${k}`);
+    if (f('c3RoofArrived') && !f('c3BellowsOut') && !played(TURN.stuck)) {
+      if (!arriving) giveTurn(ctx, TURN.stuck); // else at the end of the arrival
+    } else if (f('c3BellowsOut') && !f('c3StageFright')) giveTurn(ctx, TURN.out);
+    else if (f('c3StageFright') && !f('c3DadWatered') && !played(TURN.shy)) giveTurn(ctx, TURN.shy);
+    else if (f('c3DadWatered') && !f('c3SongSung')) songDue = true;
+    else if (f('c3SongSung') && !f('c3HighNoteFailed')) giveTurn(ctx, TURN.high);
+    else if (f('c3HighNoteFailed') && !f('c3PlantAsleep') && !played(TURN.again)) giveTurn(ctx, TURN.again);
+    else if (f('c3PlantAsleep') && !f('c3Tagged')) giveTurn(ctx, TURN.tag);
+    else if (f('c3Tagged') && !played(TURN.ten) && !f('chapter3Done')) giveTurn(ctx, TURN.ten);
+    else if (f('c3Tagged') && !f('chapter3Done')) giveTurn(ctx, TURN.phone);
+    else if (f('chapter3Done') && !played(TURN.rain)) giveTurn(ctx, TURN.rain);
   },
 };
 
