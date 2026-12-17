@@ -1068,17 +1068,18 @@ async function helloLondon(ctx: ScriptContext): Promise<void> {
   ctx.face(ctx.state.activeChar, 'right');
   await ctx.playerSay(t('Mr Bellows! Tea with honey. From Grandma!', 'Herr Bellows! Tee mit Honig. Von Oma!'));
   await ctx.say('bellows', t('(quietly) For me? Thank you, Kit.', '(leise) Für mich? Danke, Kit.'));
-  // He drinks the whole flask.
+  // He drinks the whole flask (it shows for the length of his slurp).
   const flask = ctx.layerObj('flask');
   flask.setAlpha(1);
   try {
-    await ctx.wait(300);
     await ctx.say('bellows', t('Slurp.', 'Schlürf.'));
   } finally {
     flask.setAlpha(0);
   }
   await ctx.say('bellows', t('Ahem. … Hello?', 'Ähem. … Hallo?'));
-  await ctx.wait(500);
+  // A short beat of silence before the big one (kept short: the scene's
+  // worst case, Kit coming from the right end, is close to 45 s).
+  await ctx.wait(250);
   await wandaHere();
   // The pigeons burst up, the street shakes.
   ctx.shake(600, 0.012);
@@ -1800,6 +1801,7 @@ const BELLOWS_ITEMS_C3: Record<string, string | Script> = {
     if (loud(ctx.state)) await bellowsShout(ctx, t('MY BEST CUSTOMER! … SORRY. SOLD OUT!', 'MEIN BESTER KUNDE! … TUT MIR LEID. AUSVERKAUFT!'));
     else await ctx.say('bellows', t('(quietly) My best customer! … Sorry. Sold out.', '(leise) Mein bester Kunde! … Tut mir leid. Ausverkauft.'));
     await peanutSay(ctx, t('Toot?', 'Töröö?'));
+    await easyNext(ctx);
   },
   soap: async (ctx) => {
     const s = ctx.state;
@@ -1823,8 +1825,8 @@ const C3_HOTSPOTS: HotspotDef[] = [
   {
     id: 'chalkboard',
     name: t('price board', 'Preistafel'),
-    rect: { x: 300, y: 296, w: 56, h: 54 },
-    walkTo: { x: 330, y: 400 },
+    rect: { x: 256, y: 290, w: 86, h: 58 },
+    walkTo: { x: 300, y: 400 },
     facing: 'up',
     visible: (s) => inC3(s),
     on: {
@@ -2693,8 +2695,13 @@ const STEVE_FEET = { x: MK.statue.x, y: MK.statue.box };
 /** The layers that dance with Steve (each with its own place at rest). */
 const DANCERS = ['statue', 'statueB', 'blink', 'stevecap'];
 
+/** Whether the market is still the room on screen: a dance step's tween runs
+ *  on after a transition or a load away has cleared the layers. */
+const marketLoaded = (): boolean => engine.roomScene?.roomDef?.id === 'market';
+
 /** Steve's dance layers, turned by `deg` about his feet and lifted by `bob`. */
 function poseDancers(ctx: ScriptContext, deg: number, bob: number): void {
+  if (!marketLoaded()) return;
   const r = (deg * Math.PI) / 180;
   const cos = Math.cos(r);
   const sin = Math.sin(r);
@@ -2717,6 +2724,7 @@ async function steveDances(ctx: ScriptContext): Promise<void> {
     return;
   }
   for (const side of [1, -1]) {
+    if (!marketLoaded()) return;
     ctx.layerObj('statue').setAlpha(side > 0 ? 1 : 0);
     ctx.layerObj('statueB').setAlpha(side > 0 ? 0 : 1);
     const beat = { t: 0 };

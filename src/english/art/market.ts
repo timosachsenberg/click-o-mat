@@ -2318,28 +2318,36 @@ export function orangesArt(): string {
   return cut(ORANGES.x, ORANGES.y, s.join(''));
 }
 
-/** The A-frame price board in front of the stall's left end, in chalk; the
- *  chalk on its ledge until Kit has it. */
-export const CHALKBOARD = { x: 296, y: 290, w: 64, h: 62 };
+/** The A-frame price board on the pavement at the stall's left end, in front
+ *  of the clock's post, in chalk; the chalk on its ledge until Kit has it.
+ *  Big enough to read (and left of where Kit stands to talk to Mr Bellows):
+ *  one line per fruit, the name on the left, the price on the right. */
+export const CHALKBOARD = { x: 246, y: 284, w: 104, h: 70 };
 export function chalkboardArt(withChalk: boolean): string {
   const s: string[] = [];
-  const x0 = 302;
-  const x1 = 354;
-  const top = 298;
+  const x0 = 254;
+  const x1 = 344;
+  const top = 290;
   const foot = MK.pave + 10;
-  s.push(shadow(328, foot, 28, 3.4, 0.25));
+  const cx = (x0 + x1) / 2;
+  s.push(shadow(cx, foot, 46, 3.8, 0.25));
   // The back legs, then the front frame.
-  s.push(path(`M${x0 + 8} ${top}L${x0 + 2} ${foot}M${x1 - 8} ${top}L${x1 - 2} ${foot}`, { stroke: INK, sw: 4.4 }) + path(`M${x0 + 8} ${top}L${x0 + 2} ${foot}M${x1 - 8} ${top}L${x1 - 2} ${foot}`, { stroke: '#7a5232', sw: 2.4 }));
-  s.push(inked(`M${x0} ${foot}L${x0 + 4} ${top}H${x1 - 4}L${x1} ${foot}h-5L${x1 - 7} ${top + 6}H${x0 + 7}L${x0 + 5} ${foot}z`, '#a8743c', 1.8));
-  s.push(inked(`M${x0 + 5} ${top + 3}H${x1 - 5}L${x1 - 4} ${top + 38}H${x0 + 4}z`, '#2e3a36', 1.6));
-  s.push(path(`M${x0 + 8} ${top + 30}q14 -3 24 0`, { stroke: '#ffffff', sw: 1, opacity: 0.14 }));
-  const chalk = { fill: '#f8f6ee', family: HAND, weight: 700 } as const;
-  s.push(text(328, top + 13, 'BANANAS 20p', { size: 6.6, ...chalk }));
-  s.push(text(328, top + 23, 'APPLES 50p', { size: 6.6, ...chalk }));
-  s.push(text(328, top + 33, 'ORANGES 75p', { size: 6.6, fill: '#ffe680', family: HAND, weight: 700 }));
+  const legs = `M${x0 + 10} ${top}L${x0 + 2} ${foot}M${x1 - 10} ${top}L${x1 - 2} ${foot}`;
+  s.push(path(legs, { stroke: INK, sw: 4.6 }) + path(legs, { stroke: '#7a5232', sw: 2.6 }));
+  s.push(inked(`M${x0} ${foot}L${x0 + 4} ${top}H${x1 - 4}L${x1} ${foot}h-5L${x1 - 7} ${top + 6}H${x0 + 7}L${x0 + 5} ${foot}z`, '#a8743c', 2));
+  // The slate, with a light smear of old chalk and a shade on its right.
+  s.push(inked(`M${x0 + 5} ${top + 3}H${x1 - 5}L${x1 - 4} ${top + 44}H${x0 + 4}z`, '#2e3a36', 1.8));
+  s.push(path(`M${x1 - 16} ${top + 4}H${x1 - 6}L${x1 - 5} ${top + 43}H${x1 - 14}z`, { fill: '#000000', opacity: 0.16 }));
+  s.push(path(`M${x0 + 12} ${top + 41}q22 -3 40 0`, { stroke: '#ffffff', sw: 1.2, opacity: 0.12 }));
+  const chalk = { size: 9, fill: '#f8f6ee', family: HAND, weight: 700 } as const;
+  const row = (y: number, name: string, price: string, fill: string = chalk.fill) =>
+    text(x0 + 10, y, name, { ...chalk, fill, anchor: 'start' }) + text(x1 - 10, y, price, { ...chalk, fill, anchor: 'end' });
+  s.push(row(top + 14, 'BANANAS', '20p'));
+  s.push(row(top + 26, 'APPLES', '50p'));
+  s.push(row(top + 38, 'ORANGES', '75p', '#ffe680'));
   // The ledge, and the chalk on it.
-  s.push(inked(`M${x0 + 2} ${top + 38}h${x1 - x0 - 4}v4h-${x1 - x0 - 4}z`, '#c89458', 1.2));
-  if (withChalk) s.push(group(inked('M0 0h11v-3.4h-11z', '#ffffff', 1.1) + path('M1 -2.4h7', { stroke: '#e0dccc', sw: 0.8 }), `translate(${x0 + 30} ${top + 38}) rotate(-6)`));
+  s.push(inked(`M${x0 + 2} ${top + 44}h${x1 - x0 - 4}v4.4h-${x1 - x0 - 4}z`, '#c89458', 1.3));
+  if (withChalk) s.push(group(inked('M0 0h13v-3.8h-13z', '#ffffff', 1.2) + path('M1.2 -2.6h8.4', { stroke: '#e0dccc', sw: 0.9 }), `translate(${x0 + 12} ${top + 44.6}) rotate(-4)`));
   return cut(CHALKBOARD.x, CHALKBOARD.y, s.join(''));
 }
 
