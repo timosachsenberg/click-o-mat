@@ -2,15 +2,17 @@ import { Layer, type AssetManifest, type DialogDef, type Facing, type HotspotDef
 import type { ScriptContext } from '../../engine/ScriptContext';
 import type { GameState } from '../../engine/GameState';
 import { engine } from '../../engine/Engine';
-import { EASY, c2Hooks, easy, phoneUse, placeWanda, talkToDad, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { EASY, c2Hooks, dropTurn, easy, phoneUse, placeWanda, talkToDad, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { c3, c3Items, giveRoofTurn, roofStarter } from '../c3';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
-import { BEDROOM_DONE, C2_SCHOOL, I1, I2, devScene } from '../dev';
+import { BEDROOM_DONE, C2_SCHOOL, C3_ATTIC, I1, I2, I3A, devScene } from '../dev';
 import {
   BAG_BOX,
   BEDROOM_ICONS,
   BOOKS_BOX,
   BR,
+  CALENDAR3_BOX,
   CHAIR_BOX,
   CHOCOLATE_BOX,
   CLOCKHAND_FRAMES,
@@ -35,10 +37,13 @@ import {
   RING_BOX,
   SHELFBOOKS_BOX,
   SKY,
+  TENDRIL3_BOX,
+  TENDRIL3_PIVOT,
   TIE_BOX,
   TOYS,
   alarmClock,
   bedroomBg,
+  calendar3,
   chair,
   chocolate,
   clockC2,
@@ -63,6 +68,7 @@ import {
   sky,
   sunbeam,
   tieEnd,
+  tendril3,
 } from '../art/bedroom';
 
 // ---- Kit's bedroom (spec 2.1; steps B1–B3) ------------------------------------------------------
@@ -931,7 +937,8 @@ const C2_VERBS: Record<string, Partial<Record<VerbId, ScriptOrLine>>> = {
   mousehole: {
     lookat: async (ctx) => {
       await kit(ctx, "The mouse hole. Number Seven's old home!", 'Das Mauseloch. Das alte Zuhause von Nummer Sieben!');
-      // Once: it plants the mice in the attic.
+      // Once: it plants the mice in the attic (chapter 3: only once Wanda is here).
+      if (ctx.flag('c3Started') && !ctx.flag('c3WandaHere')) return;
       await ctx.once('mouseholeWanda', async () => {
         await ctx.say('wanda', t('Is this his home?', 'Ist das sein Zuhause?'));
         await kit(ctx, 'Yes. But at night I hear mice up there. Over my head.', 'Ja. Aber nachts höre ich da oben Mäuse. Über meinem Kopf.');
@@ -978,6 +985,88 @@ function withC2(hs: HotspotDef): HotspotDef {
     on[verb] = async (ctx) => run(ctx, c2(ctx.state) ? line : (ch1 ?? engine.strings.defaultResponses[verb]));
   }
   return { ...hs, on };
+}
+
+// -- chapter 3: the transit (chapter3-spec.md §2.4) --
+
+const NOT_NOW_PLANT = t('Not now. The plant first!', 'Nicht jetzt. Zuerst die Pflanze!');
+const TOY_C3 = t("That's a toy. The real one is on my head!", 'Das ist ein Spielzeug. Der echte ist auf meinem Kopf!');
+const DOOR_TALK_C3 = t('DAD! … No. Shhh. Mum is sleeping.', 'PAPA! … Nein. Pssst. Mama schläft.');
+/** The plant's voice under the hatch (its lines pop up just below the hatch),
+ *  and Mum's behind the door, in her room next door. */
+const SPROUT_C3 = P(786, 200);
+const MUM_C3 = P(900, 300);
+
+/** Chapter-3 reactions over the chapter-1/2 ones (spec §2.4 table): while
+ *  `c3Started`, a verb listed here answers instead. */
+const C3_VERBS: Record<string, Partial<Record<VerbId, ScriptOrLine>>> = {
+  bed: {
+    lookat: t("My bed. Saturday… and I'm NOT in it.", 'Mein Bett. Samstag … und ich liege NICHT drin.'),
+    use: t('Sleep? With that plant? Ha!', 'Schlafen? Mit dieser Pflanze? Ha!'),
+  },
+  hatch: { lookat: t("The hatch. The plant is up there. And it's STILL singing.", 'Die Dachluke. Da oben ist die Pflanze. Und sie singt IMMER NOCH.') },
+  photo: { lookat: t("Grandpa. In India. He can't hear the plant. Lucky Grandpa.", "Opa. In Indien. Er kann die Pflanze nicht hören. Opa hat's gut!") },
+  window: { lookat: t('London. And on our roof: a VERY big plant.', 'London. Und auf unserem Dach: eine SEHR große Pflanze.') },
+  clock: { lookat: t('Half past seven. On a SATURDAY!', 'Halb acht. An einem SAMSTAG!') },
+  shelf: { lookat: t('Five elephants. And the real one is on my head!', 'Fünf Elefanten. Und der echte ist auf meinem Kopf!') },
+  ...Object.fromEntries(['toy1', 'toy2', 'toy3', 'toy4', 'toy5'].map((id) => [id, { pickup: TOY_C3 }])),
+  floorbooks: { use: NOT_NOW_PLANT, pickup: NOT_NOW_PLANT },
+  books: { use: NOT_NOW_PLANT, pickup: NOT_NOW_PLANT },
+  football: { use: NOT_NOW_PLANT, pickup: NOT_NOW_PLANT },
+  door: { talkto: DOOR_TALK_C3 },
+  doorleaf: { talkto: DOOR_TALK_C3 },
+};
+
+/** A hotspot with its chapter-3 reactions (C3_VERBS) laid over the
+ *  chapter-1/2 ones. Chapters 1 and 2 see no difference. */
+function withC3(hs: HotspotDef): HotspotDef {
+  const verbs = C3_VERBS[hs.id];
+  if (!verbs) return hs;
+  const on: HotspotDef['on'] = { ...hs.on };
+  for (const [verb, line] of Object.entries(verbs) as Array<[VerbId, ScriptOrLine]>) {
+    const before = hs.on?.[verb];
+    on[verb] = async (ctx) => run(ctx, c3(ctx.state) ? line : (before ?? engine.strings.defaultResponses[verb]));
+  }
+  return { ...hs, on };
+}
+
+/** The shoot through the hatch (a new hotspot in chapter 3). */
+const TENDRIL3_SPOT: HotspotDef = at('tendril3', t('singing plant', 'singende Pflanze'), R(732, 34, 46, 156), P(740, 380), 'up', {
+  visible: c3,
+  on: {
+    lookat: t('The plant is in my room too. Good morning, plant.', 'Die Pflanze ist auch in meinem Zimmer. Guten Morgen, Pflanze.'),
+    pull: t('No! The whole plant comes down. Into my room!', 'Nein! Dann kommt die ganze Pflanze runter. In mein Zimmer!'),
+    // Quiet, please… and it sings louder.
+    talkto: async (ctx) => {
+      await ctx.playerSay(t('Shhh! Mum is sleeping!', 'Pssst! Mama schläft!'));
+      await Promise.all([ctx.say('sprout', t('La la LAAAA!', 'La la LAAAA!')), swayTendril(ctx, 2)]);
+    },
+  },
+});
+
+/** The first chapter-3 visit (spec §2.4): Mum is asleep next door. */
+async function c3FirstEntry(ctx: ScriptContext): Promise<void> {
+  const p = ctx.player;
+  ctx.face('player', 'down');
+  ctx.place('peanutonkit', p.x, p.y + 1, 'down');
+  await ctx.playerSay(t('Shhh, Peanut. Mum is sleeping. Next door.', 'Pssst, Peanut. Mama schläft. Nebenan.'));
+  ctx.place('peanutonkit', OFF, 400);
+  await Promise.all([ctx.say('sprout', t('La la LAAAA!', 'La la LAAAA!')), swayTendril(ctx, 2)]);
+  ctx.face('player', 'right');
+  ctx.place('mumvoice', MUM_C3.x, MUM_C3.y);
+  await ctx.say('mumvoice', t('Mmmmf…', 'Mmmmpf …'));
+  ctx.place('mumvoice', OFF, 400);
+  ctx.face('player', 'down');
+  await ctx.playerSay(t('… Sort of.', '… So halb.'));
+}
+
+/** The shoot sways round the hatch's edge (`n` swings). */
+async function swayTendril(ctx: ScriptContext, n: number, opts = {}): Promise<void> {
+  const o = ctx.layerObj('tendril3');
+  for (let k = 0; k < n; k++) {
+    await ctx.tween(o, { angle: 3, ease: 'Sine.easeInOut' }, 1000, opts);
+    await ctx.tween(o, { angle: -3, ease: 'Sine.easeInOut' }, 1000, opts);
+  }
 }
 
 // -- B1: the pointer and the cord --
@@ -1190,6 +1279,9 @@ function c2Layers(): LayerDef[] {
     // The folding ladder: Kit walks behind its foot.
     { id: 'ladder', depth: LADDER_DEPTH, ...LADDER_BOX, svg: ladder(), visible: (s) => c2(s) && flag(s, 'hatchOpen') },
     { id: 'hatchdust', depth: Layer.FRONT, ...HATCHDUST_BOX, svg: hatchDust(), alpha: 0 },
+    // Chapter 3: the plant's shoot through the open hatch; Saturday on the calendar.
+    { id: 'tendril3', depth: Layer.BEHIND, ...TENDRIL3_BOX, svg: tendril3(), visible: c3 },
+    { id: 'calendar3', depth: Layer.BEHIND, ...CALENDAR3_BOX, svg: calendar3(), visible: c3 },
   ];
 }
 
@@ -1198,7 +1290,7 @@ const C2_CLOCK: LayerDef = {
   id: 'clockc2',
   depth: Layer.BEHIND,
   ...CLOCK_BOX,
-  svg: (s) => (flag(s, 'capsuleTraded') ? clockC2(11, 45) : clockC2(9, 45)),
+  svg: (s) => (c3(s) ? clockC2(7, 30) : flag(s, 'capsuleTraded') ? clockC2(11, 45) : clockC2(9, 45)),
   visible: c2,
 };
 
@@ -1314,7 +1406,9 @@ const room: RoomDef = {
 
   // Chapter 2 adds Wanda, Number Seven and the phone voices (spec §2.2).
   get actors() {
-    return engine.state?.getFlag('c2Started') ? withC2Actors(OWN_ACTORS) : OWN_ACTORS;
+    if (!engine.state?.getFlag('c2Started')) return OWN_ACTORS;
+    // Chapter 3: the plant's voice under the hatch.
+    return withC2Actors(engine.state.getFlag('c3Started') ? [...OWN_ACTORS, { id: 'sprout', x: SPROUT_C3.x, y: SPROUT_C3.y }] : OWN_ACTORS);
   },
 
   music: 'home',
@@ -1326,6 +1420,13 @@ const room: RoomDef = {
 
 
   async onEnter(ctx) {
+    dropTurn();
+    c3Items(ctx);
+    // The plant's shoot sways round the hatch's edge.
+    ctx.layerObj('tendril3')
+      .setOrigin((TENDRIL3_PIVOT.x - TENDRIL3_BOX.x) / TENDRIL3_BOX.w, (TENDRIL3_PIVOT.y - TENDRIL3_BOX.y) / TENDRIL3_BOX.h)
+      .setPosition(TENDRIL3_PIVOT.x, TENDRIL3_PIVOT.y)
+      .setAngle(0);
     // The lamp wobbles round its foot.
     ctx.layerObj('lamp')
       .setOrigin((LAMP_FOOT.x - LAMP_BOX.x) / LAMP_BOX.w, (LAMP_FOOT.y - LAMP_BOX.y) / LAMP_BOX.h)
@@ -1336,11 +1437,18 @@ const room: RoomDef = {
     await restMouse(ctx);
     if (c2(ctx.state)) await c2Enter(ctx);
     await upStairs(ctx);
+    if (c3(ctx.state)) {
+      ctx.place('mumvoice', OFF, 400);
+      await ctx.once('c3Bedroom', c3FirstEntry);
+      giveRoofTurn(ctx);
+      return;
+    }
     if (!c2(ctx.state)) await ctx.once('intro', intro);
     else await ctx.once('c2Bedroom', c2FirstEntry);
   },
 
   async onExit(ctx) {
+    dropTurn();
     // Leaving opens the door again.
     ctx.setFlag('doorClosed', false);
   },
@@ -1447,7 +1555,7 @@ const room: RoomDef = {
       // Dad sings, faintly (while the hatch is stuck, the chapter-2 one below sings).
       every: [40000, 60000],
       run: async (ctx) => {
-        if (hatchStuck(ctx.state)) return;
+        if (hatchStuck(ctx.state) || (c3(ctx.state) && ctx.flag('c3DadOut'))) return;
         await callOut(ctx, 2500, 15000, () => ctx.say('dadvoice', t('La la la…', 'La la la …')));
       },
     },
@@ -1483,6 +1591,15 @@ const room: RoomDef = {
       run: c2HatchAmbient,
     },
     {
+      // Chapter 3: the plant's shoot sways in the hatch.
+      every: [4000, 4000],
+      run: async (ctx) => {
+        if (!c3(ctx.state) || ctx.busy) return;
+        await swayTendril(ctx, 1, NOSKIP);
+      },
+    },
+    roofStarter,
+    {
       // Notes when the room was last busy, for the talking ambients above.
       every: [200, 300],
       run: async (ctx) => {
@@ -1491,7 +1608,7 @@ const room: RoomDef = {
     },
   ],
 
-  hotspots: [...HOTSPOTS.map(withC2), ...C2_HOTSPOTS],
+  hotspots: [...HOTSPOTS.map(withC2).map(withC3), ...C2_HOTSPOTS.map(withC3), TENDRIL3_SPOT],
 };
 
 // ---- items --------------------------------------------------------------------------------------
@@ -1578,5 +1695,7 @@ export const BEDROOM: RoomModule = {
     // Chapter 2 (spec §9.4).
     devScene('c2-bedroom', 'Ch2 · bedroom, hatch shut', 'bedroom', 'door', { ...C2_SCHOOL, 'once:c2Bedroom': false, 'once:wordHatch': false }, I2),
     devScene('c2-bedroom-stuck', 'Ch2 · hatch hooked and stuck', 'bedroom', 'door', { ...C2_SCHOOL, hatchHooked: true, 'once:hatchShakes': false }, I1),
+    // Chapter 3 (chapter3-spec.md §9.4).
+    devScene('c3-bedroom', 'Ch3 · bedroom, Mum sleeping next door', 'bedroom', 'ladder', { ...C3_ATTIC, 'once:c3Bedroom': false }, I3A),
   ],
 };

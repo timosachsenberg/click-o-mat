@@ -2,14 +2,70 @@ import { ROOM_H } from '../../engine/constants';
 import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
-import { Layer, type AssetManifest, type DialogDef, type HotspotDef, type LayerDef, type Rect, type RoomActorPlacement, type RoomDef, type ScriptOrLine, type Vec2 } from '../../engine/types';
+import {
+  Layer,
+  type AmbientDef,
+  type AssetManifest,
+  type DialogDef,
+  type HotspotDef,
+  type LayerDef,
+  type Rect,
+  type RoomActorPlacement,
+  type RoomDef,
+  type ScriptOrLine,
+  type Vec2,
+} from '../../engine/types';
 import { group } from '../../game/art/toon';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
-import { BEDROOM_DONE, C2_SCHOOL, I2, devScene } from '../dev';
-import { placeWanda, talkToDad as talkToDad2, wandaHotspot, wandaInView, withC2Actors, withC2Casts } from '../c2';
+import { BEDROOM_DONE, C2_SCHOOL, C3_ATTIC, C3_DAD, C3_DADREADY, C3_KITCHEN, I2, I3A, I3D, I3K, IEND, devScene } from '../dev';
+import {
+  AWAY,
+  closeTurn,
+  dropTurn,
+  easy,
+  giveTurn,
+  goalLines,
+  placeWanda,
+  sevenSay,
+  talkToDad as talkToDad2,
+  turnOpen,
+  turnTaken,
+  wandaHotspot,
+  wandaInView,
+  withC2Actors,
+  withC2Casts,
+} from '../c2';
+import { C3_EASY, ROOF_TURN, c3, c3Items, giveRoofTurn, roofStarter } from '../c3';
+import { DAD_CAST } from '../art/cast/dad';
 import {
   BASKET_BOX,
+  BEARD_BOX,
+  BOILER_BOX,
+  CAN_BOX,
+  CALENDAR_BOX,
+  calendarSaturday,
+  CANHAND,
+  DOOROPEN_BOX,
+  FISH_EARS_FRAMES,
+  FLASK_BOX,
+  HOSE_BOX,
+  KNITFLY_BOX,
+  SOAP_BOX,
+  TENDRIL_BOX,
+  TENDRIL_FRAMES,
+  TENDRIL_PIVOT,
+  WOOLLY_BOX,
+  boilerOpen,
+  canInHand,
+  canOnChair,
+  doorOpen,
+  flaskOpen,
+  gardenHose,
+  knitFly,
+  soapBar,
+  woollyBeard,
+  woollyTrousers,
   FISH,
   FISH_FRAMES,
   FLY_BOX,
@@ -861,6 +917,1149 @@ async function c2Arrival(ctx: ScriptContext, byFrontDoor: boolean): Promise<void
   await ctx.playerSay(t('Yes. Up the stairs.', 'Ja. Die Treppe hoch.'));
 }
 
+// ---- chapter 3: Saturday breakfast (chapter3-spec.md §2.5, §6.6a–§6.10) -----------------------
+// 8:00 on a Saturday. Dad sings in the shower with the plant (its tendril
+// sings at the back window), Mum wants to sleep, Grandma skates her loop
+// again. The arrival (Grandma's watering can), Wanda at the door, the boiler
+// (AAAAH! COLD!), the gold trousers (RRRIP), Grandma's knitting race, THE
+// VIKING, and the flask at the front door. Every change is gated by
+// `c3Started`, so chapters 1 and 2 play as before.
+
+const inC3 = () => !!engine.state && c3(engine.state);
+const on3 = (s: GameState, k: string) => !!s.getFlag(k);
+/** Dad's puppet is in the kitchen (out of the shower, before the knitting race sends him up). */
+const dadIn = (s: GameState) => c3(s) && on3(s, 'c3DadOut') && !on3(s, 'c3TrousersWoolly');
+
+/** Dad (his puppet) by the goldfish bowl, facing right (spec §2.5). */
+const DAD_SPOT = P(520, 424);
+/** Where Kit stands to talk to Dad: on his right, a step away (from the
+ *  left she would stand in his way down the stairs, and in his frame). */
+const DADP_SPOT = P(604, 428);
+/** The top of the stairs: Mum's voice, and Dad's once he is upstairs. */
+const UPSTAIRS = P(90, 210);
+/** The plant's voice: its lines pop up over the window, where the flower looks in. */
+const SPROUT_SPOT = P(790, 250);
+/** Dad's voice in the pipe (chapter 1's spot). */
+const PIPE_VOICE = P(KI.pipe.x, 150);
+/** Kit at the little door under the stairs, and at the boiler. */
+const BOILER_SPOT = P(110, 352);
+/** Wanda at the stairs end of the kitchen (the scenes there), and by the front door. */
+const WANDA_LEFT = P(300, 414);
+const WANDA_DOOR = P(1036, 410);
+/** Grandma by her chair at the start of the arrival, and where she offers to water the plant. */
+const GRANDMA_CHAIR = P(880, 420);
+const GRANDMA_OFFER = P(700, 420);
+/** Grandma with the flask: where she calls Kit, and beside her at the door. */
+const GRANDMA_FLASK = P(900, 420);
+const GRANDMA_DOOR = P(1100, 420);
+/** Kit steps back from the opening front door. */
+const DOOR_BACK = P(1112, 432);
+/** Where Kit comes over to when Wanda rings (from the left part). */
+const KIT_HALL = P(900, 430);
+/** Grandma out of the line between Kit and Wanda at the door: on Kit's left. */
+const GRANDMA_ASIDE = P(780, 436);
+/** The woolly beard's size when Grandma tries it on (her chin is smaller than Dad's). */
+const BEARD_ON_GRANDMA = 0.65;
+/** THE VIKING's stage: in front of the stairs. */
+const VIKING_SPOT = P(196, 404);
+/** Kit's place for THE VIKING when she is off the picture's left part or too near the stairs. */
+const VIKING_KIT = P(460, 432);
+/** The front of Grandma's loop while Dad stands by the bowl (she skates round him, not through him). */
+const LOOP_DAD = P(664, 442);
+
+const DOOR_TURN = 'c3KitchenDoor';
+const VIKING_TURN = 'c3Viking';
+
+const PLANT_FIRST = t('Not now. The plant first!', 'Nicht jetzt. Zuerst die Pflanze!');
+const NO_MORE_WATER = t('NO! No MORE water!', 'NEIN! Kein Wasser MEHR!');
+const PLANT_AT_WINDOW = t("The plant is at our window. It's singing to the garden.", 'Die Pflanze ist an unserem Fenster. Sie singt für den Garten.');
+const SPROUT_LAAA = t('La la LAAA!', 'La la LAAA!');
+const SPROUT_LAAAA = t('La la LAAAA!', 'La la LAAAA!');
+const DAD_LALALA = t('La la la… la la la!', 'La la la … la la la!');
+const DAD_LA_LA_LAAA = t('LA LA LAAA!', 'LA LA LAAA!');
+const WHEEE = t('Wheee!', 'Juhuuu!');
+const KNOCK = t('Knock, knock! Dad!', 'Klopf, klopf! Papa!');
+const NO_TEA = t("No, thank you. I don't like tea.", 'Nein, danke. Ich mag keinen Tee.');
+const HOLE_GRANDMA = t('No. A hole needs a grandma.', 'Nein. Ein Loch braucht eine Oma.');
+const SING_WITH_US = t('Sing with us, Dad! On the roof!', 'Sing mit uns, Papa! Auf dem Dach!');
+
+/** Until `pred()` holds, checked every 100 ms of game time, at most `ms`
+ *  (at once while Esc fast-forwards). */
+async function until(ctx: ScriptContext, pred: () => boolean, ms = 6000): Promise<void> {
+  for (let left = ms; left > 0 && !pred() && !ctx.skipping; left -= 100) await ctx.wait(100);
+}
+
+/** How far the point `p` is from the segment from `a` to `b` (room px). */
+function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const k = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return Math.hypot(p.x - (a.x + k * dx), p.y - (a.y + k * dy));
+}
+
+/** The camera's view holds `x` (room px), at least `edge` inside. */
+function inView(ctx: ScriptContext, x: number, edge = 40): boolean {
+  const v = ctx.scene.cameras.main.worldView;
+  return x >= v.x + edge && x <= v.right - edge;
+}
+
+/** Hold the camera still on the kitchen's left part (scrollX 0: the stairs,
+ *  the pipe, the window and Dad's spot), so walking actors don't pull it
+ *  away; the scene's end hands it back to Kit. */
+const cameraLeft = (ctx: ScriptContext, ms = 500) => ctx.panCamera(480, undefined, ms);
+/** The arrival's picture (scrollX 40): the stairs (Mum's voice), the pipe,
+ *  the window and all of Grandma's chair with the can on it. */
+const ARRIVAL_CAMERA_X = 520;
+
+/** A wrong try (spec §4.2): its line, then Kit's easy hint for the kitchen. */
+async function wrongTry(ctx: ScriptContext, line: string, who = 'player'): Promise<void> {
+  await ctx.say(who, line);
+  const k = goalLines(ctx.state, 'kitchen').kit;
+  if (k) await easy(ctx, k);
+}
+
+/** Run to (x, y): a walk at full speed. */
+async function dash(ctx: ScriptContext, id: string, x: number, y: number): Promise<void> {
+  const walk = ctx.walkTo(id, x, y);
+  ctx.actor(id).sprint = true;
+  await walk;
+}
+
+/** Grandma to `to`: skating if she is in the picture, else she is just there. */
+async function grandmaTo(ctx: ScriptContext, to: Vec2): Promise<void> {
+  const g = ctx.actor('grandma');
+  g.stop();
+  if (inView(ctx, g.x, 0) || inView(ctx, to.x, 0)) await grandmaDash(ctx, to.x, to.y);
+  else ctx.place('grandma', to.x, to.y);
+}
+
+/**
+ * Keep the staging layer `id` at actor `who`'s hand: `dx`, `dy` in the
+ * actor's own frame px from its feet, for facing right (mirrored facing
+ * left), just in front of the actor (behind it seen from the back). Until
+ * the returned function is called. (`holdAt`: the hand at `at`, read on
+ * every frame, so a tween of it moves the hand.)
+ */
+function hold(ctx: ScriptContext, id: string, who: string, dx: number, dy: number, artFacesLeft = false): () => void {
+  return holdAt(ctx, id, who, { dx, dy }, artFacesLeft);
+}
+
+function holdAt(ctx: ScriptContext, id: string, who: string, at: { dx: number; dy: number }, artFacesLeft = false): () => void {
+  const o = ctx.layerObj(id);
+  const a = ctx.actor(who);
+  const scene = ctx.scene;
+  const ox = o.originX;
+  const update = () => {
+    if (!o.active || !a.sprite.active) {
+      scene.events.off('postupdate', update);
+      return;
+    }
+    const k = a.sprite.scaleY;
+    const dir = a.facing === 'left' ? -1 : 1;
+    o.setPosition(a.x + dir * at.dx * k, a.y + at.dy * k).setDepth(a.y + (a.facing === 'up' ? -1 : 1));
+    // A thing with a front (the can's spout) points the way its holder faces.
+    if (artFacesLeft) {
+      const flip = dir > 0;
+      if (o.flipX !== flip) o.setFlipX(flip).setOrigin(flip ? 1 - ox : ox, o.originY);
+    }
+  };
+  update();
+  scene.events.on('postupdate', update);
+  return () => scene.events.off('postupdate', update);
+}
+
+/** Show a staging layer (alpha 1, upright, its own size). */
+function show(ctx: ScriptContext, id: string) {
+  return ctx.layerObj(id).setAlpha(1).setAngle(0).setScale(1);
+}
+
+/** Hide a staging layer again. */
+const hide = (ctx: ScriptContext, id: string) => ctx.layerObj(id).setAlpha(0);
+
+/** Kit reaches out (to take something, to press something). */
+const reach = (ctx: ScriptContext, ms = 400) => ctx.animate('player', 'reach', ms);
+
+/** Kit takes an item she was given at the scene's start (silently, for
+ *  Esc): now it shows, with the pickup toast. */
+function takeNow(ctx: ScriptContext, id: string): void {
+  ctx.removeItem(id);
+  ctx.addItem(id);
+}
+
+/** The plant sings (its voice over the window). */
+const sprout = (ctx: ScriptContext, line: string) => ctx.say('sprout', line);
+
+/** Dad walks off up the stairs (from wherever he is) and is gone. */
+async function dadUpstairs(ctx: ScriptContext, run = true): Promise<void> {
+  const d = ctx.actor('dad');
+  if (run) await dash(ctx, 'dad', STAIRS_SPOT.x, STAIRS_SPOT.y);
+  else await ctx.walkTo('dad', STAIRS_SPOT.x, STAIRS_SPOT.y);
+  ctx.face('dad', 'left');
+  void ctx.animate('dad', 'walk');
+  ctx.sfx('step');
+  await ctx.tween(d.sprite, { x: STAIRS_TOP.x, y: STAIRS_TOP.y }, run ? 700 : 1100);
+  ctx.animate('dad', null);
+  ctx.place('dad', AWAY.x, AWAY.y);
+}
+
+/** Dad on his way up the stairs while the player has control again (the
+ *  end of the knitting scene); a scene that brings him down waits for it. */
+let dadGoing: Promise<void> | null = null;
+
+/** Dad runs off up the stairs without holding the player up; `then` runs
+ *  once he is upstairs (or the room has gone). */
+function dadOffUpstairs(ctx: ScriptContext, then: () => void): void {
+  const d = ctx.actor('dad');
+  const going = (async () => {
+    await dash(ctx, 'dad', STAIRS_SPOT.x, STAIRS_SPOT.y);
+    if (!d.sprite.active) return;
+    ctx.face('dad', 'left');
+    void ctx.animate('dad', 'walk');
+    ctx.sfx('step');
+    await ctx.tween(d.sprite, { x: STAIRS_TOP.x, y: STAIRS_TOP.y }, 700, { skippable: false });
+    if (!d.sprite.active) return;
+    ctx.animate('dad', null);
+    ctx.place('dad', AWAY.x, AWAY.y);
+  })().finally(() => {
+    if (d.sprite.active) then();
+    if (dadGoing === going) dadGoing = null;
+  });
+  dadGoing = going;
+}
+
+/** Dad comes down the stairs to the bottom step (the chapter-1 stairs tween). */
+async function dadDownstairs(ctx: ScriptContext, ms: number, pose = 'walk'): Promise<void> {
+  if (dadGoing) await dadGoing;
+  const d = ctx.actor('dad');
+  ctx.place('dad', STAIRS_TOP.x, STAIRS_TOP.y, 'right');
+  void ctx.animate('dad', pose);
+  await ctx.tween(d.sprite, { x: STAIRS_SPOT.x, y: STAIRS_SPOT.y }, ms);
+}
+
+/** Dad shivers while he says `line`: his puppet shakes left and right
+ *  (once `there`, his run over, has resolved; the line starts at once). */
+async function shiver(ctx: ScriptContext, line: string, there: Promise<unknown> = Promise.resolve()): Promise<void> {
+  const sp = ctx.actor('dad').sprite;
+  let said = false;
+  const say = ctx.say('dad', line).then(() => (said = true));
+  await there;
+  const x0 = sp.x;
+  while (!said && sp.active && !ctx.skipping) await ctx.tween(sp, { x: x0 + 3, yoyo: true }, 60, { skippable: false });
+  await say;
+  if (sp.active) sp.x = x0;
+}
+
+// ---- 6.6a the arrival, part 1 ------------------------------------------------------------------
+
+async function arrival(ctx: ScriptContext, down: Promise<void>): Promise<void> {
+  const p = ctx.player;
+  // (A developer jump by the front door: Kit comes into the left part first.)
+  if (p.x > 700) await ctx.walkTo('player', 400, 420);
+  void ctx.panCamera(ARRIVAL_CAMERA_X, undefined, 300);
+  ctx.face('grandma', 'left');
+  await grandma(ctx, t('Good morning, Kit!', 'Guten Morgen, Kit!'));
+  // (Her next line while Kit is still on the stairs: the click on the
+  // bedroom door starts this stretch, spec §6.27 wants it under 45 s.)
+  const since = grandma(ctx, t('Your dad and the plant… since SIX!', 'Dein Papa und die Pflanze … seit SECHS!'));
+  await down;
+  ctx.face('player', 'right');
+  await since;
+  void houseShakes(ctx, 8, true);
+  ctx.shake(400, 0.004);
+  // A duet: the plant answers while Dad's line is still up.
+  const dadSings = ctx.say('dadvoice', DAD_LA_LA_LAAA);
+  await ctx.wait(700);
+  await sprout(ctx, SPROUT_LAAAA);
+  await dadSings;
+  // She lifts her watering can off her chair and skates over to the window,
+  // pointing it out on the way.
+  ctx.face('grandma', 'right');
+  await ctx.wait(150);
+  ctx.layerObj('canchair').setAlpha(0);
+  show(ctx, 'canhand');
+  const letGo = hold(ctx, 'canhand', 'grandma', 30, -52, true);
+  ctx.sfx('pickup');
+  await ctx.wait(150);
+  const skate = grandmaDash(ctx, GRANDMA_OFFER.x, GRANDMA_OFFER.y);
+  await grandma(ctx, t('Look! Your plant is at our window!', 'Schau! Deine Pflanze ist an unserem Fenster!'));
+  await skate;
+  ctx.face('grandma', 'right');
+  void ctx.tween(ctx.layerObj('canhand'), { angle: -28, ease: 'Sine.easeOut' }, 400);
+  const asks = grandma(ctx, t('Can I water it, dear?', 'Darf ich sie gießen, Schätzchen?'));
+  // Kit shouts before she has quite finished, and hurries over to take the can.
+  await ctx.wait(2600);
+  const run = dash(ctx, 'player', GRANDMA_OFFER.x - 74, GRANDMA_OFFER.y + 4);
+  await ctx.playerSay(t("NO, Grandma! DON'T add MORE water!", 'NEIN, Oma! Gib NICHT MEHR Wasser dazu!'));
+  await asks;
+  await run;
+  ctx.face('player', 'right');
+  ctx.face('grandma', 'left');
+  ctx.layerObj('canhand').setAngle(0);
+  // Mum, from the top of the stairs, while Kit takes the can; Kit answers
+  // before her line has gone.
+  ctx.shake(300, 0.005);
+  const mum = ctx.say('mumvoice', t("KIIIT! I'm SO tired! I want to SLEEP!", 'KIIIT! Ich bin SO müde! Ich will SCHLAFEN!'));
+  await reach(ctx, 300);
+  letGo();
+  hide(ctx, 'canhand');
+  ctx.setFlag('c3CanTaken');
+  ctx.addItem('wateringcan');
+  await ctx.repaint();
+  await ctx.wait(3600);
+  ctx.face('player', 'left');
+  await Promise.all([mum, ctx.playerSay(t('Sorry, Mum!', 'Entschuldigung, Mama!'))]);
+  leg = 3;
+  giveTurn(ctx, DOOR_TURN);
+}
+
+// ---- 6.6b the arrival, part 2: Wanda -----------------------------------------------------------
+
+async function wandaArrives(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3WandaHere');
+  const p = ctx.player;
+  const atDoor = p.x > 1100;
+  // Ding-dong! The camera goes over to the front door.
+  ctx.sfx('zap');
+  let kitIn: Promise<void> = Promise.resolve();
+  // (Kit comes over to the door side while Wanda comes in.)
+  const kitTo = atDoor ? DOOR_BACK : p.x < 820 ? KIT_HALL : P(p.x, p.y);
+  if (!atDoor && p.x < 820) kitIn = ctx.walkTo('player', KIT_HALL.x, KIT_HALL.y);
+  // Grandma out of the way if she stands between Kit and Wanda (her loop
+  // stops wherever she is): over to Kit's left, so the three stand in a row.
+  const g = ctx.actor('grandma');
+  let grandmaIn: Promise<void> | null = null;
+  if (distToSegment(P(g.x, g.y), kitTo, WANDA_DOOR) <= 40) grandmaIn = grandmaTo(ctx, GRANDMA_ASIDE);
+  await ctx.panCamera(800, undefined, 600);
+  ctx.face('player', 'right');
+  if (atDoor) await reach(ctx, 350);
+  ctx.sfx('open');
+  ctx.layerObj('dooropen').setAlpha(1);
+  ctx.place('wanda', DOORSTEP.x, DOORSTEP.y, 'left');
+  if (atDoor) kitIn = ctx.walkTo('player', DOOR_BACK.x, DOOR_BACK.y);
+  await ctx.walkTo('wanda', WANDA_DOOR.x, WANDA_DOOR.y);
+  ctx.sfx('step');
+  hide(ctx, 'dooropen');
+  const faceKit = () => {
+    const left = ctx.player.x < WANDA_DOOR.x;
+    ctx.face('player', left ? 'right' : 'left');
+    ctx.face('wanda', left ? 'left' : 'right');
+  };
+  faceKit();
+  await ctx.say('wanda', t('Hello, Kit! Your house is SINGING!', 'Hallo, Kit! Euer Haus SINGT!'));
+  await kitIn;
+  if (grandmaIn) {
+    await grandmaIn;
+    ctx.face('grandma', 'right');
+  }
+  faceKit();
+  await ctx.playerSay(t("It's our plant. It grows through our roof!", 'Das ist unsere Pflanze. Sie wächst durch unser Dach!'));
+  await ctx.say('wanda', t('I can hear it in MY house!', 'Ich kann sie in MEINEM Haus hören!'));
+  await sevenSay(ctx, t('Squeak, squeak, SQUEAAAK!', 'Piep, piep, PIEEEP!'));
+  await ctx.say('wanda', t('He sings the song ALL night! … Can we help?', 'Er singt das Lied die GANZE Nacht! … Können wir helfen?'));
+  await ctx.playerSay(t("Yes! We need Dad's old band!", 'Ja! Wir brauchen Papas alte Band!'));
+}
+
+/** The little door under the stairs: the boiler. */
+async function openBoiler(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3BoilerSeen');
+  ctx.sfx('open');
+  await ctx.repaint();
+  await ctx.playerSay(t('A mop, an old ball… and the boiler! At the back.', 'Ein Wischmopp, ein alter Ball … und der Boiler! Ganz hinten.'));
+  await ctx.playerSay(t('"HOT WATER: ON." Hmm…', '„HEISSES WASSER: AN.“ Hm …'));
+}
+
+// ---- 6.7 AAAAH! COLD! ----------------------------------------------------------------------------
+
+async function hotSwitch(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('c3DadOut')) return ctx.playerSay(t('No. It stays OFF. For the plant.', 'Nein. Das bleibt AUS. Für die Pflanze.'));
+  if (!ctx.flag('c3WandaHere')) {
+    // Her hand on the switch — ding-dong! Wanda first (the turn's rest).
+    await reach(ctx, 300);
+    closeTurn(ctx, DOOR_TURN);
+    return wandaArrives(ctx);
+  }
+  return cold(ctx);
+}
+
+async function cold(ctx: ScriptContext): Promise<void> {
+  // (The soap comes into the inventory where Kit catches it, below.)
+  ctx.setFlag('c3DadOut');
+  void ctx.walkTo('wanda', WANDA_LEFT.x, WANDA_LEFT.y);
+  // (Kit is at the boiler: the camera is there already, or nearly.)
+  void cameraLeft(ctx, 400);
+  const grandmaIn = grandmaTo(ctx, LOOP[0]).then(() => ctx.face('grandma', 'left'));
+  ctx.face('player', 'left');
+  await ctx.playerSay(t('Sorry, Dad.', 'Tut mir leid, Papa.'));
+  await reach(ctx, 400);
+  ctx.sfx('step');
+  await ctx.repaint();
+  void houseShakes(ctx, 10, true);
+  ctx.shake(700, 0.012);
+  ctx.sfx('deny');
+  await ctx.say('dadvoice', t('AAAAH! COLD! COLD! COLD!', 'AAAAH! KALT! KALT! KALT!'));
+  ctx.place('dadvoice', UPSTAIRS.x, UPSTAIRS.y);
+  // Thumps on the stairs, and down he comes.
+  ctx.face('player', 'right');
+  const down = dadDownstairs(ctx, 900);
+  for (let i = 0; i < 3; i++) {
+    ctx.sfx('step');
+    ctx.shake(120, 0.004);
+    await ctx.wait(220);
+  }
+  await down;
+  ctx.animate('dad', null);
+  // He shivers it out while he runs to the bowl, and on the spot.
+  const there = Promise.all([dash(ctx, 'dad', DAD_SPOT.x, DAD_SPOT.y), grandmaIn]).then(() => ctx.face('dad', 'left'));
+  await shiver(ctx, t('B-b-b-brrr! M-m-morning, Kit!', 'B-b-b-brrr! M-m-morgen, Kit!'), there);
+  await there;
+  ctx.face('wanda', 'right');
+  await ctx.walkTo('wanda', WANDA_LEFT.x, WANDA_LEFT.y);
+  ctx.face('wanda', 'right');
+  await ctx.say('wanda', t('Hello, Mr Plum! Your fingers look like raisins!', 'Hallo, Herr Plum! Ihre Finger sehen aus wie Rosinen!'));
+  await ctx.say('dad', t('Raisins? … Ha! Two hours in the shower!', 'Rosinen? … Ha! Zwei Stunden unter der Dusche!'));
+  await soapSlide(ctx, ctx.say('dad', t('Oops! My soap!', 'Ups! Meine Seife!')));
+  // Kit picks it up as she says it.
+  ctx.face('player', 'right');
+  const got = ctx.playerSay(t("Dad's soap! Got it!", 'Papas Seife! Hab sie!'));
+  await reach(ctx, 400);
+  hide(ctx, 'soap');
+  takeNow(ctx, 'soap');
+  await got;
+}
+
+/** The soap shoots out of Dad's pocket and slides off to the right; Grandma
+ *  skates over it, spins (Wheee!) and shoots it back across the floor to Kit. */
+async function soapSlide(ctx: ScriptContext, oops: Promise<void>): Promise<void> {
+  const d = ctx.actor('dad');
+  const soap = show(ctx, 'soap').setDepth(KI.h);
+  const k = d.sprite.scaleY;
+  soap.setPosition(d.x - 14 * k, d.y - 62 * k);
+  ctx.sfx('toot');
+  await ctx.tween(soap, { y: d.y - 104 * k, angle: 200, ease: 'Quad.easeOut' }, 260);
+  await ctx.tween(soap, { x: d.x + 30, y: d.y + 10, angle: 360, ease: 'Quad.easeIn' }, 260);
+  soap.setAngle(0);
+  const under = P(LOOP_DAD.x + 20, 436);
+  const slide = ctx.tween(soap, { x: under.x, y: under.y + 8, ease: 'Quad.easeOut' }, 520);
+  // Grandma skates down onto it.
+  const g = ctx.actor('grandma');
+  const skate = grandmaDash(ctx, under.x + 6, under.y);
+  await slide;
+  await skate;
+  await oops;
+  // … and spins.
+  const spin = ctx.say('grandma', WHEEE);
+  for (const f of ['down', 'left', 'up', 'right', 'down', 'left', 'up', 'right', 'down'] as const) {
+    ctx.face('grandma', f);
+    await ctx.wait(70);
+  }
+  // The soap shoots out from under her skate, back across the kitchen to Kit.
+  const to = P(ctx.player.x + 34, ctx.player.y + 14);
+  ctx.sfx('zap');
+  await ctx.tween(soap, { x: to.x, y: to.y, angle: -720, ease: 'Quad.easeOut' }, 900);
+  ctx.face('grandma', g.x < ctx.player.x ? 'right' : 'left');
+  await spin;
+}
+
+// ---- 6.8 RRRIP --------------------------------------------------------------------------------
+
+async function rrrip(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3TrousersRipped');
+  // Kit gives the trousers away; the ripped ones come back to her at
+  // "Here. They're no good now." (takeNow), not before the RRRIP.
+  ctx.removeItem('goldtrousers');
+  void cameraLeft(ctx, 400);
+  let wandaIn: Promise<void> = Promise.resolve();
+  if (!wandaInView(ctx)) wandaIn = ctx.walkTo('wanda', WANDA_LEFT.x, WANDA_LEFT.y);
+  ctx.face('dad', ctx.player.x > DAD_SPOT.x ? 'right' : 'left');
+  await ctx.playerSay(t('Dad! Your gold trousers!', 'Papa! Deine goldene Hose!'));
+  void ctx.animate('dad', 'sing', { talk: 'sing' });
+  await ctx.say('dad', t('MY GOLD TROUSERS! … Wait here!', 'MEINE GOLDENE HOSE! … Wartet hier!'));
+  ctx.animate('dad', null);
+  await dadUpstairs(ctx);
+  ctx.place('dadvoice', UPSTAIRS.x, UPSTAIRS.y);
+  ctx.face('player', 'left');
+  // The lamp swings while he gets changed up there.
+  void houseShakes(ctx, 3, true);
+  await ctx.wait(500);
+  await ctx.say('dadvoice', t("They're on! … And now: the Viking JUMP!", 'Ich hab sie an! … Und jetzt: der Wikinger-SPRUNG!'));
+  // THUMP.
+  await ctx.wait(200);
+  ctx.sfx('deny');
+  ctx.shake(300, 0.016);
+  void houseShakes(ctx, 14, true);
+  await ctx.wait(400);
+  await ctx.say('dadvoice', t('… RRRRIIIP!', '… RAAATSCH!'));
+  await wandaIn;
+  ctx.face('wanda', 'left');
+  // Down he comes, holding the trousers in front of him, while Wanda says it.
+  const ohNo = ctx.say('wanda', t('Oh no.', 'Oh nein.'));
+  await ctx.wait(300);
+  await dadDownstairs(ctx, 1000, 'trouserswalk');
+  await ctx.walkTo('dad', DAD_SPOT.x, DAD_SPOT.y);
+  await ohNo;
+  ctx.face('dad', ctx.player.x > DAD_SPOT.x ? 'right' : 'left');
+  ctx.face('player', ctx.player.x > DAD_SPOT.x ? 'left' : 'right');
+  ctx.face('wanda', 'right');
+  void ctx.animate('dad', 'trousers', { talk: 'trouserstalk' });
+  await ctx.say('dad', t("It's… VIKING style?", 'Das ist … WIKINGER-Stil?'));
+  await ctx.playerSay(t("Dad. It's a HOLE.", 'Papa. Das ist ein LOCH.'));
+  await ctx.say('dad', t("Here. They're no good now.", 'Hier. Die taugt jetzt nichts mehr.'));
+  await reach(ctx);
+  ctx.animate('dad', null);
+  takeNow(ctx, 'rippedtrousers');
+}
+
+// ---- 6.9a Grandma knits ------------------------------------------------------------------------
+
+async function knit(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3TrousersWoolly');
+  ctx.removeItem('rippedtrousers');
+  await grandmaJoin(ctx);
+  const g = ctx.actor('grandma');
+  const home = P(g.x, g.y);
+  await ctx.playerSay(t('Grandma, can you help?', 'Oma, kannst du helfen?'));
+  await grandma(ctx, t('Gold trousers? With a hole? Easy!', 'Eine goldene Hose? Mit einem Loch? Kinderleicht!'));
+  // A lap round the table at triple speed, gold wool flying, and a circle round Dad.
+  const fly = show(ctx, 'knitfly');
+  const letGo = hold(ctx, 'knitfly', 'grandma', 0, -62);
+  let racing = true;
+  void ctx.tween(fly, { angle: 1800 }, 4400);
+  void (async () => {
+    while (racing && fly.active && !ctx.skipping) {
+      ctx.sfx('step');
+      await ctx.wait(140);
+    }
+  })();
+  const d = DAD_SPOT;
+  await skate(ctx, [LOOP[0], LOOP[1], LOOP[2], LOOP_DAD, P(d.x + 70, 446), P(d.x, 450), P(d.x - 74, 436), P(d.x - 70, 390), P(d.x, 378), P(d.x + 72, 392), home], true);
+  racing = false;
+  letGo();
+  hide(ctx, 'knitfly');
+  ctx.face('grandma', g.x < ctx.player.x ? 'right' : 'left');
+  ctx.face('player', g.x < ctx.player.x ? 'left' : 'right');
+  // There they are: woolly gold trousers, and a beard.
+  show(ctx, 'woolly');
+  const letGoTrousers = hold(ctx, 'woolly', 'grandma', 32, -46);
+  await grandma(ctx, t('Knit, knit, knit… DONE!', 'Strick, strick, strick … FERTIG!'));
+  await ctx.playerSay(t('Gold… and WOOLLY!', 'Golden … und aus WOLLE!'));
+  // She tries the beard on herself first: smaller, hanging from her chin.
+  show(ctx, 'beard').setScale(BEARD_ON_GRANDMA);
+  const letGoBeard = hold(ctx, 'beard', 'grandma', 9, -59);
+  await grandma(ctx, t('And a beard! Vikings have got beards.', 'Und ein Bart! Wikinger haben Bärte.'));
+  ctx.face('grandma', g.x < DAD_SPOT.x ? 'right' : 'left');
+  ctx.face('dad', g.x < DAD_SPOT.x ? 'left' : 'right');
+  // They fly over to Dad while she says it.
+  const catchIt = grandma(ctx, t('Catch, dear!', 'Fang, Schätzchen!'));
+  await ctx.wait(900);
+  letGoTrousers();
+  letGoBeard();
+  const dad = ctx.actor('dad');
+  const k = dad.sprite.scaleY;
+  const throwTo = async (id: string, dy: number) => {
+    const o = ctx.layerObj(id).setDepth(KI.h);
+    const ty = dad.y + dy * k;
+    await Promise.all([
+      // (The beard grows back to its own size on the way: Dad's chin.)
+      ctx.tween(o, { x: dad.x, angle: 360, scale: 1 }, 600),
+      ctx.tween(o, { y: Math.min(o.y, ty) - 70, ease: 'Quad.easeOut' }, 300).then(() => ctx.tween(o, { y: ty, ease: 'Quad.easeIn' }, 300)),
+    ]);
+  };
+  ctx.sfx('zap');
+  await Promise.all([throwTo('woolly', -52), throwTo('beard', -96)]);
+  ctx.sfx('pickup');
+  const onDad = [hold(ctx, 'woolly', 'dad', 4, -52), hold(ctx, 'beard', 'dad', 4, -96)];
+  void ctx.animate('dad', 'sing', { talk: 'sing' });
+  await ctx.say('dad', t('Woolly gold trousers! … FANTASTIC!', 'Eine goldene Wollhose! … FANTASTISCH!'));
+  await catchIt;
+  ctx.animate('dad', null);
+  // Up he goes, and the player has control again meanwhile (spec §6.27:
+  // the stretch from the give click stays under 45 s).
+  dadOffUpstairs(ctx, () => {
+    for (const off of onDad) off();
+    hide(ctx, 'woolly');
+    hide(ctx, 'beard');
+  });
+  giveTurn(ctx, VIKING_TURN);
+}
+
+// ---- 6.9b THE VIKING, with the "Hose" gag --------------------------------------------------------
+
+async function viking(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3DadReady');
+  await ctx.repaint();
+  const p = ctx.player;
+  void ctx.walkTo('wanda', WANDA_LEFT.x, WANDA_LEFT.y);
+  let kitIn: Promise<void> = Promise.resolve();
+  if (p.x < 260 || p.x > 900) kitIn = ctx.walkTo('player', VIKING_KIT.x, VIKING_KIT.y);
+  const cam = cameraLeft(ctx, 600);
+  // Grandma comes over too (not into Kit).
+  const kx = p.x < 260 || p.x > 900 ? VIKING_KIT.x : p.x;
+  const spots = [P(640, 420), P(780, 432), P(560, 438)];
+  const gs = spots.find((s) => Math.abs(s.x - kx) >= 90) ?? spots[0];
+  const grandmaIn = grandmaTo(ctx, gs);
+  // Rumbling upstairs.
+  ctx.sfx('thunder');
+  ctx.shake(1300, 0.004);
+  void houseShakes(ctx, 9, true);
+  await cam;
+  await ctx.wait(300);
+  // Down he comes, while the lamp still swings: THE VIKING.
+  await dadDownstairs(ctx, 1100);
+  await ctx.walkTo('dad', VIKING_SPOT.x, VIKING_SPOT.y);
+  // Kit may still be walking in from the far right: Dad starts once she is
+  // in the picture (her own first line waits for her walk).
+  await Promise.all([until(ctx, () => inView(ctx, p.x, 60)), grandmaIn]);
+  void kitIn.then(() => ctx.face('player', 'left'));
+  ctx.face('grandma', 'left');
+  ctx.face('player', 'left');
+  ctx.face('dad', 'down');
+  ctx.face('wanda', 'left');
+  ctx.sfx('win');
+  void ctx.animate('dad', 'sing', { talk: 'sing' });
+  await ctx.wait(250);
+  await ctx.say('dad', t('THE SINGING VIKINGS ARE BACK!', 'DIE SINGENDEN WIKINGER SIND ZURÜCK!'));
+  ctx.animate('dad', 'idle', { talk: 'talk' });
+  await kitIn;
+  const hose = wandaInView(ctx) && (await ctx.once('wordHose', hoseGag));
+  // The shower cap (VIKING style) only without the Hose gag: both together
+  // keep the player watching for over 50 s at the default text speed (the
+  // target is 45 s). The pink cap still shows under his helmet.
+  if (!hose) {
+    ctx.face('player', 'left');
+    await ctx.playerSay(t('Dad… your shower cap!', 'Papa … deine Duschhaube!'));
+    ctx.animate('dad', 'shy', { talk: 'shytalk' });
+    await ctx.say('dad', t("Er… it's VIKING style!", 'Äh … das ist WIKINGER-Stil!'));
+    ctx.animate('dad', 'idle', { talk: 'talk' });
+  }
+  ctx.face('player', 'left');
+  await ctx.say('dad', t("Twelve o'clock! On the roof!", 'Zwölf Uhr! Auf dem Dach!'));
+  ctx.animate('dad', null);
+  // Up he goes (not awaited: the player may click on).
+  void (async () => {
+    const d = ctx.actor('dad');
+    await ctx.walkTo('dad', STAIRS_SPOT.x, STAIRS_SPOT.y);
+    if (!d.sprite.active) return;
+    ctx.face('dad', 'left');
+    void ctx.animate('dad', 'walk');
+    await ctx.tween(d.sprite, { x: STAIRS_TOP.x, y: STAIRS_TOP.y }, 1100, { skippable: false });
+    if (!d.sprite.active) return;
+    ctx.animate('dad', null);
+    ctx.place('dad', AWAY.x, AWAY.y);
+  })();
+  giveRoofTurn(ctx);
+}
+
+/** Wanda's "Hose" (spec §6.9b rows 3–7): Grandma hears a garden hose. */
+async function hoseGag(ctx: ScriptContext): Promise<void> {
+  ctx.face('wanda', 'left');
+  await ctx.say('wanda', t('I like your gold "Hose", Mr Plum!', 'Ich mag Ihre goldene „Hose“, Herr Plum!'));
+  // A hose? She spins round, looking for it — there is one, on the lawn behind her.
+  const looking = grandma(ctx, t('A HOSE? Where? I can water EVERYTHING!', 'Ein SCHLAUCH? Wo? Dann kann ich ALLES gießen!'));
+  for (const f of ['down', 'right', 'up', 'left', 'down', 'right', 'up'] as const) {
+    ctx.face('grandma', f);
+    await ctx.wait(110);
+  }
+  await looking;
+  // Kit turns to Wanda, whichever side she stands on.
+  ctx.face('player', ctx.actor('wanda').x < ctx.player.x ? 'left' : 'right');
+  await ctx.playerSay(t('Trousers, Wanda. TROUSERS!', '„Trousers“, Wanda. Hose heißt TROUSERS!'));
+  ctx.face('wanda', 'right');
+  await ctx.say('wanda', t('In English, a hose is for WATER!', 'Auf Englisch ist „hose“ ein Schlauch für WASSER!'));
+  ctx.face('grandma', 'down');
+  await ctx.wait(200);
+  await grandma(ctx, t('… Oh.', '… Ach so.'));
+  ctx.face('grandma', 'left');
+  ctx.face('wanda', 'left');
+}
+
+// ---- 6.10 the flask, with the "become" gag ---------------------------------------------------------
+
+async function frontDoor3(ctx: ScriptContext): Promise<void> {
+  // Between the arrival's two parts any click is the turn's: Wanda rings.
+  if (!ctx.flag('c3WandaHere')) {
+    closeTurn(ctx, DOOR_TURN);
+    return wandaArrives(ctx);
+  }
+  if (!ctx.flag('c3FlaskTaken')) return flask(ctx);
+  return goOut(ctx);
+}
+
+async function flask(ctx: ScriptContext): Promise<void> {
+  // (The flask comes into the inventory where Grandma hands it over: take().)
+  ctx.setFlag('c3FlaskTaken');
+  const w = ctx.actor('wanda');
+  let wandaIn: Promise<void> = Promise.resolve();
+  if (Math.hypot(w.x - WANDA_DOOR.x, w.y - WANDA_DOOR.y) > 6) wandaIn = ctx.walkTo('wanda', WANDA_DOOR.x, WANDA_DOOR.y);
+  // Grandma comes skating to the door, calling as she comes (from the left
+  // edge of the picture if she is out of it).
+  const g = ctx.actor('grandma');
+  g.stop();
+  if (!inView(ctx, g.x, 0)) {
+    const v = ctx.scene.cameras.main.worldView;
+    ctx.place('grandma', Math.min(GRANDMA_FLASK.x, v.x - 30), GRANDMA_FLASK.y, 'right');
+  }
+  const skate = grandmaDash(ctx, GRANDMA_DOOR.x, GRANDMA_DOOR.y);
+  if (!inView(ctx, g.x, 30)) await ctx.wait(250);
+  await grandma(ctx, t('Kit! Wait!', 'Kit! Warte!'));
+  ctx.face('player', 'left');
+  await skate;
+  ctx.face('grandma', 'right');
+  show(ctx, 'flask');
+  let letGo = hold(ctx, 'flask', 'grandma', 26, -58);
+  await grandma(ctx, t('Tea with honey. Hot!', 'Tee mit Honig. Heiß!'));
+  await ctx.playerSay(NO_TEA);
+  const take = async () => {
+    ctx.face('grandma', 'right');
+    ctx.face('player', 'left');
+    await reach(ctx);
+    letGo();
+    hide(ctx, 'flask');
+    takeNow(ctx, 'flask');
+  };
+  const band = grandma(ctx, t('For your band, dear. Singers LOVE honey!', 'Für eure Band, Schätzchen. Sänger LIEBEN Honig!'));
+  // Without Wanda's "become" (seen already) Kit takes it while Grandma says it.
+  let taken = false;
+  if (ctx.flag('once:wordBecome')) {
+    await ctx.wait(1400);
+    await take();
+    taken = true;
+  }
+  await band;
+  await wandaIn;
+  ctx.face('wanda', 'right');
+  if (!taken && wandaInView(ctx)) {
+    await ctx.once('wordBecome', async () => {
+      letGo();
+      await becomeGag(ctx);
+      letGo = hold(ctx, 'flask', 'grandma', 26, -58);
+    });
+  }
+  if (!taken) await take();
+}
+
+/** Wanda's "become" (spec §6.10 rows 6–9): in you go, dear. */
+async function becomeGag(ctx: ScriptContext): Promise<void> {
+  const w = ctx.actor('wanda');
+  const g = ctx.actor('grandma');
+  const f = ctx.layerObj('flask');
+  await ctx.say('wanda', t('Can I become a tea, too?', 'Kann ich auch einen Tee werden?'));
+  // Grandma skates up to her, the open flask in her hand, lifts it and
+  // tips its steaming neck at Wanda's head: in you go!
+  const home = P(g.x, g.y);
+  const hand = { dx: 26, dy: -58 };
+  const letGo = holdAt(ctx, 'flask', 'grandma', hand);
+  const inYouGo = grandma(ctx, t('A tea? OK, dear. In you go!', 'Ein Tee? Okay, Schätzchen. Rein mit dir!'));
+  await grandmaDash(ctx, w.x + 50, g.y);
+  ctx.face('grandma', 'left');
+  await Promise.all([ctx.tween(hand, { dy: -74, ease: 'Sine.easeOut' }, 350), ctx.tween(f, { angle: -60, ease: 'Back.easeOut' }, 400)]);
+  // … and on, slowly, to pour her in.
+  void ctx.tween(f, { angle: -40, ease: 'Sine.easeInOut' }, 1400);
+  await inYouGo;
+  // Wanda hops back as she shouts.
+  ctx.sfx('deny');
+  const sp = w.sprite;
+  const y0 = sp.y;
+  const no = ctx.say('wanda', t('NO! "Bekommen" is "GET"! Can I GET a tea?', 'NEIN! „Bekommen“ heißt „GET“! Kann ich einen Tee BEKOMMEN?'));
+  void ctx.tween(sp, { y: y0 - 16, yoyo: true, ease: 'Quad.easeOut' }, 160).then(() => sp.active && sp.setY(y0));
+  await ctx.tween(sp, { x: w.x - 26 }, 320);
+  ctx.face('wanda', 'right');
+  // Grandma puts the flask upright and skates back while Wanda still
+  // protests (no line of her own after it: the scene stays under 45 s).
+  await ctx.wait(300);
+  await Promise.all([ctx.tween(f, { angle: 0, ease: 'Sine.easeInOut' }, 400), ctx.tween(hand, { dy: -58 }, 400), grandmaDash(ctx, home.x, home.y)]);
+  f.setAngle(0);
+  letGo();
+  await no;
+}
+
+// ---- Grandma: runner #2 ----------------------------------------------------------------------------
+
+async function bubblesThirsty(ctx: ScriptContext): Promise<void> {
+  const g = ctx.actor('grandma');
+  g.stop();
+  ctx.face('grandma', g.x < ctx.player.x ? 'right' : 'left');
+  ctx.face('player', g.x < ctx.player.x ? 'left' : 'right');
+  await grandma(ctx, t("Bubbles looks thirsty! … Where's my watering can?", 'Bubbles sieht durstig aus! … Wo ist meine Gießkanne?'));
+  await ctx.playerSay(t('Grandma. He LIVES in water.', 'Oma. Er WOHNT im Wasser.'));
+}
+
+// ---- entering the kitchen in chapter 3 ----------------------------------------------------------------
+
+/** Everybody and everything where the flags put them (before Kit comes in). */
+function placeC3(ctx: ScriptContext): void {
+  const s = ctx.state;
+  quietFrom = -1;
+  // (A save from inside the arrival can't exist; this only mends a broken state.)
+  if (on3(s, 'once:c3Kitchen') && !on3(s, 'c3CanTaken')) ctx.setFlag('c3CanTaken');
+  c3Items(ctx);
+  const d = dadIn(s) ? DAD_SPOT : AWAY;
+  ctx.place('dad', d.x, d.y, 'right');
+  const dv = on3(s, 'c3DadOut') ? UPSTAIRS : PIPE_VOICE;
+  ctx.place('dadvoice', dv.x, dv.y);
+  ctx.place('mumvoice', UPSTAIRS.x, UPSTAIRS.y);
+  ctx.place('sprout', SPROUT_SPOT.x, SPROUT_SPOT.y);
+  // The arrival: Grandma by her chair, her can on it.
+  if (!on3(s, 'once:c3Kitchen')) ctx.place('grandma', GRANDMA_CHAIR.x, GRANDMA_CHAIR.y, 'left');
+  // The staging layers: centred, the can by its handle, the tendril swinging from the top.
+  for (const id of ['soap', 'knitfly', 'woolly', 'beard', 'flask']) ctx.layerObj(id).setOrigin(0.5);
+  ctx.layerObj('canhand').setOrigin(CANHAND.ox / CANHAND.w, CANHAND.oy / CANHAND.h);
+  ctx.layerObj('tendril').setOrigin(TENDRIL_PIVOT.x / TENDRIL_BOX.w, 0).setPosition(TENDRIL_BOX.x + TENDRIL_PIVOT.x, TENDRIL_BOX.y);
+}
+
+/** The turns the flags call for (spec §6.0), the arrival on the first entry. */
+async function startC3(ctx: ScriptContext, down: Promise<void>): Promise<void> {
+  const s = ctx.state;
+  if (!on3(s, 'once:c3Kitchen')) await ctx.once('c3Kitchen', (c) => arrival(c, down));
+  else if (!on3(s, 'c3WandaHere')) giveTurn(ctx, DOOR_TURN);
+  if (on3(s, 'c3TrousersWoolly') && !on3(s, 'c3DadReady')) giveTurn(ctx, VIKING_TURN);
+  giveRoofTurn(ctx);
+}
+
+/** Nothing else wants the player now: no scene, no dialog, no turn, no sentence half built. */
+function quiet(ctx: ScriptContext): boolean {
+  if (ctx.busy || engine.dialogMode || engine.menuOpen || engine.pendingItem) return false;
+  return ![DOOR_TURN, VIKING_TURN, ROOF_TURN].some((k) => turnOpen(ctx, k));
+}
+
+/** When the player last got the kitchen to themselves (game time; -1: not now). */
+let quietFrom = -1;
+const RUNNER_QUIET_MS = 5000;
+
+/** Chapter 3's ambients: the starters of the two turns, the duet of Dad and
+ *  the plant, Dad upstairs, the tendril swaying, and Grandma's runner #2. */
+const C3_AMBIENTS: AmbientDef[] = [
+  {
+    every: [200, 200],
+    run: async (ctx) => {
+      if (!inC3()) return;
+      const s = ctx.state;
+      // Polled while busy too (as every chapter-2 starter is): `turnTaken`
+      // counts how long the player's own action keeps them watching.
+      if (on3(s, 'once:c3Kitchen') && !on3(s, 'c3WandaHere')) {
+        if (turnTaken(ctx, DOOR_TURN)) await ctx.cutscene(wandaArrives);
+      } else if (on3(s, 'c3TrousersWoolly') && !on3(s, 'c3DadReady')) {
+        if (turnTaken(ctx, VIKING_TURN)) await ctx.cutscene(viking);
+      }
+    },
+  },
+  roofStarter,
+  {
+    // Dad and the plant sing in turns.
+    every: [25000, 40000],
+    run: async (ctx) => {
+      if (!inC3() || ctx.busy || engine.dialogMode || ctx.flag('c3DadOut')) return;
+      void houseShakes(ctx, 4, false);
+      await ctx.say('dadvoice', DAD_LALALA);
+      if (ctx.busy || engine.dialogMode) return;
+      await sprout(ctx, SPROUT_LAAAA);
+    },
+  },
+  {
+    // THE VIKING sings upstairs (heard while the stairs are in the picture).
+    every: [30000, 45000],
+    run: async (ctx) => {
+      if (!inC3() || ctx.busy || engine.dialogMode || !ctx.flag('c3DadReady') || !inView(ctx, UPSTAIRS.x, 30)) return;
+      void houseShakes(ctx, 5, false);
+      await ctx.say('dadvoice', DAD_LA_LA_LAAA);
+    },
+  },
+  {
+    // The tendril sways in the breeze.
+    every: [10, 10],
+    run: async (ctx) => {
+      if (!inC3()) return pause(ctx, 1000);
+      const tl = ctx.layerObj('tendril');
+      await ctx.tween(tl, { angle: 3, ease: 'Sine.easeInOut' }, 1700, { skippable: false });
+      await ctx.tween(tl, { angle: -3, ease: 'Sine.easeInOut' }, 1700, { skippable: false });
+    },
+  },
+  {
+    // Grandma's runner #2: the first time Kit and she are both in the picture.
+    every: [1500, 2500],
+    run: async (ctx) => {
+      const s = ctx.state;
+      if (!inC3() || !on3(s, 'c3WandaHere') || on3(s, 'once:c3Bubbles')) return;
+      // Not glued to the end of a scene: only once the player has had the
+      // game to themselves for a while.
+      if (!quiet(ctx)) return void (quietFrom = -1);
+      if (quietFrom < 0) quietFrom = ctx.gameTime;
+      if (ctx.gameTime - quietFrom < RUNNER_QUIET_MS) return;
+      const g = ctx.actor('grandma');
+      if (!inView(ctx, g.x, 60) || behindTable(g.x, g.y)) return;
+      await ctx.cutscene((c) => c.once('c3Bubbles', bubblesThirsty).then(() => undefined));
+    },
+  },
+];
+
+// ---- dialogs ---------------------------------------------------------------------------------------
+
+const DIALOGS3: Record<string, DialogDef> = {
+  dad3: {
+    id: 'dad3',
+    start: 'main',
+    nodes: {
+      main: {
+        choices: [
+          // Through the pipe.
+          {
+            text: t('Dad, can you come out, please?', 'Papa, kannst du bitte rauskommen?'),
+            if: (s) => !on3(s, 'c3DadOut'),
+            script: async (ctx) => {
+              await ctx.say('dadvoice', t("Stop the shower? But I'm ALWAYS in the shower!", 'Mit dem Duschen aufhören? Aber ich bin IMMER unter der Dusche!'));
+              await easy(ctx, C3_EASY.R6);
+            },
+          },
+          {
+            text: t('The plant sings your song, Dad!', 'Die Pflanze singt dein Lied, Papa!'),
+            if: (s) => !on3(s, 'c3DadOut'),
+            script: async (ctx) => {
+              await ctx.say('dadvoice', t("I know! We're a duet! La la LAAA!", 'Ich weiß! Wir sind ein Duett! La la LAAA!'));
+              await sprout(ctx, SPROUT_LAAAA);
+            },
+          },
+          {
+            text: t('Mum wants to sleep!', 'Mama will schlafen!'),
+            if: (s) => !on3(s, 'c3DadOut'),
+            script: (ctx) => ctx.say('dadvoice', t('Mum? … Oh. Er… la la la… quietly!', 'Mama? … Oh. Äh … la la la … leise!')),
+          },
+          // Face to face.
+          {
+            text: SING_WITH_US,
+            if: (s) => on3(s, 'c3DadOut') && !on3(s, 'c3TrousersRipped'),
+            script: async (ctx) => {
+              await ctx.say('dad', t('On the ROOF? In my bathrobe? No, no.', 'Auf dem DACH? Im Bademantel? Nein, nein.'));
+              await ctx.say('dad', t('A Viking needs his gold trousers!', 'Ein Wikinger braucht seine goldene Hose!'));
+            },
+          },
+          {
+            text: SING_WITH_US,
+            if: (s) => on3(s, 'c3TrousersRipped'),
+            script: (ctx) => ctx.say('dad', t('My gold trousers… RRRIP. Sorry, Kit.', 'Meine goldene Hose … RATSCH. Tut mir leid, Kit.')),
+          },
+          {
+            text: t('And the words of your song, Dad?', 'Und der Text von deinem Lied, Papa?'),
+            if: (s) => on3(s, 'c3DadOut'),
+            script: async (ctx) => {
+              await ctx.say('dad', t('The words? Our drummer. And our English teacher! Miss Twigg.', 'Der Text? Unsere Schlagzeugerin. Und unsere Englischlehrerin! Miss Twigg.'));
+              await ctx.playerSay(t("Mrs Twigg?! She's MY teacher now!", 'Frau Twigg?! Sie ist jetzt MEINE Lehrerin!'));
+              await ctx.say('dad', t('Ha! She always gives me four out of ten.', 'Ha! Sie gibt mir immer vier von zehn Punkten.'));
+            },
+          },
+          {
+            text: t('Why are your fingers so wrinkly?', 'Warum sind deine Finger so schrumpelig?'),
+            if: (s) => on3(s, 'c3DadOut'),
+            script: (ctx) => ctx.say('dad', t("Two hours in the shower! I'm a raisin. A SINGING raisin!", 'Zwei Stunden unter der Dusche! Ich bin eine Rosine. Eine SINGENDE Rosine!')),
+          },
+          { text: t('Bye, Dad!', 'Tschüss, Papa!'), end: true },
+        ],
+      },
+    },
+  },
+  grandma3: {
+    id: 'grandma3',
+    start: 'main',
+    nodes: {
+      main: {
+        choices: [
+          {
+            text: t('How can I get Dad out of the shower?', 'Wie kriege ich Papa aus der Dusche?'),
+            if: (s) => !on3(s, 'c3DadOut'),
+            script: async (ctx) => {
+              await grandma(ctx, t('Ha! Only COLD water gets your dad out of the shower.', 'Ha! Nur KALTES Wasser kriegt deinen Papa aus der Dusche.'));
+              await easy(ctx, C3_EASY.R6);
+            },
+          },
+          {
+            text: t('Can you knit, Grandma?', 'Kannst du stricken, Oma?'),
+            script: (ctx) => grandma(ctx, t('Knit? Me? Ha! I can knit a sock in ten seconds. On skates!', 'Stricken? Ich? Ha! Ich stricke eine Socke in zehn Sekunden. Auf Inlinern!')),
+          },
+          {
+            text: t('Do you know the Singing Vikings?', 'Kennst du die Singenden Wikinger?'),
+            if: (s) => on3(s, 'c3BandKnown'),
+            script: async (ctx) => {
+              await grandma(ctx, t("Oh yes! Your dad's band! In our garage! LOUD!", 'Oh ja! Die Band von deinem Papa! In unserer Garage! LAUT!'));
+              await grandma(ctx, t('Mr Bellows, your dad… and a very nice drummer. With pencils!', 'Herr Bellows, dein Papa … und eine sehr nette Schlagzeugerin. Mit Bleistiften!'));
+            },
+          },
+          {
+            text: t('Why do you water EVERYTHING?', 'Warum gießt du ALLES?'),
+            script: (ctx) => grandma(ctx, t("Water is life, dear! … And it's fun.", 'Wasser ist Leben, Schätzchen! … Und es macht Spaß.')),
+          },
+          { text: t('Bye, Grandma!', 'Tschüss, Oma!'), end: true },
+        ],
+      },
+    },
+  },
+};
+
+// ---- hotspots ----------------------------------------------------------------------------------------
+
+/** For any item at all (a hotspot's `onItem` table). */
+const anyItem = (r: ScriptOrLine): Record<string, ScriptOrLine> => new Proxy({}, { get: (_o, k) => (typeof k === 'string' ? r : undefined) });
+
+async function knock3(ctx: ScriptContext): Promise<void> {
+  ctx.sfx('step');
+  await ctx.playerSay(KNOCK);
+  await ctx.dialog('dad3');
+}
+
+/** The tendril at the window (new in chapter 3). */
+const TENDRIL_HOTSPOT: HotspotDef = {
+  id: 'tendril',
+  name: t('singing plant', 'singende Pflanze'),
+  rect: R(714, 96, 92, 108),
+  walkTo: WINDOW_SPOT,
+  facing: 'up',
+  visible: c3,
+  on: {
+    lookat: PLANT_AT_WINDOW,
+    talkto: async (ctx) => {
+      await ctx.playerSay(t('Please stop singing!', 'Bitte hör auf zu singen!'));
+      await sprout(ctx, SPROUT_LAAA);
+    },
+    pull: t("It's too big. The REST of it is on the roof!", 'Sie ist zu groß. Der REST ist auf dem Dach!'),
+    pickup: t("It's too big. The REST of it is on the roof!", 'Sie ist zu groß. Der REST ist auf dem Dach!'),
+  },
+  onItem: { use: { wateringcan: (ctx) => wrongTry(ctx, NO_MORE_WATER) } },
+};
+
+/** The boiler's switch, behind the little door (new in chapter 3). */
+const HOTSWITCH_HOTSPOT: HotspotDef = {
+  id: 'hotswitch',
+  name: t('boiler', 'Boiler'),
+  rect: R(52, 240, 66, 98),
+  walkTo: BOILER_SPOT,
+  facing: 'left',
+  visible: (s) => c3(s) && on3(s, 'c3BoilerSeen'),
+  on: {
+    lookat: (ctx) =>
+      ctx.playerSay(
+        ctx.flag('c3DadOut') ? t('"HOT WATER: OFF." Sorry, Dad.', '„HEISSES WASSER: AUS.“ Tut mir leid, Papa.') : t('"HOT WATER: ON." Dad\'s shower water!', '„HEISSES WASSER: AN.“ Papas Duschwasser!')
+      ),
+    push: hotSwitch,
+    use: hotSwitch,
+    pull: hotSwitch,
+    close: t("It doesn't close. It's old.", 'Die geht nicht zu. Die ist alt.'),
+  },
+};
+
+/** Dad himself, out of the shower (new in chapter 3; follows his puppet). */
+const DADP_HOTSPOT: HotspotDef = {
+  id: 'dadp',
+  name: t('Dad', 'Papa'),
+  actor: 'dad',
+  walkTo: DADP_SPOT,
+  facing: 'left',
+  defaultVerb: 'talkto',
+  // Where `dadIn` puts him; not while he runs up the stairs after the
+  // knitting either (he is going).
+  visible: (s) => c3(s) && on3(s, 'c3DadOut') && !on3(s, 'c3TrousersWoolly') && !dadGoing,
+  on: {
+    lookat: (ctx) =>
+      ctx.playerSay(
+        ctx.flag('c3TrousersRipped')
+          ? t('Dad in his bathrobe. And no gold trousers.', 'Papa im Bademantel. Und keine goldene Hose.')
+          : t('Dad. A bathrobe, a pink shower cap and foam. Very Viking!', 'Papa. Bademantel, rosa Duschhaube und Schaum. Sehr wikingermäßig!')
+      ),
+    talkto: (ctx) => ctx.dialog('dad3'),
+  },
+  onItem: {
+    use: {
+      goldtrousers: rrrip,
+      rippedtrousers: (ctx) => wrongTry(ctx, t("They're no good, Kit. A Viking with a HOLE? No!", 'Die taugt nichts mehr, Kit. Ein Wikinger mit LOCH? Nein!'), 'dad'),
+      soap: (ctx) => wrongTry(ctx, t("My soap! … No, keep it. I'm clean now.", 'Meine Seife! … Nein, behalt sie. Ich bin jetzt sauber.'), 'dad'),
+      wateringcan: (ctx) => wrongTry(ctx, t("More water? No, thank you. I'm a raisin!", 'Noch mehr Wasser? Nein, danke. Ich bin eine Rosine!'), 'dad'),
+    },
+  },
+};
+
+/** Chapter 3's reactions (spec §2.5) by hotspot id, over chapters 1 and 2. */
+const C3_LINES: Record<string, Record<string, ScriptOrLine>> = {
+  window: { lookat: PLANT_AT_WINDOW, close: t('Close the window? It sings through WALLS!', 'Das Fenster zumachen? Sie singt durch WÄNDE!') },
+  goldfish: { lookat: t("Bubbles. He's got his fins on his ears.", 'Bubbles. Er hält sich die Flossen an die Ohren.') },
+  bucket: { lookat: t("Water from Dad's shower. Keep it away from the plant!", 'Wasser von Papas Dusche. Bloß nicht in die Nähe der Pflanze!') },
+  teapot: {
+    lookat: (ctx) =>
+      ctx.playerSay(
+        ctx.flag('c3FlaskTaken') ? t('Empty. The tea is in the flask now.', 'Leer. Der Tee ist jetzt in der Thermoskanne.') : t("Grandma's tea. With honey. She LOVES honey.", 'Omas Tee. Mit Honig. Sie LIEBT Honig.')
+      ),
+  },
+  clock: { lookat: t('Eight o\'clock on a Saturday. And everybody is up. Thank you, plant.', 'Acht Uhr an einem Samstag. Und alle sind wach. Danke, Pflanze.') },
+  calendar: { lookat: t('Saturday! No school. … And no sleep.', 'Samstag! Keine Schule. … Und kein Schlaf.') },
+  grandmachair: { lookat: t("Grandma's chair. Empty. She's on her skates!", 'Omas Sessel. Leer. Sie ist auf ihren Inlinern!'), use: PLANT_FIRST },
+  biscuitjar: { pickup: PLANT_FIRST, open: PLANT_FIRST },
+  toaster: { use: PLANT_FIRST },
+  toast: { use: PLANT_FIRST },
+  table: { use: PLANT_FIRST },
+  plate: { use: PLANT_FIRST },
+  shoes: { lookat: t("Dad's shoes, Mum's shoes. Grandma's skates? On Grandma!", 'Papas Schuhe, Mamas Schuhe. Omas Inliner? An Oma!') },
+  dad: {
+    lookat: t('Dad is in the shower. Since six. With the plant!', 'Papa ist unter der Dusche. Seit sechs Uhr. Mit der Pflanze!'),
+    talkto: (ctx) => ctx.dialog('dad3'),
+    push: knock3,
+    use: knock3,
+  },
+  stairdoor: { open: openBoiler, use: openBoiler },
+  frontdoor: { use: frontDoor3, open: frontDoor3 },
+  grandma: {
+    lookat: t('Grandma. On skates. At eight o\'clock on a Saturday.', 'Oma. Auf Inlinern. Um acht Uhr an einem Samstag.'),
+    talkto: async (ctx) => {
+      await grandmaJoin(ctx);
+      await ctx.dialog('grandma3');
+    },
+  },
+};
+
+const holeGrandma: ScriptOrLine = (ctx) => wrongTry(ctx, HOLE_GRANDMA);
+/** Chapter 3's item reactions by hotspot id (Use and Give alike), over chapter 1's. */
+const C3_ITEMS: Record<string, Record<string, ScriptOrLine>> = {
+  window: { wateringcan: (ctx) => wrongTry(ctx, NO_MORE_WATER) },
+  oven: { rippedtrousers: holeGrandma },
+  table: { rippedtrousers: holeGrandma },
+  bucket: { rippedtrousers: holeGrandma },
+  grandma: {
+    rippedtrousers: knit,
+    wateringcan: async (ctx) => {
+      await grandmaJoin(ctx);
+      if (!ctx.flag('c3DadReady')) {
+        await grandma(ctx, t('My watering can! … Now I can water the plant!', 'Meine Gießkanne! … Jetzt kann ich die Pflanze gießen!'));
+        await ctx.playerSay(t('Er… no. It stays with me, Grandma.', 'Äh … nein. Die bleibt bei mir, Oma.'));
+        return;
+      }
+      // After THE VIKING she knows: she takes it, and gives it back (as on the roof).
+      const g = ctx.actor('grandma');
+      ctx.face('grandma', g.x < ctx.player.x ? 'right' : 'left');
+      await reach(ctx, 300);
+      show(ctx, 'canhand');
+      const letGo = hold(ctx, 'canhand', 'grandma', 30, -52, true);
+      await grandma(ctx, t('My can! … But no plants, Kit says.', 'Meine Kanne! … Aber keine Pflanzen, sagt Kit.'));
+      await reach(ctx, 300);
+      letGo();
+      hide(ctx, 'canhand');
+    },
+  },
+};
+
+/** Chapter 3's reactions over the earlier ones: each key of `ch3` reads its
+ *  value once `c3Started` is set, and the earlier one (chapter 2's, or 1's) before. */
+function withC3Lines(rec: Record<string, ScriptOrLine>, ch3: Record<string, ScriptOrLine>): Record<string, ScriptOrLine> {
+  for (const [k, v] of Object.entries(ch3)) {
+    const d = Object.getOwnPropertyDescriptor(rec, k);
+    const before = () => (d?.get ? d.get() : d?.value);
+    Object.defineProperty(rec, k, { get: () => (inC3() ? v : before()), enumerable: true, configurable: true });
+  }
+  return rec;
+}
+
+/** Chapter 3's item reactions over the hotspot's own (both Use and Give, so
+ *  an older Give entry can't win over a chapter-3 Use one). */
+function withC3Items(h: HotspotDef, ch3: Record<string, ScriptOrLine>, only = false): void {
+  const before = h.onItem;
+  const merged = only ? { use: ch3, give: ch3 } : { use: { ...before?.use, ...ch3 }, give: { ...before?.give, ...ch3 } };
+  Object.defineProperty(h, 'onItem', { get: () => (inC3() ? merged : before), enumerable: true, configurable: true });
+}
+
 const HOTSPOTS: HotspotDef[] = [
   {
     id: 'window',
@@ -874,6 +2073,7 @@ const HOTSPOTS: HotspotDef[] = [
       close: t('No. I like the sun.', 'Nein. Ich mag die Sonne.'),
     },
   },
+  TENDRIL_HOTSPOT,
   {
     id: 'stairs',
     name: t('stairs', 'Treppe'),
@@ -891,13 +2091,16 @@ const HOTSPOTS: HotspotDef[] = [
     id: 'stairdoor',
     name: t('little door', 'kleine Tür'),
     rect: R(58, 248, 54, 86),
-    walkTo: P(110, 352),
+    walkTo: BOILER_SPOT,
     facing: 'left',
+    // Chapter 3: open, the boiler's switch takes its place.
+    visible: (s) => !c3(s) || !on3(s, 'c3BoilerSeen'),
     on: {
       lookat: t('A little door under the stairs.', 'Eine kleine Tür unter der Treppe.'),
       open: t('A mop and an old ball. Nothing for school.', 'Ein Wischmopp und ein alter Ball. Nichts für die Schule.'),
     },
   },
+  HOTSWITCH_HOTSPOT,
   {
     id: 'fridge',
     name: t('fridge', 'Kühlschrank'),
@@ -1068,6 +2271,8 @@ const HOTSPOTS: HotspotDef[] = [
     walkTo: PIPE_SPOT,
     facing: 'up',
     defaultVerb: 'talkto',
+    // Chapter 3: Dad out of the shower is his puppet (`dadp`).
+    visible: (s) => !c3(s) || !on3(s, 'c3DadOut'),
     on: {
       lookat: async (ctx) => {
         await ctx.playerSay(t("Dad is upstairs in the shower. He's singing.", 'Papa ist oben unter der Dusche. Er singt.'));
@@ -1303,7 +2508,8 @@ const HOTSPOTS: HotspotDef[] = [
       return grandmaApproach();
     },
     visible: (s) => {
-      if (c2(s)) return false;
+      // At school in chapter 2; home again in chapter 3.
+      if (c2(s) && !c3(s)) return false;
       const g = engine.roomScene?.actors.get('grandma');
       return !g || !behindTable(g.x, g.y);
     },
@@ -1368,6 +2574,7 @@ const HOTSPOTS: HotspotDef[] = [
       },
     },
   },
+  DADP_HOTSPOT,
   wandaHotspot(),
 ];
 
@@ -1407,6 +2614,12 @@ const C2_LINES: Record<string, Record<string, ScriptOrLine>> = {
 for (const h of HOTSPOTS) {
   const lines = C2_LINES[h.id];
   if (lines) h.on = withC2Lines(h.on ?? {}, lines);
+  const lines3 = C3_LINES[h.id];
+  if (lines3) h.on = withC3Lines(h.on ?? {}, lines3);
+  const items3 = C3_ITEMS[h.id];
+  if (items3) withC3Items(h, items3);
+  // Through the ceiling? No: every item, while Dad is in the shower.
+  if (h.id === 'dad') withC3Items(h, anyItem((ctx) => wrongTry(ctx, t('Dad is in the shower. Through the ceiling? No.', 'Papa ist unter der Dusche. Durch die Decke? Nein.'))), true);
 }
 
 // ---- the room ----------------------------------------------------------------------------------
@@ -1415,9 +2628,16 @@ const toastIn = (s: GameState) => !s.getFlag('toastUp') && !s.getFlag('breakfast
 const WIN = KI.window;
 
 const ASSETS: AssetManifest = {
-  svgImages: FISH_FRAMES,
-  anims: [{ key: 'kitchen-bubbles', textures: FISH_FRAMES.map((f) => f.key), frameRate: 3 }],
+  // The chapter-3 frames load in every chapter: their anim layers exist in all.
+  svgImages: [...FISH_FRAMES, ...FISH_EARS_FRAMES, ...TENDRIL_FRAMES],
+  anims: [
+    { key: 'kitchen-bubbles', textures: FISH_FRAMES.map((f) => f.key), frameRate: 3 },
+    { key: 'kitchen-bubbles3', textures: FISH_EARS_FRAMES.map((f) => f.key), frameRate: 3 },
+    { key: 'kitchen-tendril', textures: TENDRIL_FRAMES.map((f) => f.key), frameRate: 3 },
+  ],
 };
+/** Chapter 3 adds Dad (both his texture sets). */
+const ASSETS3: AssetManifest = { ...ASSETS, svgActors: DAD_CAST };
 
 const ACTORS: RoomActorPlacement[] = [
   { id: 'grandma', x: LOOP[2].x, y: LOOP[2].y, facing: 'left' },
@@ -1426,6 +2646,8 @@ const ACTORS: RoomActorPlacement[] = [
   { id: 'peanut', x: -300, y: 400 },
   { id: 'peanutonkit', x: -300, y: 400 },
 ];
+/** Chapter 3 adds Dad himself and the plant's voice (placed in `onEnter`). */
+const ACTORS3: RoomActorPlacement[] = [...ACTORS, { id: 'dad', x: AWAY.x, y: AWAY.y }, { id: 'sprout', x: SPROUT_SPOT.x, y: SPROUT_SPOT.y }];
 
 const FISH_X = KI.bowl.x - FISH.w / 2;
 const FISH_Y = KI.bowl.y - 4;
@@ -1438,12 +2660,19 @@ const room: RoomDef = {
   layers: [
     // The garden behind the window, a bird crossing it, then the backdrop.
     roomLayer('garden', Layer.BEHIND, R(WIN.x - 12, WIN.y - 12, WIN.w + 24, WIN.h + 24), garden()),
+    // Chapter 3: a garden hose on the lawn, and the plant's tendril singing at the window.
+    roomLayer('gardenhose', Layer.BEHIND, R(HOSE_BOX.x, HOSE_BOX.y, HOSE_BOX.w, HOSE_BOX.h), gardenHose(), { visible: c3 }),
+    { id: 'tendril', depth: Layer.BEHIND, x: TENDRIL_BOX.x, y: TENDRIL_BOX.y, anim: 'kitchen-tendril', visible: c3 },
     { id: 'bird', depth: Layer.BEHIND, x: WIN.x + WIN.w + 20, y: WIN.y + 50, w: 30, h: 16, svg: bird(), alpha: 0 },
     { id: 'bg', depth: Layer.BEHIND, x: 0, y: 0, w: KI.w, h: KI.h, svg: kitchenBg() },
+    // Chapter 3: the calendar shows Saturday.
+    roomLayer('calendar3', Layer.BEHIND, R(CALENDAR_BOX.x, CALENDAR_BOX.y, CALENDAR_BOX.w, CALENDAR_BOX.h), calendarSaturday(), { visible: c3 }),
     roomLayer('fridgeopen', Layer.BEHIND, R(130, 236, 170, 110), fridgeOpen(), { visible: () => false }),
     roomLayer('coin', Layer.BEHIND, R(440, 312, 30, 26), coinGlint(), { visible: (s) => !!s.getFlag('coinLost') && !s.getFlag('moneyFound') }),
     // Bubbles in his bowl (the glass's shine goes over him).
-    { id: 'bubbles', depth: Layer.BEHIND, x: FISH_X, y: FISH_Y, anim: 'kitchen-bubbles' },
+    { id: 'bubbles', depth: Layer.BEHIND, x: FISH_X, y: FISH_Y, anim: 'kitchen-bubbles', visible: (s) => !c3(s) },
+    // Chapter 3: his fins over his ears.
+    { id: 'bubbles3', depth: Layer.BEHIND, x: FISH_X, y: FISH_Y, anim: 'kitchen-bubbles3', visible: c3 },
     roomLayer('bowlglass', Layer.BEHIND, R(KI.bowl.x - 34, KI.bowl.y - 16, 68, 50), bowlGlass()),
     { id: 'steam', depth: Layer.BEHIND, x: KI.teapot.x - 42, y: 200, w: 40, h: 50, svg: steam(), alpha: 0 },
     roomLayer('cups', Layer.BEHIND, R(KI.cupboard.x, KI.cupboard.y + KI.cupboard.h, KI.cupboard.w, 32), cups()),
@@ -1454,6 +2683,12 @@ const room: RoomDef = {
     roomLayer('basket', Layer.BEHIND, R(BASKET_BOX.x, BASKET_BOX.y, BASKET_BOX.w, BASKET_BOX.h), (s) => basket(!!s.getFlag('scarfTaken'))),
     // Chapter 2: Grandma is at school; her knitting waits on her chair.
     roomLayer('knitting', Layer.BEHIND, R(KNIT_BOX.x, KNIT_BOX.y, KNIT_BOX.w, KNIT_BOX.h), knitting(), { visible: c2 }),
+    // Chapter 3: Grandma's watering can on her chair (until Kit has it), and
+    // the little door under the stairs open on the boiler.
+    roomLayer('canchair', Layer.BEHIND, R(CAN_BOX.x, CAN_BOX.y, CAN_BOX.w, CAN_BOX.h), canOnChair(), { visible: (s) => c3(s) && !on3(s, 'c3CanTaken') }),
+    roomLayer('boileropen', Layer.BEHIND, R(BOILER_BOX.x, BOILER_BOX.y, BOILER_BOX.w, BOILER_BOX.h), (s) => boilerOpen(on3(s, 'c3DadOut')), {
+      visible: (s) => c3(s) && on3(s, 'c3BoilerSeen'),
+    }),
     { id: 'rollcoin', depth: Layer.BEHIND, x: 0, y: 0, w: 14, h: 14, svg: rollingCoin(), visible: () => false },
     // Occluders: the oven's front corner (Peanut goes behind it into the
     // slit), the banister (Kit climbs behind it), the table and its chairs.
@@ -1463,6 +2698,16 @@ const room: RoomDef = {
     // The table (with the toaster, and Kit's plate in front of it).
     roomLayer('table', KI.table.feet + 2, R(680, 270, 220, 145), (s) => table(toastIn(s), !!s.getFlag('plateOnTable'), !!s.getFlag('breakfastDone'))),
     { id: 'flytoast', depth: KI.table.feet + 3, x: 0, y: 0, w: FLY_BOX.w, h: FLY_BOX.h, svg: flyingToast(), visible: () => false },
+    // Chapter 3's staging (alpha 0 until a scene shows them): the front door
+    // open (Wanda comes in, in front of everything but the people), and what
+    // the people hold and throw.
+    roomLayer('dooropen', 340, R(DOOROPEN_BOX.x, DOOROPEN_BOX.y, DOOROPEN_BOX.w, DOOROPEN_BOX.h), doorOpen(), { alpha: 0 }),
+    { id: 'canhand', depth: 400, x: 0, y: 0, w: CANHAND.w, h: CANHAND.h, svg: canInHand(), alpha: 0 },
+    { id: 'soap', depth: 400, x: 0, y: 0, w: SOAP_BOX.w, h: SOAP_BOX.h, svg: soapBar(), alpha: 0 },
+    { id: 'knitfly', depth: 400, x: 0, y: 0, w: KNITFLY_BOX.w, h: KNITFLY_BOX.h, svg: knitFly(), alpha: 0 },
+    { id: 'woolly', depth: 400, x: 0, y: 0, w: WOOLLY_BOX.w, h: WOOLLY_BOX.h, svg: woollyTrousers(), alpha: 0 },
+    { id: 'beard', depth: 400, x: 0, y: 0, w: BEARD_BOX.w, h: BEARD_BOX.h, svg: woollyBeard(), alpha: 0 },
+    { id: 'flask', depth: 400, x: 0, y: 0, w: FLASK_BOX.w, h: FLASK_BOX.h, svg: flaskOpen(), alpha: 0 },
     // The morning sun through the window, and its warmth on everything.
     roomLayer('sunbeam', Layer.FRONT, R(520, 96, 390, 354), sunbeam(), { alpha: 0.36 }),
     { id: 'light', depth: Layer.FRONT, x: 0, y: 0, w: KI.w, h: KI.h, svg: `<rect width="${KI.w}" height="${KI.h}" fill="#fff0c0"/>`, alpha: 0.05 },
@@ -1474,8 +2719,10 @@ const room: RoomDef = {
 
   music: 'home',
 
-  // Chapter 2 adds Wanda's casts and Kit's phone poses, and its actors.
+  // Chapter 2 adds Wanda's casts and Kit's phone poses, and its actors;
+  // chapter 3 Dad and the plant's voice.
   get assets() {
+    if (inC3()) return withC2Casts(ASSETS3);
     return inC2() ? withC2Casts(ASSETS) : ASSETS;
   },
 
@@ -1485,6 +2732,7 @@ const room: RoomDef = {
   },
 
   get actors() {
+    if (inC3()) return withC2Actors(ACTORS3);
     return inC2() ? withC2Actors(ACTORS) : ACTORS;
   },
 
@@ -1498,11 +2746,20 @@ const room: RoomDef = {
     ctx.layerObj('dust').setOrigin(0.5).setPosition(DUST.x, DUST.y);
     // Chapter 2: Grandma is at school, Wanda came in with Kit (placed while
     // Kit still stands at the entry she came in by).
+    // Chapter 3: home on a Saturday — Grandma skates again, Dad sings.
+    dropTurn();
+    dadGoing = null;
     const ch2 = ctx.flag('c2Started');
+    const ch3 = c3(ctx.state);
     const byFrontDoor = Math.hypot(ctx.player.x - room.entries.frontdoor.x, ctx.player.y - room.entries.frontdoor.y) < 4;
-    if (ch2) {
-      ctx.place('grandma', -300, 410);
-      placeWanda(ctx);
+    if (ch2 && !ch3) ctx.place('grandma', -300, 410);
+    if (ch2) placeWanda(ctx);
+    if (ch3) placeC3(ctx);
+    if (ch3) {
+      // The first time, Grandma greets Kit while she is still on the stairs.
+      const down = downStairs(ctx);
+      if (on3(ctx.state, 'once:c3Kitchen')) await down;
+      return startC3(ctx, down);
     }
     await downStairs(ctx);
     // The intro loses the coin: without it there is no K1 (and the dev
@@ -1512,15 +2769,23 @@ const room: RoomDef = {
     if (ch2) await ctx.once('c2Kitchen', (c) => c2Arrival(c, byFrontDoor));
   },
 
+  onExit: async () => {
+    dropTurn();
+    dadGoing = null;
+  },
+
   ambients: [
     {
       // Grandma skates her loops round the table, knitting as she goes — and
       // waits while the player points at her.
       every: [400, 1400],
       run: async (ctx) => {
-        if (inC2() || sceneRunning(ctx) || pointedAt()) return;
+        // Chapter 2: at school. Chapter 3: by her chair until Kit has her can.
+        if (inC3() ? !ctx.flag('c3CanTaken') : inC2()) return;
+        if (sceneRunning(ctx) || pointedAt()) return;
         const g = ctx.actor('grandma');
-        const target = LOOP[leg];
+        // While Dad stands by the bowl she skates round him, not through him.
+        const target = leg === 3 && dadIn(ctx.state) ? LOOP_DAD : LOOP[leg];
         let over = false;
         void ctx.walkTo('grandma', target.x, target.y).then(() => (over = true));
         // Behind the table (where her hotspot is off) she's quick: Wheee!
@@ -1537,7 +2802,9 @@ const room: RoomDef = {
       // Now and then she enjoys it out loud.
       every: [18000, 32000],
       run: async (ctx) => {
-        if (ctx.busy || inC2()) return;
+        if (ctx.busy || (inC2() && !inC3())) return;
+        // Chapter 3: only where she can be seen saying it.
+        if (inC3() && (!ctx.flag('c3CanTaken') || !inView(ctx, ctx.actor('grandma').x))) return;
         await ctx.say('grandma', pick([t('Wheee!', 'Juhuuu!'), t('Click, click, click…', 'Klick, klick, klick …')]));
       },
     },
@@ -1545,7 +2812,8 @@ const room: RoomDef = {
       // Dad sings in the shower: the lamp swings, the cups rattle.
       every: [25000, 40000],
       run: async (ctx) => {
-        if (ctx.busy) return;
+        // (Chapter 3 has its duet with the plant.)
+        if (ctx.busy || inC3()) return;
         void houseShakes(ctx, 4, false);
         await ctx.say('dadvoice', t('La la la… la la la!', 'La la la … la la la!'));
       },
@@ -1565,9 +2833,11 @@ const room: RoomDef = {
       every: [1200, 3200],
       run: async (ctx) => {
         const f = ctx.layerObj('bubbles');
+        const f3 = ctx.layerObj('bubbles3');
         const to = FISH_X - 9 + Math.random() * 18;
         f.setFlipX(to < f.x);
-        await ctx.tween(f, { x: to, y: FISH_Y - 3 + Math.random() * 7, ease: 'Sine.easeInOut' }, 1600, { skippable: false });
+        f3.setFlipX(to < f.x);
+        await ctx.tween([f, f3], { x: to, y: FISH_Y - 3 + Math.random() * 7, ease: 'Sine.easeInOut' }, 1600, { skippable: false });
       },
     },
     {
@@ -1600,6 +2870,7 @@ const room: RoomDef = {
       },
     },
     { every: [14000, 26000], run: (ctx) => flyBird(ctx) },
+    ...C3_AMBIENTS,
   ],
 
   hotspots: HOTSPOTS,
@@ -1637,7 +2908,7 @@ export const KITCHEN: RoomModule = {
       combine: { peanut: t("Peanut on a plate? He isn't breakfast!", 'Peanut auf einem Teller? Er ist doch kein Frühstück!') },
     },
   },
-  dialogs: DIALOGS,
+  dialogs: { ...DIALOGS, ...DIALOGS3 },
   icons: KITCHEN_ICONS,
   devScenes: [
     devScene('kitchen', 'Kitchen · first visit', 'kitchen', 'stairs', { ...BEDROOM_DONE, 'once:kitchenIntro': false }, ['phone', 'peanut', 'pencilcase']),
@@ -1652,5 +2923,11 @@ export const KITCHEN: RoomModule = {
       ['phone', 'peanut', 'pencilcase', 'fiftypence']
     ),
     devScene('c2-kitchen', 'Ch2 · kitchen (Dad in the shower)', 'kitchen', 'frontdoor', { ...C2_SCHOOL, 'once:c2Kitchen': false }, I2),
+    devScene('c3-kitchen', 'Ch3 · kitchen arrival (Grandma, the can)', 'kitchen', 'stairs', { ...C3_ATTIC, 'once:c3Kitchen': false }, I3A),
+    devScene('c3-kitchen-wanda', 'Ch3 · Wanda here, Dad in the shower', 'kitchen', 'stairs', { ...C3_KITCHEN, 'once:c3Bubbles': false }, I3K),
+    devScene('c3-dad-out', 'Ch3 · Dad out of the shower (a raisin)', 'kitchen', 'stairs', C3_DAD, [...I3K, 'soap']),
+    devScene('c3-ripped', 'Ch3 · the trousers ripped', 'kitchen', 'stairs', { ...C3_DAD, c3TrousersRipped: true }, [...IEND, 'rippedtrousers', 'bandphoto', 'turbohair', 'wateringcan', 'soap']),
+    devScene('c3-viking', 'Ch3 · THE VIKING comes down', 'kitchen', 'stairs', { ...C3_DAD, c3TrousersRipped: true, c3TrousersWoolly: true, 'once:wordHose': false }, I3D),
+    devScene('c3-flask', 'Ch3 · the flask at the front door', 'kitchen', 'frontdoor', { ...C3_DADREADY, 'once:wordBecome': false }, I3D),
   ],
 };

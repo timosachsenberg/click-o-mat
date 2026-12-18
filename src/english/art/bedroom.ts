@@ -489,18 +489,32 @@ function overBed(): string {
     rect(18, -3, 10, 6, { fill: '#f4f0c0', opacity: 0.8 }),
   ], 'translate(144 222) rotate(-4)'));
   // A calendar: MON, and today is circled in red.
+  s.push(calendar('MON', 0));
+  return s.join('');
+}
+
+/** The calendar over the bed: the day on top, today circled in red (in the
+ *  first row of the grid, column `col`). */
+function calendar(day: string, col: number): string {
   const grid: string[] = [];
   for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) grid.push(rect(4 + c * 6, 16 + r * 5, 4, 3, { fill: '#c8c0b0' }));
-  s.push(group([
+  return group([
     path('M17 -6v6', { stroke: INK, sw: 1.2 }),
     circle(17, -7, 1.6, { fill: '#b0b0b8', stroke: INK, sw: 0.8 }),
     inked('M0 0h34v38h-34z', '#fffaf0', 1.6),
     rect(0, 0, 34, 12, { fill: '#d8352a', stroke: INK, sw: 1.4 }),
-    text(17, 9.4, 'MON', { size: 8.5, fill: '#ffffff', weight: 900 }),
+    text(17, 9.4, day, { size: 8.5, fill: '#ffffff', weight: 900 }),
     ...grid,
-    ellipse(6, 22.5, 4.6, 3.6, { stroke: '#d8352a', sw: 1.4 }),
-  ], 'translate(198 236) rotate(3)'));
-  return s.join('');
+    ellipse(6 + col * 6, 22.5, 4.6, 3.6, { stroke: '#d8352a', sw: 1.4 }),
+  ], 'translate(198 236) rotate(3)');
+}
+
+/** Chapter 3 (Saturday): the calendar over the bed says SAT; Monday, the
+ *  talk, is crossed off. An overlay on the backdrop's calendar. */
+export const CALENDAR3_BOX = { x: 186, y: 222, w: 54, h: 62 };
+export function calendar3(): string {
+  const cross = group(path('M2 19l8 7M10 19l-8 7', { stroke: '#d8352a', sw: 1.4 }), 'translate(198 236) rotate(3)');
+  return box(CALENDAR3_BOX.x, CALENDAR3_BOX.y, calendar('SAT', 4) + cross);
 }
 
 /** Grandpa in a sun hat, riding a camel — framed. */
@@ -1666,4 +1680,49 @@ export function dadPeek(open: boolean): string {
   s.push(circle(cx + 24, 280, 5, { fill: DAD_SKIN, stroke: INK, sw: 1.4 }));
   if (open) s.push(path(`M${cx + 36} 226v-10l6 -2v10M${cx + 36} 226a2 1.6 0 1 1 -0.1 0M${cx + 42} 224a2 1.6 0 1 1 -0.1 0`, { stroke: INK, sw: 1.3 }));
   return box(DADPEEK_BOX.x, DADPEEK_BOX.y, s.join(''));
+}
+
+// ---- chapter 3 -------------------------------------------------------------------------------
+
+/** Chapter 3 (chapter3-spec.md §2.4): a curly green shoot of the giant
+ *  plant hangs down through the open hatch, left of the ladder, with two
+ *  leaves and a small yellow note stuck to it. It sways round the hatch's
+ *  edge (`TENDRIL3_PIVOT`, an ambient). */
+export const TENDRIL3_BOX = { x: 724, y: 30, w: 70, h: 164 };
+export const TENDRIL3_PIVOT = { x: 764, y: 40 };
+const PLANT = '#4aa84a';
+const PLANT_DARK = '#2f7a36';
+const PLANT_LIGHT = '#8ee07a';
+
+/** A leaf from its base, `len` long, pointing at `deg` (0 = right, 90 = down). */
+function plantLeaf(x: number, y: number, len: number, deg: number): string {
+  const w = len * 0.38;
+  const d = `M0 0Q${len * 0.45} ${-w} ${len} 0Q${len * 0.45} ${w} 0 0Z`;
+  return group(
+    [
+      inked(d, '#5ac85a', 1.6),
+      path(`M0 0Q${len * 0.45} ${w} ${len} 0Q${len * 0.5} ${w * 0.25} 0 0Z`, { fill: PLANT_DARK, opacity: 0.45 }),
+      path(`M0 0L${len * 0.9} 0`, { stroke: PLANT_DARK, sw: 1 }),
+      path(`M${len * 0.15} ${-w * 0.5}Q${len * 0.45} ${-w * 0.9} ${len * 0.75} ${-w * 0.45}`, { stroke: PLANT_LIGHT, sw: 1.4, opacity: 0.9 }),
+    ],
+    `translate(${x} ${y}) rotate(${deg})`
+  );
+}
+
+export function tendril3(): string {
+  const s: string[] = [];
+  const d = 'M764 36C768 58 752 72 756 96C760 118 744 128 750 148C754 160 762 164 760 174';
+  s.push(path(d, { stroke: INK, sw: 8.4 }) + path(d, { stroke: PLANT, sw: 5 }) + group(path(d, { stroke: PLANT_LIGHT, sw: 1.4, opacity: 0.85 }), 'translate(-1.4 0)'));
+  // The curl at its end, and a side tendril.
+  const curl = 'M760 174c-1 9 -13 10 -14 2c-1 -6 7 -8 9 -3';
+  const side = 'M754 104q-14 0 -16 -10q-1 -8 7 -7';
+  for (const c of [curl, side]) s.push(path(c, { stroke: INK, sw: 4.2 }) + path(c, { stroke: PLANT, sw: 2.2 }));
+  s.push(plantLeaf(757, 86, 26, 150));
+  s.push(plantLeaf(752, 140, 24, 30));
+  // A small yellow music note, stuck to it.
+  s.push(group([
+    inked('M0 0v-12q5 2 6 6q-3 -2 -4 -2v8', '#ffd23a', 1.2),
+    group(inked('M0 0m-3.6 0a3.6 2.7 0 1 0 7.2 0a3.6 2.7 0 1 0 -7.2 0', '#ffd23a', 1.2), 'translate(-2.6 0) rotate(-20)'),
+  ], 'translate(768 128) rotate(10)'));
+  return box(TENDRIL3_BOX.x, TENDRIL3_BOX.y, s.join(''));
 }

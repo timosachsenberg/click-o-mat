@@ -5,6 +5,7 @@ import type { ScriptContext } from '../engine/ScriptContext';
 import type { AssetManifest, DialogChoice, DialogDef, DialogNode, HotspotDef, RoomActorPlacement, Script, ScriptOrLine, Vec2 } from '../engine/types';
 import { KIT_PHONE_CAST } from './art/cast/kit';
 import { WANDA_CAST, WANDA_MOUSE_CAST } from './art/cast/wanda';
+import { c3GoalLines, peanutSay } from './c3';
 import { t } from './lang';
 
 /**
@@ -26,6 +27,12 @@ import { t } from './lang';
  *
  *   import { c2Hooks } from '../c2';
  *   c2Hooks.untangle = untangle;
+ *
+ * Chapter 3 (chapter3-spec.md) reuses all of this; its parts here (Wanda's
+ * spots and item reactions, `goalLines` → `c3GoalLines`, the `wanda2` rows,
+ * the calls) are gated by `c3Started`. `c3.ts` and this file import each
+ * other: safe only while neither uses the other's exports at its top level
+ * (keep every use inside a function body).
  *
  * The rule of all chapter-2 dialogs (spec §5): no cutscene and no second
  * dialog inside a dialog choice. A choice that needs one ends the dialog and
@@ -222,13 +229,21 @@ const WANDA_SPOTS: Record<string, Record<string, Vec2>> = {
   bedroom: { door: P(790, 412), ladder: P(650, 414) },
   attic: { hatch: P(392, 404) },
   canal: { steps: P(262, 406) },
+  roof: { window: P(700, 404) },
 };
 
 /** Where Wanda stands in `room`, come in by `entry`; null while she is not
- *  there (before chapter 2, and in the evening attic). */
+ *  there (before chapter 2, in the evening attic, and in chapter 3 until she
+ *  rings at the kitchen door). */
 export function wandaSpot(s: GameState, room: string, entry: string): Vec2 | null {
   if (!on(s, 'c2Started')) return null;
-  if (room === 'attic') {
+  if (on(s, 'c3Started')) {
+    // Chapter 3 (chapter3-spec.md §1.5): by the hatch in the attic; at the
+    // canal clear of Mrs Twigg's lap, facing left (Kit comes in on her left).
+    if (!on(s, 'c3WandaHere')) return null;
+    if (room === 'attic') return P(392, 404);
+    if (room === 'canal') return P(780, 406);
+  } else if (room === 'attic') {
     if (on(s, 'peanutSmall')) return null;
     if (on(s, 'lightsOn')) return P(884, 404);
   }
@@ -386,7 +401,35 @@ const WANDA_ITEMS: Record<string, ScriptOrLine> = {
     await mouseBack(ctx);
   },
   phone: async (ctx) => ctx.say('wanda', t("I haven't got a phone. I've got a mouse!", 'Ich hab kein Handy. Ich hab eine Maus!')),
+  // Chapter 3's items (chapter3-spec.md §3).
+  bandphoto: async (ctx) => ctx.say('wanda', t('Your dad! With horns! … And is that Mr Bellows? With HAIR?!', 'Dein Papa! Mit Hörnern! … Und ist das Herr Bellows? Mit HAAREN?!')),
+  goldtrousers: async (ctx) => ctx.say('wanda', t('Gold trousers! Very Viking!', 'Eine goldene Hose! Sehr wikingermäßig!')),
+  rippedtrousers: async (ctx) => ctx.say('wanda', t('Your grandma can fix that. Grandmas can fix everything!', 'Deine Oma kann das reparieren. Omas können alles reparieren!')),
+  turbohair: async (ctx) => ctx.say('wanda', t('TURBO HAIR? For me? NO, thank you!', 'TURBO-HAARE? Für mich? NEIN, danke!')),
+  wateringcan: async (ctx) => ctx.say('wanda', t('Water? Near your plant? Are you crazy?', 'Wasser? In der Nähe deiner Pflanze? Bist du verrückt?')),
+  soap: async (ctx) => {
+    await ctx.say('wanda', t("Soap for Number Seven? He's a VERY clean mouse.", 'Seife für Nummer Sieben? Er ist eine SEHR saubere Maus.'));
+    await sevenSay(ctx);
+  },
+  flask: async (ctx) => ctx.say('wanda', t("That's for the band, Kit!", 'Die ist für die Band, Kit!')),
+  chalk: async (ctx) => ctx.say('wanda', t('Chalk? Are you a teacher now?', 'Kreide? Bist du jetzt Lehrerin?')),
 };
+
+/** Give or Use Peanut (`peanut`, on Kit's head) on Wanda: chapter 3 only
+ *  (chapter3-spec.md §3, §2.8). On the roof after the ACHOO, the hint for the
+ *  big, loud end; anywhere else Peanut says hello to Number Seven. */
+async function peanutToWanda(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  if (s.currentRoom === 'roof' && on(s, 'c3HighNoteFailed') && !on(s, 'c3PlantAsleep')) {
+    await ctx.say('wanda', t('A toot! In something BIG and EMPTY!', 'Ein Töröö! In etwas GROSSEM und LEEREM!'));
+    const kit = goalLines(s, 'roof').kit;
+    if (kit) await easy(ctx, kit);
+    return;
+  }
+  await ctx.say('wanda', t('Peanut, say hello to Number Seven!', 'Peanut, sag Hallo zu Nummer Sieben!'));
+  await sevenSay(ctx);
+  await peanutSay(ctx);
+}
 
 /** What `wanda2` asked for, to run once it has closed (spec §5 rule). */
 let wandaNext: 'fetch' | null = null;
@@ -420,7 +463,8 @@ export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
     name: t('Wanda', 'Wanda'),
     actor: 'wanda',
     defaultVerb: 'talkto',
-    visible: (s) => on(s, 'c2Started') && !on(s, 'chapter2Done'),
+    // Chapter 3: from the kitchen door on (chapter3-spec.md §9.6).
+    visible: (s) => (on(s, 'c2Started') && !on(s, 'chapter2Done')) || on(s, 'c3WandaHere'),
     on: { lookat: lookAtWanda, talkto: talkToWanda, pickup: t('Ha! No.', 'Ha! Nein.') },
     onItem: { give: { ...WANDA_ITEMS } },
   };
@@ -431,7 +475,13 @@ export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
   // The shared reactions sit under `give`; a room's `use` entry must win over
   // them for Give too (Give looks at `give` first, and falls back to `use`
   // only for an item `give` lacks).
-  hs.onItem = { give: { ...WANDA_ITEMS, ...extra.onItem?.use, ...extra.onItem?.give }, use: { ...extra.onItem?.use } };
+  const give: Record<string, ScriptOrLine> = { ...WANDA_ITEMS, ...extra.onItem?.use, ...extra.onItem?.give };
+  // Peanut on Wanda: chapter 3 only (a getter, so chapter 2 keeps the
+  // engine's own answer); a room's own `peanut` entry wins.
+  if (!('peanut' in give)) {
+    Object.defineProperty(give, 'peanut', { enumerable: true, get: () => (engine.state?.getFlag('c3Started') ? peanutToWanda : undefined) });
+  }
+  hs.onItem = { give, use: { ...extra.onItem?.use } };
   return hs;
 }
 
@@ -589,9 +639,11 @@ const CANAL_ROWS: Goal[] = [
 /**
  * The "What now?" lines for a state (spec §4.4): Wanda's line, and Kit's
  * easy line (null when Wanda names another room). Pure: the canal ambient
- * and the tests can use it too.
+ * and the tests can use it too. Chapter 3 has a table and a search of its
+ * own (`c3GoalLines` in `c3.ts`, chapter3-spec.md §4.4).
  */
 export function goalLines(s: GameState, room: string): { wanda: string; kit: string | null } {
+  if (on(s, 'c3Started')) return c3GoalLines(s, room);
   const rows = [...CLASS_ROWS, ...(room === 'market' ? MARKET_ROWS : []), ...HOUSE_ROWS, ...MARKET_ROWS, ...CANAL_ROWS];
   for (const g of rows) {
     if (!g.when(s, room)) continue;
@@ -650,6 +702,11 @@ export async function call(ctx: ScriptContext, voice: string, run: () => Promise
  * cutscene inside a dialog.
  */
 export async function phoneUse(ctx: ScriptContext): Promise<void> {
+  // 0. Chapter 3: no calls on the roof (chapter3-spec.md §5.11).
+  if (on(ctx.state, 'c3Started') && ctx.state.currentRoom === 'roof') {
+    await ctx.playerSay(on(ctx.state, 'chapter3Done') ? t('Shhh. Not now.', 'Pssst. Nicht jetzt.') : t('Not now! The concert!', 'Jetzt nicht! Das Konzert!'));
+    return;
+  }
   // 1. The attic has a signal only at the round window: Kit walks there herself.
   if (ctx.state.currentRoom === 'attic' && ctx.player.x > 260) {
     await ctx.playerSay(t('No signal. … At the window: one bar!', 'Kein Empfang. … Am Fenster: ein Balken!'));
@@ -675,7 +732,12 @@ export async function phoneUse(ctx: ScriptContext): Promise<void> {
         await call(ctx, 'mumvoice', () => mumPhone(ctx));
         break;
       case 'dad':
-        await call(ctx, 'dadvoice', () => dad2(ctx, 'phone', sing));
+        if (!on(ctx.state, 'c3Started')) await call(ctx, 'dadvoice', () => dad2(ctx, 'phone', sing));
+        else if (dadHere(ctx.state)) {
+          // Chapter 3: Dad stands in the kitchen. No call: she lowers the phone.
+          await phonePose(ctx, false);
+          await ctx.playerSay(t('Dad is HERE. I can talk to him!', 'Papa ist HIER. Ich kann mit ihm reden!'));
+        } else await call(ctx, 'dadvoice', () => dad3Phone(ctx));
         break;
       case 'school':
         await call(ctx, 'dollopvoice', () => schoolCall(ctx));
@@ -704,8 +766,15 @@ export async function phoneUse(ctx: ScriptContext): Promise<void> {
   }
 }
 
-/** Grandpa's crackly call from India: his hello, then `grandpaPhone`. */
+/** Grandpa's crackly call from India: his hello, then `grandpaPhone`. In
+ *  chapter 3 only his message (chapter3-spec.md §5.11): he phones back at
+ *  the very end. */
 async function grandpaCall(ctx: ScriptContext): Promise<void> {
+  if (on(ctx.state, 'c3Started')) {
+    await ctx.say('grandpavoice', t(`Krrr… beep. "Hello! This is Grandpa. I'm in India. Bye!"`, 'Krrr … piep. „Hallo! Hier ist Opa. Ich bin in Indien. Tschüss!“'));
+    await ctx.playerSay(t("… A message. He isn't there.", '… Eine Ansage. Er ist nicht da.'));
+    return;
+  }
   await ctx.say('grandpavoice', t("Hello, Kit! It's Grandpa! Krrr… India… krrr…", 'Hallo, Kit! Hier ist Opa! Krrr … Indien … krrr …'));
   await ctx.dialog('grandpaPhone');
 }
@@ -714,6 +783,11 @@ async function grandpaCall(ctx: ScriptContext): Promise<void> {
  *  and she hangs up. */
 export async function mumPhone(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
+  if (on(s, 'c3Started')) {
+    // Chapter 3: Saturday morning, Mum is asleep (chapter3-spec.md §5.11).
+    await ctx.say('mumvoice', t("Mmmf… Kit? I'm SLEEPING! Bye!", 'Mmmpf … Kit? Ich SCHLAFE! Tschüss!'));
+    return;
+  }
   await ctx.say('mumvoice', t("Kit? I'm at a bus stop! Quick!", 'Kit? Ich stehe an einer Haltestelle! Schnell!'));
   if (on(s, 'peanutSmall') && s.currentRoom === 'attic') {
     // The evening: Kit at home, Mum still on her bus; she saw tiny Peanut.
@@ -750,6 +824,22 @@ async function schoolCall(ctx: ScriptContext): Promise<void> {
   await ctx.dialog('school2');
 }
 
+/** Dad's hello on the phone from the shower (chapter 2's `dad2`, and
+ *  chapter 3's call while he is still in the shower). */
+const DAD_PHONE_HELLO = t("Hello? Kit? Why are you phoning me? I'm in the shower!", 'Hallo? Kit? Warum rufst du mich an? Ich bin unter der Dusche!');
+
+/** Chapter 3: Dad's puppet stands in the kitchen (out of the shower, not
+ *  yet off upstairs to change into THE VIKING), so the phone book's "Dad"
+ *  is no call. */
+const dadHere = (s: GameState): boolean => s.currentRoom === 'kitchen' && on(s, 'c3DadOut') && !on(s, 'c3TrousersWoolly') && !on(s, 'c3DadReady');
+
+/** Chapter 3's call to Dad (chapter3-spec.md §5.11): one line, and he hangs
+ *  up — never `dad2` (its talk is about the canal). */
+async function dad3Phone(ctx: ScriptContext): Promise<void> {
+  if (!on(ctx.state, 'c3DadOut')) await ctx.say('dadvoice', DAD_PHONE_HELLO);
+  else await ctx.say('dadvoice', t("La la la! Kit? I'm practising! Bye!", 'La la la! Kit? Ich übe gerade! Tschüss!'));
+}
+
 /** Set by `dad2`'s high-note choice; `dad2()` hands it to its caller. */
 let dadSings = false;
 /** Dad has sung in this page load already: then "Again? OK!". */
@@ -764,7 +854,7 @@ let dadSangBefore = false;
 export async function dad2(ctx: ScriptContext, opening: 'phone' | 'door', sing: { done: boolean }): Promise<void> {
   dadSings = false;
   if (opening === 'phone') {
-    await ctx.say('dadvoice', t("Hello? Kit? Why are you phoning me? I'm in the shower!", 'Hallo? Kit? Warum rufst du mich an? Ich bin unter der Dusche!'));
+    await ctx.say('dadvoice', DAD_PHONE_HELLO);
   } else {
     await ctx.say('dadvoice', t("I'm in the shower, Kit! What is it?", 'Ich bin unter der Dusche, Kit! Was ist denn?'));
   }
@@ -1054,26 +1144,49 @@ const wanda2: DialogDef = {
         howMany('classroom', t('How many children are in our class?', 'Wie viele Kinder sind in unserer Klasse?'), (s) =>
           on(s, 'classQuiet') ? t('Twenty-five. All on skates now!', 'Fünfundzwanzig. Jetzt alle auf Inlinern!') : t('Twenty-five. And no teacher.', 'Fünfundzwanzig. Und keine Lehrerin.')
         ),
-        howMany('market', t('How many people are on the steps?', 'Wie viele Leute stehen auf der Treppe?'), (s) =>
-          on(s, 'stepsFree') ? t('Nobody. Mr Bellows is VERY loud.', 'Niemand. Herr Bellows ist SEHR laut.') : t('Eight. And eight phones!', 'Acht. Und acht Handys!')
+        howMany(
+          'market',
+          t('How many people are on the steps?', 'Wie viele Leute stehen auf der Treppe?'),
+          (s) => (on(s, 'stepsFree') ? t('Nobody. Mr Bellows is VERY loud.', 'Niemand. Herr Bellows ist SEHR laut.') : t('Eight. And eight phones!', 'Acht. Und acht Handys!')),
+          (s) => !on(s, 'c3Started')
         ),
+        // Chapter 3 (chapter3-spec.md §5.9).
+        howMany('market', t('How many oranges are there?', 'Wie viele Orangen gibt es?'), () => t('Twenty-five. I always count!', 'Fünfundzwanzig. Ich zähle immer!'), (s) => on(s, 'c3Started')),
         howMany('kitchen', t('How many biscuits are in the jar?', 'Wie viele Kekse sind in der Dose?'), () => t('Twelve. … Eleven. Sorry!', 'Zwölf. … Elf. Entschuldigung!')),
-        howMany('bedroom', t('How many elephants are in your room?', 'Wie viele Elefanten sind in deinem Zimmer?'), () =>
-          t('Five on the shelf. And no real one. Not now.', 'Fünf im Regal. Und kein echter. Gerade nicht.')
+        howMany('bedroom', t('How many elephants are in your room?', 'Wie viele Elefanten sind in deinem Zimmer?'), (s) =>
+          on(s, 'c3Started')
+            ? t('Five on the shelf. And one on your head!', 'Fünf im Regal. Und einer auf deinem Kopf!')
+            : t('Five on the shelf. And no real one. Not now.', 'Fünf im Regal. Und kein echter. Gerade nicht.')
         ),
         howMany(
           'attic',
           t('How many boxes are there?', 'Wie viele Kisten gibt es hier?'),
           () => t('Seven boxes. And three white… things!', 'Sieben Kisten. Und drei weiße … Dinger!'),
-          (s) => !on(s, 'lightsOn')
+          (s) => !on(s, 'lightsOn') && !on(s, 'c3Started')
         ),
         howMany(
           'attic',
           t('How many mice are there?', 'Wie viele Mäuse gibt es hier?'),
           () => t('Six. And with Number Seven: seven!', 'Sechs. Und mit Nummer Sieben: sieben!'),
-          (s) => on(s, 'lightsOn')
+          (s) => on(s, 'lightsOn') && !on(s, 'c3Started')
+        ),
+        howMany(
+          'attic',
+          t('How many capsules are in the tin?', 'Wie viele Kapseln sind in der Dose?'),
+          (s) =>
+            on(s, 'c3HairTaken')
+              ? t("One. A BIG purple one. DON'T touch it!", 'Eine. Eine GROSSE lila. Fass sie NICHT an!')
+              : t('Two. And three empty slots.', 'Zwei. Und drei leere Fächer.'),
+          (s) => on(s, 'c3Started')
         ),
         howMany('canal', t('How many crates are there?', 'Wie viele Obstkisten gibt es hier?'), () => t('Seven! Seven is my favourite number!', 'Sieben! Sieben ist meine Lieblingszahl!')),
+        howMany('roof', t('How many people are in the street?', 'Wie viele Leute sind auf der Straße?'), () => t('A hundred! … And Steve.', 'Hundert! … Und Steve.'), (s) => on(s, 'c3Started')),
+        {
+          // Every chapter-3 room, while the plant sings (not once it sleeps).
+          text: t("Do you like the plant's song?", 'Magst du das Lied der Pflanze?'),
+          if: (s) => on(s, 'c3Started') && !on(s, 'c3PlantAsleep'),
+          script: async (ctx) => ctx.say('wanda', t('Yes! … The first ten times.', 'Ja! … Die ersten zehn Male.')),
+        },
         {
           text: t('Is Number Seven OK?', 'Geht es Nummer Sieben gut?'),
           if: (s) => on(s, 'wandaJoined'),

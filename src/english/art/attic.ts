@@ -23,6 +23,7 @@ import {
   wobble,
   type Pt,
 } from '../../game/art/toon';
+import { PHOTO_FOLD_X, PHOTO_H, PHOTO_W, photoClose } from './bandphoto';
 import { MOUSE_ACTOR } from './cast/mouse';
 
 /**
@@ -1014,7 +1015,7 @@ export function sheetA(): string {
 }
 
 /** Dad's Viking costume on a coat stand, the sheet crumpled at its foot. */
-export function viking(): string {
+export function viking(helmet = true): string {
   const s: string[] = [defs(linear('atSteel', 856, 194, 888, 214, [[0, '#f0f2f8'], [0.5, '#b8bcc8'], [1, '#7a7e8a']]))];
   s.push(shadow(872, 331, 40, 4));
   // The coat stand.
@@ -1030,13 +1031,19 @@ export function viking(): string {
     s.push(path(`M${n1(fx)} ${n1(fy)}q2 4 0 8`, { stroke: k % 2 ? '#b07a44' : '#5e3a1e', sw: 1.6 }));
   }
   s.push(path('M846 296q6 6 12 0q6 6 12 0q6 6 12 0q6 6 12 0q6 6 10 0', { stroke: INK, sw: 1.6 }));
-  // The helmet with its horns.
-  s.push(inked('M856 206q-14 -4 -12 -22q6 8 16 12z', '#f2ecd8', 1.6));
-  s.push(inked('M888 206q14 -4 12 -22q-6 8 -16 12z', '#f2ecd8', 1.6));
-  s.push(inked('M856 214q0 -20 16 -20q16 0 16 20z', 'url(#atSteel)', 2));
-  s.push(inked('M854 212h36v6h-36z', '#c8a040', 1.4));
-  s.push(circle(860, 215, 1.2, { fill: '#7a5a14' }) + circle(872, 215, 1.2, { fill: '#7a5a14' }) + circle(884, 215, 1.2, { fill: '#7a5a14' }));
-  s.push(path('M862 200q4 -4 10 -4', { stroke: '#ffffff', sw: 1.8, opacity: 0.8 }));
+  // The helmet with its horns (chapter 3: Dad has taken it, only the
+  // stand's knob is left).
+  if (helmet) {
+    s.push(inked('M856 206q-14 -4 -12 -22q6 8 16 12z', '#f2ecd8', 1.6));
+    s.push(inked('M888 206q14 -4 12 -22q-6 8 -16 12z', '#f2ecd8', 1.6));
+    s.push(inked('M856 214q0 -20 16 -20q16 0 16 20z', 'url(#atSteel)', 2));
+    s.push(inked('M854 212h36v6h-36z', '#c8a040', 1.4));
+    s.push(circle(860, 215, 1.2, { fill: '#7a5a14' }) + circle(872, 215, 1.2, { fill: '#7a5a14' }) + circle(884, 215, 1.2, { fill: '#7a5a14' }));
+    s.push(path('M862 200q4 -4 10 -4', { stroke: '#ffffff', sw: 1.8, opacity: 0.8 }));
+  } else {
+    s.push(inked('M866 206q0 -8 6 -8q6 0 6 8z', '#9a6a3a', 1.4));
+    s.push(path('M869 202q2 -2 4 -2', { stroke: '#d8a868', sw: 1.2 }));
+  }
   // The plastic guitar, leaning on the stand.
   s.push(group([
     inked('M-8 0q-4 -10 4 -14q6 -2 8 4q4 -6 10 -2q6 6 -2 14q-4 6 -10 4q-6 0 -10 -6z', RED, 1.6),
@@ -1186,7 +1193,7 @@ function capsuleTin(open: boolean, singing: boolean): string {
 }
 
 /** The trunk open: sun hat, snow globe, the German book — and the tin on top. */
-function trunkOpenArt(tray: boolean, singing: boolean): string {
+function trunkOpenArt(tin: string): string {
   const s: string[] = [];
   // The lid, standing up behind, lined with old travel paper.
   s.push(inked('M1014 262l-4 -66h100l-4 66z', '#8a4c26', 2.2));
@@ -1202,16 +1209,16 @@ function trunkOpenArt(tray: boolean, singing: boolean): string {
   s.push(path('M1090 256l4 -6l4 6z', { fill: '#3a8a4a' }) + circle(1092, 251, 0.7, { fill: '#ffffff' }) + circle(1097, 250, 0.7, { fill: '#ffffff' }));
   s.push(inked('M1088 262h12v-2h-12z', '#7a4a26', 1));
   s.push(group([inked('M0 0h22v28h-22z', '#3a6ab8', 1.4), rect(2, 4, 18, 8, { fill: '#f6ecd2' }), print(11, 8.6, 'GERMAN', 3.6, '#1a3a8a', 16), print(11, 11.6, 'FOR GRANDPAS', 2.4, '#1a3a8a', 16)], 'translate(1064 242) rotate(-14)'));
-  s.push(capsuleTin(tray, singing));
+  s.push(tin);
   return s.join('');
 }
 
 export function trunkOpen(): string {
-  return box(TRUNK_BOX.x, TRUNK_BOX.y, trunkOpenArt(false, true));
+  return box(TRUNK_BOX.x, TRUNK_BOX.y, trunkOpenArt(capsuleTin(false, true)));
 }
 
 export function tray(singing: boolean): string {
-  return box(TRUNK_BOX.x, TRUNK_BOX.y, trunkOpenArt(true, singing));
+  return box(TRUNK_BOX.x, TRUNK_BOX.y, trunkOpenArt(capsuleTin(true, singing)));
 }
 
 /** Sheet C: a white sheet over a round hood, one pram wheel peeking out. */
@@ -1824,3 +1831,388 @@ export const ATTIC_ICONS: SvgImageAsset[] = [
   { key: 'icon-peanutcapsule', width: 64, height: 48, svg: iconPeanutCapsule() },
 ];
 
+
+// =====================================================================================
+// Chapter 3 ("A Very Loud Problem", spec §2.3): Saturday morning. The plant
+// from the drip bucket is a tree now — its stalk wraps the chimney like a
+// scarf and goes out through a hole in the roof; one giant leaf lies on the
+// hatch; the cuckoo clock talks. Every layer below is shown by `c3Started`
+// (or a later chapter-3 flag) in `rooms/attic.ts`, so chapters 1 and 2 draw
+// exactly as before.
+// =====================================================================================
+
+const PLANT = '#4aa84a';
+const PLANT_DARK = '#2f7a36';
+const PLANT_LIGHT = '#8ee07a';
+const LEAF = '#5ac85a';
+const LEAF_DARK = '#3a9a44';
+const NOTE = '#ffd23a';
+
+/** A thick, inked, cel-shaded stalk along a path (`w` px wide). */
+function stalk(d: string, w: number, clip?: string): string {
+  const c = clip ? `clip-path="url(#${clip})"` : undefined;
+  return group(
+    [
+      path(d, { stroke: INK, sw: w + 4.4 }),
+      path(d, { stroke: PLANT, sw: w }),
+      group(path(d, { stroke: PLANT_DARK, sw: w * 0.34, opacity: 0.75 }), `translate(${n1(w * 0.3)} ${n1(w * 0.12)})`),
+      group(path(d, { stroke: PLANT_LIGHT, sw: Math.max(2, w * 0.14), opacity: 0.8 }), `translate(${n1(-w * 0.26)} ${n1(-w * 0.06)})`),
+    ],
+    undefined,
+    c
+  );
+}
+
+/** A leaf from its base, `len` long, pointing at `deg` (0 = right, 90 = down);
+ *  `wide` is its half-width. The lower half in shade, veins, a light rim. */
+function bigLeaf(x: number, y: number, len: number, deg: number, wide = 0.42, seed = 1): string {
+  const L = len;
+  const W = len * wide;
+  const r = rng(seed);
+  const tipDrop = W * (0.15 + r() * 0.2);
+  const outline = `M0 0C${n1(L * 0.22)} ${n1(-W * 1.1)} ${n1(L * 0.72)} ${n1(-W * 1.0)} ${n1(L)} ${n1(tipDrop)}C${n1(L * 0.7)} ${n1(W * 0.95)} ${n1(L * 0.24)} ${n1(W * 1.05)} 0 0z`;
+  const lower = `M0 0Q${n1(L * 0.5)} ${n1(W * 0.1)} ${n1(L)} ${n1(tipDrop)}C${n1(L * 0.7)} ${n1(W * 0.95)} ${n1(L * 0.24)} ${n1(W * 1.05)} 0 0z`;
+  const s: string[] = [];
+  s.push(inked(outline, LEAF, 2.2));
+  s.push(path(lower, { fill: LEAF_DARK, opacity: 0.55 }));
+  s.push(path(`M${n1(L * 0.04)} 0Q${n1(L * 0.5)} ${n1(W * 0.1)} ${n1(L * 0.94)} ${n1(tipDrop)}`, { stroke: PLANT_DARK, sw: 1.6 }));
+  for (let k = 1; k <= 4; k++) {
+    const vx = L * (0.16 + k * 0.17);
+    const vy = W * 0.1 * (vx / L);
+    s.push(path(`M${n1(vx)} ${n1(vy)}q${n1(L * 0.08)} ${n1(-W * 0.4)} ${n1(L * 0.16)} ${n1(-W * 0.62)}`, { stroke: PLANT_DARK, sw: 1, opacity: 0.7 }));
+    s.push(path(`M${n1(vx)} ${n1(vy)}q${n1(L * 0.08)} ${n1(W * 0.4)} ${n1(L * 0.14)} ${n1(W * 0.6)}`, { stroke: '#226a2a', sw: 1, opacity: 0.6 }));
+  }
+  s.push(path(`M${n1(L * 0.12)} ${n1(-W * 0.55)}Q${n1(L * 0.42)} ${n1(-W * 0.98)} ${n1(L * 0.7)} ${n1(-W * 0.72)}`, { stroke: PLANT_LIGHT, sw: 2, opacity: 0.85 }));
+  return group(s, `translate(${n1(x)} ${n1(y)}) rotate(${n1(deg)})`);
+}
+
+/** A small yellow music note (the plant's "leaves" that sing). */
+function plantNote(x: number, y: number, sc = 1, rot = 0, double = false): string {
+  const s: string[] = [];
+  if (double) {
+    s.push(inked('M-1 0v-12l12 -3v12', 'none', 2.4));
+    s.push(path('M-1 0v-12l12 -3v12', { stroke: NOTE, sw: 1.2 }));
+    s.push(inked('M-1 -12l12 -3v3l-12 3z', NOTE, 1.2));
+    s.push(group(inked('M0 0m-4 0a4 3 0 1 0 8 0a4 3 0 1 0 -8 0', NOTE, 1.4), 'translate(-4 0) rotate(-20)'));
+    s.push(group(inked('M0 0m-4 0a4 3 0 1 0 8 0a4 3 0 1 0 -8 0', NOTE, 1.4), 'translate(8 -3) rotate(-20)'));
+  } else {
+    s.push(inked('M0 0v-13q5 2 7 6q-3 -2 -5 -2v9', NOTE, 1.3));
+    s.push(group(inked('M0 0m-4 0a4 3 0 1 0 8 0a4 3 0 1 0 -8 0', NOTE, 1.4), 'translate(-3 0) rotate(-20)'));
+  }
+  s.push(circle(-5, -1.4, 1, { fill: '#fff8c8' }));
+  return group(s, `translate(${n1(x)} ${n1(y)}) rotate(${rot}) scale(${sc})`);
+}
+
+/** The giant plant (BEHIND, chapter 3): out of the drip bucket, once round
+ *  the chimney like a scarf, up through a new hole in the roof; leaves the
+ *  size of umbrellas; the flower head is outside, on the roof. */
+export const PLANT3_BOX = B(700, 0, 190, 380);
+export function plant3(): string {
+  const { s0, s1, x1 } = AT.chimney;
+  const { x, top } = AT.bucket;
+  const s: string[] = [
+    defs(
+      linear('p3Sky', 0, 0, 0, 80, [[0, '#4aa2e2'], [0.6, '#9ad2f4'], [1, '#d8eef8']]),
+      linear('p3Tin', 772, 0, 812, 0, [[0, '#a8b4c0'], [0.3, '#d8e0e8'], [0.7, '#8a96a4'], [1, '#5a6470']]),
+      `<clipPath id="p3Band"><rect x="0" y="0" width="${x1 - 1}" height="450"/></clipPath>`,
+      `<clipPath id="p3Up"><rect x="0" y="0" width="${s0 + 1}" height="450"/></clipPath>`
+    ),
+  ];
+  // The hole in the roof: broken boards on both sides of the stack, sky.
+  // The left one, where the stalk goes out, is broken through the top beam
+  // too, up out of the picture.
+  const holeL = wobble([[719, 0], [771, 0], [771, 74], [758, 80], [744, 70], [730, 62], [726, 42], [716, 20]], { seed: 301, wobble: 1.6 });
+  const holeR = wobble([[819, 28], [846, 26], [872, 32], [866, 52], [850, 62], [834, 58], [819, 66]], { seed: 302, wobble: 1.6 });
+  for (const h of [holeL, holeR]) {
+    s.push(path(h, { fill: '#e2ac6c', stroke: '#e2ac6c', sw: 9 }));
+    s.push(inked(h, 'url(#p3Sky)', 2.2));
+  }
+  s.push(path(puff(852, 40, 12, 5, 5, 303), { fill: '#ffffff', opacity: 0.9 }));
+  s.push(path(puff(740, 46, 9, 4, 4, 304), { fill: '#ffffff', opacity: 0.85 }));
+  // Splinters and two broken tiles at the edges.
+  s.push(path('M730 62l-8 6M744 72l-4 9M760 80l2 8M834 58l-4 8M852 62l2 8M866 52l8 4M717 20l-8 -3M721 6l-7 2M726 42l-8 1', { stroke: '#8a5630', sw: 2 }));
+  s.push(inked('M748 28l10 -2l2 7l-10 3z', '#b8573c', 1.2) + inked('M842 27l12 0l-2 7l-10 -1z', '#a84a34', 1.2));
+  s.push(glow('p3SunGlow', 748, 50, 40, '#fff4c0', 0.5));
+  // The stalk: up the front of the chimney breast, round it (the band
+  // across the front goes behind its right edge)…
+  s.push(stalk(`M${x} ${top + 4}C788 318 780 296 786 272`, 30));
+  s.push(stalk('M786 272C798 250 818 238 846 226', 26, 'p3Band'));
+  s.push(path(`M${x1 - 10} 222q6 2 9 -2v26q-4 0 -9 -6z`, { fill: '#1e3a1e', opacity: 0.35 }));
+  // …and out from behind the stack on its left, up into the hole.
+  s.push(stalk('M790 178C770 168 752 150 747 120C742 96 742 70 749 40', 23, 'p3Up'));
+  // Its top runs on through the hole and out of the picture, with a young
+  // leaf on the way out.
+  s.push(stalk('M748 46C751 24 751 8 755 -24', 20, 'p3Up'));
+  s.push(bigLeaf(750, 22, 32, -128, 0.38, 317));
+  // The stack's left edge, in front of the stalk where it comes out from behind.
+  s.push(rect(s0, 92, 7, 88, { fill: BRICK }) + path(`M${s0 + 1} 100h6M${s0 + 1} 112h6M${s0 + 1} 124h6M${s0 + 1} 136h6M${s0 + 1} 148h6M${s0 + 1} 160h6M${s0 + 1} 172h6`, { stroke: '#e8b090', sw: 1, opacity: 0.7 }));
+  s.push(path(`M${s0} 90V182`, { stroke: INK, sw: 2.2 }));
+  // The leaves (umbrellas), and the scarf's loose end over the right edge.
+  s.push(bigLeaf(786, 292, 70, 166, 0.4, 311));
+  s.push(bigLeaf(x1 - 4, 226, 54, 70, 0.36, 312));
+  s.push(bigLeaf(750, 132, 66, 196, 0.42, 313));
+  s.push(bigLeaf(748, 86, 76, -12, 0.36, 314));
+  s.push(bigLeaf(744, 196, 36, 150, 0.4, 315));
+  s.push(bigLeaf(s1 - 8, 238, 30, -40, 0.42, 316));
+  // Little tendrils.
+  s.push(path('M770 252q-12 -4 -10 -14q2 -8 8 -4', { stroke: INK, sw: 3.4 }) + path('M770 252q-12 -4 -10 -14q2 -8 8 -4', { stroke: PLANT, sw: 1.8 }));
+  s.push(path('M742 104q-10 2 -12 -6q0 -6 6 -4', { stroke: INK, sw: 3.4 }) + path('M742 104q-10 2 -12 -6q0 -6 6 -4', { stroke: PLANT, sw: 1.8 }));
+  // The bucket is a flower pot now: earth, roots over the rim, its front rim
+  // drawn again over the stalk.
+  s.push(ellipse(x, top + 1, 16, 3.4, { fill: '#5a3a22' }));
+  s.push(path(`M${x - 14} ${top + 1}q-6 6 -2 12M${x + 12} ${top + 2}q8 4 6 12M${x - 4} ${top + 3}q-2 6 2 10`, { stroke: INK, sw: 3.2 }));
+  s.push(path(`M${x - 14} ${top + 1}q-6 6 -2 12M${x + 12} ${top + 2}q8 4 6 12M${x - 4} ${top + 3}q-2 6 2 10`, { stroke: '#7a9a3a', sw: 1.6 }));
+  s.push(path(`M${x - 20} ${top}A20 4.4 0 0 0 ${x + 20} ${top}`, { stroke: INK, sw: 4.6 }) + path(`M${x - 20} ${top}A20 4.4 0 0 0 ${x + 20} ${top}`, { stroke: '#8a96a4', sw: 2.4 }));
+  s.push(path(`M${x - 12} ${top + 3.6}q8 1.4 16 0.6`, { stroke: '#d8e0e8', sw: 1, opacity: 0.8 }));
+  return box(PLANT3_BOX.x, PLANT3_BOX.y, s.join(''));
+}
+
+/** The plant's yellow notes, stuck to the stalk (an ambient bobs them). */
+export function plantNotes(): string {
+  const s = [
+    plantNote(800, 300, 1, -8),
+    plantNote(818, 252, 0.9, 10, true),
+    plantNote(735, 160, 1, -14),
+    plantNote(766, 108, 0.85, 8),
+    plantNote(728, 78, 1, -6, true),
+  ];
+  return box(PLANT3_BOX.x, PLANT3_BOX.y, s.join(''));
+}
+
+/** The side shoot along the floor, from the bucket to the hatch (BEHIND). */
+export const SHOOT_BOX = B(290, 334, 500, 36);
+export function shoot(): string {
+  const d = 'M776 342q-10 4 -14 14q-40 6 -90 2q-60 -6 -120 1q-70 6 -130 0q-60 -5 -114 3';
+  const s: string[] = [path(d, { stroke: INK, sw: 7 }), path(d, { stroke: PLANT, sw: 4.4 }), path(d, { stroke: PLANT_LIGHT, sw: 1.2, opacity: 0.7 })];
+  for (const [lx, ly, deg, len, seed] of [[690, 356, -150, 18, 321], [560, 357, -30, 16, 322], [440, 357, -160, 18, 323], [362, 358, -40, 14, 324]] as Array<[number, number, number, number, number]>) {
+    s.push(bigLeaf(lx, ly, len, deg, 0.42, seed));
+  }
+  return box(SHOOT_BOX.x, SHOOT_BOX.y, s.join(''));
+}
+
+/** The giant leaf, lying on the hatch like a green blanket (depth 405). */
+export const LEAF_BOX = B(196, 330, 128, 96);
+export function leaf(): string {
+  const s: string[] = [];
+  s.push(ellipse(256, 421, 62, 6, { fill: '#24100c', opacity: 0.3 }));
+  // Its stem from the floor shoot, then the leaf: the tip on the left, the
+  // edges curling up a little.
+  s.push(path('M306 360q8 6 8 16', { stroke: INK, sw: 7 }) + path('M306 360q8 6 8 16', { stroke: PLANT, sw: 4.4 }));
+  const outline = 'M314 380C306 354 258 344 226 356C210 362 200 374 196 392C206 408 236 424 268 424C296 424 318 404 314 380Z';
+  s.push(inked(outline, LEAF, 2.6));
+  // The shaded lower half (below the midrib), and the lit upper rim.
+  s.push(path('M314 380C318 404 296 424 268 424C236 424 206 408 196 392Q256 398 314 380Z', { fill: LEAF_DARK, opacity: 0.55 }));
+  s.push(inked('M300 362C276 350 244 350 226 358C214 364 206 372 202 382C214 372 232 364 252 362C272 360 288 362 300 362Z', '#a8e890', 1.3));
+  s.push(path('M204 404q18 14 52 18q-30 0 -48 -10z', { fill: '#a8e890', opacity: 0.7 }));
+  // The midrib and the veins.
+  s.push(path('M314 380Q258 392 198 392', { stroke: PLANT_DARK, sw: 2.2 }));
+  for (const [vx, vy] of [[292, 385], [268, 389], [244, 391], [222, 392]] as Pt[]) {
+    s.push(path(`M${vx} ${vy}q-6 -12 -14 -22`, { stroke: PLANT_DARK, sw: 1.2, opacity: 0.8 }));
+    s.push(path(`M${vx} ${vy}q-6 12 -14 24`, { stroke: '#226a2a', sw: 1.2, opacity: 0.7 }));
+  }
+  s.push(path('M292 368q-26 -8 -56 -2', { stroke: PLANT_LIGHT, sw: 2.4, opacity: 0.9 }));
+  // A drop of dew, and a note stuck on it.
+  s.push(ellipse(236, 374, 3.4, 2.6, { fill: '#d8f4ff', stroke: '#3a8aa8', sw: 0.9 }) + circle(235, 373, 0.9, { fill: '#ffffff' }));
+  s.push(plantNote(282, 404, 0.8, 14));
+  return box(LEAF_BOX.x, LEAF_BOX.y, s.join(''));
+}
+
+/** The same leaf rolled up off the hatch, left of the mirror: a happy fern
+ *  curl, the shoot running on along the floor to it (BEHIND, `c3HatchFree`). */
+export const LEAFUP_BOX = B(150, 232, 162, 134);
+export function leafUp(): string {
+  const s: string[] = [];
+  const d = 'M306 360q-50 -6 -104 0';
+  s.push(path(d, { stroke: INK, sw: 7 }) + path(d, { stroke: PLANT, sw: 4.4 }));
+  s.push(ellipse(196, 360, 16, 3.6, { fill: '#24100c', opacity: 0.3 }));
+  // The stem up the knee wall, and the leaf rolled into a big spiral.
+  s.push(stalk('M200 360C190 336 206 312 196 290', 8));
+  s.push(inked('M196 292c-22 2 -36 -14 -32 -32c4 -20 30 -28 46 -16c14 10 10 32 -6 34c-12 2 -20 -10 -14 -18c4 -6 12 -4 12 2', LEAF, 2.6));
+  s.push(path('M196 292c-22 2 -36 -14 -32 -32c4 -20 30 -28 46 -16c14 10 10 32 -6 34c-12 2 -20 -10 -14 -18c4 -6 12 -4 12 2', { stroke: LEAF_DARK, sw: 7, opacity: 0.35 }));
+  s.push(path('M172 256c6 -12 22 -16 34 -8', { stroke: PLANT_LIGHT, sw: 2.2, opacity: 0.9 }));
+  s.push(path('M168 268q-8 4 -10 12M222 266q8 4 8 12', { stroke: INK, sw: 3.2 }) + path('M168 268q-8 4 -10 12M222 266q8 4 8 12', { stroke: PLANT, sw: 1.6 }));
+  s.push(plantNote(228, 248, 0.8, 12));
+  return box(LEAFUP_BOX.x, LEAFUP_BOX.y, s.join(''));
+}
+
+/** The warm sunbeam from the roof hole onto the floor by the chimney (FRONT). */
+export const ROOFBEAM_BOX = B(600, 20, 380, 430);
+export function roofBeam(): string {
+  return box(ROOFBEAM_BOX.x, ROOFBEAM_BOX.y, [
+    defs(
+      linear('p3Beam', 760, 40, 800, 440, [[0, '#fff2b8', 0.95], [0.6, '#ffd870', 0.7], [1, '#ffc050', 0.3]]),
+      `<filter id="p3BeamBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="8"/></filter>`
+    ),
+    path('M726 40L770 36L930 440L660 446Z', { fill: 'url(#p3Beam)', extra: 'filter="url(#p3BeamBlur)"' }),
+    path('M740 44L760 42L850 436L740 440Z', { fill: '#fff8d8', opacity: 0.5, extra: 'filter="url(#p3BeamBlur)"' }),
+  ].join(''));
+}
+
+/** The chapter-3 capsule tin: five slots in a row (spec §2.3) — SMALL-AGAIN,
+ *  SINGING PLANT (its card still in the slot), TALK-A-LOT (a pink ring where
+ *  the pink-and-white capsule was), TURBO HAIR (orange, until taken),
+ *  GROW-A-PET XXL (huge, purple). */
+function capsuleTinC3(hair: boolean): string {
+  const { x, y } = AT.tin;
+  const s: string[] = [];
+  const w = 80;
+  const x0 = x - w / 2;
+  // The lid stands open behind.
+  s.push(inked(`M${x0 + 2} ${y - 14}q${w / 2 - 2} -16 ${w - 4} 0l-2 -13q${-w / 2 + 4} -14 ${-w + 8} 0z`, '#e84a3a', 1.6));
+  s.push(rect(x0 + 10, y - 25, w - 20, 5, { fill: '#f6ecd2', opacity: 0.85 }));
+  s.push(print(x, y - 21, 'CAPSULES', 4.4, RED, w - 26));
+  s.push(inked(`M${x0} ${y - 12}h${w}v26h${-w}z`, RED, 2));
+  s.push(path(`M${x0 + 4} ${y - 4}v16`, { stroke: '#ff8a6a', sw: 2, opacity: 0.6 }));
+  s.push(inked(`M${x0 + 2} ${y - 12}h${w - 4}l-3 6h${-w + 10}z`, '#f6ecd2', 1.2));
+  const slots: Array<{ label: string; cap?: string }> = [
+    { label: 'SMALL-AGAIN' },
+    { label: 'PLANT' },
+    { label: 'TALK-A-LOT' },
+    { label: 'TURBO HAIR', cap: hair ? '#f2902a' : undefined },
+    { label: 'XXL', cap: '#9a5ad8' },
+  ];
+  const sw = 14.4;
+  slots.forEach((sl, k) => {
+    const sx = x0 + 4 + k * (sw + 0.6);
+    const sy = y - 4;
+    s.push(rect(sx, sy, sw, 9, { fill: '#5a1a14', stroke: INK, sw: 0.6 }));
+    s.push(print(sx + sw / 2, sy + 13.6, sl.label, 2.6, '#f6ecd2', sw - 2));
+    if (k === 2) s.push(ellipse(sx + sw / 2, sy + 4.5, 5, 2.4, { fill: 'none', stroke: '#ff9ac8', sw: 0.9, opacity: 0.8 }));
+  });
+  const slotX = (k: number) => x0 + 4 + k * (sw + 0.6) + sw / 2;
+  // The SINGING PLANT card, sticking up out of its slot.
+  s.push(group([inked('M-5 0v-13h10v13z', '#fffaf0', 1), path('M-3 -10h6M-3 -7.4h6M-3 -4.8h4', { stroke: '#7a8aa8', sw: 0.6 }), path('M2 -3q-2 -3 0 -5q2 2 0 5z', { fill: PLANT })], `translate(${n1(slotX(1))} ${y - 1}) rotate(-8)`));
+  if (hair) {
+    const hx = slotX(3);
+    s.push(ellipse(hx, y + 0.6, 6, 3, { fill: '#f2902a', stroke: INK, sw: 0.9 }) + path(`M${n1(hx - 3.4)} ${y - 0.6}h4`, { stroke: '#ffe0b0', sw: 0.9 }));
+    s.push(path(`M${n1(hx + 2)} ${y - 1.6}q2 -4 0 -6M${n1(hx + 4)} ${y - 1}q3 -3 2 -6`, { stroke: '#e86a1a', sw: 0.9 }));
+  }
+  // GROW-A-PET XXL: too big for its slot.
+  const gx = slotX(4);
+  s.push(group([inked('M-9 -4q0 -5 5 -5h8q5 0 5 5v1q0 5 -5 5h-8q-5 0 -5 -5z', '#9a5ad8', 1.2), path('M-6 -6h6', { stroke: '#e8c8ff', sw: 1.2 }), path('M0 -9v11', { stroke: '#6a2aa8', sw: 0.8 })], `translate(${n1(gx)} ${y - 1}) rotate(-14)`));
+  s.push(path(`M${x0 + w} ${y + 4}q-4 0 -5 3q1 3 -1 5h6z`, { fill: '#1a0c08', stroke: INK, sw: 0.8 }));
+  return s.join('');
+}
+
+export function trayC3(hair: boolean): string {
+  return box(TRUNK_BOX.x, TRUNK_BOX.y, trunkOpenArt(capsuleTinC3(hair)));
+}
+
+/** The box "DAD" open (`c3BoxOpened`): the cut tape hangs, the flaps are
+ *  propped up, inside glints gold, Dad's school report sticks out. */
+export const DADOPEN_BOX = B(370, 146, 116, 110);
+export function dadOpen(): string {
+  const s: string[] = [];
+  // The flaps, standing up and back.
+  s.push(inked('M386 192l-14 -30l30 -6l10 34z', CARD_LIGHT, 1.8));
+  s.push(path('M378 168l24 -6', { stroke: '#a8783a', sw: 1, opacity: 0.7 }));
+  s.push(inked('M470 192l12 -32l-30 -6l-8 36z', CARD, 1.8));
+  s.push(path('M474 172l-24 -6', { stroke: '#a8783a', sw: 1, opacity: 0.7 }));
+  // The dark inside.
+  s.push(inked('M386 192l4 -8h76l4 8z', '#3a2010', 1.6));
+  // Dad's school report, sticking out: "English: 4/10".
+  s.push(group([inked('M0 0h26v-30h-26z', '#fffaf0', 1.2), path('M3 -25h20M3 -21h16M3 -17h20', { stroke: '#8a9ab8', sw: 0.8 }), print(13, -5, '4/10', 8, '#d02020', 20)], 'translate(434 192) rotate(8)'));
+  // A gold glint.
+  s.push(path('M404 180l2 -6l2 6l6 2l-6 2l-2 6l-2 -6l-6 -2z', { fill: GOLD_LIGHT, stroke: GOLD_SHADE, sw: 0.8 }));
+  s.push(circle(414, 186, 1.4, { fill: GOLD_LIGHT }));
+  // The cut tape, dangling.
+  s.push(tape([[386, 194], [380, 208]], 7) + tape([[470, 196], [476, 210]], 7) + tape([[428, 186], [424, 172]], 8));
+  return box(DADOPEN_BOX.x, DADOPEN_BOX.y, s.join(''));
+}
+
+/** The cuckoo clock's face at seven o'clock (chapter 3: the clock runs). */
+export const CLOCK7_BOX = B(AT.cuckoo.x - 13, AT.cuckoo.y - 6, 26, 26);
+export function clock7(): string {
+  const { x } = AT.cuckoo;
+  const y = AT.cuckoo.y + 7;
+  const s: string[] = [circle(x, y, 10.5, { fill: '#f6ecd2', stroke: INK, sw: 1.6 })];
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    s.push(circle(x + Math.sin(a) * 8, y - Math.cos(a) * 8, k % 3 ? 0.5 : 0.9, { fill: INK }));
+  }
+  const ha = (7 / 12) * Math.PI * 2;
+  s.push(line([x, y], [x + Math.sin(ha) * 5.4, y - Math.cos(ha) * 5.4], INK, 1.8));
+  s.push(line([x, y], [x, y - 7.6], INK, 1.3));
+  s.push(circle(x, y, 1.2, { fill: '#c8902a' }));
+  return box(CLOCK7_BOX.x, CLOCK7_BOX.y, s.join(''));
+}
+
+/** The cuckoo of chapter 3 (staging): a round wooden bird, painted orange
+ *  and brown, a chipped beak, big surprised eyes, on its little stick. It
+ *  springs out of the clock's door towards the viewer (the layer scales up
+ *  round `CUCKOO3_PIVOT`, the door, and shifts by `CUCKOO3_OUT`), facing
+ *  into the room, where Kit is; alpha 0 while it is in. */
+export const CUCKOO3_BOX = B(0, 94, 72, 54);
+export const CUCKOO3_PIVOT = { x: 32, y: 126 };
+/** The bird's shift when out (it also grows from `CUCKOO3_IN` to 1). */
+export const CUCKOO3_OUT = { x: 4, y: 1 };
+export const CUCKOO3_IN = 0.3;
+export function cuckoo3(): string {
+  // Drawn small round (0, 0), facing right, then 1.5 times as big.
+  const s: string[] = [];
+  // The stick, back into the door.
+  s.push(inked('M-16 1h12v3h-12z', '#7a4a24', 1));
+  // The tail.
+  s.push(inked('M-6 -4q-8 -6 -10 -2q2 4 10 6z', '#7a3a14', 1.2));
+  s.push(circle(0, 0, 9, { fill: '#e8862a', stroke: INK, sw: 1.8 }));
+  // The wing.
+  s.push(path('M-1 1q-5 -2 -7 3q3 5 9 4q2 -4 -2 -7z', { fill: '#8a4a1e', stroke: INK, sw: 1 }));
+  s.push(path('M-6 5q6 4 12 0', { stroke: '#b05a18', sw: 1.2, opacity: 0.8 }));
+  s.push(path('M0 -7q2 -1 4 0', { stroke: '#ffc890', sw: 1.4, opacity: 0.9 }));
+  // The chipped beak, open (it is always talking).
+  s.push(inked('M8 -2l9 0.6l-2.6 1.6l2 1.2l-8.4 1.4z', '#f2c43a', 1.2));
+  s.push(path('M9 0.6l5 0.3', { stroke: '#a8721a', sw: 0.8 }));
+  // Big surprised eyes.
+  for (const [ex, er] of [[4, 3.6], [-2.6, 3.2]] as Array<[number, number]>) {
+    s.push(circle(ex, -3, er, { fill: '#ffffff', stroke: INK, sw: 1 }));
+    s.push(circle(ex + 0.6, -3, er * 0.36, { fill: INK }));
+    s.push(circle(ex + 1.2, -4, 0.6, { fill: '#ffffff' }));
+  }
+  s.push(path('M7 -8l-2 -2M-4 -8l-2 -2', { stroke: INK, sw: 1 }));
+  return box(CUCKOO3_BOX.x, CUCKOO3_BOX.y, group(s, `translate(${CUCKOO3_PIVOT.x + 2} ${CUCKOO3_PIVOT.y - 4}) scale(1.5)`));
+}
+
+/** The clock's little doors, open (staging, while the bird is out). */
+export const CUCKOODOORS_BOX = B(AT.cuckoo.x - 12, AT.cuckoo.y - 16, 24, 13);
+export function cuckooDoors(): string {
+  const { x } = AT.cuckoo;
+  const y = AT.cuckoo.y;
+  const s = [
+    inked(`M${x - 6} ${y - 14}h12v9h-12z`, '#1e0e06', 1.2),
+    inked(`M${x - 6} ${y - 14}l-5 -1v11l5 -1z`, '#7a4622', 1),
+    inked(`M${x + 6} ${y - 14}l5 -1v11l-5 -1z`, '#6a3a1c', 1),
+  ];
+  return box(CUCKOODOORS_BOX.x, CUCKOODOORS_BOX.y, s.join(''));
+}
+
+/** A twinkle on the hatch: sparkles and a puff of dust (the idle nudge). */
+export const HATCHTWINKLE_BOX = B(190, 326, 140, 104);
+export function hatchTwinkle(): string {
+  const s: string[] = [path(puff(258, 392, 46, 14, 7, 341), { fill: '#f4e8c8', opacity: 0.55 })];
+  const star = (cx: number, cy: number, r: number) =>
+    path(`M${cx} ${cy - r}L${cx + r * 0.28} ${cy - r * 0.28}L${cx + r} ${cy}L${cx + r * 0.28} ${cy + r * 0.28}L${cx} ${cy + r}L${cx - r * 0.28} ${cy + r * 0.28}L${cx - r} ${cy}L${cx - r * 0.28} ${cy - r * 0.28}Z`, { fill: '#fff6c0', stroke: '#e8b830', sw: 1 });
+  for (const [cx, cy, r] of [[214, 366, 9], [300, 362, 7], [262, 352, 11], [228, 414, 6], [304, 410, 8], [246, 388, 5]] as Array<[number, number, number]>) s.push(star(cx, cy, r));
+  return box(HATCHTWINKLE_BOX.x, HATCHTWINKLE_BOX.y, s.join(''));
+}
+
+/** The black over the whole attic during the chapter card (FRONT, last). */
+export function blackout(): string {
+  return rect(0, 0, AT.w, AT.h, { fill: '#000000' });
+}
+
+/** The band photo close-up (§6.4b, the cast's art in `bandphoto.ts`):
+ *  folded (its left half), its right half alone (it unfolds from the crease:
+ *  the layer scales out from its left edge), and open. FRONT staging layers,
+ *  drawn at 0.8 of the cast's size: it fits in one half of the picture, so
+ *  Kit stays in view beside it. */
+const PHOTO_SCALE = 0.8;
+export const PHOTO_CLOSE = { w: Math.round(PHOTO_W * PHOTO_SCALE), h: Math.round(PHOTO_H * PHOTO_SCALE), fold: Math.round(PHOTO_FOLD_X * PHOTO_SCALE) };
+const photoScaled = (body: string): string => group(body, `scale(${PHOTO_SCALE})`);
+export const photoFolded = (): string => photoScaled(photoClose(false));
+export const photoOpen = (): string => photoScaled(photoClose(true));
+export function photoRight(): string {
+  return (
+    defs(`<clipPath id="p3PhotoRight"><rect x="${PHOTO_FOLD_X}" y="0" width="${PHOTO_W - PHOTO_FOLD_X}" height="${PHOTO_H}"/></clipPath>`) +
+    photoScaled(group(group(photoClose(true), undefined, 'clip-path="url(#p3PhotoRight)"'), `translate(${-PHOTO_FOLD_X} 0)`))
+  );
+}

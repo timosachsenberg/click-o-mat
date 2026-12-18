@@ -1,5 +1,6 @@
 import { engine } from '../engine/Engine';
 import type { ActorDef } from '../engine/types';
+import { DAD_HEADROOM } from './art/cast/dad';
 import { KIT_BASE_SCALE } from './art/cast/kit';
 import { MOUSE_ROOM } from './art/cast/wanda';
 import { t } from './lang';
@@ -17,6 +18,13 @@ const KIT = '#ffd36e';
 const PEANUT = '#d3dbe4';
 const GRANDMA = '#ff9fcf';
 const WANDA = '#9fd8ff';
+const DAD = '#86c9ff';
+
+/** Dad's stage-fright idle on `dad-viking` (art/cast/dad.ts names the pose). */
+const DAD_SHY = 'shy';
+
+/** Whether a texture set's art is loaded (its first front idle frame). */
+const loaded = (set: string): boolean => !!engine.roomScene?.textures.exists(`${set}-front-idle-0`);
 
 export const ACTORS: Record<string, ActorDef> = {
   /** Kit Plum, 11. Tie and scarf show once she wears them (flags tieOn and
@@ -64,7 +72,23 @@ export const ACTORS: Record<string, ActorDef> = {
     baseScale: 0.85,
     speed: 220,
   },
-  bellows: { id: 'bellows', name: t('Mr Bellows', 'Herr Bellows'), talkColor: '#ffb36b', textureSet: 'bellows', baseScale: 1.1 },
+  /** Mr Bellows. Chapter 3: his TURBO HAIR (`bellows-hair`) from
+   *  `c3BellowsHair` on — room-only, so only where the room loaded it
+   *  (BELLOWS_HAIR_ACTOR), else his cap. */
+  bellows: {
+    id: 'bellows',
+    name: t('Mr Bellows', 'Herr Bellows'),
+    talkColor: '#ffb36b',
+    get textureSet() {
+      return engine.state?.getFlag('c3BellowsHair') && engine.roomScene?.textures.exists('bellows-hair-front-idle-0') ? 'bellows-hair' : 'bellows';
+    },
+    /** The mane starts a little lower in its frame than his cap does: speech
+     *  as close above it. */
+    get headroom() {
+      return this.textureSet === 'bellows-hair' ? 8 : 0;
+    },
+    baseScale: 1.1,
+  },
   /** Mrs Dollop: scared on the bench (`dollop-eek`: knees together, ladle
    *  up, shaking — idle and talk alike) from the canteen intro until Peanut is
    *  in the pencil case. A texture set rather than a stance, because a stance
@@ -106,10 +130,41 @@ export const ACTORS: Record<string, ActorDef> = {
     id: 'twigg',
     name: t('Mrs Twigg', 'Frau Twigg'),
     talkColor: '#a6ecc6',
+    /** Chapter 3 (the canal, the roof): her tracksuit, one set per posture
+     *  (art/cast/twigg.ts) — jogging (`twigg-jog`), out of breath once she
+     *  has stopped at the canal (`twigg-puff`, `c3TwiggStopped`), on her
+     *  flower pot from the drum scene on (`twigg-sit`, `c3TwiggJoined`).
+     *  Each only where the room loaded it (TWIGG_JOG_CAST, TWIGG_ROOF_CAST),
+     *  else the jogging one, else her chapter-2 rule. */
     get textureSet() {
       const s = engine.state;
+      const has = (set: string) => !!engine.roomScene?.textures.exists(`${set}-front-idle-0`);
+      if (s?.getFlag('c3Started')) {
+        const posture = s.getFlag('c3TwiggJoined') ? 'twigg-sit' : s.getFlag('c3TwiggStopped') ? 'twigg-puff' : 'twigg-jog';
+        const set = [posture, 'twigg-jog'].find(has);
+        if (set) return set;
+      }
       const bare = !!s?.getFlag('twiggDown') && s.inventory.includes('pointer');
-      return bare && engine.roomScene?.textures.exists('twigg-bare-front-idle-0') ? 'twigg-bare' : 'twigg';
+      return bare && has('twigg-bare') ? 'twigg-bare' : 'twigg';
+    },
+    /** On her pot she drums while the band plays (the roof's music: from
+     *  `c3StageFright` to `c3PlantAsleep`). */
+    stance(s) {
+      return this.textureSet === 'twigg-sit' && s.getFlag('c3StageFright') && !s.getFlag('c3PlantAsleep') ? 'drum' : undefined;
+    },
+    /** Bent over (`puff`) or seated (`sit`, `drum`), her head is lower in
+     *  the frame: speech right above it. It goes by the frame she shows
+     *  (`<set>-<variant>-<pose>-<n>`), so walking, or jogging on the spot
+     *  under `animate`, keeps the speech over her upright head. Measured
+     *  from the frames: the head's top, less 2 px. */
+    get headroom() {
+      const key = engine.roomScene?.actors.get('twigg')?.sprite.texture.key ?? '';
+      const m = /^twigg-(puff|sit)-(front|back|side)-(\w+)-\d+$/.exec(key);
+      if (!m) return 0;
+      const pose = m[3] === 'idle' || m[3] === 'talk' ? m[1] : m[3];
+      const side = m[2] === 'side';
+      if (pose === 'puff') return side ? 35 : 48;
+      return pose === 'sit' || pose.startsWith('drum') ? (side ? 29 : 26) : 0;
     },
     baseScale: 1.0,
   },
@@ -117,7 +172,7 @@ export const ACTORS: Record<string, ActorDef> = {
   // ---- voices ----
   peanutvoice: voice('peanutvoice', t('Peanut', 'Peanut'), PEANUT),
   grandmavoice: voice('grandmavoice', t('Grandma', 'Oma'), GRANDMA),
-  dadvoice: voice('dadvoice', t('Dad', 'Papa'), '#86c9ff'),
+  dadvoice: voice('dadvoice', t('Dad', 'Papa'), DAD),
   mumvoice: voice('mumvoice', t('Mum', 'Mama'), '#ffab8a'),
   drivervoice: voice('drivervoice', t('bus driver', 'Busfahrer'), '#e6e6e6'),
   crowdvoice: voice('crowdvoice', t('people', 'Leute'), '#e8dcc0'),
@@ -143,4 +198,39 @@ export const ACTORS: Record<string, ActorDef> = {
   echovoice: voice('echovoice', t('echo', 'Echo'), '#c8c8d8'),
   /** The dog asleep on BETTY's roof. */
   dog: voice('dog', t('dog', 'Hund'), '#d9b48a'),
+
+  // ---- chapter 3 (spec §2.2) ----
+  /** Dad (Mr Plum), out of the shower: in his bathrobe and pink shower cap
+   *  (`dad`), and from THE VIKING on with the woolly gold trousers, the beard
+   *  and the horned helmet (`dad-viking`, flag c3DadReady). The art is
+   *  `art/cast/dad.ts` (`DAD_CAST`, loaded by the rooms that show him: the
+   *  kitchen and the roof). Anywhere a set is not loaded he falls back to
+   *  the other one, and with neither to the blank `voice` set, so a room
+   *  without his art shows nothing rather than a missing-texture box. */
+  dad: {
+    id: 'dad',
+    name: t('Dad', 'Papa'),
+    talkColor: DAD,
+    get textureSet() {
+      const viking = !!engine.state?.getFlag('c3DadReady');
+      const sets = viking ? ['dad-viking', 'dad'] : ['dad', 'dad-viking'];
+      return sets.find(loaded) ?? 'voice';
+    },
+    /** Stage fright on the roof: from THE VIKING until Grandma's shower his
+     *  knees knock (`dad-viking`'s shy idle). Only where the pose exists. */
+    stance(s) {
+      if (!s.getFlag('c3DadReady') || s.getFlag('c3DadWatered')) return undefined;
+      return engine.roomScene?.anims.exists(`${ACTORS.dad.textureSet}-${DAD_SHY}-front`) ? DAD_SHY : undefined;
+    },
+    /** His lines start just above the shower cap, or the horns. */
+    get headroom() {
+      return DAD_HEADROOM[this.textureSet as string] ?? 0;
+    },
+    baseScale: 1.0,
+  },
+  /** The attic's talking cuckoo clock (the bird pops out of the clock's door). */
+  cuckoo: voice('cuckoo', t('cuckoo', 'Kuckuck'), '#f2c46d'),
+  /** Mr Bellows stuck in the round window on the roof (his puppet is not on
+   *  the terrace then; the roof's `bellowsstuck` layer shows him). */
+  bellowsvoice: voice('bellowsvoice', t('Mr Bellows', 'Herr Bellows'), '#ffb36b'),
 };

@@ -309,6 +309,20 @@ market, the kitchen and Kit's bedroom, up into **the old attic** and down to
 Wanda?"* to hear the next step; Kit's **phone** now calls Grandpa, Mum, Dad
 and, once Kit has seen the canal, the school.
 
+Chapter 3, *"A Very Loud Problem"*, starts at the hatch of the evening attic
+after TO BE CONTINUED… (a save from the end of chapter 2 continues there):
+five days later, on Saturday morning, one of Grandpa's capsules in the drip
+bucket has grown into a giant singing flower that fills the attic and sings
+*"La la la!"* all day, so loudly that all London hears it. Its card says that
+only a whole song with an end puts it to sleep — Dad's old song, from his
+band **The Singing Vikings**. Kit gets the band back together: Dad (in the
+shower, as always), Mr Bellows (the band's singer, with no voice and no hair
+today) and Mrs Twigg (who wrote the words, and jogs along the canal on
+Saturdays), and at twelve o'clock they play on **the roof**. The rooms are the
+attic, Kit's bedroom, the kitchen, the market and the canal again, and the new
+roof: eight rooms in all. Until Wanda rings at the kitchen door, the attic's
+talking **cuckoo clock** gives the hints ("What now?").
+
 - **German help:** the **DE** button next to the options gear (or the G key, or
   the options panel) shows the German under every English text — speech, the
   sentence line, verbs, dialog choices, toasts and title cards. It is off by
@@ -445,6 +459,64 @@ towpath steps**. Steps 1 and 2 in either order.
 5. **Give Mrs Twigg her pointer.** Then Mum's bus, the group photo, and that
    evening, in the attic, one of Grandpa's other capsules finds the drip
    bucket… The evening attic stays playable.
+
+**Chapter 3 — the attic.** **Use the hatch** of the evening attic: Saturday
+morning, the giant flower, and its leaf flops onto the hatch. Talk to the
+cuckoo clock (it wakes by itself) and ask it *"What now?"*.
+1. **Look at the capsule tin**: Grandpa's card — the plant sleeps after a whole
+   song with an END, and *"La la la"* is Dad's song.
+2. **Open the box "DAD"**: Dad's gold trousers and a folded photo. **Look at
+   the photo** (in the inventory): it unfolds — Mr Bellows with long ginger
+   hair sings, Mrs Twigg plays the drums, and the words are hers. **Pick up the
+   capsule tin**: the TURBO HAIR capsule, for Mr Bellows.
+3. The leaf on the hatch only giggles when Kit pushes it: it's ticklish.
+   **Use Peanut with the leaf**, and it rolls up. Down the hatch (the attic
+   can't be left without the trousers, the photo and the hair).
+
+**The kitchen.** The plant looks in at the window, and Grandma wants to
+water it — "NO, Grandma! DON'T add MORE water!" Kit takes her watering can.
+Then Wanda rings at the door and comes in.
+1. Dad is in the shower and won't stop. **Open the little door under the
+   stairs** and **push the hot-water switch**: AAAAH! COLD! Dad comes down,
+   and his soap slides to Kit.
+2. **Give Dad the gold trousers**: his Viking jump — RRRIP. **Give the ripped
+   trousers to Grandma**: she knits them woolly (and a beard), and after a
+   moment THE VIKING comes down the stairs: "Twelve o'clock! On the roof!"
+3. At the **front door** Grandma gives Kit a flask of tea with honey ("Singers
+   LOVE honey!"); Kit stays in the kitchen until she uses the door again.
+
+**The market** (before or after the canal; Kit walks, there is no bus on
+Saturday).
+1. **Talk to Mr Bellows** — he whispers: no voice. **Show him the band
+   photo** ("Mr Bellows! Is this you?").
+2. **Give him the TURBO HAIR** (only ONE drop!) and **use the watering can
+   with him**: BOING — hair, and his flat cap lands on Steve.
+3. **Give him the flask**: HELLO, LONDON!!! (Steps 2 and 3 in either order.)
+4. For the canal: ask him **"Can I have the chalk, please?"** once Kit has
+   seen Mrs Twigg.
+
+**The canal** (down the towpath steps). Mrs Twigg jogs her laps and won't
+stop: "No school rules on Saturdays!" But she always follows a rule.
+1. **Use the chalk with the blackboard** under the sign and write **"DON'T
+   RUN!"**: rule number seven. She stops.
+2. **Talk to her** and show her the photo (**"Mrs Twigg, is this you?"**), then
+   choose the right argument: **"The plant needs your words!"** But a drummer
+   needs a drum.
+3. **Push (knock on) the toy elephant**: BOOM, it's empty inside. With her
+   words given, she drums on it and joins the band.
+
+**The roof.** Once Dad, Mr Bellows (voice and hair) and Mrs Twigg are all in,
+everybody goes up to the roof, wherever Kit is, after a moment.
+1. Mr Bellows is stuck in the round window, his hair too big: **use the soap
+   on him** (or Peanut: he tickles his nose) — SPLOOOP, into the tomatoes.
+2. Dad can't sing with everybody looking: he only sings in the shower. **Give
+   the watering can to Grandma** — "At LAST!"
+3. The song: Dad forgets the last word of every line. Pick the word that
+   rhymes: **SONG!**, **FUN!**, **MICE!**, **BED!** (a wrong word brings the
+   falling score: three, two, ZERO out of ten). The high note ends in ACHOO.
+4. A big, loud end: **use Peanut with the drum** — TOOOOOOT through the empty
+   elephant, and the plant falls asleep. Then Mum, ten out of ten, Grandpa's
+   call from India, the rain… TO BE CONTINUED… The roof stays playable.
 
 </details>
 
@@ -1694,7 +1766,15 @@ first chapter — the slowest suite, about 9 minutes) and its second chapter
 (`verify-chapter2`: the handover from chapter 1, every chapter-2 dev scene, the
 chapter played through with the German help on, the phone in every room, the
 player's turns and how long the long scenes take, and that Kit and Wanda are
-in the picture for every line of theirs; its parts side by side in eight tabs).
+in the picture for every line of theirs; its parts side by side in eight tabs)
+and its third chapter (`verify-chapter3`: the seam from the evening attic, the
+chapter played through twice — in the design's order with the German help on,
+and with the canal before the market and Esc in every scene —, the wrong tries
+and the song's falling score, "What now?" in every reachable state, every turn
+given again after a save and a load, the time of every long scene (a warning
+above 45 s or more than 15 % off the suite's own baseline, a failure above
+60 s), every speaker in the picture, every chapter-3 dev scene and the phone
+in every part of the chapter; fourteen tabs side by side, about 8 minutes).
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
@@ -1730,7 +1810,7 @@ them, and the long stretches take about one and a half times as long.
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~35 min)
+npm test                               # all suites (~42 min)
 node tests/run-all.mjs ink title       # just the suites matching those names
 ```
 
@@ -1739,7 +1819,7 @@ The runner starts its own Vite dev server (suites need the dev-only
 `tests/screenshots/` (git-ignored). The same suite runs in CI on every push
 (`.github/workflows/test.yml`). The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english` and `verify-chapter2` to the English game). To
+`verify-english`, `verify-chapter2` and `verify-chapter3` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG

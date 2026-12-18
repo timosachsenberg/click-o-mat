@@ -1,12 +1,13 @@
 import { engine } from '../../engine/Engine';
 import type { ScriptContext } from '../../engine/ScriptContext';
-import { Layer, type AssetManifest, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type LayerDef, type RoomActorPlacement, type RoomDef } from '../../engine/types';
+import { Layer, type AssetManifest, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type LayerDef, type RoomActorPlacement, type RoomDef, type Script } from '../../engine/types';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
-import { C2_CAPSULE, C2_SCHOOL, C2_STEPS, I2, I3, KITCHEN_DONE, devScene } from '../dev';
-import { AWAY, EASY, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, wandaSay, withC2Actors, withC2Casts, wordGag } from '../c2';
-import { KIT_HAIR_TOP } from '../art/cast/kit';
-import { BELLOWS_ACTOR } from '../art/cast/bellows';
+import { C2_CAPSULE, C2_SCHOOL, C2_STEPS, C3_BELLOWS, C3_FLASK, I2, I3, I3D, I3F, I3R, KITCHEN_DONE, devScene } from '../dev';
+import { AWAY, EASY, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, wandaInView, wandaSay, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
+import { KIT_HAIR_TOP, KIT_REACH_HAND } from '../art/cast/kit';
+import { BELLOWS_ACTOR, BELLOWS_HAIR_ACTOR, BELLOWS_LOUD_ANIMS, BELLOWS_LOUD_FRAMES } from '../art/cast/bellows';
 import {
   BAG50,
   BAG50_FRAMES,
@@ -60,6 +61,39 @@ import {
   steveStallArt,
   streetLayer,
   toyEmptyArt,
+  CAN,
+  CAN_GRIP,
+  CAN_TIP,
+  CAP_FLY,
+  CAP_OFF,
+  CAP_ON_BELLOWS,
+  CAP_ON_STEVE,
+  CHALKBOARD,
+  DROP,
+  FLASK_DRINK,
+  FLOWER_LADY,
+  ORANGES as ORANGE_CRATE,
+  SOLDOUT3,
+  STEVE_CAP,
+  TOPHAT,
+  TOY_SIGN,
+  SAT_SIGN,
+  saturdaySignArt,
+  canArt,
+  capFlyArt,
+  capOffArt,
+  chalkboardArt,
+  clockC3Art,
+  dropArt,
+  earPeopleArt,
+  flaskDrinkArt,
+  flowerLadyArt,
+  orangesArt,
+  soldout3Art,
+  statueDancing,
+  steveCapArt,
+  toySignArt,
+  topHatArt,
 } from '../art/market';
 
 /**
@@ -88,6 +122,19 @@ import {
  * the chapter-2 scenes, dialogs, hotspots, layers and verbs are grouped below
  * (`enterC2`, `firstArrival`, `makeWay`, `C2_DIALOGS_MARKET`, `C2_HOTSPOTS`,
  * `C2_STREET_LAYERS`, `withC2Verbs`).
+ *
+ * Chapter 3 (spec 2.6; steps 7–9), Saturday at 9:30: the plant's song reaches
+ * the street, Steve dances on his box, and Mr Bellows has shouted his voice
+ * away ("QUIET, PLEASE!"). Step 7: Talk (`c3BellowsWhisper`), the band photo
+ * (`c3BellowsPhoto`). Step 8: Grandma's flask: HELLO, LONDON!!!
+ * (`c3BellowsVoice`). Step 9: TURBO HAIR under his cap (`c3CapsuleOn`), one
+ * drop from the watering can: BOING, the hair, the cap on Steve
+ * (`c3BellowsHair`). Voice and hair: he joins the band, and if that completes
+ * it, the turn `c3ToRoof`. In `bellows3` also the chalk (`c3ChalkTaken`, the
+ * Gift gag) and the number gag. Chapter-3 rules come first wherever a
+ * chapter-2 one exists (`inC3`; the lasting chapter-2 changes test `since2`):
+ * `enterC3`, `C3_DIALOGS_MARKET`, `C3_HOTSPOTS`, `C3_STREET_LAYERS`,
+ * `C3_STALL_LAYERS`, the third map of `withC2Verbs`.
  *
  * Peanut jumping from Kit's hair into the bag and back is the tiny `peanut`
  * actor. Its feet give its depth and size, so in the air it keeps them low
@@ -142,8 +189,14 @@ function vy(bottom: number): number {
 }
 
 type FlagState = { getFlag: (k: string) => unknown };
-/** Chapter 2 has started (every chapter-2 change hangs on it). */
-const c2 = (s: FlagState | undefined = engine.state): boolean => !!s?.getFlag('c2Started');
+/** Chapter 2, and not chapter 3 yet (every chapter-2 change hangs on it;
+ *  chapter 3 keeps a few of them, see `since2`). */
+const c2 = (s: FlagState | undefined = engine.state): boolean => !!s?.getFlag('c2Started') && !s?.getFlag('c3Started');
+/** Chapter 3 (spec chapter3-spec §2.6): Saturday, the plant sings. */
+const inC3 = (s: FlagState | undefined = engine.state): boolean => !!s?.getFlag('c3Started');
+/** Chapter 2 or later: what chapter 2 changed for good (the peanuts sold
+ *  out, the empty toy window, the towpath steps open, no passing boat). */
+const since2 = (s: FlagState | undefined = engine.state): boolean => !!s?.getFlag('c2Started');
 const on = (s: FlagState, k: string): boolean => !!s.getFlag(k);
 /** Chapter 2: Steve stands proudly on his box (M1 done, the steps not free yet). */
 const steveOnBox = (s: FlagState): boolean => c2(s) && on(s, 'steveHappy') && !on(s, 'stepsFree');
@@ -188,6 +241,17 @@ const PIGEONS: Pigeon[] = [
   { id: 'pigeon1', x: 330, y: 432, away: false },
   { id: 'pigeon2', x: 712, y: 420, away: false },
   { id: 'pigeon3', x: 1236, y: 384, away: false },
+];
+/** Chapter 3, while Mr Bellows can only whisper: pigeons sit on his awning
+ *  and on the chimneys over it (feet at x, y). HELLO, LONDON!!! blows them
+ *  up into the sky, and they don't come back (`c3BellowsVoice`). */
+const AWNING_PIGEONS = [
+  { id: 'awningpigeon1', x: 318, y: 149 },
+  { id: 'awningpigeon2', x: 446, y: 150 },
+  { id: 'awningpigeon3', x: 602, y: 149 },
+  { id: 'awningpigeon4', x: 700, y: 150 },
+  { id: 'awningpigeon5', x: 385, y: 40 },
+  { id: 'awningpigeon6', x: 628, y: 40 },
 ];
 
 // ---- texts used more than once ---------------------------------------------------------
@@ -292,6 +356,10 @@ function peanutGone(ctx: ScriptContext): void {
 
 /** Put the voices where their speakers are drawn, by state. */
 function placeVoices(ctx: ScriptContext): void {
+  if (inC3(ctx.state)) {
+    placeVoicesC3(ctx);
+    return;
+  }
   if (c2(ctx.state)) {
     placeVoicesC2(ctx);
     return;
@@ -319,11 +387,11 @@ function placeVoicesC2(ctx: ScriptContext): void {
 }
 
 /** Steve standing on his box: chapter 1 before the crowd parts; chapter 2
- *  once he is happy again, until he minds the stall. */
-const statueVisible = (s: FlagState): boolean => !on(s, 'crowdParted') || steveOnBox(s);
+ *  once he is happy again, until he minds the stall; chapter 3 (dancing). */
+const statueVisible = (s: FlagState): boolean => !on(s, 'crowdParted') || steveOnBox(s) || inC3(s);
 /** Steve sitting on the pavement, "BACK IN FIVE MINUTES": chapter 1 after the
  *  crowd parts; chapter 2 until he is happy again. */
-const statueSitVisible = (s: FlagState): boolean => on(s, 'crowdParted') && !(c2(s) && on(s, 'steveHappy'));
+const statueSitVisible = (s: FlagState): boolean => on(s, 'crowdParted') && !(c2(s) && on(s, 'steveHappy')) && !inC3(s);
 
 /** The silver man blinks (a two-frame flash of his lids). Not while he
  *  minds the stall (chapter 2). */
@@ -490,7 +558,8 @@ async function busLeave(ctx: ScriptContext, n: 13 | 30, skippable: boolean): Pro
 async function busCycle(ctx: ScriptContext): Promise<void> {
   const visit = bus.visit;
   const alive = () => visit === bus.visit && ctx.state.currentRoom === 'market';
-  if (bus.here || bus.boarding) return;
+  // Chapter 3: no bus on a Saturday.
+  if (bus.here || bus.boarding || inC3(ctx.state)) return;
   const n = bus.next;
   const o = ctx.layerObj(busLayer(n));
   o.setPosition(BUS_OFF, MK.bus.y);
@@ -827,6 +896,412 @@ async function makeWay(ctx: ScriptContext): Promise<void> {
   crowd.setPosition(CROWD_STEPS.x, CROWD_STEPS.y).setAlpha(1);
   placeVoices(ctx);
   await ctx.followPlayer();
+}
+
+
+// ---- chapter 3: Saturday, Mr Bellows without a voice (chapter3-spec §2.6, §6.11–§6.12f) ----
+
+/** Chapter 3's lines used more than once. */
+const BAND = () => t("Not now. I've got a band problem.", 'Nicht jetzt. Ich habe ein Bandproblem.');
+const NO_BUS = () => t("No bus today. It's Saturday!", 'Heute fährt kein Bus. Es ist Samstag!');
+const MAKE_IT_STOP = () => t('Make it STOP!', 'Macht, dass es AUFHÖRT!');
+/** Mr Bellows joins the band (spec §6.12f). */
+const READY = () => t("TWELVE O'CLOCK! ON YOUR ROOF!", 'ZWÖLF UHR! AUF EUREM DACH!');
+/** His chapter-1 price shouts (the same strings as chapter 1's). */
+const BANANAS = () => t('BANANAS! TWENTY P!', 'BANANEN! ZWANZIG PENCE!');
+const APPLES = () => t('APPLES! FIFTY P!', 'ÄPFEL! FÜNFZIG PENCE!');
+const ORANGES = () => t('ORANGES! SEVENTY-FIVE P!', 'ORANGEN! FÜNFUNDSIEBZIG PENCE!');
+const PHOTO_ASK = () => t('Mr Bellows! Is this you?', 'Herr Bellows! Sind Sie das?');
+const SING_WITH_US = () => t('Mr Bellows, sing with us! On our roof!', 'Herr Bellows, singen Sie mit uns! Auf unserem Dach!');
+const MY_BAND = (loud: boolean) => (loud ? t('MY BAND! AND MY HAIR!', 'MEINE BAND! UND MEINE HAARE!') : t('(quietly) My band! And my HAIR!', '(leise) Meine Band! Und meine HAARE!'));
+const STEVE_CANT = () => t("(whispers) I can't stand still! And I'm a STATUE!", '(flüstert) Ich kann nicht stillstehen! Und ich bin eine STATUE!');
+
+/** Mr Bellows has his voice back (else he whispers, `(quietly) …`). */
+const loud = (s: FlagState): boolean => on(s, 'c3BellowsVoice');
+
+/** Where Wanda waits at the stall when she has come over (Kit talks to Mr
+ *  Bellows from BELLOWS_SPOT): right of Kit, in front of the counter. */
+const WANDA_AT_STALL = { x: 612, y: 412 };
+/** Where Kit stands to tip the watering can over Mr Bellows' cap (spec
+ *  §6.12e): in front of the stall, left of him, so that her raised hand and
+ *  the can's spout reach over his head. */
+const DROP_SPOT = { x: 452, y: 356 };
+/** Where the voices are in chapter 3: the far-off plant over the way home,
+ *  the flower seller by her buckets, the people on the bridge (spec §2.2;
+ *  the people's lines just above their heads). */
+const SPROUT_VOICE = { x: 180, y: 240 };
+const FLOWER_LADY_VOICE = { x: 752, y: vy(206) };
+const BRIDGE_VOICE = { x: 1172, y: vy(190) };
+
+/** Set in a `bellows3` choice: the photo scene runs after the dialog has closed. */
+let photoNext = false;
+/** Steve has whispered his line this visit (then: "Help! My feet!"). */
+let steveTalked = false;
+/** Wanda on her way over to the stall (`bringWanda`). */
+let wandaComing: Promise<void> | null = null;
+
+/** Chapter 3's voices, by spec §2.2. */
+function placeVoicesC3(ctx: ScriptContext): void {
+  ctx.place('statue', MK.statue.x, vy(162), 'down');
+  ctx.place('sprout', SPROUT_VOICE.x, SPROUT_VOICE.y, 'down');
+  ctx.place('crowdvoice', FLOWER_LADY_VOICE.x, FLOWER_LADY_VOICE.y, 'down');
+  for (const id of ['peanutvoice', 'mumvoice', 'drivervoice']) ctx.place(id, AWAY.x, AWAY.y);
+}
+
+/** The people's voice on whoever of them is in the picture: the flower
+ *  seller, else the people on the bridge. False if neither is. */
+function crowdVoiceAt(ctx: ScriptContext): boolean {
+  for (const v of [FLOWER_LADY_VOICE, BRIDGE_VOICE]) {
+    if (!onScreen(ctx, v.x)) continue;
+    ctx.place('crowdvoice', v.x, v.y, 'down');
+    return true;
+  }
+  return false;
+}
+
+/** Wanda comes over to the stall if she is not in the picture (Kit came up
+ *  the towpath steps, where Wanda waited): she walks from where she is.
+ *  Every line of hers at the stall waits for her first (`wandaHere`). */
+function bringWanda(ctx: ScriptContext): void {
+  if (wandaComing || ctx.actor('wanda').x < 0 || wandaInView(ctx)) return;
+  wandaComing = (async () => {
+    await ctx.walkTo('wanda', WANDA_AT_STALL.x, WANDA_AT_STALL.y);
+    ctx.face('wanda', 'left');
+  })().finally(() => {
+    wandaComing = null;
+  });
+}
+
+async function wandaHere(): Promise<void> {
+  if (wandaComing) await wandaComing;
+}
+
+/** Kit's easy-mode line for the next step after a wrong try. */
+async function easyNext(ctx: ScriptContext): Promise<void> {
+  const kit = goalLines(ctx.state, 'market').kit;
+  if (kit) await easy(ctx, kit);
+}
+
+/** Mr Bellows says a loud line in his shout pose: chest out, arms up (with
+ *  his TURBO HAIR the rock-star one, the mane blown back). */
+async function bellowsShout(ctx: ScriptContext, line: string): Promise<void> {
+  const loudPose = ctx.scene.anims.exists(`${ctx.actor('bellows').def.textureSet}-shout-front`);
+  if (loudPose) await ctx.animate('bellows', 'shout', { talk: 'shout' });
+  await ctx.say('bellows', line);
+  if (loudPose) await ctx.animate('bellows', null);
+}
+
+/** A staging layer (alpha 0 → 1 → 0) over Mr Bellows, who is hidden meanwhile. */
+async function overBellows(ctx: ScriptContext, layer: string, ms: number): Promise<void> {
+  const b = ctx.actor('bellows').sprite;
+  const o = ctx.layerObj(layer);
+  o.setAlpha(1);
+  b.setAlpha(0);
+  try {
+    await ctx.wait(ms);
+  } finally {
+    o.setAlpha(0);
+    b.setAlpha(1);
+  }
+}
+
+/** The arrival (spec §6.11): Kit at the green door, the camera at the left
+ *  end: the plant's voice over the way home, the flower seller and Steve
+ *  dancing on his box are in the picture. */
+async function arrivalC3(ctx: ScriptContext): Promise<void> {
+  const kitId = ctx.state.activeChar;
+  ctx.face(kitId, 'right');
+  await ctx.wait(500);
+  await ctx.say('sprout', t('La la LAAAA!', 'La la LAAAA!'));
+  ctx.place('crowdvoice', FLOWER_LADY_VOICE.x, FLOWER_LADY_VOICE.y, 'down');
+  await ctx.say('crowdvoice', MAKE_IT_STOP());
+  await ctx.playerSay(t('Everybody can hear it!', 'Alle können sie hören!'));
+  ctx.face('wanda', 'left');
+  await ctx.say('wanda', t('In Hamburg too, I think.', 'In Hamburg auch, glaube ich.'));
+  steveTalked = true;
+  await ctx.say('statue', STEVE_CANT());
+}
+
+/** The first Talk to Mr Bellows (spec §6.12a): he whispers. After the flask
+ *  (his voice is back) only a loud good morning. */
+async function firstTalkC3(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3BellowsWhisper');
+  const kitId = ctx.state.activeChar;
+  await ctx.playerSay(t('Good morning, Mr Bellows!', 'Guten Morgen, Herr Bellows!'));
+  if (loud(ctx.state)) {
+    await bellowsShout(ctx, t('GOOD MORNING, KIT!', 'GUTEN MORGEN, KIT!'));
+    return;
+  }
+  await ctx.say('bellows', t('(quietly) Good morning, Kit.', '(leise) Guten Morgen, Kit.'));
+  await ctx.wait(400);
+  // To Wanda.
+  await wandaHere();
+  const w = ctx.actor('wanda');
+  if (w.x > 0) ctx.face(kitId, w.x < ctx.player.x ? 'left' : 'right');
+  await ctx.playerSay(t("Quiet AGAIN? … No. He's got NO voice!", 'Schon WIEDER leise? … Nein. Er hat KEINE Stimme!'));
+  ctx.face(kitId, 'right');
+}
+
+/** Talk to Mr Bellows in chapter 3: the first talk, `bellows3`, then the
+ *  photo scene if the dialog closed with "Is this you?". */
+async function talkToBellowsC3(ctx: ScriptContext): Promise<void> {
+  photoNext = false;
+  bringWanda(ctx);
+  if (!ctx.flag('c3BellowsWhisper')) await firstTalkC3(ctx);
+  await ctx.dialog('bellows3');
+  if (!photoNext) return;
+  photoNext = false;
+  await photoScene(ctx, true);
+}
+
+/** The photo for Mr Bellows (spec §6.12b): from the dialog's choice its
+ *  first line is the choice. On "My head is SHINY" he lifts his cap. */
+async function photoScene(ctx: ScriptContext, fromChoice: boolean): Promise<void> {
+  ctx.setFlag('c3BellowsPhoto');
+  const big = loud(ctx.state);
+  ctx.face(ctx.state.activeChar, 'right');
+  if (!fromChoice) await ctx.playerSay(PHOTO_ASK());
+  await ctx.say('bellows', MY_BAND(big));
+  await ctx.wait(500);
+  const shiny = ctx.say('bellows', big ? t('NO HAIR NOW. MY HEAD IS SHINY.', 'JETZT KEINE HAARE MEHR. MEIN KOPF GLÄNZT.') : t('(quietly) No hair now. My head is SHINY.', '(leise) Jetzt keine Haare mehr. Mein Kopf GLÄNZT.'));
+  await ctx.wait(700);
+  await overBellows(ctx, 'capshiny', 1500);
+  await shiny;
+  await ctx.playerSay(SING_WITH_US());
+  if (big) await ctx.say('bellows', t('WITH THIS HEAD? NO HAIR, NO VIKING!', 'MIT DIESEM KOPF? KEINE HAARE, KEIN WIKINGER!'));
+  else await ctx.say('bellows', t('(quietly) No voice, no hair, no Viking. Sorry, Kit.', '(leise) Keine Stimme, keine Haare, kein Wikinger. Tut mir leid, Kit.'));
+}
+
+/** HELLO, LONDON!!! (spec §6.12c): Grandma's tea with honey. */
+async function helloLondon(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3BellowsVoice');
+  ctx.removeItem('flask');
+  bringWanda(ctx);
+  ctx.face(ctx.state.activeChar, 'right');
+  await ctx.playerSay(t('Mr Bellows! Tea with honey. From Grandma!', 'Herr Bellows! Tee mit Honig. Von Oma!'));
+  await ctx.say('bellows', t('(quietly) For me? Thank you, Kit.', '(leise) Für mich? Danke, Kit.'));
+  // He drinks the whole flask (it shows for the length of his slurp).
+  const flask = ctx.layerObj('flask');
+  flask.setAlpha(1);
+  try {
+    await ctx.say('bellows', t('Slurp.', 'Schlürf.'));
+  } finally {
+    flask.setAlpha(0);
+  }
+  await ctx.say('bellows', t('Ahem. … Hello?', 'Ähem. … Hallo?'));
+  await wandaHere();
+  // Kit and Wanda look out at us (here it comes), and he fills his lungs:
+  // the chest swells, the eyes shut. (A short beat: the scene's worst case,
+  // Kit coming from the right end, stays under 45 s.)
+  ctx.face(ctx.state.activeChar, 'down');
+  ctx.face('wanda', 'down');
+  // (Under his cap: with the TURBO HAIR, the cap is on Steve already and he
+  // shouts in his rock-star pose.)
+  const capped = ctx.actor('bellows').def.textureSet === 'bellows' && ctx.scene.anims.exists('bellows-blast-front');
+  if (capped) await ctx.animate('bellows', 'inhale', 700);
+  else await ctx.wait(250);
+  // The blast: his cap flies off, the street shakes, the bunting flaps, and
+  // every pigeon in the street goes up into the sky.
+  ctx.shake(600, 0.012);
+  burstPigeons(ctx);
+  flapBunting(ctx);
+  const hello = t('HELLO, LONDON!!!', 'HALLO, LONDON!!!');
+  if (capped) {
+    await ctx.animate('bellows', 'blast', { talk: 'blast' });
+    await ctx.say('bellows', hello);
+    // … and the cap drops back onto his head: plop.
+    await ctx.animate('bellows', 'capland', 240);
+  } else await bellowsShout(ctx, hello);
+  await ctx.say('statue', t('(whispers) Whoa!', '(flüstert) Wow!'));
+  ctx.face(ctx.state.activeChar, 'right');
+  ctx.face('wanda', ctx.actor('wanda').x < BELLOWS_STALL.x ? 'right' : 'left');
+  await ctx.say('wanda', t("He's BACK!", 'Er ist ZURÜCK!'));
+  await bellowsShout(ctx, BANANAS());
+  if (ctx.flag('c3BellowsHair')) await bellowsShout(ctx, READY());
+  giveRoofTurn(ctx);
+}
+
+/** TURBO HAIR for Mr Bellows (spec §6.12d): after the photo. He lifts his
+ *  cap, puts the capsule on his head, and the cap back on. */
+async function turboHair(ctx: ScriptContext): Promise<void> {
+  const big = loud(ctx.state);
+  if (!ctx.flag('c3BellowsPhoto')) {
+    await ctx.say('bellows', big ? t('CAPSULES? FROM GRANDPA? NO, THANK YOU!', 'KAPSELN? VON OPA? NEIN, DANKE!') : t('(quietly) Capsules? From Grandpa? NO, thank you.', '(leise) Kapseln? Von Opa? NEIN, danke.'));
+    await easyNext(ctx);
+    return;
+  }
+  ctx.setFlag('c3CapsuleOn');
+  ctx.removeItem('turbohair');
+  ctx.face(ctx.state.activeChar, 'right');
+  await ctx.playerSay(t('Mr Bellows! TURBO HAIR. From Grandpa!', 'Herr Bellows! TURBO-HAARE. Von Opa!'));
+  await ctx.say('bellows', big ? t("GRANDPA'S CAPSULES? … HMM.", 'OPAS KAPSELN? … HMM.') : t("(quietly) Grandpa's capsules? … Hmm.", '(leise) Opas Kapseln? … Hm.'));
+  await ctx.say('bellows', big ? t("OK! BUT ONLY ONE DROP! DON'T ADD MORE WATER!", 'OKAY! ABER NUR EIN TROPFEN! GIB NICHT MEHR WASSER DAZU!') : t('(quietly) OK. But only ONE drop!', '(leise) OK. Aber nur EIN Tropfen!'));
+  // Cap off, the capsule on, cap on.
+  await overBellows(ctx, 'capshiny', 250);
+  ctx.sfx('pickup');
+  await overBellows(ctx, 'capoff', 450);
+}
+
+/** Kit tips Grandma's watering can over Mr Bellows' cap: one drop. She is
+ *  on tiptoe with the can up high, and still too small: with a flick of the
+ *  can, the one drop hops out of the spout and lands on his cap. */
+async function oneDropStaging(ctx: ScriptContext): Promise<void> {
+  const kitId = ctx.state.activeChar;
+  const kit = ctx.player.sprite;
+  void ctx.animate(kitId, 'reach');
+  const hand = { x: ctx.player.x + KIT_REACH_HAND.side[0] * Math.abs(kit.scaleX), y: ctx.player.y + KIT_REACH_HAND.side[1] * Math.abs(kit.scaleY) };
+  const can = ctx.layerObj('can');
+  can.setOrigin(CAN_GRIP.x / CAN.w, CAN_GRIP.y / CAN.h).setPosition(hand.x, hand.y).setAngle(-40).setAlpha(1);
+  await ctx.wait(350);
+  const tilt = -12;
+  await ctx.tween(can, { angle: tilt, ease: 'Back.easeIn' }, 260);
+  // The spout's tip, turned with the can about the grip.
+  const r = (tilt * Math.PI) / 180;
+  const vx = CAN_TIP.x - CAN_GRIP.x;
+  const vy0 = CAN_TIP.y - CAN_GRIP.y;
+  const tip = { x: hand.x + vx * Math.cos(r) - vy0 * Math.sin(r), y: hand.y + vx * Math.sin(r) + vy0 * Math.cos(r) };
+  const land = { x: CAP_ON_BELLOWS.x, y: CAP_ON_BELLOWS.y - 8 };
+  const apex = Math.min(tip.y, land.y) - 24;
+  const drop = ctx.layerObj('drop');
+  drop.setOrigin(0.5, 1).setPosition(tip.x, tip.y).setAlpha(1);
+  const f = { t: 0 };
+  await ctx.tween(
+    f,
+    {
+      t: 1,
+      ease: 'Linear',
+      onUpdate: () => {
+        const k = f.t;
+        drop.setPosition(tip.x + (land.x - tip.x) * k, (1 - k) * (1 - k) * tip.y + 2 * (1 - k) * k * apex + k * k * land.y);
+      },
+    },
+    420
+  );
+  drop.setAlpha(0);
+  ctx.sfx('step');
+  await ctx.tween(can, { angle: -40, ease: 'Sine.easeOut' }, 220);
+  can.setAlpha(0);
+  await ctx.animate(kitId, null);
+}
+
+/** BOING: the cap shoots off Mr Bellows' head and lands on Steve's. */
+async function capFlies(ctx: ScriptContext): Promise<void> {
+  const o = ctx.layerObj('cap');
+  const a = CAP_ON_BELLOWS;
+  const b = CAP_ON_STEVE;
+  const apex = 40;
+  o.setOrigin(0.5, 0.5).setPosition(a.x, a.y).setAngle(a.angle).setAlpha(1);
+  const p = { t: 0 };
+  const place = () => {
+    const k = p.t;
+    o.setPosition(a.x + (b.x - a.x) * k, (1 - k) * (1 - k) * a.y + 2 * (1 - k) * k * apex + k * k * b.y);
+    o.setAngle(a.angle + (b.angle - a.angle + 720) * k);
+  };
+  await ctx.tween(p, { t: 1, ease: 'Linear', onUpdate: place }, 1000);
+  o.setAlpha(0);
+}
+
+/** One drop (spec §6.12e): the TURBO HAIR wakes up. `c3BellowsHair` at the
+ *  start, but his art swaps at the BOING: until then his actor keeps his
+ *  cap set (the flag would swap it at his first line). */
+async function oneDrop(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3BellowsHair');
+  const kitId = ctx.state.activeChar;
+  const big = loud(ctx.state);
+  const b = ctx.actor('bellows');
+  const own = b.def;
+  b.def = { ...own, textureSet: 'bellows', headroom: 0 };
+  bringWanda(ctx);
+  try {
+    await ctx.walkTo(kitId, DROP_SPOT.x, DROP_SPOT.y);
+    ctx.face(kitId, 'right');
+    await ctx.playerSay(t('One drop. Just ONE.', 'Ein Tropfen. Nur EINER.'));
+    await oneDropStaging(ctx);
+    await ctx.wait(1500);
+    await ctx.say('bellows', big ? t('… NOTHING.', '… NICHTS.') : t('(quietly) Nothing.', '(leise) Nichts.'));
+    ctx.face(kitId, 'left');
+    await ctx.wait(300);
+    await wandaHere();
+    await ctx.say('wanda', t('Wait…', 'Moment …'));
+    // BOING.
+    ctx.sfx('zap');
+    b.def = own;
+    b.refreshPose();
+    ctx.shake(300, 0.012);
+    ctx.face(kitId, 'right');
+    await capFlies(ctx);
+  } finally {
+    b.def = own;
+    b.refreshPose();
+  }
+  await ctx.repaint();
+  if (big) await bellowsShout(ctx, t('MY HAIR! MY BEAUTIFUL HAIR!', 'MEINE HAARE! MEINE SCHÖNEN HAARE!'));
+  else await ctx.say('bellows', t('(quietly) My hair! My beautiful hair!', '(leise) Meine Haare! Meine schönen Haare!'));
+  await ctx.say('statue', t('(whispers) A hat! Thank you!', '(flüstert) Ein Hut! Danke!'));
+  if (big) {
+    await bellowsShout(ctx, t("I'M A ROCK STAR!", 'ICH BIN EIN ROCKSTAR!'));
+    await bellowsShout(ctx, READY());
+  } else {
+    await ctx.say('bellows', t("(quietly) I'm a rock star!", '(leise) Ich bin ein Rockstar!'));
+  }
+  giveRoofTurn(ctx);
+}
+
+/** Use the watering can on Mr Bellows: the drop once the capsule is on. */
+async function waterBellows(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('c3CapsuleOn') && !ctx.flag('c3BellowsHair')) {
+    await oneDrop(ctx);
+    return;
+  }
+  await ctx.say('bellows', loud(ctx.state) ? t("WATER? I'M NOT A PLANT, KIT!", 'WASSER? ICH BIN DOCH KEINE PFLANZE, KIT!') : t("(quietly) Water? I'm not a plant, Kit.", '(leise) Wasser? Ich bin doch keine Pflanze, Kit.'));
+  await easyNext(ctx);
+}
+
+/** The Gift gag (spec §5.6): Kit asks for the chalk. */
+async function chalkGift(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c3ChalkTaken');
+  ctx.addItem('chalk');
+  await ctx.repaint();
+  if (loud(ctx.state)) await bellowsShout(ctx, t("TAKE IT, KIT! IT'S A GIFT!", 'NIMM SIE, KIT! SIE IST EIN GESCHENK!'));
+  else await ctx.say('bellows', t("(quietly) Take it, Kit. It's a gift!", '(leise) Nimm sie, Kit. Sie ist ein Geschenk!'));
+  await wandaHere();
+  if (await wordGag(ctx, 'wordGift', t("GIFT?! Don't touch it, Kit!", 'GIFT?! Fass das nicht an, Kit!'), t('Wanda. A gift is a PRESENT.', 'Wanda. „A gift“ ist ein GESCHENK.'))) {
+    await ctx.say('wanda', t('A present? … Oh. Phew!', 'Ein Geschenk? … Ach so. Puh!'));
+  }
+}
+
+/** The number order (spec §5.6, once): Wanda shouts the price for him. */
+async function numberGag(ctx: ScriptContext): Promise<void> {
+  await ctx.playerSay(t('Mr Bellows! Wanda can shout for you!', 'Herr Bellows! Wanda kann für Sie rufen!'));
+  await wandaHere();
+  await ctx.once('wordFive', async () => {
+    await ctx.say('bellows', t('(quietly) OK. Oranges: seventy-five p.', '(leise) OK. Orangen: fünfundsiebzig Pence.'));
+    ctx.face('wanda', 'down');
+    await ctx.say('wanda', t('ORANGES! FIVE-AND-SEVENTY P!', 'ORANGEN! FÜNF-UND-SIEBZIG PENCE!'));
+    if (crowdVoiceAt(ctx)) await ctx.say('crowdvoice', t('Five-and-WHAT?', 'Fünf-und-WAS?'));
+    ctx.face('wanda', ctx.actor('wanda').x < ctx.player.x ? 'right' : 'left');
+    await ctx.playerSay(t('Seventy-five, Wanda!', '„Seventy-five“, Wanda! Erst die Siebzig!'));
+    await ctx.say('wanda', t('Oops. In German, the five comes first!', 'Ups. Auf Deutsch kommt die Fünf zuerst!'));
+  });
+}
+
+/** Talk to Steve: his line once per visit, then "Help! My feet!". */
+async function talkToSteveC3(ctx: ScriptContext): Promise<void> {
+  if (steveTalked) {
+    await ctx.say('statue', t('(whispers) Help! My feet!', '(flüstert) Hilfe! Meine Füße!'));
+    return;
+  }
+  steveTalked = true;
+  await ctx.say('statue', STEVE_CANT());
+}
+
+/** Chapter 3's part of `onEnter`: Mr Bellows at his stall, Wanda on her
+ *  spot, and the arrival the first time (from the green door). */
+async function enterC3(ctx: ScriptContext): Promise<void> {
+  ctx.place('bellows', BELLOWS_STALL.x, BELLOWS_STALL.y, 'down');
+  const entry = entryOf(ctx);
+  placeWanda(ctx, entry);
+  if (entry === 'home') await ctx.once('c3Market', arrivalC3);
 }
 
 // ---- dialogs ---------------------------------------------------------------------------
@@ -1211,16 +1686,19 @@ const BELLOWS_STEPS_SPOT = { x: 948, y: 404 };
 
 /**
  * A chapter-1 hotspot that answers some verbs (and items) differently in
- * chapter 2: `on`/`onItem` become getters, chapter 1's maps until
- * `c2Started`, then those maps with chapter 2's entries over them.
+ * chapter 2 (and chapter 3): `on`/`onItem` become getters, chapter 1's maps
+ * until `c2Started`, then those maps with chapter 2's entries over them, and
+ * from `c3Started` chapter 3's entries over those (`more3`).
  */
-function withC2Verbs(h: HotspotDef, more: Pick<HotspotDef, 'on' | 'onItem'>): HotspotDef {
+function withC2Verbs(h: HotspotDef, more: Pick<HotspotDef, 'on' | 'onItem'>, more3: Pick<HotspotDef, 'on' | 'onItem'> = {}): HotspotDef {
   const on1 = h.on;
   const item1 = h.onItem;
   const item2 = { use: { ...item1?.use, ...more.onItem?.use }, give: { ...item1?.give, ...more.onItem?.give } };
   const on2 = { ...on1, ...more.on };
-  Object.defineProperty(h, 'on', { get: () => (c2() ? on2 : on1), enumerable: true, configurable: true });
-  Object.defineProperty(h, 'onItem', { get: () => (c2() ? item2 : item1), enumerable: true, configurable: true });
+  const item3 = { use: { ...item2.use, ...more3.onItem?.use }, give: { ...item2.give, ...more3.onItem?.give } };
+  const on3 = { ...on2, ...more3.on };
+  Object.defineProperty(h, 'on', { get: () => (inC3() ? on3 : c2() ? on2 : on1), enumerable: true, configurable: true });
+  Object.defineProperty(h, 'onItem', { get: () => (inC3() ? item3 : c2() ? item2 : item1), enumerable: true, configurable: true });
   return h;
 }
 
@@ -1270,6 +1748,171 @@ async function tooManyPeople(ctx: ScriptContext): Promise<void> {
   const kit = goalLines(ctx.state, 'market').kit;
   if (kit) await easy(ctx, kit);
 }
+
+// ---- chapter 3: the dialog, Mr Bellows' items, the new hotspots (spec §2.6, §5.6) --------
+
+const hasWanda = (s: FlagState): boolean => on(s, 'c3WandaHere');
+
+const C3_DIALOGS_MARKET: Record<string, DialogDef> = {
+  bellows3: {
+    id: 'bellows3',
+    start: 'main',
+    nodes: {
+      main: {
+        choices: [
+          {
+            text: t("What's wrong, Mr Bellows?", 'Was ist los, Herr Bellows?'),
+            if: (s) => !loud(s),
+            script: async (ctx) => {
+              await ctx.say('bellows', t('(quietly) The plant sings. I shout: QUIET, PLEASE!', '(leise) Die Pflanze singt. Ich rufe: RUHE, BITTE!'));
+              await ctx.say('bellows', t('(quietly) All morning. Now: no voice.', '(leise) Den ganzen Morgen. Jetzt: keine Stimme.'));
+              await ctx.playerSay(t('The loudest man in London… and no voice!', 'Der lauteste Mann in London … und keine Stimme!'));
+            },
+          },
+          {
+            text: PHOTO_ASK(),
+            if: (s) => s.hasItem('bandphoto') && !on(s, 'c3BellowsPhoto'),
+            script: async () => {
+              photoNext = true;
+            },
+            end: true,
+          },
+          {
+            text: SING_WITH_US(),
+            if: (s) => on(s, 'c3BellowsPhoto') || loud(s),
+            script: async (ctx) => {
+              const s = ctx.state;
+              if (loud(s)) await bellowsShout(ctx, on(s, 'c3BellowsHair') ? READY() : t('WITH THIS HEAD? NO HAIR, NO VIKING!', 'MIT DIESEM KOPF? KEINE HAARE, KEIN WIKINGER!'));
+              else if (on(s, 'c3BellowsHair')) await ctx.say('bellows', t('(quietly) Hair: yes. Voice: no. Sorry, Kit.', '(leise) Haare: ja. Stimme: nein. Tut mir leid, Kit.'));
+              else await ctx.say('bellows', t('(quietly) No voice, no hair, no Viking. Sorry, Kit.', '(leise) Keine Stimme, keine Haare, kein Wikinger. Tut mir leid, Kit.'));
+            },
+          },
+          {
+            text: t('Wanda can shout for you!', 'Wanda kann für Sie rufen!'),
+            if: (s) => !loud(s) && hasWanda(s) && !on(s, 'once:wordFive'),
+            say: false,
+            script: numberGag,
+          },
+          {
+            text: t('Can I have the chalk, please?', 'Kann ich bitte die Kreide haben?'),
+            if: (s) => on(s, 'c3TwiggSeen') && !on(s, 'c3ChalkTaken'),
+            script: chalkGift,
+          },
+          {
+            text: t('Bye, Mr Bellows!', 'Tschüss, Herr Bellows!'),
+            script: async (ctx) => {
+              if (loud(ctx.state)) await bellowsShout(ctx, t('BYE, KIT!', 'TSCHÜSS, KIT!'));
+              else await ctx.say('bellows', t('(quietly) Bye, Kit.', '(leise) Tschüss, Kit.'));
+            },
+            end: true,
+          },
+        ],
+      },
+    },
+  },
+};
+
+/** Give or Use an item on Mr Bellows in chapter 3 (spec §2.6). */
+const BELLOWS_ITEMS_C3: Record<string, string | Script> = {
+  bandphoto: async (ctx) => {
+    if (!ctx.flag('c3BellowsPhoto')) {
+      await photoScene(ctx, false);
+      return;
+    }
+    await ctx.playerSay(PHOTO_ASK());
+    await ctx.say('bellows', MY_BAND(loud(ctx.state)));
+  },
+  flask: helloLondon,
+  turbohair: turboHair,
+  wateringcan: waterBellows,
+  peanut: async (ctx) => {
+    if (loud(ctx.state)) await bellowsShout(ctx, t('MY BEST CUSTOMER! … SORRY. SOLD OUT!', 'MEIN BESTER KUNDE! … TUT MIR LEID. AUSVERKAUFT!'));
+    else await ctx.say('bellows', t('(quietly) My best customer! … Sorry. Sold out.', '(leise) Mein bester Kunde! … Tut mir leid. Ausverkauft.'));
+    await peanutSay(ctx, t('Toot?', 'Töröö?'));
+    await easyNext(ctx);
+  },
+  soap: async (ctx) => {
+    const s = ctx.state;
+    if (on(s, 'c3BellowsHair')) await bellowsShout(ctx, t('SOAP? FOR MY HAIR? NO, THANK YOU!', 'SEIFE? FÜR MEINE HAARE? NEIN, DANKE!'));
+    else if (loud(s)) await ctx.say('bellows', t('SOAP? MY HEAD IS SHINY! NO, THANK YOU!', 'SEIFE? MEIN KOPF GLÄNZT! NEIN, DANKE!'));
+    else await ctx.say('bellows', t('(quietly) Soap? My head is shiny. No, thank you.', '(leise) Seife? Mein Kopf glänzt. Nein, danke.'));
+    await easyNext(ctx);
+  },
+  peanuts: async (ctx) => {
+    if (loud(ctx.state)) await bellowsShout(ctx, t('MY OWN PEANUTS? NO, THANK YOU!', 'MEINE EIGENEN ERDNÜSSE? NEIN, DANKE!'));
+    else await ctx.say('bellows', t('(quietly) My own peanuts? No, thank you.', '(leise) Meine eigenen Erdnüsse? Nein, danke.'));
+  },
+  chalk: async (ctx) => {
+    if (loud(ctx.state)) await bellowsShout(ctx, t("IT'S YOURS NOW, KIT!", 'SIE GEHÖRT JETZT DIR, KIT!'));
+    else await ctx.say('bellows', t("(quietly) It's yours now, Kit.", '(leise) Sie gehört jetzt dir, Kit.'));
+  },
+};
+
+/** Chapter 3's new hotspots (spec §2.6), on top of the street's. */
+const C3_HOTSPOTS: HotspotDef[] = [
+  {
+    id: 'chalkboard',
+    name: t('price board', 'Preistafel'),
+    rect: { x: 256, y: 290, w: 86, h: 58 },
+    walkTo: { x: 300, y: 400 },
+    facing: 'up',
+    visible: (s) => inC3(s),
+    on: {
+      lookat: kitSays((s) =>
+        on(s, 'c3ChalkTaken')
+          ? t(`"ORANGES 75p." No chalk now. It's in my pocket.`, '„ORANGEN 75 p.“ Keine Kreide mehr. Die ist in meiner Tasche.')
+          : t("Mr Bellows' prices. In chalk. And a piece of chalk.", 'Herrn Bellows\' Preise. Mit Kreide. Und ein Stück Kreide.')
+      ),
+      pickup: async (ctx) => {
+        const s = ctx.state;
+        if (on(s, 'c3ChalkTaken')) await ctx.playerSay(t(`"ORANGES 75p." No chalk now. It's in my pocket.`, '„ORANGEN 75 p.“ Keine Kreide mehr. Die ist in meiner Tasche.'));
+        else if (on(s, 'c3TwiggSeen')) await ctx.playerSay(t("It's Mr Bellows' chalk. I can ask him.", 'Das ist Herrn Bellows\' Kreide. Ich kann ihn fragen.'));
+        else await ctx.playerSay(t('Chalk. Mr Bellows writes his prices with it.', 'Kreide. Damit schreibt Herr Bellows seine Preise.'));
+      },
+    },
+  },
+  {
+    id: 'oranges',
+    name: t('oranges', 'Orangen'),
+    rect: { x: 578, y: 252, w: 72, h: 44 },
+    walkTo: BAGS_SPOT,
+    facing: 'up',
+    visible: (s) => inC3(s),
+    on: {
+      lookat: t('Oranges. Seventy-five p.', 'Orangen. Fünfundsiebzig Pence.'),
+      pickup: BAND(),
+      use: BAND(),
+    },
+  },
+  {
+    id: 'flowerlady',
+    name: t('flower seller', 'Blumenverkäuferin'),
+    rect: { x: 732, y: 216, w: 42, h: 60 },
+    walkTo: { x: 748, y: 372 },
+    facing: 'up',
+    visible: (s) => inC3(s),
+    on: {
+      lookat: t("The flower seller. She's got her hands on her ears. Is that a hat for a TEAPOT?", 'Die Blumenverkäuferin. Sie hält sich die Ohren zu. Ist das ein Hut für eine TEEKANNE?'),
+      talkto: async (ctx) => {
+        await ctx.playerSay(t('Excuse me…', 'Entschuldigung …'));
+        ctx.place('crowdvoice', FLOWER_LADY_VOICE.x, FLOWER_LADY_VOICE.y, 'down');
+        await ctx.say('crowdvoice', MAKE_IT_STOP());
+      },
+    },
+  },
+  {
+    id: 'tophat',
+    name: t('hat', 'Hut'),
+    rect: { x: 868, y: 318, w: 38, h: 30 },
+    walkTo: { x: 872, y: 398 },
+    facing: 'up',
+    visible: (s) => inC3(s),
+    on: {
+      lookat: t("Steve's hat. There's money in it.", 'Steves Hut. Da ist Geld drin.'),
+      pickup: t("No. That's Steve's money!", 'Nein. Das ist Steves Geld!'),
+    },
+  },
+];
 
 const C2_HOTSPOTS: HotspotDef[] = [
   {
@@ -1336,7 +1979,7 @@ const C2_HOTSPOTS: HotspotDef[] = [
     walkTo: { x: 1120, y: 396 },
     facing: 'right',
     defaultVerb: 'use',
-    visible: (s) => c2(s),
+    visible: (s) => since2(s),
     on: {
       lookat: lookAtSteps,
       use: useSteps,
@@ -1380,7 +2023,9 @@ const hotspots: HotspotDef[] = [
     rect: { x: MK.clock.x - 22, y: MK.clock.y - 26, w: 44, h: 50 },
     on: {
       lookat: kitSays((s) =>
-        !c2(s)
+        inC3(s)
+          ? t('Half past nine. Saturday! No school today.', 'Halb zehn. Samstag! Heute keine Schule.')
+          : !c2(s)
           ? t("Eight twenty! I'm late!", 'Acht Uhr zwanzig! Ich bin spät dran!')
           : on(s, 'capsuleTraded')
             ? t('Eleven fifty! Two hours in the attic!', 'Elf Uhr fünfzig! Zwei Stunden auf dem Dachboden!')
@@ -1408,6 +2053,11 @@ const hotspots: HotspotDef[] = [
           : t(`Mr Bellows' stall. No peanuts. "SOLD OUT!"`, 'Der Stand von Herrn Bellows. Keine Erdnüsse. „AUSVERKAUFT!“')
       ),
       pickup: NO_TIME_CANAL(),
+    },
+  }, {
+    on: {
+      lookat: t("Mr Bellows' stall. Apples, bananas, oranges… and no peanuts.", 'Der Stand von Herrn Bellows. Äpfel, Bananen, Orangen … und keine Erdnüsse.'),
+      pickup: BAND(),
     },
   }),
   withC2Verbs({
@@ -1470,6 +2120,18 @@ const hotspots: HotspotDef[] = [
         },
       },
     },
+  }, {
+    on: {
+      lookat: kitSays((s) =>
+        on(s, 'c3BellowsHair')
+          ? t('Mr Bellows. With HAIR. A ROCK STAR!', 'Herr Bellows. Mit HAAREN. Ein ROCKSTAR!')
+          : loud(s)
+            ? t('Mr Bellows. LOUD again. Hooray!', 'Herr Bellows. Wieder LAUT. Hurra!')
+            : t('Mr Bellows. His mouth is open… but nothing comes out.', 'Herr Bellows. Sein Mund ist offen … aber es kommt nichts raus.')
+      ),
+      talkto: talkToBellowsC3,
+    },
+    onItem: { give: BELLOWS_ITEMS_C3, use: BELLOWS_ITEMS_C3 },
   }),
   withC2Verbs({
     id: 'bananas',
@@ -1482,7 +2144,7 @@ const hotspots: HotspotDef[] = [
       pickup: moneyFirst,
     },
     onItem: payFirst,
-  }, { on: { pickup: NO_TIME_CANAL(), use: NO_TIME_CANAL() } }),
+  }, { on: { pickup: NO_TIME_CANAL(), use: NO_TIME_CANAL() } }, { on: { pickup: BAND(), use: BAND() } }),
   withC2Verbs({
     id: 'apples',
     name: t('apples', 'Äpfel'),
@@ -1494,7 +2156,7 @@ const hotspots: HotspotDef[] = [
       pickup: moneyFirst,
     },
     onItem: payFirst,
-  }, { on: { pickup: NO_TIME_CANAL(), use: NO_TIME_CANAL() } }),
+  }, { on: { pickup: NO_TIME_CANAL(), use: NO_TIME_CANAL() } }, { on: { pickup: BAND(), use: BAND() } }),
   withC2Verbs({
     id: 'sign',
     name: t('sign', 'Schild'),
@@ -1502,14 +2164,14 @@ const hotspots: HotspotDef[] = [
     on: {
       lookat: t('"PEANUTS: twenty p, fifty p, one pound."', '„ERDNÜSSE: zwanzig Pence, fünfzig Pence, ein Pfund.“'),
     },
-  }, { on: { lookat: t('"PEANUTS: SOLD OUT!"', '„ERDNÜSSE: AUSVERKAUFT!“') } }),
+  }, { on: { lookat: t('"PEANUTS: SOLD OUT!"', '„ERDNÜSSE: AUSVERKAUFT!“') } }, { on: { lookat: t('"PEANUTS: SOLD OUT. STILL."', '„ERDNÜSSE: AUSVERKAUFT. IMMER NOCH.“') } }),
   {
     id: 'bag20',
     name: t('bag "20"', 'Tüte „20“'),
     rect: { x: MK.bags.b20.x - 22, y: MK.stall.counter - 8 - MK.bags.b20.h - 4, w: 44, h: MK.bags.b20.h + 8 },
     walkTo: BAGS_SPOT,
     facing: 'up',
-    visible: (s) => !c2(s),
+    visible: (s) => !since2(s),
     on: {
       lookat: t('A small bag. "Twenty peanuts. Twenty p."', 'Eine kleine Tüte. „Zwanzig Erdnüsse. Zwanzig Pence.“'),
       pickup: moneyFirst,
@@ -1523,7 +2185,7 @@ const hotspots: HotspotDef[] = [
     rect: { x: MK.bags.b50.x - 24, y: MK.stall.counter - 8 - MK.bags.b50.h - 6, w: 48, h: MK.bags.b50.h + 10 },
     walkTo: BAGS_SPOT,
     facing: 'up',
-    visible: (s) => !s.getFlag('peanutBought') && !c2(s),
+    visible: (s) => !s.getFlag('peanutBought') && !since2(s),
     on: {
       lookat: async (ctx) => {
         if (!ctx.flag('peanutEscaped')) {
@@ -1554,7 +2216,7 @@ const hotspots: HotspotDef[] = [
     rect: { x: MK.bags.b100.x - 27, y: MK.stall.counter - 8 - MK.bags.b100.h - 6, w: 54, h: MK.bags.b100.h + 10 },
     walkTo: BAGS_SPOT,
     facing: 'up',
-    visible: (s) => !c2(s),
+    visible: (s) => !since2(s),
     on: {
       lookat: t('A big bag. "One hundred peanuts. One pound."', 'Eine große Tüte. „Hundert Erdnüsse. Ein Pfund.“'),
       pickup: moneyFirst,
@@ -1597,6 +2259,16 @@ const hotspots: HotspotDef[] = [
       use: NOT_NOW(),
       open: NOT_NOW(),
     },
+  }, {
+    on: {
+      lookat: kitSays((s) =>
+        on(s, 'c3TwiggJoined')
+          ? t('The big blue elephant goes back after the concert. I promise!', 'Der große blaue Elefant kommt nach dem Konzert zurück. Versprochen!')
+          : t('"LOST: BIG BLUE ELEPHANT." … I know where it is!', '„VERMISST: GROSSER BLAUER ELEFANT.“ … Ich weiß, wo er ist!')
+      ),
+      use: BAND(),
+      open: BAND(),
+    },
   }),
   {
     id: 'crowd',
@@ -1634,7 +2306,7 @@ const hotspots: HotspotDef[] = [
     rect: { x: MK.statue.x - 24, y: STATUE.y + 16, w: 48, h: MK.statue.box - STATUE.y - 16 },
     // Chapter 2: no crowd in the way, so Kit goes right up to his box.
     get walkTo() {
-      return c2() ? { x: 872, y: 398 } : CROWD_SPOT;
+      return since2() ? { x: 872, y: 398 } : CROWD_SPOT;
     },
     facing: 'right',
     visible: statueVisible,
@@ -1656,6 +2328,15 @@ const hotspots: HotspotDef[] = [
       lookat: t('Steve is a statue again. A very happy statue.', 'Steve ist wieder eine Statue. Eine sehr glückliche Statue.'),
       talkto: talkToStatue,
       push: NOT_NICE(),
+    },
+  }, {
+    on: {
+      lookat: kitSays((s) =>
+        on(s, 'c3BellowsHair')
+          ? t("Steve. With Mr Bellows' cap. And he's STILL dancing.", 'Steve. Mit Herrn Bellows\' Mütze. Und er tanzt IMMER NOCH.')
+          : t("Steve, the silver man. He's dancing! A statue can't dance!", 'Steve, der Silbermann. Er tanzt! Eine Statue kann doch nicht tanzen!')
+      ),
+      talkto: talkToSteveC3,
     },
   }),
   withC2Verbs({
@@ -1692,7 +2373,7 @@ const hotspots: HotspotDef[] = [
     },
   }),
   // -- the canal --
-  {
+  withC2Verbs({
     id: 'underground',
     name: t('Underground station', 'U-Bahn-Station'),
     rect: { x: MK.station.x, y: MK.station.y, w: MK.station.w, h: 74 },
@@ -1703,7 +2384,7 @@ const hotspots: HotspotDef[] = [
       open: STATION_CLOSED,
       use: STATION_CLOSED,
     },
-  },
+  }, {}, { on: { lookat: t('"CLOSED ON SATURDAYS. SORRY!" … Is it EVER open?', '„SAMSTAGS GESCHLOSSEN. TUT UNS LEID!“ … Ist die EIGENTLICH mal offen?') } }),
   withC2Verbs({
     id: 'canal',
     name: t('canal', 'Kanal'),
@@ -1714,7 +2395,7 @@ const hotspots: HotspotDef[] = [
       lookat: t('The canal. A boat and some ducks.', 'Der Kanal. Ein Boot und ein paar Enten.'),
     },
     onItem: { use: { peanut: noWater } },
-  }, { on: { lookat: t('The canal. Peanut is in it. Behind the station!', 'Der Kanal. Peanut ist drin. Hinter der Station!') } }),
+  }, { on: { lookat: t('The canal. Peanut is in it. Behind the station!', 'Der Kanal. Peanut ist drin. Hinter der Station!') } }, { on: { lookat: t('The canal. No elephant in it today. Good!', 'Der Kanal. Heute kein Elefant drin. Gut!') } }),
   withC2Verbs({
     id: 'bridge',
     name: t('bridge', 'Brücke'),
@@ -1725,7 +2406,7 @@ const hotspots: HotspotDef[] = [
       lookat: t('An old bridge over the canal.', 'Eine alte Brücke über den Kanal.'),
       use: t("No time. I'm late!", 'Keine Zeit. Ich bin spät dran!'),
     },
-  }, { on: { use: NOT_ON_BRIDGE() } }),
+  }, { on: { use: NOT_ON_BRIDGE() } }, { on: { use: BAND() } }),
   withC2Verbs({
     id: 'people',
     name: t('people', 'Leute'),
@@ -1753,6 +2434,16 @@ const hotspots: HotspotDef[] = [
         await ctx.say('crowdvoice', WATCHING_ELEPHANT());
       },
       use: NOT_ON_BRIDGE(),
+    },
+  }, {
+    on: {
+      lookat: t("They've got their hands on their ears. Poor people!", 'Sie halten sich die Ohren zu. Die Armen!'),
+      talkto: async (ctx) => {
+        await ctx.playerSay(t('Excuse me…', 'Entschuldigung …'));
+        ctx.place('crowdvoice', BRIDGE_VOICE.x, BRIDGE_VOICE.y, 'down');
+        await ctx.say('crowdvoice', MAKE_IT_STOP());
+      },
+      use: BAND(),
     },
   }),
   withC2Verbs({
@@ -1782,6 +2473,14 @@ const hotspots: HotspotDef[] = [
         await ctx.playerSay(t('"Quack."', '„Quak.“'));
       },
     },
+  }, {
+    on: {
+      talkto: async (ctx) => {
+        await ctx.playerSay(t('Hello, ducks! Do you like the song?', 'Hallo, Enten! Mögt ihr das Lied?'));
+        await ctx.wait(400);
+        await ctx.playerSay(t('"La la quack."', '„La la quak.“'));
+      },
+    },
   }),
   {
     id: 'boat',
@@ -1794,9 +2493,9 @@ const hotspots: HotspotDef[] = [
     },
     walkTo: { x: 1226, y: 366 },
     facing: 'up',
-    // Chapter 2: BETTY is moored at the lock (no boat ambient).
+    // Chapter 2 on: BETTY is moored at the lock (no boat ambient).
     visible: (s) => {
-      if (c2(s)) return false;
+      if (since2(s)) return false;
       const x = boatObj?.x;
       return x !== undefined && x + BOAT.w - 30 > MK.gap.x0 && x + 30 < MK.gap.x1;
     },
@@ -1814,7 +2513,7 @@ const hotspots: HotspotDef[] = [
     walkTo: BUS_SPOT,
     facing: 'right',
     on: { lookat: async (ctx) => lookBusStop(ctx) },
-  }, { on: { use: BUS_NO() } }),
+  }, { on: { use: BUS_NO() } }, { on: { lookat: NO_BUS(), use: NO_BUS() } }),
   withC2Verbs({
     id: 'busstop',
     name: t('bus stop', 'Bushaltestelle'),
@@ -1822,7 +2521,7 @@ const hotspots: HotspotDef[] = [
     walkTo: BUS_SPOT,
     facing: 'up',
     on: { lookat: async (ctx) => lookBusStop(ctx) },
-  }, { on: { use: BUS_NO() } }),
+  }, { on: { use: BUS_NO() } }, { on: { lookat: NO_BUS(), use: NO_BUS() } }),
   withC2Verbs({
     // Always there: the road at the stop, and the whole bus while one is at the
     // stop (it covers the shelter then).
@@ -1849,15 +2548,16 @@ const hotspots: HotspotDef[] = [
       open: useBus,
       talkto: useBus,
     },
-  }, { on: { use: BUS_NO(), open: BUS_NO(), talkto: BUS_NO() } }),
+  }, { on: { use: BUS_NO(), open: BUS_NO(), talkto: BUS_NO() } }, { on: { lookat: NO_BUS(), use: NO_BUS(), open: NO_BUS(), talkto: NO_BUS() } }),
   ...PIGEONS.map(pigeonHotspot),
+  ...C3_HOTSPOTS,
   ...C2_HOTSPOTS,
 ];
 
 async function lookBusStop(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t('The bus stop. "Bus thirteen: zoo. Bus thirty: Hilltop School."', 'Die Bushaltestelle. „Bus dreizehn: Zoo. Bus dreißig: Hilltop School.“'));
   // Chapter 1's bus puzzle only: in chapter 2 Kit has just come off the 30.
-  if (ctx.easyMode && !c2(ctx.state)) {
+  if (ctx.easyMode && !since2(ctx.state)) {
     await ctx.playerSay(t("Thirty: Hilltop School. Thirty is Mum's bus. Not thirteen!", 'Dreißig: Hilltop School. Die Dreißig ist Mamas Bus. Nicht die Dreizehn!'));
   }
 }
@@ -1893,29 +2593,60 @@ async function bellowsAtSteps(ctx: ScriptContext): Promise<void> {
 /** A pigeon flutters up when Kit comes near, and lands again later. */
 async function scarePigeons(ctx: ScriptContext): Promise<void> {
   const p = ctx.player;
-  const visit = bus.visit;
   for (const pg of PIGEONS) {
     if (pg.away || Math.hypot(p.x - pg.x, (p.y - pg.y) * 1.6) > 74) continue;
-    pg.away = true;
+    flyOff(ctx, pg, p.x < pg.x ? 1 : -1);
+  }
+}
+
+/** A pigeon flies off (`dir` 1: to the right) and comes back down to its
+ *  spot after a while, if Kit is still on this visit. */
+function flyOff(ctx: ScriptContext, pg: Pigeon, dir: number): void {
+  const visit = bus.visit;
+  pg.away = true;
+  void (async () => {
+    const o = ctx.layerObj(pg.id);
+    o.setFlipX(dir < 0);
+    if ('play' in o) o.play('market-pigeon-fly');
+    await ctx.tween(o, { x: o.x + dir * 90, y: o.y - 60, ease: 'Quad.easeOut' }, 500, { skippable: false });
+    await ctx.tween(o, { x: o.x + dir * 260, y: -40, ease: 'Sine.easeIn' }, 1400, { skippable: false });
+    await pause(ctx, 8000 + Math.random() * 6000);
+    if (visit !== bus.visit) return;
+    // Back down to its spot, from the other side.
+    o.setPosition(pg.x - PIGEON.w / 2 - dir * 260, -40);
+    o.setFlipX(dir > 0);
+    await ctx.tween(o, { x: pg.x - PIGEON.w / 2, y: pg.y - 22, ease: 'Sine.easeOut' }, 1800, { skippable: false });
+    if (visit !== bus.visit) return;
+    if ('play' in o) o.play('market-pigeon');
+    o.setFlipX(Math.random() < 0.5);
+    pg.away = false;
+  })().catch(() => {});
+}
+
+/** HELLO, LONDON!!!: every pigeon in the street bursts up, away from the
+ *  stall; the ones on the awning and the chimneys go up into the sky for good. */
+function burstPigeons(ctx: ScriptContext): void {
+  for (const pg of PIGEONS) if (!pg.away) flyOff(ctx, pg, pg.x < BELLOWS_STALL.x ? -1 : 1);
+  AWNING_PIGEONS.forEach((pg, i) => {
+    const dir = pg.x < BELLOWS_STALL.x ? -1 : 1;
     void (async () => {
       const o = ctx.layerObj(pg.id);
-      const dir = p.x < pg.x ? 1 : -1;
+      await pause(ctx, i * 60);
       o.setFlipX(dir < 0);
       if ('play' in o) o.play('market-pigeon-fly');
-      await ctx.tween(o, { x: o.x + dir * 90, y: o.y - 60, ease: 'Quad.easeOut' }, 500, { skippable: false });
-      await ctx.tween(o, { x: o.x + dir * 260, y: -40, ease: 'Sine.easeIn' }, 1400, { skippable: false });
-      await pause(ctx, 8000 + Math.random() * 6000);
-      if (visit !== bus.visit) return;
-      // Back down to its spot, from the other side.
-      o.setPosition(pg.x - PIGEON.w / 2 - dir * 260, -40);
-      o.setFlipX(dir > 0);
-      await ctx.tween(o, { x: pg.x - PIGEON.w / 2, y: pg.y - 22, ease: 'Sine.easeOut' }, 1800, { skippable: false });
-      if (visit !== bus.visit) return;
-      if ('play' in o) o.play('market-pigeon');
-      o.setFlipX(Math.random() < 0.5);
-      pg.away = false;
+      await ctx.tween(o, { x: o.x + dir * 40, y: o.y - 60, ease: 'Quad.easeOut' }, 420, { skippable: false });
+      await ctx.tween(o, { x: o.x + dir * 180, y: -60, ease: 'Sine.easeIn' }, 1000, { skippable: false });
     })().catch(() => {});
-  }
+  });
+}
+
+/** HELLO, LONDON!!!: the bunting over the street flaps in the blast. */
+function flapBunting(ctx: ScriptContext): void {
+  const b = ctx.layerObj('bunting');
+  void ctx
+    .tween(b, { y: BUNTING.y - 5, yoyo: true, repeat: 2, ease: 'Sine.easeInOut' }, 110, { skippable: false })
+    .then(() => b.active && b.setY(BUNTING.y))
+    .catch(() => {});
 }
 
 const ambients: RoomDef['ambients'] = [
@@ -1925,6 +2656,7 @@ const ambients: RoomDef['ambients'] = [
     // Mr Bellows shouts his prices: a numbers exercise.
     every: [15000, 25000],
     run: async (ctx) => {
+      if (inC3(ctx.state)) return;
       if (c2(ctx.state)) {
         await bellowsMutters(ctx);
         return;
@@ -1974,8 +2706,8 @@ const ambients: RoomDef['ambients'] = [
     // The narrowboat glides past (every 35–50 s with its 20 s crossing).
     every: [15000, 30000],
     run: async (ctx) => {
-      // Chapter 2: BETTY is moored at the lock.
-      if (c2(ctx.state)) return;
+      // Chapter 2 on: BETTY is moored at the lock.
+      if (since2(ctx.state)) return;
       const visit = bus.visit;
       const b = ctx.layerObj('boat');
       b.setPosition(BOAT_X0, BOAT.y);
@@ -1999,7 +2731,91 @@ const ambients: RoomDef['ambients'] = [
       });
     },
   },
+  // Chapter 3: Steve dances, the plant sings from afar, Mr Bellows calls.
+  { every: [0, 0], run: steveDances },
+  { every: [20000, 30000], run: plantSings },
+  { every: [14000, 22000], run: bellowsCalls },
+  // Chapter 3: the band is complete — the turn before the roof.
+  roofStarter,
 ];
+
+/** Where Steve's dance turns about: his feet on the box. */
+const STEVE_FEET = { x: MK.statue.x, y: MK.statue.box };
+/** The layers that dance with Steve (each with its own place at rest). */
+const DANCERS = ['statue', 'statueB', 'blink', 'stevecap'];
+
+/** Whether the market is still the room on screen: a dance step's tween runs
+ *  on after a transition or a load away has cleared the layers. */
+const marketLoaded = (): boolean => engine.roomScene?.roomDef?.id === 'market';
+
+/** Steve's dance layers, turned by `deg` about his feet and lifted by `bob`. */
+function poseDancers(ctx: ScriptContext, deg: number, bob: number): void {
+  if (!marketLoaded()) return;
+  const r = (deg * Math.PI) / 180;
+  const cos = Math.cos(r);
+  const sin = Math.sin(r);
+  for (const id of DANCERS) {
+    const def = room.layers.find((l) => l.id === id);
+    if (!def) continue;
+    const o = ctx.layerObj(id);
+    const dx = (def.x ?? 0) - STEVE_FEET.x;
+    const dy = (def.y ?? 0) - STEVE_FEET.y;
+    o.setPosition(STEVE_FEET.x + dx * cos - dy * sin, STEVE_FEET.y + dx * sin + dy * cos + bob);
+    o.setAngle(deg);
+  }
+}
+
+/** Chapter 3: the plant's music makes Steve dance (spec §2.6): two steps of
+ *  400 ms, his two poses swapped, a little hop and a tilt each. */
+async function steveDances(ctx: ScriptContext): Promise<void> {
+  if (!inC3(ctx.state)) {
+    await pause(ctx, 1000);
+    return;
+  }
+  for (const side of [1, -1]) {
+    if (!marketLoaded()) return;
+    ctx.layerObj('statue').setAlpha(side > 0 ? 1 : 0);
+    ctx.layerObj('statueB').setAlpha(side > 0 ? 0 : 1);
+    const beat = { t: 0 };
+    await ctx.tween(
+      beat,
+      {
+        t: 1,
+        ease: 'Linear',
+        onUpdate: () => {
+          const k = Math.sin(Math.PI * beat.t);
+          poseDancers(ctx, side * 3 * k, -4 * k);
+        },
+      },
+      400,
+      { skippable: false }
+    );
+  }
+}
+
+/** Chapter 3: the plant sings far off over the way home, and somebody in
+ *  the street has had enough (spec §2.6). Only from the left end, where its
+ *  voice is in the picture. */
+async function plantSings(ctx: ScriptContext): Promise<void> {
+  if (!inC3(ctx.state) || !idle(ctx) || !onScreen(ctx, SPROUT_VOICE.x)) return;
+  await ctx.say('sprout', t('La la la!', 'La la la!'));
+  if (idle(ctx) && crowdVoiceAt(ctx)) await ctx.say('crowdvoice', MAKE_IT_STOP());
+}
+
+/** Chapter 3: Mr Bellows calls his prices — a whisper and a sad shrug
+ *  before the flask, his chapter-1 shouts after it (spec §2.6). */
+async function bellowsCalls(ctx: ScriptContext): Promise<void> {
+  if (!inC3(ctx.state) || !idle(ctx) || !onScreen(ctx, BELLOWS_STALL.x)) return;
+  if (loud(ctx.state)) {
+    const lines = [BANANAS, APPLES, ORANGES];
+    await bellowsShout(ctx, lines[shout++ % lines.length]());
+    return;
+  }
+  await ctx.say('bellows', t('(quietly) BANANAS! TWENTY P!', '(leise) BANANEN! ZWANZIG PENCE!'));
+  // The sad shrug.
+  const b = ctx.actor('bellows').sprite;
+  await ctx.tween(b, { y: b.y - 4, ease: 'Sine.easeOut', yoyo: true }, 260, { skippable: false });
+}
 
 // ---- the room -------------------------------------------------------------------------
 
@@ -2045,6 +2861,15 @@ const BASE_ASSETS: AssetManifest = {
       { key: 'market-crowdsteps', frameRate: 2.5, textures: CROWD_STEPS_FRAMES.map((f) => f.key) },
     ],
 };
+/** Chapter 3: Mr Bellows with his TURBO HAIR too (his actor's texture set
+ *  swaps to it from `c3BellowsHair`). */
+const C3_ASSETS: AssetManifest = {
+  ...BASE_ASSETS,
+  svgActors: [BELLOWS_ACTOR, BELLOWS_HAIR_ACTOR],
+  // His loud poses under the cap, once Grandma's tea is in him.
+  svgImages: [...(BASE_ASSETS.svgImages ?? []), ...BELLOWS_LOUD_FRAMES],
+  anims: [...(BASE_ASSETS.anims ?? []), ...BELLOWS_LOUD_ANIMS],
+};
 
 /** Chapter 1's actors; chapter 2 adds the shared ones and Mrs Twigg's far voice. */
 const ACTORS: RoomActorPlacement[] = [
@@ -2058,6 +2883,8 @@ const ACTORS: RoomActorPlacement[] = [
   { id: 'drivervoice', x: MK.bus.x + 60, y: vy(180) },
 ];
 const ACTORS_C2: RoomActorPlacement[] = withC2Actors([...ACTORS, { id: 'twiggvoice', x: AWAY.x, y: AWAY.y }]);
+/** Chapter 3: the plant's voice too (placed by `placeVoicesC3`). */
+const ACTORS_C3: RoomActorPlacement[] = withC2Actors([...ACTORS, { id: 'sprout', x: AWAY.x, y: AWAY.y }]);
 
 /** Chapter 2's layers that sit right on the street (spec 2.4), all hidden in chapter 1
  *  except the steps (drawn in both chapters; their hotspot is chapter 2's). */
@@ -2072,7 +2899,7 @@ const C2_STREET_LAYERS: LayerDef[] = [
     svg: cut(FOOTPRINTS.x, FOOTPRINTS.y, footprintsArt()),
     visible: (s) => c2(s),
   },
-  { id: 'toyempty', depth: Layer.BEHIND, x: TOY_WINDOW.x, y: TOY_WINDOW.y, w: TOY_WINDOW.w, h: TOY_WINDOW.h, svg: toyEmptyArt(), visible: (s) => c2(s) },
+  { id: 'toyempty', depth: Layer.BEHIND, x: TOY_WINDOW.x, y: TOY_WINDOW.y, w: TOY_WINDOW.w, h: TOY_WINDOW.h, svg: toyEmptyArt(), visible: (s) => since2(s) },
   {
     id: 'clockc2',
     depth: Layer.BEHIND,
@@ -2086,12 +2913,40 @@ const C2_STREET_LAYERS: LayerDef[] = [
   { id: 'steps', depth: Layer.BEHIND, x: STEPS.x, y: STEPS.y, w: STEPS.w, h: STEPS.h, svg: stepsArt() },
 ];
 
+/** Chapter 3's street (spec §2.6): the clock at half past nine, the sign in
+ *  the toy shop window, the flower seller with her hands on her ears. */
+const C3_STREET_LAYERS: LayerDef[] = [
+  { id: 'clockc3', depth: Layer.BEHIND, x: CLOCK_FACE.x, y: CLOCK_FACE.y, w: CLOCK_FACE.w, h: CLOCK_FACE.h, svg: clockC3Art(), visible: (s) => inC3(s) },
+  { id: 'toysign', depth: Layer.BEHIND, x: TOY_SIGN.x, y: TOY_SIGN.y, w: TOY_SIGN.w, h: TOY_SIGN.h, svg: toySignArt(), visible: (s) => inC3(s) },
+  { id: 'flowerlady', depth: Layer.BEHIND, x: FLOWER_LADY.x, y: FLOWER_LADY.y, w: FLOWER_LADY.w, h: FLOWER_LADY.h, svg: flowerLadyArt(), visible: (s) => inC3(s) },
+  { id: 'satsign', depth: Layer.BEHIND, x: SAT_SIGN.x, y: SAT_SIGN.y, w: SAT_SIGN.w, h: SAT_SIGN.h, svg: saturdaySignArt(), visible: (s) => inC3(s) },
+  { id: 'tophat', depth: Layer.BEHIND, x: TOPHAT.x, y: TOPHAT.y, w: TOPHAT.w, h: TOPHAT.h, svg: topHatArt(), visible: (s) => inC3(s) },
+];
+
+/** Chapter 3 at the stall: the oranges, "SOLD OUT. STILL.", the price board,
+ *  and the staging layers of Mr Bellows' scenes (hidden, alpha 0). */
+const C3_STALL_LAYERS: LayerDef[] = [
+  { id: 'oranges', depth: 349.2, x: ORANGE_CRATE.x, y: ORANGE_CRATE.y, w: ORANGE_CRATE.w, h: ORANGE_CRATE.h, svg: orangesArt(), visible: (s) => inC3(s) },
+  { id: 'soldout3', depth: Layer.BEHIND, x: SOLDOUT3.x, y: SOLDOUT3.y, w: SOLDOUT3.w, h: SOLDOUT3.h, svg: soldout3Art(), visible: (s) => inC3(s) },
+  { id: 'chalkboard', depth: 350, x: CHALKBOARD.x, y: CHALKBOARD.y, w: CHALKBOARD.w, h: CHALKBOARD.h, svg: (s) => chalkboardArt(!on(s, 'c3ChalkTaken')), visible: (s) => inC3(s) },
+  // Staging: Mr Bellows with his cap in his hand (shiny head; the capsule on it).
+  { id: 'capshiny', depth: 346.5, x: CAP_OFF.x, y: CAP_OFF.y, w: CAP_OFF.w, h: CAP_OFF.h, svg: capOffArt(false), alpha: 0, visible: (s) => inC3(s) },
+  { id: 'capoff', depth: 346.5, x: CAP_OFF.x, y: CAP_OFF.y, w: CAP_OFF.w, h: CAP_OFF.h, svg: capOffArt(true), alpha: 0, visible: (s) => inC3(s) },
+  // Staging: his arm and Grandma's flask over his hand on his hip.
+  { id: 'flask', depth: 347, x: FLASK_DRINK.x, y: FLASK_DRINK.y, w: FLASK_DRINK.w, h: FLASK_DRINK.h, svg: flaskDrinkArt(), alpha: 0, visible: (s) => inC3(s) },
+  // Staging: the watering can in Kit's hand, the drop, the flying cap.
+  { id: 'can', depth: 446, x: 0, y: 0, w: CAN.w, h: CAN.h, svg: canArt(), alpha: 0, visible: (s) => inC3(s) },
+  { id: 'drop', depth: 353.5, x: 0, y: 0, w: DROP.w, h: DROP.h, svg: dropArt(), alpha: 0, visible: (s) => inC3(s) },
+  { id: 'cap', depth: 420, x: 0, y: 0, w: CAP_FLY.w, h: CAP_FLY.h, svg: capFlyArt(), alpha: 0, visible: (s) => inC3(s) },
+];
+
 const room: RoomDef = {
   id: 'market',
   name: t('Crumpet Street Market', 'Crumpet-Street-Markt'),
   size: { w: W, h: 450 },
   music: 'market',
   get assets() {
+    if (inC3()) return withC2Casts(C3_ASSETS);
     return c2() ? withC2Casts(BASE_ASSETS) : BASE_ASSETS;
   },
   layers: [
@@ -2106,13 +2961,25 @@ const room: RoomDef = {
       w: BRIDGE_PEOPLE.w,
       h: BRIDGE_PEOPLE.h,
       svg: cut(BRIDGE_PEOPLE.x, BRIDGE_PEOPLE.y, crowdBridgeArt()),
-      visible: (s) => !!s.getFlag('crowdParted'),
+      visible: (s) => !!s.getFlag('crowdParted') && !inC3(s),
+    },
+    // Chapter 3: three people on the bridge with their hands on their ears.
+    {
+      id: 'earpeople',
+      depth: Layer.BEHIND,
+      x: BRIDGE_PEOPLE.x,
+      y: BRIDGE_PEOPLE.y,
+      w: BRIDGE_PEOPLE.w,
+      h: BRIDGE_PEOPLE.h,
+      svg: cut(BRIDGE_PEOPLE.x, BRIDGE_PEOPLE.y, earPeopleArt()),
+      visible: (s) => inC3(s),
     },
     // The ducks (local art) bob near the far bank; the boat passes in front of them.
     { id: 'ducks', depth: Layer.BEHIND, x: DUCKS.x, y: DUCKS.y, w: DUCKS.w, h: DUCKS.h, svg: ducksArt() },
-    { id: 'boat', depth: Layer.BEHIND, x: BOAT_X0, y: BOAT.y, w: BOAT.w, h: BOAT.h, svg: boatArt(), visible: (s) => !c2(s) },
+    { id: 'boat', depth: Layer.BEHIND, x: BOAT_X0, y: BOAT.y, w: BOAT.w, h: BOAT.h, svg: boatArt(), visible: (s) => !since2(s) },
     { id: 'street', depth: Layer.BEHIND, w: W, h: 450, svg: streetLayer() },
     ...C2_STREET_LAYERS,
+    ...C3_STREET_LAYERS,
     { id: 'bunting', depth: Layer.BEHIND, x: BUNTING.x, y: BUNTING.y, anim: 'market-bunting' },
     { id: 'statueBox', depth: Layer.BEHIND, x: STATUE_BOX.x, y: STATUE_BOX.y, w: STATUE_BOX.w, h: STATUE_BOX.h, svg: cut(STATUE_BOX.x, STATUE_BOX.y, statueBox()) },
     {
@@ -2122,9 +2989,11 @@ const room: RoomDef = {
       y: STATUE.y,
       w: STATUE.w,
       h: STATUE.h,
-      svg: cut(STATUE.x, STATUE.y, statueStanding()),
+      svg: (s) => cut(STATUE.x, STATUE.y, inC3(s) ? statueDancing(0) : statueStanding()),
       visible: statueVisible,
     },
+    // Chapter 3: Steve's other dance step (the ambient swaps the two).
+    { id: 'statueB', depth: Layer.BEHIND, x: STATUE.x, y: STATUE.y, w: STATUE.w, h: STATUE.h, svg: cut(STATUE.x, STATUE.y, statueDancing(1)), alpha: 0, visible: (s) => inC3(s) },
     {
       id: 'blink',
       depth: Layer.BEHIND,
@@ -2136,6 +3005,8 @@ const room: RoomDef = {
       alpha: 0,
       visible: statueVisible,
     },
+    // Chapter 3: Mr Bellows' cap on Steve's head, after the BOING.
+    { id: 'stevecap', depth: Layer.BEHIND, x: STEVE_CAP.x, y: STEVE_CAP.y, w: STEVE_CAP.w, h: STEVE_CAP.h, svg: steveCapArt(), visible: (s) => inC3(s) && on(s, 'c3BellowsHair') },
     {
       id: 'statueSit',
       depth: 352,
@@ -2158,6 +3029,8 @@ const room: RoomDef = {
       visible: statueSitVisible,
     },
     ...PIGEONS.map(pigeonLayer),
+    // Chapter 3: the pigeons on the awning and the chimneys, until the blast.
+    ...AWNING_PIGEONS.map((pg) => ({ ...pigeonLayer({ ...pg, away: false }), depth: Layer.BEHIND, visible: (s: FlagState) => inC3(s) && !on(s, 'c3BellowsVoice') })),
     // Chapter 2: Steve minds the stall, frozen behind the counter.
     {
       id: 'stevestall',
@@ -2169,11 +3042,12 @@ const room: RoomDef = {
       svg: steveStallArt(),
       visible: (s) => c2(s) && !!s.getFlag('stepsFree'),
     },
-    // Chapter 2: the peanut bags are gone.
-    { id: 'counter', depth: 349, x: COUNTER.x, y: COUNTER.y, w: COUNTER.w, h: COUNTER.h, svg: (s) => cut(COUNTER.x, COUNTER.y, counterArt(!c2(s))) },
+    // Chapter 2 on: the peanut bags are gone.
+    { id: 'counter', depth: 349, x: COUNTER.x, y: COUNTER.y, w: COUNTER.w, h: COUNTER.h, svg: (s) => cut(COUNTER.x, COUNTER.y, counterArt(!since2(s))) },
     // Chapter 2: "SOLD OUT!", a crate on its side and shells. Just under 350, so
     // Kit at the top of the pavement (y 350) stays in front of it.
     { id: 'soldout', depth: 349.5, x: SOLDOUT.x, y: SOLDOUT.y, w: SOLDOUT.w, h: SOLDOUT.h, svg: soldoutArt(), visible: (s) => c2(s) },
+    ...C3_STALL_LAYERS,
     {
       id: 'bag50',
       depth: 349,
@@ -2209,6 +3083,7 @@ const room: RoomDef = {
     steps: { x: 1120, y: 396, facing: 'left' },
   },
   get actors() {
+    if (inC3()) return ACTORS_C3;
     return c2() ? ACTORS_C2 : ACTORS;
   },
   regions: [
@@ -2240,17 +3115,26 @@ const room: RoomDef = {
     crowdStaged = false;
     for (const pg of PIGEONS) pg.away = false;
     makeWayNext = false;
+    photoNext = false;
+    steveTalked = false;
+    wandaComing = null;
+    dropTurn();
+    if (inC3(ctx.state)) c3Items(ctx);
     placeVoices(ctx);
     ctx.place('peanutonkit', OFF, 400, 'down');
     ctx.place('peanut', OFF, 400, 'down');
     if (c2(ctx.state)) await enterC2(ctx);
+    else if (inC3(ctx.state)) {
+      await enterC3(ctx);
+      giveRoofTurn(ctx);
+    }
   },
 };
 
 export const MARKET: RoomModule = {
   room,
   items: ITEMS,
-  dialogs: { ...DIALOGS, ...C2_DIALOGS_MARKET },
+  dialogs: { ...DIALOGS, ...C2_DIALOGS_MARKET, ...C3_DIALOGS_MARKET },
   icons: MARKET_ICONS,
   devScenes: [
     devScene('market', 'Market · first visit', 'market', 'home', KITCHEN_DONE, ['phone', 'peanut', 'pencilcase', 'fiftypence']),
@@ -2262,5 +3146,11 @@ export const MARKET: RoomModule = {
     devScene('c2-market-steve', 'Ch2 · Steve happy, Bellows asked', 'market', 'home', { ...C2_SCHOOL, steveSadTold: true, steveHappy: true, bellowsAsked: true }, I2),
     devScene('c2-market-free', 'Ch2 · steps free, no capsule yet', 'market', 'home', { ...C2_SCHOOL, ...C2_STEPS }, I2),
     devScene('c2-market-back', 'Ch2 · back at the market with the capsule', 'market', 'home', { ...C2_CAPSULE, 'once:c2MarketBack': false }, I3),
+    // Chapter 3 (spec 9.4).
+    devScene('c3-market', 'Ch3 · market arrival', 'market', 'home', { ...C3_FLASK, 'once:c3Market': false, 'once:wordGift': false, 'once:wordFive': false }, I3F),
+    devScene('c3-market-chalk', 'Ch3 · market, Mrs Twigg seen: the chalk', 'market', 'home', { ...C3_FLASK, c3TwiggSeen: true, 'once:wordGift': false }, I3F),
+    devScene('c3-bellows-voice', 'Ch3 · Mr Bellows loud, no hair', 'market', 'home', { ...C3_FLASK, c3BellowsWhisper: true, c3BellowsPhoto: true, c3BellowsVoice: true }, I3D),
+    devScene('c3-bellows-capsule', 'Ch3 · Mr Bellows loud, the capsule on: one drop', 'market', 'home', { ...C3_FLASK, c3BellowsWhisper: true, c3BellowsPhoto: true, c3BellowsVoice: true, c3CapsuleOn: true }, I3R),
+    devScene('c3-bellows-hair', 'Ch3 · Mr Bellows with hair, the cap on Steve', 'market', 'home', { ...C3_FLASK, ...C3_BELLOWS }, I3R),
   ],
 };
