@@ -742,6 +742,10 @@ async function newDriver(name) {
     throw new Error(`could not take ${id} in hand (${verbId})`);
   };
   const onHotspot = async (id, before, label, opts) => {
+    // Read once the camera has caught up with the last walk (with every tab
+    // busy it can still be gliding after settle()).
+    await settle();
+    await camSettle();
     const p0 = await spot(id);
     if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label})`);
     if (!p0.onScreen) await bringOnScreen(p0.x);
@@ -1316,11 +1320,14 @@ async function timingClassAndClub(d) {
   let h = await d.mark();
   // The last word, and straight to the door in the turn after it: in the
   // page, once the player has had control for a second (where the stretch
-  // ends). This click plays Wanda's part, the next one leaves.
+  // ends) and a half — the clock notes see control a frame later than the
+  // page does, and with every tab busy frames are long: a click after
+  // exactly a second can end the control `measure` looks for under 1000 ms,
+  // so it misses the turn. This click plays Wanda's part, the next one leaves.
   await d.inPage(async (CL2) => {
     const T = window.__t;
     await T.pick(CL2, { stamp: true });
-    await T.control(1000);
+    await T.control(1500);
     await T.verb('use');
     await T.hotspot('door', { stamp: true });
   }, CL2_RIGHT);

@@ -858,6 +858,11 @@ async function newDriver(name) {
     throw new Error(`could not take ${id} in hand (${verbId})`);
   };
   const onHotspot = async (id, before, label, opts) => {
+    // Whether the hotspot is on screen is read once the camera has caught up
+    // with the last walk: with every tab busy it can still be gliding after
+    // settle(), show the hotspot for now and scroll it away before the click.
+    await settle();
+    await camSettle();
     // An actor on the move (Grandma on her skates) can pass behind another
     // one for a moment: wait for her as a player would.
     let p0 = await spot(id);
