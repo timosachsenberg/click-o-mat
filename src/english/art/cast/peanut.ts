@@ -1,6 +1,7 @@
 import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
 import { INK, circle, ellipse, group, path, poly, type Pt } from '../../../game/art/toon';
 import { KIT_BASE_SCALE, KIT_H, KIT_HAIR, KIT_HAIR_TOP, KIT_W } from './kit';
+import { RIDER_SCALE, grandpaRider, type RiderFrame } from './grandpa';
 
 /**
  * Peanut, the baby elephant from Grandpa's GROW-A-PET capsule: chubby, grey,
@@ -90,6 +91,12 @@ export interface PeanutFrame {
   extra?: (view: View) => string;
   /** Extra art behind him (ripples round his feet seen from behind…). */
   under?: (view: View) => string;
+  /** Sitting: the front legs raised (degrees, `slide`). */
+  frontUp?: number;
+  /** The whole figure leans back (-) or forward (+), degrees, about his feet. */
+  lean?: number;
+  /** Art riding on his head, in head-local units (Grandpa). */
+  rider?: string;
 }
 
 interface Ink {
@@ -410,7 +417,7 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
       s.push(legAt(-9.5, -13 + b, L[2], col, X, false, 'side', true));
       s.push(legAt(8.5, -13 + b, L[3], col, X, false, 'side', true));
       const [hx, hy] = HEAD_SIDE;
-      s.push(group(headSide(fr, col, X), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
+      s.push(group(headSide(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
     } else {
       s.push(tail(-17, -4, fr.tail, col, X, -1, 0.3));
       s.push(legAt(3, -17, 0, col, X, true, 'none', false));
@@ -420,9 +427,9 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
       s.push(shaded(ellD(-6, -8, 9, 7.6), col.grey, col.shade, -11, -13, 0.84, 2.1 * X.lw));
       s.push(shaded(ellD(2, -3.6, 6.6, 3.8), col.grey, col.shade, -2, -6, 0.84, 2 * X.lw));
       if (X.detail) for (const nx of [6.2, 8]) s.push(path(`M${nx - 0.6} -5.2Q${nx + 1.8} -3.6 ${nx - 0.6} -2`, { fill: P.nail, stroke: INK, sw: 0.8 * X.lw }));
-      s.push(legAt(7, -18, 0, col, X, false, 'side', false));
+      s.push(fr.frontUp ? group(legAt(7, -18, 0, col, X, false, 'side', false), rot(-fr.frontUp * 1.6, 7, -18)) : legAt(7, -18, 0, col, X, false, 'side', false));
       const [hx, hy] = SIT_SIDE;
-      s.push(group(headSide(fr, col, X), `translate(${f1(hx + fr.head.dx)} ${f1(hy + fr.head.dy)}) rotate(${fr.head.tilt})`));
+      s.push(group(headSide(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + fr.head.dy)}) rotate(${fr.head.tilt})`));
     }
   } else if (view === 'front') {
     if (!fr.sit) {
@@ -432,7 +439,7 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
       s.push(legAt(-6, -11 + b, L[2], col, X, false, 'front', false, 10));
       s.push(legAt(6, -11 + b, L[3], col, X, false, 'front', false, 10));
       const [hx, hy] = HEAD_FRONT;
-      s.push(group(headFront(fr, col, X), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
+      s.push(group(headFront(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
     } else {
       s.push(shaded(ellD(0, -15, 15, 14), col.grey, col.shade, -7, -23, 0.85, 2.2 * X.lw));
       // Hind feet sticking forward: round soles with toenails.
@@ -441,10 +448,16 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
         s.push(ellipse(m * 10.5, -4, 3.6, 3, { fill: fr.dusty ? col.shade : P.pad }));
         if (X.detail) for (const k of [-1, 0, 1]) s.push(circle(m * 10.5 + k * 2.6, -8.4 + Math.abs(k) * 0.8, 1, { fill: P.nail, stroke: INK, sw: 0.7 * X.lw }));
       }
-      s.push(legAt(-4.4, -16, 0, col, X, false, 'front', false, 8.6));
-      s.push(legAt(4.4, -16, 0, col, X, false, 'front', false, 8.6));
+      if (fr.frontUp) {
+        // Raised high and out to the sides, behind his head ("wheee!").
+        s.push(group(legAt(-4.4, -16, 0, col, X, false, 'front', false, 8.6), rot(fr.frontUp * 1.9, -4.4, -16)));
+        s.push(group(legAt(4.4, -16, 0, col, X, false, 'front', false, 8.6), rot(-fr.frontUp * 1.9, 4.4, -16)));
+      } else {
+        s.push(legAt(-4.4, -16, 0, col, X, false, 'front', false, 8.6));
+        s.push(legAt(4.4, -16, 0, col, X, false, 'front', false, 8.6));
+      }
       const [hx, hy] = SIT_FRONT;
-      s.push(group(headFront(fr, col, X), `translate(${f1(hx + fr.head.dx)} ${f1(hy + fr.head.dy)}) rotate(${fr.head.tilt})`));
+      s.push(group(headFront(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + fr.head.dy)}) rotate(${fr.head.tilt})`));
     }
   } else {
     if (!fr.sit) {
@@ -455,16 +468,21 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
       s.push(legAt(8.6, -10 + b, L[1], col, X, false, 'none', false, 10));
       s.push(tail(0, -14 + b, fr.tail, col, X, fr.tail >= 0 ? 1 : -1, 1));
       const [hx, hy] = HEAD_FRONT;
-      s.push(group(headBack(fr, col, X), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
+      s.push(group(headBack(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
     } else {
+      if (fr.frontUp) {
+        // His raised front legs show past his head from behind.
+        s.push(group(legAt(-4.4, -16, 0, col, X, true, 'none', false, 8.6), rot(fr.frontUp * 1.9, -4.4, -16)));
+        s.push(group(legAt(4.4, -16, 0, col, X, true, 'none', false, 8.6), rot(-fr.frontUp * 1.9, 4.4, -16)));
+      }
       s.push(shadedBack(ellD(0, -15, 15, 14), col, -10, -25, 2.2 * X.lw));
       s.push(tail(0, -5, fr.tail, col, X, fr.tail >= 0 ? 1 : -1, 0.5));
       const [hx, hy] = SIT_FRONT;
-      s.push(group(headBack(fr, col, X), `translate(${f1(hx + fr.head.dx)} ${f1(hy + fr.head.dy)}) rotate(${fr.head.tilt})`));
+      s.push(group(headBack(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + fr.head.dy)}) rotate(${fr.head.tilt})`));
     }
   }
   if (fr.extra) s.push(fr.extra(view));
-  return s.join('');
+  return fr.lean ? group(s.join(''), rot(fr.lean * (view === 'side' ? 1 : 0), 0, 0)) : s.join('');
 }
 
 // ---- trunks for the poses (head-local; side faces right) ---------------------------------
@@ -854,6 +872,61 @@ function sniffSitFrame(view: View, f: number): PeanutFrame {
   return fr;
 }
 
+/** Chapter 4: the panic gallop — all four feet off the ground on frames
+ *  1 and 3, the ears flapping, the trunk straight up, the eyes huge. */
+function panicFrame(view: View, f: number, X: Ink): PeanutFrame {
+  const fr = base(view);
+  const air = f % 2 === 1;
+  fr.bob = air ? (f === 1 ? -6 : -4.4) : 0;
+  // Side legs: [farBack, farFront, nearBack, nearFront]; + swings back.
+  if (view === 'side') fr.legs = f === 1 ? [1, -1, 1, -1] : f === 3 ? [-0.7, 0.7, -0.6, 0.8] : f === 0 ? [0.3, 0.2, 0.2, 0.3] : [-0.2, -0.3, -0.3, -0.2];
+  else fr.legs = air ? [0.9, 0.9, 1, 1] : f === 0 ? [0.6, 0, 0, 0.6] : [0, 0.6, 0.6, 0];
+  fr.ear = [34, -8, 30, -4][f];
+  fr.earScale = [1.18, 1.05, 1.16, 1.04][f];
+  fr.trunk = trunkFor(view, 'up');
+  fr.trunkW = [9.6, 5];
+  fr.eyes = 'white';
+  fr.look = view === 'side' ? 0.6 : 0;
+  fr.mouth = 'open';
+  fr.tail = [1, -1, 1, -1][f];
+  fr.tuft = [3, -3, 3, -3][f];
+  fr.head = { dx: 0, dy: [1.5, -1.5, 1, -1][f], tilt: view === 'side' ? [-6, -10, -6, -10][f] : [3, -3, 3, -3][f] };
+  fr.extra = (v) => {
+    // Sweat drops flying off and dust kicked up behind.
+    const s: string[] = [];
+    const dx = v === 'side' ? -1 : 1;
+    const drop = (x: number, y: number) => path(`M${f1(x)} ${f1(y - 2.6)}Q${f1(x + 1.8)} ${f1(y)} ${f1(x)} ${f1(y + 1)}Q${f1(x - 1.8)} ${f1(y)} ${f1(x)} ${f1(y - 2.6)}Z`, { fill: '#bfe8ff', stroke: INK, sw: 0.9 * X.lw });
+    if (f % 2 === 0) s.push(drop(dx * 22, -58), drop(-dx * 14 + (v === 'side' ? 26 : 0), -62));
+    if (v === 'side' && !air) s.push(dustPuff(-24, -4, 6, 0.3, X, 2 + f, 0.7));
+    return s.join('');
+  };
+  return fr;
+}
+
+/** Chapter 4: sliding down the banister on his bottom, front legs up, the
+ *  ears blown back (frame 1: trunk up, mouth open, "wheee!"). */
+function slideFrame(view: View, f: number, X: Ink): PeanutFrame {
+  const fr = base(view);
+  fr.sit = true;
+  fr.frontUp = 70;
+  fr.lean = -12;
+  fr.ear = view === 'side' ? 40 : 26;
+  fr.earScale = 1.12;
+  fr.trunk = trunkFor(view, f ? 'up' : 'forward');
+  if (f) fr.trunkW = [9.6, 4.8];
+  fr.mouth = f ? 'open' : 'grin';
+  fr.eyes = f ? 'happy' : 'open';
+  fr.tuft = view === 'side' ? -4 : 0;
+  fr.head = { dx: 0, dy: 0, tilt: view === 'side' ? -6 : 0 };
+  fr.tail = f ? 0.8 : -0.8;
+  fr.extra = (v) => {
+    if (v !== 'side') return '';
+    // Speed lines behind him.
+    return [0, 1, 2].map((i) => path(`M${-24 - (i % 2) * 3 - f * 2} ${-34 + i * 9}h-9`, { stroke: '#ffffff', sw: 1.6 * X.lw, opacity: 0.85 })).join('');
+  };
+  return fr;
+}
+
 // ---- assets -----------------------------------------------------------------------------
 
 interface Size {
@@ -874,41 +947,123 @@ function framed(sz: Size, view: View, fr: PeanutFrame, shake = 0): string {
   return group(peanutFigure(view, fr, sz.X), `translate(${f1(sz.w / 2 + shake)} ${sz.gy}) scale(${sz.k})`);
 }
 
+/** Peanut's poses as the tiny `peanut` has them (chapter 4 adds `panic`
+ *  and `slide`), shared by every chapter-4 Peanut set. */
+const POSES = {
+  idle: { frames: 8, frameRate: 4 },
+  walk: { frames: 6, frameRate: 12 },
+  talk: { frames: 4, frameRate: 8 },
+  sniff: { frames: 4, frameRate: 8 },
+  sneeze: { frames: 6, frameRate: 6 }, // wind-up, CHOO, dazed ×4: one ACHOO a second
+  dusty: { frames: 4, frameRate: 4 },
+  coin: { frames: 2, frameRate: 3 },
+  toot: { frames: 2, frameRate: 14 },
+  panic: { frames: 4, frameRate: 14 },
+  slide: { frames: 2, frameRate: 6 },
+};
+
+/** A pose's frame, and how far the frame shakes (design units). */
+function poseFrame(v: View, pose: string, f: number, X: Ink): { fr: PeanutFrame; shake: number } {
+  switch (pose) {
+    case 'walk':
+      return { fr: walkFrame(v, f), shake: 0 };
+    case 'talk':
+      return { fr: talkFrame(v, f), shake: 0 };
+    case 'sniff':
+      return { fr: sniffFrame(v, f), shake: 0 };
+    case 'sneeze':
+      return { fr: sneezeFrame(v, f, X), shake: 0 };
+    case 'dusty':
+      return { fr: dustyFrame(v, f), shake: 0 };
+    case 'coin':
+      return { fr: coinFrame(v, f, X), shake: 0 };
+    case 'toot':
+      return { fr: tootFrame(v, f), shake: f ? 1.7 : -1.7 };
+    case 'panic':
+      return { fr: panicFrame(v, f, X), shake: 0 };
+    case 'slide':
+      return { fr: slideFrame(v, f, X), shake: 0 };
+    default:
+      return { fr: idleFrame(v, f), shake: 0 };
+  }
+}
+
+/** Grandpa on Peanut's head in this pose's frame. */
+function riderFor(pose: string, f: number): RiderFrame {
+  const r: RiderFrame = { sway: 0, lean: 0, act: 'hold', eyes: 'open', mst: 'rest' };
+  switch (pose) {
+    case 'walk':
+      // He sways one of Peanut's design units with the walk.
+      r.sway = Math.sin((f / 6) * Math.PI * 2) / RIDER_SCALE;
+      r.mst = f % 3 === 1 ? 'smile' : 'rest';
+      break;
+    case 'talk':
+      r.eyes = f === 2 ? 'happy' : 'open';
+      break;
+    case 'sniff':
+      r.lean = 8;
+      break;
+    case 'sneeze':
+      if (f === 0) r.eyes = 'squeeze';
+      else if (f === 1) Object.assign(r, { act: 'jolt', eyes: 'wide', mst: 'o', lean: -8 });
+      else Object.assign(r, { eyes: f === 4 ? 'blink' : 'squeeze', mst: 'twitchL' });
+      break;
+    case 'dusty':
+      Object.assign(r, { dusty: true, eyes: f === 2 ? 'blink' : 'open' });
+      break;
+    case 'coin':
+      Object.assign(r, { eyes: 'happy', mst: 'smile' });
+      break;
+    case 'toot':
+      Object.assign(r, { act: 'ears', eyes: 'squeeze', mst: 'o' });
+      break;
+    case 'panic':
+      Object.assign(r, { act: 'panic', lean: -14 + (f % 2) * -4, eyes: 'wide', mst: 'o' });
+      break;
+    case 'slide':
+      Object.assign(r, { act: f ? 'wheee' : 'hold', lean: -10, eyes: 'happy', mst: 'laugh' });
+      break;
+    default:
+      r.eyes = f === 3 ? 'blink' : 'open';
+      r.mst = f === 5 ? 'twitchL' : 'rest';
+  }
+  return r;
+}
+
+/** Where Grandpa sits on Peanut's head (head-local): on the crown, just
+ *  behind the tuft. */
+const SEAT: Record<View, Pt> = { side: [-4.6, -17.4], front: [0, -17.8], back: [0, -17.8] };
+
+/** A Peanut set of chapter 4: plain, with Grandpa riding, or with Grandpa
+ *  holding up the XXL capsule. */
+function chapter4Set(key: string, sz: Size, rider: 'none' | 'rider' | 'cap'): SvgActorAsset {
+  return {
+    key,
+    width: sz.w,
+    height: sz.h,
+    poses: POSES,
+    draw: (variant, pose, f) => {
+      const v = viewOf(variant);
+      const { fr, shake } = poseFrame(v, pose, f, sz.X);
+      if (rider !== 'none') {
+        const [sx, sy] = SEAT[v];
+        fr.rider = group(grandpaRider(v, riderFor(pose, f), sz.k * RIDER_SCALE, rider === 'cap'), `translate(${sx} ${sy}) scale(${RIDER_SCALE})`);
+      }
+      return framed(sz, v, fr, shake * sz.k);
+    },
+  };
+}
+
 /** Tiny Peanut (actor `peanut`), on floors and desks. */
 export const PEANUT_TINY: SvgActorAsset = {
   key: 'peanut',
   width: TINY.w,
   height: TINY.h,
-  poses: {
-    idle: { frames: 8, frameRate: 4 },
-    walk: { frames: 6, frameRate: 12 },
-    talk: { frames: 4, frameRate: 8 },
-    sniff: { frames: 4, frameRate: 8 },
-    sneeze: { frames: 6, frameRate: 6 }, // wind-up, CHOO, dazed ×4: one ACHOO a second
-    dusty: { frames: 4, frameRate: 4 },
-    coin: { frames: 2, frameRate: 3 },
-    toot: { frames: 2, frameRate: 14 },
-  },
+  poses: POSES,
   draw: (variant, pose, f) => {
     const v = viewOf(variant);
-    switch (pose) {
-      case 'walk':
-        return framed(TINY, v, walkFrame(v, f));
-      case 'talk':
-        return framed(TINY, v, talkFrame(v, f));
-      case 'sniff':
-        return framed(TINY, v, sniffFrame(v, f));
-      case 'sneeze':
-        return framed(TINY, v, sneezeFrame(v, f, TINY.X));
-      case 'dusty':
-        return framed(TINY, v, dustyFrame(v, f));
-      case 'coin':
-        return framed(TINY, v, coinFrame(v, f, TINY.X));
-      case 'toot':
-        return framed(TINY, v, tootFrame(v, f), f ? 0.7 : -0.7);
-      default:
-        return framed(TINY, v, idleFrame(v, f));
-    }
+    if (pose === 'toot') return framed(TINY, v, tootFrame(v, f), f ? 0.7 : -0.7);
+    return framed(TINY, v, poseFrame(v, pose, f, TINY.X).fr);
   },
 };
 
@@ -1031,3 +1186,22 @@ export const PEANUT_CAT: SvgActorAsset = {
  *  very top). As big as a cat (`PEANUT_CAT`) he is only seen in the
  *  classroom, which loads him. */
 export const PEANUT_CAST: SvgActorAsset[] = [PEANUT_TINY, PEANUT_ON_KIT];
+
+// ---- chapter 4 ------------------------------------------------------------------------
+
+/** Peanut with tiny Grandpa riding on his head (Grandpa 12 px, as tiny as
+ *  in the parcel), and the same with Grandpa holding up the XXL capsule. */
+export const PEANUT_RIDER = chapter4Set('peanut-rider', { ...TINY, h: 58, gy: 56 }, 'rider');
+export const PEANUT_RIDER_CAP = chapter4Set('peanut-rider-cap', { ...TINY, h: 64, gy: 62 }, 'cap');
+
+/** Under the bed everything is drawn bigger: Peanut about 100 px tall,
+ *  full detail. */
+const BIG: Size = { k: 1.37, X: { lw: 0.8, detail: true }, w: 208, h: 154, gy: 150 };
+export const PEANUT_BIG = chapter4Set('peanut-big', BIG, 'none');
+export const PEANUT_BIG_RIDER = chapter4Set('peanut-big-rider', { ...BIG, h: 194, gy: 190 }, 'rider');
+export const PEANUT_BIG_RIDER_CAP = chapter4Set('peanut-big-rider-cap', { ...BIG, h: 210, gy: 206 }, 'cap');
+
+/** Global (the party's portraits): the rider sets. */
+export const PEANUT_RIDER_CAST: SvgActorAsset[] = [PEANUT_RIDER, PEANUT_RIDER_CAP];
+/** Room-only (underbed): the big sets. */
+export const PEANUT_BIG_CAST: SvgActorAsset[] = [PEANUT_BIG, PEANUT_BIG_RIDER, PEANUT_BIG_RIDER_CAP];

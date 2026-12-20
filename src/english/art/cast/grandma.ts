@@ -77,6 +77,9 @@ interface GPose {
   headDy: number;
   /** Speed lines behind her (skating). */
   whoosh: number;
+  /** Chapter 4 (`grandma-phones`): the pocket CD player on her tracksuit
+   *  and its curly cable up to the headphones. */
+  phones?: boolean;
 }
 
 // ---- skates ------------------------------------------------------------------
@@ -320,6 +323,95 @@ interface HeadOpts {
   glasses: boolean;
   blink: boolean;
   mouth: GMouth;
+  /** Chapter 4: big red headphones over her hair, the glasses pushed up
+   *  into her bun. */
+  phones?: boolean;
+}
+
+// ---- chapter 4: the headphones and the pocket CD player -----------------------
+
+const PHONES = '#e2302a';
+const PHONES_SH = '#a8201c';
+const PHONES_HI = '#ff8f80';
+const CUSHION = '#2f2a4a';
+const PLAYER = '#c9ced8';
+const PLAYER_SH = '#8e95a4';
+const STICKER = '#f8c824';
+
+/** The headband over her crown, from ear to ear (head units). */
+function phoneBand(d: string): string {
+  return path(d, { stroke: INK, sw: 4.8 }) + path(d, { stroke: PHONES, sw: 2.8 }) + path(d, { stroke: PHONES_HI, sw: 0.8, opacity: 0.7 });
+}
+
+/** One big padded ear cup over her ear (head units); `out` is the side it
+ *  bulges to (-1 left, 1 right, 0 seen straight on, in profile). */
+function earCup(x: number, y: number, out: number): string {
+  return (
+    ellipse(x - out * 1.2, y, 4.6, 6.8, { fill: CUSHION, stroke: INK, sw: 1.5 }) +
+    ellipse(x + out * 0.8, y, 4.4, 6.4, { fill: PHONES_SH, stroke: INK, sw: 1.6 }) +
+    ellipse(x + out * 0.4, y - 0.4, 3.4, 5.2, { fill: PHONES }) +
+    path(`M${r1(x - 1.8)} ${r1(y - 3.6)}Q${r1(x - 0.6)} ${r1(y - 4.8)} ${r1(x + 1)} ${r1(y - 4.2)}`, { stroke: PHONES_HI, sw: 1.1 })
+  );
+}
+
+/** Her glasses pushed up into her bun (bun centre bx, by). */
+function specsInBun(bx: number, by: number, side: boolean): string {
+  if (side) {
+    const t = `transform="rotate(-34 ${r1(bx + 5.4)} ${r1(by - 4.6)})"`;
+    return (
+      path(`M${r1(bx + 3.4)} ${r1(by - 3.4)}L${r1(bx - 6)} ${r1(by + 1)}`, { stroke: INK, sw: 3.2 }) +
+      path(`M${r1(bx + 3.4)} ${r1(by - 3.4)}L${r1(bx - 6)} ${r1(by + 1)}`, { stroke: GLASSES, sw: 1.6 }) +
+      ellipse(bx + 5.4, by - 4.6, 2.8, 4.6, { fill: '#d8f0ff', opacity: 0.3, extra: t }) +
+      ellipse(bx + 5.4, by - 4.6, 2.8, 4.6, { stroke: INK, sw: 3.2, extra: t }) +
+      ellipse(bx + 5.4, by - 4.6, 2.8, 4.6, { stroke: GLASSES, sw: 1.7, extra: t })
+    );
+  }
+  return specs([bx - 5.2, bx + 5.2], by - 1.4, 4.4);
+}
+
+/** A curly cable from `a` to `b`: a coil of little loops. */
+function coil(a: Pt, b: Pt): string {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const n = Math.max(8, Math.round(len * 3));
+  const w = (Math.PI * 2) / 2.6;
+  const pts: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * len;
+    const fade = Math.min(1, t / 3, (len - t) / 3);
+    const r = 1.3 * fade;
+    pts.push([a[0] + ux * t - uy * r * Math.sin(w * t) + ux * r * 0.8 * Math.cos(w * t), a[1] + uy * t + ux * r * Math.sin(w * t) + uy * r * 0.8 * Math.cos(w * t)]);
+  }
+  const d = 'M' + pts.map(([x, y]) => `${r1(x)} ${r1(y)}`).join('L');
+  return path(d, { stroke: INK, sw: 1.5 }) + path(d, { stroke: '#4a4560', sw: 0.6 });
+}
+
+/** The pocket CD player clipped to her tracksuit, seen from the front
+ *  (`side`: edge on), with its "SINGING VIKINGS" sticker. */
+function cdPlayer(c: Pt, side: boolean): string {
+  const [x, y] = c;
+  if (side) {
+    return (
+      path(`M${r1(x - 1.6)} ${r1(y - 5.4)}h3.4v10.8h-3.4Z`, { fill: PLAYER, stroke: INK, sw: 1.3 }) +
+      path(`M${r1(x + 0.2)} ${r1(y - 4.6)}v9.2`, { stroke: PLAYER_SH, sw: 0.9 }) +
+      path(`M${r1(x + 1.8)} ${r1(y - 1.6)}h1v3.2h-1Z`, { fill: STICKER, stroke: INK, sw: 0.7 })
+    );
+  }
+  return (
+    circle(x, y, 5.6, { fill: PLAYER_SH, stroke: INK, sw: 1.4 }) +
+    circle(x - 0.3, y - 0.3, 4.6, { fill: PLAYER }) +
+    circle(x, y, 1.3, { fill: PLAYER_SH, stroke: INK, sw: 0.8 }) +
+    path(`M${r1(x - 3.4)} ${r1(y - 2.4)}Q${r1(x - 2.2)} ${r1(y - 4)} ${r1(x - 0.4)} ${r1(y - 4.2)}`, { stroke: '#ffffff', sw: 0.9, opacity: 0.9 }) +
+    // The sticker: a little horned helmet and the band's name.
+    path(`M${r1(x - 4.2)} ${r1(y + 1.6)}h8.4v3.4h-8.4Z`, { fill: STICKER, stroke: INK, sw: 0.7 }) +
+    path(`M${r1(x - 3.4)} ${r1(y + 4.2)}a1.3 1.2 0 0 1 2.6 0Z`, { fill: '#8f98a4', stroke: INK, sw: 0.4 }) +
+    path(`M${r1(x - 3.6)} ${r1(y + 3.6)}l-0.6 -1.2M${r1(x - 0.6)} ${r1(y + 3.6)}l0.6 -1.2`, { stroke: '#fff8e8', sw: 0.6 }) +
+    `<text x="${r1(x + 1.9)}" y="${r1(y + 3.2)}" font-family="Arial, sans-serif" font-size="1.2" font-weight="bold" fill="${INK}" text-anchor="middle">SINGING</text>` +
+    `<text x="${r1(x + 1.9)}" y="${r1(y + 4.6)}" font-family="Arial, sans-serif" font-size="1.2" font-weight="bold" fill="${PHONES_SH}" text-anchor="middle">VIKINGS</text>`
+  );
 }
 
 function headFront(o: HeadOpts, id: (n: string) => string): string {
@@ -327,6 +419,7 @@ function headFront(o: HeadOpts, id: (n: string) => string): string {
   // Behind the head: the needles, the bun, the puffy hair.
   s.push(bunNeedles(0, -27));
   s.push(bun(0, -27, 10.6));
+  if (o.phones) s.push(specsInBun(0, -27, false));
   s.push(path(puff(0, -4, 17.6, 16, 9, 21, 0.12), { fill: HAIR, stroke: INK, sw: OUT }));
   // Ears with pearl earrings.
   for (const x of [-15.2, 15.2]) {
@@ -373,7 +466,8 @@ function headFront(o: HeadOpts, id: (n: string) => string): string {
   );
   s.push(path(curve([[-11.4, -12.4], [-5, -15.6], [2, -15.4]]), { stroke: HAIR_SH, sw: 1.2 }));
   s.push(path(curve([[4, -15.2], [9, -13.8], [12.6, -10.4]]), { stroke: HAIR_SH, sw: 1.2 }));
-  if (!o.glasses) s.push(specs([-5.8, 5.8], -18.6, 5.2));
+  if (o.phones) s.push(phoneBand('M-16.8 -1Q-19.4 -21.6 0 -22.4Q19.4 -21.6 16.8 -1'), earCup(-16.6, 3.4, -1), earCup(16.6, 3.4, 1));
+  else if (!o.glasses) s.push(specs([-5.8, 5.8], -18.6, 5.2));
   return s.join('');
 }
 
@@ -404,6 +498,7 @@ function headBack(o: HeadOpts, id: (n: string) => string): string {
     s.push(path(`M${x - Math.sign(x) * 0.4} 0Q${x + Math.sign(x) * 1.2} 3 ${x - Math.sign(x) * 0.2} 6`, { stroke: SKIN_SH, sw: 1 }));
     s.push(circle(x * 1.02, 8.4, 1.5, { fill: '#fbf6ff', stroke: INK, sw: 0.9 }));
   }
+  if (o.phones) s.push(phoneBand('M-16.8 -1Q-19.4 -21.4 0 -22.2Q19.4 -21.4 16.8 -1'), earCup(-16.8, 3.4, -1), earCup(16.8, 3.4, 1));
   s.push(bunNeedles(0, -26));
   s.push(bun(0, -26, 10.6));
   if (!o.glasses) {
@@ -422,6 +517,7 @@ function headSide(o: HeadOpts, id: (n: string) => string): string {
   const s: string[] = [];
   s.push(bunNeedles(-5, -25, true));
   s.push(bun(-5, -25, 10.2));
+  if (o.phones) s.push(specsInBun(-5, -25, true));
   s.push(path(puff(-3, -3, 16, 16, 8, 31, 0.12), { fill: HAIR, stroke: INK, sw: OUT }));
   s.push(shaded(blob(PROFILE), SKIN, SKIN_SH, id('face'), -3, 1));
   s.push(ellipse(-3, 3, 2.8, 4, { fill: SKIN, stroke: INK, sw: 1.6 }));
@@ -452,7 +548,8 @@ function headSide(o: HeadOpts, id: (n: string) => string): string {
   // Hair over the crown, waves back to the bun.
   s.push(path(blob([[-13.6, 7], [-15.6, -6], [-10, -16.4], [1, -19.4], [10, -16.4], [14, -10.4], [10.6, -9.6], [6, -11], [2, -9.6], [-2.4, -6], [-5.6, 0], [-8.6, 7.6]]), { fill: HAIR, stroke: INK, sw: OUT }));
   s.push(path(curve([[-8, -12], [-2, -15.6], [6, -14.6]]), { stroke: HAIR_SH, sw: 1.2 }));
-  if (!o.glasses) {
+  if (o.phones) s.push(phoneBand('M-3.4 -3Q-4.6 -19.6 0.4 -21.6'), earCup(-3, 3.4, 0));
+  else if (!o.glasses) {
     // Pushed up: one red lens on top of the head, the temple back into the bun.
     s.push(path('M3 -18.6L-9.6 -23.6', { stroke: INK, sw: 3.2 }) + path('M3 -18.6L-9.6 -23.6', { stroke: GLASSES, sw: 1.6 }));
     s.push(ellipse(5.4, -18.4, 3, 5.4, { fill: '#d8f0ff', opacity: 0.3, extra: 'transform="rotate(-62 5.4 -18.4)"' }));
@@ -614,6 +711,11 @@ function drawFront(p: GPose, back: boolean, id: (n: string) => string): string {
     return s.join('');
   }
   s.push(torsoFront(p.hip, p.breath, false, id));
+  if (p.phones) {
+    // Clipped to her tracksuit on her left, the cable up to her left cup.
+    const pc: Pt = [p.hip[0] + 13.4, p.hip[1] - 7.4];
+    s.push(coil([hc[0] + 15.4, hc[1] + 9.6], [pc[0] + 0.6, pc[1] - 5]), cdPlayer(pc, false));
+  }
   s.push(knitBack, knitFront);
   // Hands back on top of the needles.
   s.push(armL.art, armR.art);
@@ -655,9 +757,13 @@ function drawSide(p: GPose, id: (n: string) => string): string {
     knit += needle(toward(w, a + Math.PI, 3.6), toward(w, a, 14));
   }
   const hc: Pt = [hip[0] + 1.4, sy - 15.6 + p.headDy];
+  // Chapter 4: the CD player on her front, the cable up to the cup.
+  const pc: Pt = [hip[0] + 14.6, hip[1] - 8.6];
+  const player = p.phones ? coil([hc[0] - 2.6, hc[1] + 9.6], [pc[0], pc[1] - 5]) + cdPlayer(pc, true) : '';
   const upper =
     upperBack +
     torsoSide(hip, p.breath, id) +
+    player +
     knit +
     // The far hand again, in front of the strip it holds.
     (p.knit === 'both' ? fist(armF.end, armF.dir, 3.4, far(SKIN), SKIN_SH) : '') +
@@ -971,12 +1077,13 @@ function waterRose(p: GPose, flip: boolean): { at: Pt; ang: number } {
 
 // ---- texture sets ----------------------------------------------------------------
 
-function figure(glasses: boolean, key: string) {
+function figure(glasses: boolean, key: string, phones = false) {
   return (variant: ActorVariant, pose: string, f: number): string => {
     const id = idsFor(key, variant, pose, f);
     const view: View = variant;
     const p = pose === 'walk' ? skatePose(view, f) : pose === 'talk' ? talkPose(view, f) : pose === 'water' ? waterPose(view, f) : idlePose(view, f);
-    const ho: HeadOpts = { glasses, blink: p.blink, mouth: p.mouth };
+    if (phones) p.phones = true;
+    const ho: HeadOpts = { glasses, blink: p.blink, mouth: p.mouth, phones };
     if (view === 'side') return drawSide(p, id).replace(HEAD_SIDE_SLOT, headSide(ho, id));
     if (view === 'back') return drawFront(mirrored(p), true, id).replace(HEAD_FRONT_SLOT, headBack(ho, id));
     return drawFront(p, false, id).replace(HEAD_FRONT_SLOT, headFront(ho, id));
@@ -1000,6 +1107,12 @@ export const GRANDMA_CAST: SvgActorAsset[] = [
  *  loads this in its `assets.svgActors` — the frames she has from boot are
  *  kept, only the new pose is drawn. */
 export const GRANDMA_WATER_CAST: SvgActorAsset[] = GRANDMA_CAST.map((a) => ({ ...a, poses: { ...POSES, water: { frames: 2, frameRate: 4 } } }));
+
+/** Chapter 4's Grandma in the kitchen: big red over-ear headphones over her
+ *  white hair (she hears nothing else), the curly cable down to the pocket
+ *  CD player on her tracksuit ("SINGING VIKINGS" sticker), her glasses
+ *  pushed up into her bun. Her poses plus `water`. Room-only: the kitchen. */
+export const GRANDMA_PHONES_CAST: SvgActorAsset[] = [{ key: 'grandma-phones', width: W, height: H, poses: { ...POSES, water: { frames: 2, frameRate: 4 } }, draw: figure(false, 'grandma-phones', true) }];
 
 /** `water`, frame px: where the water leaves the can's rose — per variant
  *  (`side` facing right, `front` to screen right, `back` to screen left) and
