@@ -220,8 +220,10 @@ export function party4(active: string, members: DevPartyMember[]): NonNullable<D
   return { active, members };
 }
 
-/** The inventory a New Game starts with (`startItems` in index.ts). */
-const START_ITEMS = ['phone'];
+/** The inventory a New Game starts with (index.ts registers it as
+ *  `startItems`, so a solo party gives what a New Game or a `?dev=` boot
+ *  gave). */
+export const START_ITEMS = ['phone'];
 
 /** One picker row: `flags` on top of `BASE`, Kit alone at `entry` of `room`.
  *  Every chapter-1–3 scene has this solo party, so a jump never keeps Peanut

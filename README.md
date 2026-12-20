@@ -1073,8 +1073,9 @@ export const DEV_SCENES: DevScene[] = [
   member's room (default: the first member) at its spot; members in that room
   stand parked at theirs. The scene's `room` must be the active member's room;
   its `entry` and `items` are ignored. A party with an unknown room, entry,
-  actor or active member is refused with an error in the console, also for
-  `?dev=<id>` (which then starts the game as usual). Without `party` a jump
+  actor, item or active member, a member named twice or no members is
+  refused with an error in the console naming the scene, before any of it is
+  applied, also for `?dev=<id>` (which then starts the game as usual). Without `party` a jump
   sets flags and gives `items` to the active character, as before.
 
   ```ts
@@ -1091,7 +1092,9 @@ export const DEV_SCENES: DevScene[] = [
 - A jump is a room transition like any other: the leaving room's `onExit` and
   the new room's `onEnter` run (intros included — Esc skips them), and the
   AUTO slot is refreshed. Like loading a save, it is refused while a scene or
-  a dialog runs.
+  a dialog runs. The leaving room's `onExit` already sees the scene's state
+  (with a `party`, the new active character: don't read `ctx.player` or the
+  current room there).
 - The adventure's ids: `start`, `neckar`, `neckar-kahn`, `epplehaus`,
   `epplehaus-tauben`, `doener`, `picasso`, `picasso-schlaf`, `turmtuer`,
   `turmtuer-offen`, `turm`, `turm-1987`, `turm-film`, `waldrand`,

@@ -4,6 +4,7 @@ import { ACTORS } from './actors';
 import { EN_CAST } from './art/cast';
 import { C2_DIALOGS } from './c2';
 import { C3_ICONS, C3_ITEMS } from './c3';
+import { START_ITEMS } from './dev';
 import { german } from './lang';
 import { mergeModules } from './module';
 import { EN_MUSIC } from './music';
@@ -59,7 +60,7 @@ export const CONTENT: GameContent = {
   playerId: 'player',
   startRoom: 'bedroom',
   startEntry: 'start',
-  startItems: ['phone'],
+  startItems: [...START_ITEMS],
   easyMode: true,
   forgivingItems: true,
   // A child reading slowly through a long scene shouldn't see "Use pointer

@@ -20,13 +20,16 @@ const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gestur
 const errors = [];
 const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${extra ? '  ' + extra : ''}`); if (!ok) process.exitCode = 1; };
 
-/** Open the game at `url`, click through the title and wait for the first room. */
-const start = async (url) => {
+/** Open the game at `url`, click through the title and wait for the first
+ *  room. `prep`, if given, runs in the page before the start click (the room
+ *  is booted by that click: a `?dev=` scene can still be added then). */
+const start = async (url, prep) => {
   const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(url);
   await page.waitForTimeout(3000);
+  if (prep) await page.evaluate(prep);
   const box = await page.locator('canvas').boundingBox();
   const click = (x, y, opts = {}) => page.mouse.click(box.x + (x / 960) * box.width, box.y + (y / 600) * box.height, opts);
   await click(480, 300); // start
@@ -223,12 +226,12 @@ const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
   const jump = (sc) => g.ev((sc) => window.__engine.devJump(sc), sc);
   const FLAGS = { introDone: true, 'once:mountain-intro': true };
 
-  // Both in the lab; the active member is the second; a pos wins over the
-  // entry (whose facing it keeps); the scene's own entry and items are ignored.
+  // Both in the lab; the active member is the second; an entry gives a
+  // member its point and facing; the scene's own entry and items are ignored.
   const sc1 = {
     id: 'test-party-lab', label: 'test', room: 'lab', entry: 'fromHallway', items: ['battery'], flags: FLAGS,
     party: { active: 'pia', members: [
-      { id: 'norb', room: 'lab', entry: 'fromHallway', pos: { x: 640, y: 420 }, items: ['canteen'] },
+      { id: 'norb', room: 'lab', entry: 'fromHallway', items: ['canteen'] },
       { id: 'pia', room: 'lab', pos: { x: 300, y: 400 }, facing: 'left', items: ['medal', 'canteen'] },
     ] },
   };
@@ -239,11 +242,11 @@ const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
   check('E1 party jump: refused nothing, the active member\'s room entered', ok1 === true && p.scene === 'lab' && p.room === 'lab', JSON.stringify({ ok1, scene: p.scene }));
   check('E1: the party exactly as named, in order, the second one active',
     same(p.party, ['norb', 'pia']) && p.active === 'pia' && same(Object.keys(p.chars).sort(), ['norb', 'pia']), JSON.stringify(p.party));
-  check('E1: each member\'s stored room, spot, facing and whole inventory (pos wins over the entry)',
-    same(p.chars.norb, { room: 'lab', pos: { x: 640, y: 420 }, facing: 'down', inventory: ['canteen'] }) &&
+  check('E1: each member\'s stored room, spot, facing and whole inventory (Norb at the lab\'s entry)',
+    same(p.chars.norb, { room: 'lab', pos: { x: 866, y: 345 }, facing: 'down', inventory: ['canteen'] }) &&
     same(p.chars.pia, { room: 'lab', pos: { x: 300, y: 400 }, facing: 'left', inventory: ['medal', 'canteen'] }), JSON.stringify(p.chars));
   check('E1: the active member at its spot, the other parked at hers (±2 px, facings)',
-    near(p.actors.pia, 300, 400) && p.actors.pia.facing === 'left' && near(p.actors.norb, 640, 420) && p.actors.norb.facing === 'down', JSON.stringify(p.actors));
+    near(p.actors.pia, 300, 400) && p.actors.pia.facing === 'left' && near(p.actors.norb, 866, 345) && p.actors.norb.facing === 'down', JSON.stringify(p.actors));
   check('E1: the scene\'s own entry and items are ignored with a party',
     !(await g.ev(() => window.__engine.state.party.some((id) => window.__engine.state.hasItem('battery', id)))));
   check('E1: the strip redrawn — two portraits in party order, the active one lit',
@@ -251,28 +254,29 @@ const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
   check('E3: every portrait fits its box (the demo\'s tall figures as before)', fits(st), JSON.stringify(st.icons));
   await g.page.screenshot({ path: `${SHOT}/dev-05-party.png` });
 
-  // Two rooms: a member's entry gives its point and facing; neither pos nor
-  // facing: 'down'. The other member is stored, not in the room.
+  // Two rooms: a pos wins over the entry, which still gives the facing (the
+  // mountain's faces right, not the default); a pos and no facing: 'down'.
+  // The other member is stored, not in the room.
   const sc2 = {
     id: 'test-party-two', label: 'test', room: 'lab', flags: FLAGS,
     party: { active: 'pia', members: [
-      { id: 'norb', room: 'mountain', entry: 'fromDoor', items: ['canteen', 'battery'] },
+      { id: 'norb', room: 'mountain', entry: 'fromDoor', pos: { x: 200, y: 812 }, items: ['canteen', 'battery'] },
       { id: 'pia', room: 'lab', pos: { x: 360, y: 410 } },
     ] },
   };
   const ok2 = await jump(sc2);
   await g.settle();
   p = await partyState(g);
-  check('E1 two rooms: in the lab, Norb stored on the mountain at its entry (point and facing)',
+  check('E1 two rooms: in the lab, Norb stored on the mountain at his pos, facing the way its entry does',
     ok2 === true && p.scene === 'lab' && p.active === 'pia' && same(p.party, ['norb', 'pia']) && p.actors.norb === null &&
-    same(p.chars.norb, { room: 'mountain', pos: { x: 170, y: 812 }, facing: 'right', inventory: ['canteen', 'battery'] }) &&
+    same(p.chars.norb, { room: 'mountain', pos: { x: 200, y: 812 }, facing: 'right', inventory: ['canteen', 'battery'] }) &&
     same(p.chars.pia, { room: 'lab', pos: { x: 360, y: 410 }, facing: 'down', inventory: [] }) && near(p.actors.pia, 360, 410), JSON.stringify(p));
   await g.page.keyboard.press('1');
   await g.settle();
   await g.page.waitForTimeout(300);
   p = await partyState(g);
   check('E1: a switch to him loads the mountain with him at his spot; she stays stored at hers',
-    p.scene === 'mountain' && p.active === 'norb' && near(p.actors.norb, 170, 812) && p.actors.norb.facing === 'right' &&
+    p.scene === 'mountain' && p.active === 'norb' && near(p.actors.norb, 200, 812) && p.actors.norb.facing === 'right' &&
     p.chars.pia.room === 'lab' && near(p.chars.pia.pos, 360, 410), JSON.stringify(p));
   await g.page.keyboard.press('2');
   await g.settle();
@@ -285,7 +289,7 @@ const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
   p = await partyState(g);
   check('a jump without a party keeps the party: Pia into the gallery, Norb still on the mountain',
     plain === true && p.scene === 'gallery' && p.active === 'pia' && same(p.party, ['norb', 'pia']) &&
-    p.chars.pia.room === 'gallery' && p.chars.norb.room === 'mountain' && near(p.chars.norb.pos, 170, 812), JSON.stringify(p));
+    p.chars.pia.room === 'gallery' && p.chars.norb.room === 'mountain' && near(p.chars.norb.pos, 200, 812), JSON.stringify(p));
 
   // A party the game cannot have: an error in the console, the jump refused,
   // nothing changed.
@@ -296,16 +300,21 @@ const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
     { id: 'test-bad-active', label: 'bad', room: 'lab', party: { active: 'tent', members: [{ id: 'norb', room: 'lab' }] } },
     { id: 'test-bad-scene-room', label: 'bad', room: 'gallery', party: { members: [{ id: 'norb', room: 'lab' }] } },
     { id: 'test-bad-actor', label: 'bad', room: 'lab', party: { members: [{ id: 'nobody', room: 'lab' }] } },
+    { id: 'test-bad-twice', label: 'bad', room: 'lab', party: { members: [{ id: 'norb', room: 'lab' }, { id: 'norb', room: 'lab' }] } },
+    { id: 'test-bad-empty', label: 'bad', room: 'lab', party: { members: [] } },
+    { id: 'test-bad-item', label: 'bad', room: 'lab', party: { members: [{ id: 'norb', room: 'lab', items: ['canteen', 'lampp'] }] } },
+    { id: 'test-bad-pos', label: 'bad', room: 'lab', party: { members: [{ id: 'norb', room: 'lab', pos: { x: NaN, y: 400 } }] } },
   ];
+  const before = await partyState(g);
   const refusedAll = [];
   for (const sc of badScenes) refusedAll.push(await jump(sc));
   await g.page.waitForTimeout(300);
   const badErrors = errors.slice(nErr);
   p = await partyState(g);
-  check('E1: a party with an unknown room, entry, active member, actor, or another room than the scene\'s is refused, loudly',
+  check('E1: a party with an unknown room, entry, active member, actor or item, a member twice, no members, a pos that is no point, or another room than the scene\'s is refused, loudly',
     refusedAll.every((r) => r === false) && badErrors.length === badScenes.length &&
-    badScenes.every((sc) => badErrors.some((m) => m.includes(`"${sc.id}"`))) &&
-    p.scene === 'gallery' && same(p.party, ['norb', 'pia']) && p.active === 'pia', JSON.stringify({ refusedAll, badErrors }));
+    badScenes.every((sc) => badErrors.some((m) => m.includes(`"${sc.id}"`))) && badErrors.some((m) => m.includes('no item "lampp"')) &&
+    p.scene === 'gallery' && same(p.party, ['norb', 'pia']) && p.active === 'pia' && same(p, before), JSON.stringify({ refusedAll, badErrors, p, before }));
   errors.splice(nErr); // expected
 
   // E2: the active character's own portrait runs the game's hook, like an
@@ -350,8 +359,10 @@ const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
     const { Engine } = await import('/src/engine/Engine.ts');
     const { DEFAULT_STRINGS } = await import('/src/engine/strings.ts');
     let who = 'Kit';
+    const hook = async () => {};
     const content = {
       id: 'e4-test', rooms: {}, items: {}, actors: {}, dialogs: {}, playerId: 'p', startRoom: 'r', startEntry: 's',
+      onPortraitClick: hook,
       strings: {
         get cantReach() { return `${who} can't go there.`; },
         noEffect: 'plain',
@@ -368,11 +379,31 @@ const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
     r.plain = eng.strings.noEffect;
     r.plainData = Object.getOwnPropertyDescriptor(eng.strings, 'noEffect').writable === true;
     r.defaults = Object.keys(DEFAULT_STRINGS).filter((k) => !(k in content.strings)).every((k) => eng.strings[k] === DEFAULT_STRINGS[k]);
+    // E2: registerContent stores the game's onPortraitClick, and drops it for
+    // a game without one.
+    r.hookStored = eng.portraitClick === hook;
+    const { onPortraitClick: _, ...noHook } = content;
+    eng.registerContent(noHook);
+    r.hookDropped = eng.portraitClick === null;
+    // E1: a member in a room without entries needs a pos (refused, loudly).
+    eng.registerContent({ ...noHook, rooms: { r: { id: 'r', entries: {} } }, actors: { p: {} } });
+    const err = console.error;
+    const logged = [];
+    console.error = (m) => logged.push(m);
+    try {
+      r.noEntries = eng.devSceneOk({ id: 'test-no-entries', label: 't', room: 'r', party: { members: [{ id: 'p', room: 'r' }] } });
+      r.noEntriesPos = eng.devSceneOk({ id: 'test-no-entries-pos', label: 't', room: 'r', party: { members: [{ id: 'p', room: 'r', pos: { x: 10, y: 10 } }] } });
+    } finally {
+      console.error = err;
+    }
+    r.noEntriesLogged = logged.length === 1 && logged[0].includes('"test-no-entries"') && logged[0].includes('no entries');
     return r;
   });
   check('E4: a getter in a game\'s strings is read on every use (top level and nested)',
     e4.a === "Kit can't go there." && e4.b === "Peanut can't go there." && e4.getter && e4.look === 'Kit looks.' && e4.look2 === 'Peanut looks.', JSON.stringify(e4));
   check('E4: plain values and the defaults as before', e4.plain === 'plain' && e4.plainData && e4.defaults, JSON.stringify(e4));
+  check('E2: registerContent stores the game\'s onPortraitClick as engine.portraitClick (null without one)', e4.hookStored && e4.hookDropped, JSON.stringify(e4));
+  check('E1: a member in a room without entries needs a pos (else refused, loudly)', e4.noEntries === false && e4.noEntriesPos === true && e4.noEntriesLogged, JSON.stringify(e4));
   await g.page.close();
 }
 
@@ -441,6 +472,44 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
   check('English: a jump into an older scene gives a party of exactly Kit, with that scene\'s inventory (nothing kept)',
     back === true && same(p.party, ['player']) && same(Object.keys(p.chars), ['player']) && p.active === 'player' &&
     same(p.chars.player.inventory, want) && !(await strip(g)).visible, JSON.stringify(p));
+  await g.page.close();
+}
+
+// --- ?dev= boot into a real party (E1): the active member not the first, one
+// member in another room, stored spots and facings. The scene is added to the
+// English game's own scene list before the start click, which boots the room.
+// (Grandma is the one in the kitchen: the bedroom's scripts never stage her,
+// while they place the mouse on every entry.)
+{
+  const g = await start(urlFor('english', 'test-boot-party'), () => {
+    const e = window.__engine;
+    const base = e.devScenes.find((s) => s.id === 'bedroom-peanut');
+    e.devScenes.push({
+      id: 'test-boot-party', label: 'test', room: 'bedroom', flags: { ...base.flags },
+      party: { active: 'peanut', members: [
+        { id: 'player', room: 'bedroom', pos: { x: 420, y: 430 }, facing: 'right', items: ['phone', 'peanut'] },
+        { id: 'peanut', room: 'bedroom', pos: { x: 560, y: 432 }, facing: 'left' },
+        { id: 'grandma', room: 'kitchen', entry: 'frontdoor', items: ['phone'] },
+      ] },
+    });
+  });
+  const p = await partyState(g);
+  const st = await strip(g);
+  check('E1 ?dev= boot into a party: its order, the second one active, in his room',
+    same(p.party, ['player', 'peanut', 'grandma']) && p.active === 'peanut' && p.scene === 'bedroom' && p.room === 'bedroom' &&
+    (await g.flag('peanutFound')) === true, JSON.stringify(p));
+  check('E1 ?dev= boot: every member\'s stored room, spot, facing and inventory (Grandma at the kitchen\'s entry)',
+    same(p.chars, {
+      player: { room: 'bedroom', pos: { x: 420, y: 430 }, facing: 'right', inventory: ['phone', 'peanut'] },
+      peanut: { room: 'bedroom', pos: { x: 560, y: 432 }, facing: 'left', inventory: [] },
+      grandma: { room: 'kitchen', pos: { x: 1180, y: 410 }, facing: 'left', inventory: ['phone'] },
+    }), JSON.stringify(p.chars));
+  check('E1 ?dev= boot: the active member at his spot, Kit parked at hers, Grandma not in the room (±2 px, facings)',
+    near(p.actors.peanut, 560, 432) && p.actors.peanut.facing === 'left' && near(p.actors.player, 420, 430) && p.actors.player.facing === 'right' &&
+    p.actors.grandma === null, JSON.stringify(p.actors));
+  check('E1 ?dev= boot: the strip drawn — three portraits in party order, the active one lit, each fitting its box',
+    st.visible && same(st.ids, ['player', 'peanut', 'grandma']) && same(st.lit, ['peanut']) && fits(st) && st.icons.length === 3, JSON.stringify(st));
+  await g.page.screenshot({ path: `${SHOT}/dev-07-english-boot-party.png` });
   await g.page.close();
 }
 

@@ -580,9 +580,10 @@ export class Engine {
 
   /** Whether a scene can be jumped to (devJump, and `?dev=<id>` at boot):
    *  its room must be a room of the game. A scene with a `party` must also
-   *  name actors in rooms and entries that exist, and the active member's
-   *  room as its `room`; what is wrong with one is logged as an error (a
-   *  mistake in the game's scene list), never half applied. */
+   *  name actors in rooms and entries that exist, items of the game, and the
+   *  active member's room as its `room`; what is wrong with one is logged as
+   *  an error naming the scene (a mistake in the game's scene list), and the
+   *  scene is refused before any of it is applied. */
   devSceneOk(scene: DevScene): boolean {
     if (!scene.party) return !!this.rooms[scene.room];
     const problem = this.devPartyProblem(scene);
@@ -603,6 +604,7 @@ export class Engine {
       if (m.entry !== undefined && !room.entries[m.entry]) return `party member "${m.id}": room "${m.room}" has no entry "${m.entry}"`;
       if (m.pos && !(Number.isFinite(m.pos.x) && Number.isFinite(m.pos.y))) return `party member "${m.id}": pos is not a point`;
       if (!m.pos && !Object.keys(room.entries).length) return `party member "${m.id}": room "${m.room}" has no entries (give a pos)`;
+      for (const it of m.items ?? []) if (!this.items[it]) return `party member "${m.id}": no item "${it}"`;
     }
     const lead = members.find((m) => m.id === (active ?? members[0].id));
     if (!lead) return `the active member "${active}" is not in its party`;
