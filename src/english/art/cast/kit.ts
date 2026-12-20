@@ -326,7 +326,7 @@ function reachSideRig(f: number): KitRig {
 // ---- crouch: down on one knee, her right hand to the floor --------------------------------
 
 /** Kneeling: the hips this far above the soles' line. */
-const KNEEL_HIP = GY - 13.6;
+const KNEEL_HIP = GY - 15.4;
 
 /** The arm reaching down to the floor: the big sleeve slides back a little,
  *  so the wrist and the whole hand show (open, then closed). */
@@ -346,12 +346,14 @@ function crouchFrontRig(f: number, back: boolean): KitRig {
   const legs = [-1, 1].map((side) => {
     const hip: Pt = [CX + side * 4.5, hipY];
     if (side === r) {
-      // The planted foot: the thigh towards us, the shin straight down.
-      const ankle: Pt = [CX + side * 6, ANK];
-      return { hip, knee: [CX + side * 7, ANK - SHIN] as Pt, ankle, footRot: 0, lift: 0, over: true };
+      // The planted foot out to the side: the thigh up and out to the
+      // raised knee, the shin straight down to the flat foot.
+      const ankle: Pt = [CX + side * 11, ANK];
+      return { hip, knee: [CX + side * 11.8, ANK - SHIN - 1.2] as Pt, ankle, footRot: 0, lift: 0, over: true };
     }
-    // The knee on the floor, the shin going away from us behind it.
-    return { hip, knee: [CX + side * 5.4, GY - 2.6] as Pt, ankle: [CX + side * 5.6, GY - 1.4] as Pt, footRot: 0, lift: 0, kneel: true };
+    // The knee on the floor under her hip, the shin going away from us
+    // behind it.
+    return { hip, knee: [CX + side * 4.2, GY - 4.4] as Pt, ankle: [CX + side * 4.4, GY - 3.4] as Pt, footRot: 0, lift: 0, kneel: true };
   });
   const sy = hipY - 24;
   const grip = f ? 'fist' : 'open';
@@ -372,7 +374,7 @@ function crouchSideRig(f: number): KitRig {
   const legs = [
     // Far: knee down, the shin back along the floor, the shoe lying on its
     // top behind her, the sole up.
-    { hip: [CX - 1.5, hipY] as Pt, knee: [CX + 1, GY - 2.6] as Pt, ankle: [CX - 10.4, GY - 4.4] as Pt, footRot: Math.PI, lift: 0 },
+    { hip: [CX - 1.5, hipY] as Pt, knee: [CX + 1, GY - 4.4] as Pt, ankle: [CX - 10.4, GY - 5.6] as Pt, footRot: Math.PI, lift: 0 },
     // Near: the foot planted forward, the knee up in front of the skirt.
     { hip: [CX + 1, hipY] as Pt, knee: [CX + 11.6, ANK - SHIN] as Pt, ankle: [CX + 12.2, ANK] as Pt, footRot: 0, lift: 0, over: true },
   ];
@@ -1154,16 +1156,22 @@ function kitFront(o: KitOpts, r: KitRig, back: boolean, phone = false): string {
   // A knee on the floor (`crouch`) hides its shoe behind it.
   for (const [l, side] of [[lft, -1], [rgt, 1]] as const) if (!l.kneel && !l.over) s.push(shoeFront(l.ankle, l.lift, side, back, r.tiptoe));
   s.push(skirtFront(r));
-  // A knee up (`crouch`) in front of the skirt.
-  for (const [l, side] of [[lft, -1], [rgt, 1]] as const) {
-    if (!l.over) continue;
-    const t = { ...l, hip: [l.hip[0] + (l.knee[0] - l.hip[0]) * 0.5, l.hip[1] + (l.knee[1] - l.hip[1]) * 0.5] as Pt };
-    s.push(side < 0 ? legL(t) : legR(t), shoeFront(l.ankle, l.lift, side, back, r.tiptoe));
-  }
+  // A knee up (`crouch`), from halfway down the thigh: the thigh comes
+  // towards us, so from the front it is drawn over the skirt and the
+  // blazer's hem; from behind it is hidden behind them.
+  const kneesUp = ([[lft, -1], [rgt, 1]] as const)
+    .filter(([l]) => l.over)
+    .map(([l, side]) => {
+      const t = { ...l, hip: [l.hip[0] + (l.knee[0] - l.hip[0]) * 0.5, l.hip[1] + (l.knee[1] - l.hip[1]) * 0.5] as Pt };
+      return (side < 0 ? legL(t) : legR(t)) + shoeFront(l.ankle, l.lift, side, back, r.tiptoe);
+    })
+    .join('');
+  if (back) s.push(kneesUp);
   // A short neck under the chin.
   s.push(limb([[CX, T - 4], [CX, T + 1]], 7, [back ? C.skin : C.skinShade]));
   s.push(blazerFront(o, r, back));
   if (o.scarf) s.push(scarfFront(r, back));
+  if (!back) s.push(kneesUp);
   // An arm raised high (`reach`) goes up past her curls: from behind it is
   // drawn over the hair, so the hand shows; the hanging one goes under it.
   const raised = r.arms.find((a) => a.wrist);

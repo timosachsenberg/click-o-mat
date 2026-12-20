@@ -993,9 +993,12 @@ interface UpFrame {
   nose: number;
   whisk: number;
   tail: number;
-  /** Tail curled up (cheering) or hanging down (climbing). */
+  /** Tail curled up (cheering), or hanging down. */
   curl?: boolean;
   hang?: boolean;
+  /** From behind, climbing: the tail swung out to one side (-1..1) and
+   *  curling up, clear of the ground. */
+  sway?: number;
   paws: [Pt, Pt];
   /** Elbow (the arm's bend) of each paw, where it is not the default. */
   elbows?: [Pt | null, Pt | null];
@@ -1206,6 +1209,10 @@ function upBack(u: UpFrame, o: Outfit): string {
   if (!u.armsBehind) [0, 1].forEach((i) => raised(i) && s.push(arm(i)));
   if (u.curl) s.push(tail([[0, -5 + b], [2, -1.6], [8, -1.2], [12.8, -5.2], [10.6, -9.8], [6.8, -8.2], [8.2, -5.6]], 3.6, 1.5));
   else if (u.hang) s.push(hangingTail([0, -4 + b], 0, w));
+  else if (u.sway !== undefined) {
+    const m = u.sway;
+    s.push(tail([[0, -4 + b], [m * 4, -2.6], [m * 9, -3.6], [m * 13, -7.2], [m * 14, -12], [m * 12, -15]]));
+  }
   else s.push(tail([[0, -6 + b], [1, -2.4], [7, -0.6], [14, -1.2 + w * 0.6], [18.5, -5.4 + w], [16, -9.2 + w]]));
   if (sw && sw.front) s.push(swungFoot([sw.i ? 4.6 : -4.6, -5 + b], sw.at, sw.big ?? 1.2, false, M.fur));
   return placed(u, s.join(''), [0, 0]);
@@ -1271,6 +1278,7 @@ function upWalk(v: View, f: number): UpFrame {
  *  his right foot is on the screen's left, from behind on its right. */
 function sevenKick(v: View, f: number): UpFrame {
   const u = up(v);
+  u.lift = [0, 1, 1, 0][f];
   u.mouth = (['none', 'none', 'open', 'o'] as Mouth[])[f];
   u.ear = [-4, -8, 6, 10][f];
   u.whisk = [0, -4, 8, 6][f];
@@ -1294,11 +1302,10 @@ function sevenKick(v: View, f: number): UpFrame {
 }
 
 /** Climbing (the ladder, the pipe, the leaf): seen from behind in every
- *  view, paws up in turn, the tail hanging. */
+ *  view, paws up in turn, the tail swinging from side to side. */
 function sevenClimb(f: number): UpFrame {
   const u = up('back');
-  u.hang = true;
-  u.tail = f * 1.6;
+  u.sway = [1, 0.45, -1, -0.45][f];
   u.paws = ([[[-11, -37], [11, -28]], [[-11, -32], [11, -32]], [[-11, -28], [11, -37]], [[-11, -32], [11, -32]]] as [Pt, Pt][])[f];
   u.elbows = [[-16, -24], [16, -24]];
   u.feet = [
@@ -1312,13 +1319,12 @@ function sevenClimb(f: number): UpFrame {
   return u;
 }
 
-/** Cheering, carried on the fans' paws: both paws up, mouth open, the tail
- *  curled, feet off the ground. */
+/** Cheering, carried on the fans' paws: both paws up in a V (in front,
+ *  out past his ears), mouth open, the tail curled, feet off the ground. */
 function sevenCheer(v: View, f: number): UpFrame {
   const u = up(v);
-  u.lift = [5, 8, 5, 8][f];
+  u.lift = [5, 7, 5, 7][f];
   u.curl = true;
-  u.armsBehind = true;
   u.mouth = (['open', 'o', 'open', 'o'] as Mouth[])[f];
   u.eyes = f % 2 ? 'shut' : 'open';
   u.ear = [6, 12, 6, 12][f];
@@ -1328,10 +1334,13 @@ function sevenCheer(v: View, f: number): UpFrame {
     { x: -1, lift: 0 },
     { x: 1, lift: 0 },
   ];
-  u.paws =
-    v === 'side'
-      ? ([[[15, -44], [9, -48]], [[15, -48], [8, -52]], [[15, -44], [9, -48]], [[15, -48], [8, -52]]] as [Pt, Pt][])[f]
-      : ([[[-14, -40], [14, -40]], [[-15, -46], [15, -46]], [[-13, -42], [15, -47]], [[-15, -47], [13, -42]]] as [Pt, Pt][])[f];
+  if (v === 'side') {
+    u.paws = ([[[13, -41], [-3, -42]], [[14, -44], [-4, -45]], [[13, -41], [-3, -42]], [[14, -44], [-4, -45]]] as [Pt, Pt][])[f];
+    u.elbows = [null, [-6, -28]];
+  } else {
+    u.paws = ([[[-19, -42], [19, -42]], [[-20, -46], [20, -46]], [[-18, -43], [20, -47]], [[-20, -47], [18, -43]]] as [Pt, Pt][])[f];
+    u.elbows = [[-18, -27], [18, -27]];
+  }
   return u;
 }
 
@@ -1495,14 +1504,16 @@ function keeperDraw(v: View, pose: string, f: number): string {
         { x: 2, lift: 1 },
       ];
     } else {
-      u.spin = v === 'side' ? [84, 0, 0, 0, -14.6] : [-84, 0, 0, -10, -14.6];
-      // Lying on his side, both gloves up (towards the figure's upper side).
+      u.spin = v === 'side' ? [84, 0, 0, 0, -15.6] : [-84, 0, 0, -10, -14.6];
+      // Lying on his side, both gloves up (towards the figure's upper side);
+      // in profile his head turns up off the ground, the snout clear of it.
       u.paws = v === 'side' ? [[-23, -27], [-18, -12]] : v === 'front' ? [[18, -12], [23, -27]] : [[23, -27], [18, -12]];
+      if (v === 'side') u.head.tilt = -38;
       u.mouth = 'smile';
       u.eyes = 'shut';
       u.ear = 4;
       const st = { fill: '#efe6d6', stroke: INK, sw: 1 * LW };
-      u.extra = [[-2, -2, 2.6], [3.4, -1.6, 2], [-38, -1.8, 2.2]].map(([x, y, r]) => circle(m * -x, y, r, st)).join('');
+      u.extra = [[-2, -2.8, 2.6], [3.4, -2.4, 2], [-38, -2.6, 2.2]].map(([x, y, r]) => circle(m * -x, y, r, st)).join('');
     }
   } else if (pose === 'talk') {
     u = upTalk(v, f);

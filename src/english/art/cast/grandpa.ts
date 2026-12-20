@@ -489,7 +489,7 @@ function bookOpen(c: Pt, w: number, h: number, turn: number, C: Pal, X: Ink): st
 }
 
 /** The purple GROW-A-PET XXL capsule, centred, `ang` degrees. */
-function capsule(c: Pt, len: number, ang: number, C: Pal, X: Ink): string {
+function capsule(c: Pt, len: number, ang: number, C: Pal, X: Ink, flipText = false): string {
   const o = OUT * X.lw;
   const r = len * 0.28;
   const hl = len / 2 - r;
@@ -497,7 +497,12 @@ function capsule(c: Pt, len: number, ang: number, C: Pal, X: Ink): string {
   const s: string[] = [cel(d, C.cap, C.capSh, -hl, -r, 0.84, o)];
   s.push(path(`M0 ${f1(-r)}V${f1(r)}`, { stroke: C.capSh, sw: sw(X.lw) }));
   s.push(path(`M${f1(-hl - r * 0.4)} ${f1(-r * 0.5)}H${f1(-r * 0.2)}`, { stroke: C.capLt, sw: sw(Math.max(1, r * 0.3)), opacity: 0.9 }));
-  if (X.detail) s.push(text(hl * 0.55, r * 0.42, 'XXL', { size: r * 1.05, fill: '#ffffff', weight: 900 }));
+  if (X.detail) {
+    const t = text(hl * 0.55, r * 0.42, 'XXL', { size: r * 1.05, fill: '#ffffff', weight: 900 });
+    // `flipText`: turned half round in place, for a capsule that leans
+    // back far enough to put its letters upside down.
+    s.push(flipText ? group(t, `rotate(180 ${f1(hl * 0.55)} ${f1(r * 0.04)})`) : t);
+  }
   return group(s, `translate(${P(c)}) rotate(${f1(ang)})`);
 }
 
@@ -1007,25 +1012,31 @@ function talkPose(view: View, f: number): GPose {
 
 /** Ta-da! Arms wide, chest out — the hat flies up (0), then he catches it
  *  in one hand, the bald head shining (1). */
-function tadaPose(view: View, f: number): GPose {
+function tadaPose(view: View, f: number, C: Pal, X: Ink): GPose {
   const p = base(view);
   const sy = p.hip[1] - TORSO;
   p.breath = 1.6;
   p.face = { eyes: 'happy', look: 0, brows: 1, mst: 'laugh' };
   p.shine = true;
   if (view === 'side') {
+    // The near arm goes out low in front (palm up: ta-da!), clear of his
+    // face; the far one up behind him catches the hat (1), which then hangs
+    // behind his head, so the shining head and the moustache stay in view.
     p.lean = -6;
     p.arms = [
-      { hand: [p.hip[0] - 14, sy - 14], bend: 1, kind: 'open', ang: -2 },
-      { hand: [p.hip[0] + 18, sy - 14], bend: -1, kind: f ? 'fist' : 'open', ang: -1 },
+      f ? { hand: [p.hip[0] - 10, sy - 23], bend: 1, kind: 'fist', ang: -2 } : { hand: [p.hip[0] - 14, sy - 14], bend: 1, kind: 'open', ang: -2 },
+      { hand: [p.hip[0] + 22, sy + 7], bend: -1, kind: 'open', ang: -0.15 },
     ];
-    p.hat = f ? { at: [p.hip[0] + 12, sy - 30], rot: 50 } : { at: [p.hip[0] + 3, sy - 41], rot: 10 };
+    if (f) {
+      p.hat = 'off';
+      p.under = group(hatAt('side', C, X), `${rotA(p.lean, p.hip[0], p.hip[1])} translate(${P([p.hip[0] - 11, sy - 32])}) rotate(-32) scale(-1 1)`);
+    } else p.hat = { at: [p.hip[0] + 3, sy - 38], rot: 10 };
   } else {
     p.arms = [
       { hand: [p.hip[0] - 30, sy - 14], bend: 1, kind: 'open', ang: -2.4 },
-      f ? { hand: [p.hip[0] + 28, sy - 22], bend: -1, kind: 'fist', ang: -1.2 } : { hand: [p.hip[0] + 30, sy - 14], bend: -1, kind: 'open', ang: -0.7 },
+      f ? { hand: [p.hip[0] + 27, sy - 23], bend: -1, kind: 'fist', ang: -1.2 } : { hand: [p.hip[0] + 30, sy - 14], bend: -1, kind: 'open', ang: -0.7 },
     ];
-    p.hat = f ? { at: [p.hip[0] + 8, sy - 39], rot: 35 } : { at: [p.hip[0] - 2, sy - 44.6], rot: 14 };
+    p.hat = f ? { at: [p.hip[0] + 5, sy - 37], rot: 25 } : { at: [p.hip[0] - 2, sy - 44.6], rot: 14 };
   }
   if (!f) {
     // Whoosh lines under the flying hat.
@@ -1242,7 +1253,7 @@ interface Size {
 
 const FULL: Size = { k: 1.06, X: { lw: 1 / 1.06, detail: 2 }, w: 84, h: 140, gy: 136 };
 const TINY: Size = { k: 0.136, X: { lw: 1.9, detail: 0 }, w: 24, h: 22, gy: 21 };
-const UNDER: Size = { k: 0.44, X: { lw: 1.4, detail: 1 }, w: 40, h: 52, gy: 50 };
+const UNDER: Size = { k: 0.42, X: { lw: 1.4, detail: 1 }, w: 40, h: 52, gy: 50 };
 
 const viewOf = (v: ActorVariant): View => (v === 'back' ? 'back' : v === 'side' ? 'side' : 'front');
 
@@ -1253,7 +1264,7 @@ function poseFor(view: View, pose: string, f: number, C: Pal, X: Ink): GPose {
     case 'talk':
       return talkPose(view, f);
     case 'tada':
-      return tadaPose(view, f);
+      return tadaPose(view, f, C, X);
     case 'hat':
       return hatPose(view, f);
     case 'present':
@@ -1367,7 +1378,7 @@ export function grandpaRider(view: View, fr: RiderFrame, k: number, cap = false)
     legs:
       view === 'side'
         ? ([-0.6, 0.6].map((dx) => ({ hip: [fr.sway + dx, hipY], knee: [fr.sway + dx + 10, hipY + 3 - knees], ankle: [fr.sway + dx + 8, hipY + 14 - knees * 1.4], rot: 0.2 })) as [Leg, Leg])
-        : ([-1, 1].map((m) => ({ hip: [fr.sway + m * 6.4, hipY], knee: [fr.sway + m * 15, hipY + 1 - knees], ankle: [fr.sway + m * 18, hipY + 11 - knees * 1.6], rot: 0 })) as [Leg, Leg]),
+        : ([-1, 1].map((m) => ({ hip: [fr.sway + m * 7.4, hipY], knee: [fr.sway + m * 21, hipY + 1 - knees], ankle: [fr.sway + m * 23.4, hipY + 12 - knees * 1.6], rot: 0 })) as [Leg, Leg]),
     lean: 0,
     breath: 0,
     arms: [
@@ -1382,7 +1393,8 @@ export function grandpaRider(view: View, fr: RiderFrame, k: number, cap = false)
   };
   const sy = hipY - TORSO;
   const x0 = fr.sway;
-  const raised: Pt = view === 'side' ? [x0 + 9, sy - 20] : [x0 + 21, sy - 18];
+  // The capsule hand, straight up beside the hat (side: behind his head).
+  const raised: Pt = view === 'side' ? [x0 - 11, sy - 23] : [x0 + 18, sy - 24.6];
   const holdHand: Arm = view === 'side' ? { hand: [x0 + 11, sy + 22], bend: -1, kind: 'fist' } : { hand: [x0 - 9, sy + 24], bend: -1, kind: 'fist' };
   const hatHand: Arm = view === 'side' ? { hand: [x0 + 3, sy - 22], bend: -1, kind: 'fist' } : { hand: [x0 + 16, sy - 23.6], bend: 1, kind: 'fist' };
   const capHand: Arm = view === 'side' ? { hand: raised, bend: -1, kind: 'fist' } : { hand: raised, bend: 1, kind: 'fist' };
@@ -1395,7 +1407,9 @@ export function grandpaRider(view: View, fr: RiderFrame, k: number, cap = false)
           : [{ hand: [x0 - 15.6, sy - 13], bend: -1, kind: 'mitt', ang: -1.6 }, cap ? capHand : { hand: [x0 + 15.6, sy - 13], bend: 1, kind: 'mitt', ang: -1.6 }];
       break;
     case 'wheee':
-      p.arms = view === 'side' ? [holdHand, { hand: [x0 + 12, sy - 22], bend: -1, kind: 'open', ang: -1.4 }] : [holdHand, cap ? capHand : { hand: [x0 + 24, sy - 18], bend: 1, kind: 'open', ang: -1 }];
+      // With the capsule, its arm is the one up.
+      if (view === 'side') p.arms = cap ? [capHand, holdHand] : [holdHand, { hand: [x0 + 12, sy - 22], bend: -1, kind: 'open', ang: -1.4 }];
+      else p.arms = [holdHand, cap ? capHand : { hand: [x0 + 24, sy - 18], bend: 1, kind: 'open', ang: -1 }];
       break;
     default:
       p.arms = view === 'side' ? [other, holdHand] : [holdHand, other];
@@ -1414,10 +1428,15 @@ export function grandpaRider(view: View, fr: RiderFrame, k: number, cap = false)
     art = drawFigure(q, C, X);
   } else art = drawFigure(p, C, X);
   if (cap) {
-    const hp = view === 'back' ? [-raised[0], raised[1]] : raised;
-    art += capsule([hp[0] + (view === 'back' ? -5 : 5), hp[1] - 14], 44, view === 'back' ? 64 : -64, C, X);
+    // Held up like a prize by its lower end: nearly upright over his
+    // raised fist (the arm at full stretch), well above his hat.
+    const hp: Pt = view === 'back' ? [-raised[0], raised[1]] : raised;
+    const tilt = view === 'side' ? -8 : view === 'back' ? -10 : 10;
+    const len = 62;
+    const c = toward(hp, ((tilt - 90) * Math.PI) / 180, len / 2 - 3);
+    art += capsule(c, len, tilt - 90, C, X, view === 'side');
     // Its hand over it.
-    art += hand(hp as Pt, -1.6, 'fist', C, X);
+    art += hand(hp, -1.6, 'fist', C, X);
   }
   const lean = fr.lean;
   return lean ? group(art, rotA(lean * (view === 'back' ? -1 : 1), fr.sway, 0)) : art;

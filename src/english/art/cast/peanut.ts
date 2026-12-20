@@ -97,6 +97,12 @@ export interface PeanutFrame {
   lean?: number;
   /** Art riding on his head, in head-local units (Grandpa). */
   rider?: string;
+  /** Front/back: the ears blown back — squeezed to this share of their
+   *  width (`slide`). */
+  earFlat?: number;
+  /** The whole figure lifted (design units), so nothing dips under the
+   *  ground line (`slide` leans back about his feet). */
+  rise?: number;
 }
 
 interface Ink {
@@ -301,11 +307,14 @@ function headSide(fr: PeanutFrame, col: typeof P, X: Ink): string {
   return s.join('');
 }
 
+/** Squeeze an ear sideways about its root (blown back, seen head-on). */
+const flat = (fr: PeanutFrame, x: number, y: number): string => (fr.earFlat ? ` translate(${f1(x)} ${f1(y)}) scale(${fr.earFlat} 1) translate(${f1(-x)} ${f1(-y)})` : '');
+
 function headFront(fr: PeanutFrame, col: typeof P, X: Ink): string {
   const s: string[] = [];
   const sc = fr.earScale;
-  s.push(group(earShape(EAR_FRONT, true, col, X, -23, -1), `${rot(fr.ear, -13, -2)} ${about(-13, -2, sc)}`));
-  s.push(group(group(earShape(EAR_FRONT, true, col, X, -23, -1), 'scale(-1 1)'), `${rot(-fr.ear, 13, -2)} ${about(13, -2, sc)}`));
+  s.push(group(earShape(EAR_FRONT, true, col, X, -23, -1), `${rot(fr.ear, -13, -2)} ${about(-13, -2, sc)}${flat(fr, -13, -2)}`));
+  s.push(group(group(earShape(EAR_FRONT, true, col, X, -23, -1), 'scale(-1 1)'), `${rot(-fr.ear, 13, -2)} ${about(13, -2, sc)}${flat(fr, 13, -2)}`));
   const head = ellD(0, 0, 19.5, 18.6);
   s.push(shaded(head, col.grey, col.shade, -8, -9, 0.86, 2.2 * X.lw));
   s.push(path('M-12 -9Q-7 -16 1 -17', { stroke: P.shine, sw: 2.2 * X.lw, opacity: fr.dusty ? 0 : 0.75 }));
@@ -350,7 +359,7 @@ function headBack(fr: PeanutFrame, col: typeof P, X: Ink): string {
   const sc = fr.earScale;
   for (const m of [1, -1]) {
     const e = group(earBack(col, X), m < 0 ? 'scale(-1 1)' : undefined);
-    s.push(group(e, `${rot(m * fr.ear, m * -13, -2)} ${about(m * -13, -2, sc)}`));
+    s.push(group(e, `${rot(m * fr.ear, m * -13, -2)} ${about(m * -13, -2, sc)}${flat(fr, m * -13, -2)}`));
   }
   return s.join('');
 }
@@ -448,16 +457,14 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
         s.push(ellipse(m * 10.5, -4, 3.6, 3, { fill: fr.dusty ? col.shade : P.pad }));
         if (X.detail) for (const k of [-1, 0, 1]) s.push(circle(m * 10.5 + k * 2.6, -8.4 + Math.abs(k) * 0.8, 1, { fill: P.nail, stroke: INK, sw: 0.7 * X.lw }));
       }
-      if (fr.frontUp) {
-        // Raised high and out to the sides, behind his head ("wheee!").
-        s.push(group(legAt(-4.4, -16, 0, col, X, false, 'front', false, 8.6), rot(fr.frontUp * 1.9, -4.4, -16)));
-        s.push(group(legAt(4.4, -16, 0, col, X, false, 'front', false, 8.6), rot(-fr.frontUp * 1.9, 4.4, -16)));
-      } else {
+      if (!fr.frontUp) {
         s.push(legAt(-4.4, -16, 0, col, X, false, 'front', false, 8.6));
         s.push(legAt(4.4, -16, 0, col, X, false, 'front', false, 8.6));
       }
       const [hx, hy] = SIT_FRONT;
       s.push(group(headFront(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + fr.head.dy)}) rotate(${fr.head.tilt})`));
+      // Raised at us, over the hind feet: four soles to the camera ("wheee!").
+      if (fr.frontUp) for (const m of [-1, 1]) s.push(raisedFoot(m * 14.6, -18.6, m, col, X, fr.dusty));
     }
   } else {
     if (!fr.sit) {
@@ -471,9 +478,8 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
       s.push(group(headBack(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
     } else {
       if (fr.frontUp) {
-        // His raised front legs show past his head from behind.
-        s.push(group(legAt(-4.4, -16, 0, col, X, true, 'none', false, 8.6), rot(fr.frontUp * 1.9, -4.4, -16)));
-        s.push(group(legAt(4.4, -16, 0, col, X, true, 'none', false, 8.6), rot(-fr.frontUp * 1.9, 4.4, -16)));
+        // His raised front feet poke out at his sides, below the ears.
+        for (const m of [-1, 1]) s.push(group(legAt(m * 9, -17, 0, col, X, true, 'none', false, 8.6), rot(-m * 62, m * 9, -17)));
       }
       s.push(shadedBack(ellD(0, -15, 15, 14), col, -10, -25, 2.2 * X.lw));
       s.push(tail(0, -5, fr.tail, col, X, fr.tail >= 0 ? 1 : -1, 0.5));
@@ -482,7 +488,19 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
     }
   }
   if (fr.extra) s.push(fr.extra(view));
-  return fr.lean ? group(s.join(''), rot(fr.lean * (view === 'side' ? 1 : 0), 0, 0)) : s.join('');
+  const out = fr.lean ? group(s.join(''), rot(fr.lean * (view === 'side' ? 1 : 0), 0, 0)) : s.join('');
+  return fr.rise ? group(out, `translate(0 ${f1(-fr.rise)})`) : out;
+}
+
+/** A front foot raised towards the camera (`slide`): the stubby leg seen
+ *  end-on, the pink sole and three toenails. */
+function raisedFoot(x: number, y: number, m: number, col: typeof P, X: Ink, dusty?: boolean): string {
+  return (
+    ellipse(x - m * 1.6, y + 2.4, 5.2, 5, { fill: col.shade, stroke: INK, sw: 2 * X.lw }) +
+    ellipse(x, y, 5.4, 5, { fill: col.grey, stroke: INK, sw: 2 * X.lw }) +
+    ellipse(x, y + 0.6, 3.6, 3, { fill: dusty ? col.shade : P.pad }) +
+    (X.detail ? [-1, 0, 1].map((k) => circle(x + k * 2.6, y - 3.8 + Math.abs(k) * 0.8, 1, { fill: P.nail, stroke: INK, sw: 0.7 * X.lw })).join('') : '')
+  );
 }
 
 // ---- trunks for the poses (head-local; side faces right) ---------------------------------
@@ -500,6 +518,8 @@ const TRUNK = {
     coin: [[15.5, 1], [21.4, 1.8], [26.2, -1.6], [28.6, -7.4], [27.8, -12.8]] as Pt[],
     forward: [[15.5, 0.5], [22, 1.5], [28, 1], [33, -0.5]] as Pt[],
     drink: [[15.5, 1], [20.6, 7.2], [22.2, 15], [22.6, 22.5], [22.6, 29]] as Pt[],
+    waveA: [[15, -1], [20.6, -5.4], [24.4, -11.6], [28.2, -16.4], [32.4, -18], [34.6, -15.6]] as Pt[],
+    waveB: [[15, -1], [19.6, -6.6], [21.2, -13.6], [20, -20.4], [16.6, -24.6], [13.2, -24]] as Pt[],
   },
   front: {
     rest: [[0, -2], [0.3, 5], [0, 11], [1.8, 15.6], [5, 16.4], [7.2, 14.2]] as Pt[],
@@ -513,6 +533,8 @@ const TRUNK = {
     coin: [[0, 0], [1.2, -6.4], [4.6, -12.6], [9.4, -17.2], [13.8, -19.8]] as Pt[],
     forward: [[0, -2], [0.5, 4], [0.8, 8.4], [0.8, 12]] as Pt[],
     drink: [[0, -2], [0.3, 8], [0.2, 17], [0, 24.5], [0, 31.5]] as Pt[],
+    waveA: [[0, 0], [-0.8, -7], [-4, -14.4], [-9.6, -20.4], [-16.4, -23.6], [-22.4, -23], [-24.6, -19.4]] as Pt[],
+    waveB: [[0, 0], [0.8, -7], [4, -14.4], [9.6, -20.4], [16.4, -23.6], [22.4, -23], [24.6, -19.4]] as Pt[],
   },
 };
 
@@ -897,7 +919,7 @@ function panicFrame(view: View, f: number, X: Ink): PeanutFrame {
     const dx = v === 'side' ? -1 : 1;
     const drop = (x: number, y: number) => path(`M${f1(x)} ${f1(y - 2.6)}Q${f1(x + 1.8)} ${f1(y)} ${f1(x)} ${f1(y + 1)}Q${f1(x - 1.8)} ${f1(y)} ${f1(x)} ${f1(y - 2.6)}Z`, { fill: '#bfe8ff', stroke: INK, sw: 0.9 * X.lw });
     if (f % 2 === 0) s.push(drop(dx * 22, -58), drop(-dx * 14 + (v === 'side' ? 26 : 0), -62));
-    if (v === 'side' && !air) s.push(dustPuff(-24, -4, 6, 0.3, X, 2 + f, 0.7));
+    if (v === 'side' && !air) s.push(dustPuff(-24, -7.4, 6, 0.3, X, 2 + f, 0.7));
     return s.join('');
   };
   return fr;
@@ -910,8 +932,12 @@ function slideFrame(view: View, f: number, X: Ink): PeanutFrame {
   fr.sit = true;
   fr.frontUp = 70;
   fr.lean = -12;
-  fr.ear = view === 'side' ? 40 : 26;
-  fr.earScale = 1.12;
+  fr.rise = view === 'side' ? 5 : 0;
+  // Blown back: from the side swept up behind his head; head-on lifted and
+  // squeezed narrow.
+  fr.ear = view === 'side' ? 40 : 30;
+  fr.earScale = view === 'side' ? 1.12 : 1;
+  if (view !== 'side') fr.earFlat = 0.62;
   fr.trunk = trunkFor(view, f ? 'up' : 'forward');
   if (f) fr.trunkW = [9.6, 4.8];
   fr.mouth = f ? 'open' : 'grin';
@@ -920,9 +946,39 @@ function slideFrame(view: View, f: number, X: Ink): PeanutFrame {
   fr.head = { dx: 0, dy: 0, tilt: view === 'side' ? -6 : 0 };
   fr.tail = f ? 0.8 : -0.8;
   fr.extra = (v) => {
-    if (v !== 'side') return '';
-    // Speed lines behind him.
-    return [0, 1, 2].map((i) => path(`M${-24 - (i % 2) * 3 - f * 2} ${-34 + i * 9}h-9`, { stroke: '#ffffff', sw: 1.6 * X.lw, opacity: 0.85 })).join('');
+    const line = (d: string) => path(d, { stroke: '#ffffff', sw: 1.6 * X.lw, opacity: 0.85 });
+    // Speed lines behind him (head-on: the air rushing past at his sides).
+    if (v === 'side') return [0, 1, 2].map((i) => line(`M${-24 - (i % 2) * 3 - f * 2} ${-34 + i * 9}h-9`)).join('');
+    return [-1, 1].map((m) => [0, 1].map((i) => line(`M${f1(m * (21 + i * 3 + f * 1.5))} ${-12 + i * 7}l${f1(m * 6)} -3`)).join('')).join('');
+  };
+  return fr;
+}
+
+/** Chapter 4: waving his trunk at the camera — trunk up and swung to one
+ *  side (0), then a little hop with it swung to the other (1). */
+function trunkwaveFrame(view: View, f: number, X: Ink): PeanutFrame {
+  const fr = base(view);
+  fr.trunk = trunkFor(view, f ? 'waveB' : 'waveA');
+  fr.trunkUp = true;
+  fr.bob = f ? -3.2 : 0;
+  fr.legs = f ? (view === 'side' ? [0.4, 0.4, 0.4, 0.4] : [0.8, 0.8, 0.9, 0.9]) : [0, 0, 0, 0];
+  fr.head = { dx: 0, dy: f ? -1.4 : 0.6, tilt: view === 'side' ? (f ? -6 : -2) : f ? 4 : -4 };
+  fr.ear = f ? 14 : 4;
+  fr.earScale = f ? 1.08 : 1;
+  fr.mouth = 'open';
+  fr.eyes = f ? 'happy' : 'open';
+  fr.look = view === 'side' ? 0.6 : 0;
+  fr.tail = f ? 1 : -1;
+  fr.tuft = f ? 2 : -2;
+  const [hx, hy] = view === 'side' ? HEAD_SIDE : HEAD_FRONT;
+  fr.extra = (v) => {
+    if (v === 'back') return '';
+    // Two little swish marks beside the trunk's tip.
+    const tip = fr.trunk[fr.trunk.length - 2];
+    const x = hx + fr.head.dx + tip[0];
+    const y = hy + fr.head.dy + fr.bob + tip[1];
+    const m = v === 'side' ? (f ? -1 : 1) : f ? 1 : -1;
+    return path(`M${f1(x + m * 5)} ${f1(y - 6)}q${f1(m * 3)} 2 ${f1(m * 3)} 6M${f1(x + m * 8.6)} ${f1(y - 4)}q${f1(m * 2)} 2 ${f1(m * 1.6)} 5`, { stroke: INK, sw: 1.3 * X.lw, opacity: 0.8 });
   };
   return fr;
 }
@@ -947,8 +1003,8 @@ function framed(sz: Size, view: View, fr: PeanutFrame, shake = 0): string {
   return group(peanutFigure(view, fr, sz.X), `translate(${f1(sz.w / 2 + shake)} ${sz.gy}) scale(${sz.k})`);
 }
 
-/** Peanut's poses as the tiny `peanut` has them (chapter 4 adds `panic`
- *  and `slide`), shared by every chapter-4 Peanut set. */
+/** Peanut's poses as the tiny `peanut` has them (chapter 4 adds `panic`,
+ *  `slide` and `trunkwave`), shared by every chapter-4 Peanut set. */
 const POSES = {
   idle: { frames: 8, frameRate: 4 },
   walk: { frames: 6, frameRate: 12 },
@@ -960,6 +1016,7 @@ const POSES = {
   toot: { frames: 2, frameRate: 14 },
   panic: { frames: 4, frameRate: 14 },
   slide: { frames: 2, frameRate: 6 },
+  trunkwave: { frames: 2, frameRate: 4 },
 };
 
 /** A pose's frame, and how far the frame shakes (design units). */
@@ -983,6 +1040,8 @@ function poseFrame(v: View, pose: string, f: number, X: Ink): { fr: PeanutFrame;
       return { fr: panicFrame(v, f, X), shake: 0 };
     case 'slide':
       return { fr: slideFrame(v, f, X), shake: 0 };
+    case 'trunkwave':
+      return { fr: trunkwaveFrame(v, f, X), shake: 0 };
     default:
       return { fr: idleFrame(v, f), shake: 0 };
   }
@@ -1022,6 +1081,9 @@ function riderFor(pose: string, f: number): RiderFrame {
       break;
     case 'slide':
       Object.assign(r, { act: f ? 'wheee' : 'hold', lean: -10, eyes: 'happy', mst: 'laugh' });
+      break;
+    case 'trunkwave':
+      Object.assign(r, { eyes: 'happy', mst: f ? 'laugh' : 'smile', lean: f ? -4 : 0 });
       break;
     default:
       r.eyes = f === 3 ? 'blink' : 'open';
