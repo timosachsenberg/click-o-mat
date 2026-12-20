@@ -1,4 +1,4 @@
-import type { DevScene } from '../engine/types';
+import type { DevPartyMember, DevScene } from '../engine/types';
 
 /**
  * Jump targets for the developer scene picker (`?dev`; F4 or the DEV button,
@@ -212,7 +212,23 @@ export const BASE: Record<string, unknown> = {
   chapter3Done: false,
 };
 
-/** One picker row: `flags` on top of `BASE`. */
+/** The exact party of a dev scene (`DevScene.party`, spec §9.5): its members
+ *  in order (the portrait strip's order, keys 1–n), each with its room, an
+ *  entry or a pos, a facing and its whole inventory, and the active one (Kit
+ *  is `player`). The scene's `room` must be the active member's room. */
+export function party4(active: string, members: DevPartyMember[]): NonNullable<DevScene['party']> {
+  return { active, members };
+}
+
+/** The inventory a New Game starts with (`startItems` in index.ts). */
+const START_ITEMS = ['phone'];
+
+/** One picker row: `flags` on top of `BASE`, Kit alone at `entry` of `room`.
+ *  Every chapter-1–3 scene has this solo party, so a jump never keeps Peanut
+ *  or Number Seven in the party. Its inventory is exactly what a `?dev=` boot
+ *  gave before scenes had parties: the start items, then the scene's items
+ *  in order, each once (a jump replaces the inventory now, where it used to
+ *  add to it). */
 export function devScene(
   id: string,
   label: string,
@@ -224,7 +240,16 @@ export function devScene(
   for (const k of Object.keys(flags)) {
     if (!(k in BASE)) throw new Error(`dev scene "${id}": flag "${k}" is missing from BASE in src/english/dev.ts`);
   }
-  return { id, label, room, entry, flags: { ...BASE, ...flags }, items };
+  const inventory = [...new Set([...START_ITEMS, ...items])];
+  return {
+    id,
+    label,
+    room,
+    entry,
+    flags: { ...BASE, ...flags },
+    items,
+    party: party4('player', [{ id: 'player', room, entry, items: inventory }]),
+  };
 }
 
 /** The flags of each "room finished" state, for the scenes of later rooms. */
@@ -286,7 +311,7 @@ export const C2_CANAL = { ...C2_CAPSULE, ...C2_STEPS };
  *  shows all the intros and word gags. */
 export const C2_FRESH: Record<string, boolean> = Object.fromEntries(C2_ONCE_KEYS.map((k) => [`once:${k}`, false]));
 
-/** Item lists of the chapter-2 scenes (dev jumps only add items, never remove them). */
+/** Item lists of the chapter-2 scenes (Kit's whole inventory with the start items, devScene). */
 export const I1 = ['phone', 'peanuts'];
 export const I2 = [...I1, 'pointer'];
 export const I3 = [...I2, 'smallagain'];
@@ -329,13 +354,21 @@ export const C3_BELLOWS = { c3BellowsWhisper: true, c3BellowsPhoto: true, c3Bell
 export const C3_TWIGG = { c3TwiggSeen: true, c3ChalkTaken: true, c3TwiggStopped: true, c3TwiggPhoto: true, c3TwiggWords: true, c3DrumKnown: true, c3TwiggJoined: true };
 /** The band is complete and on the roof: Mr Bellows stuck in the window. */
 export const C3_ROOF = { ...C3_FLASK, ...C3_BELLOWS, ...C3_TWIGG, c3RoofArrived: true };
+/** The band out of the window on the roof: stage fright (the dev scene `c3-roof-out`). */
+export const C3_ROOF_OUT = { ...C3_ROOF, c3BellowsOut: true, c3StageFright: true };
+/** The song sung, the high note failed: the plant sings on (`c3-roof-highnote`). */
+export const C3_ROOF_SUNG = { ...C3_ROOF_OUT, c3DadWatered: true, c3Verse: 4, c3SongSung: true, c3HighNoteFailed: true };
+/** The end of chapter 3: the plant asleep, TO BE CONTINUED… (`c3-end`; chapter 4 starts from it). */
+export const CH3_DONE = { ...C3_ROOF_SUNG, c3PlantAsleep: true, c3Tagged: true, chapter3Done: true };
 /** Every chapter-3 once key switched back on (BASE has them seen). */
 export const C3_FRESH: Record<string, boolean> = Object.fromEntries(C3_ONCE_KEYS.map((k) => [`once:${k}`, false]));
 
-/** Item lists of the chapter-3 scenes (dev jumps only add items, never remove
- *  them; the rooms' `c3Items` repairs the rest from the flags on entry). */
+/** Item lists of the chapter-3 scenes (Kit's whole inventory with the start
+ *  items, devScene; the rooms' `c3Items` repairs the rest from the flags on
+ *  entry). */
 export const I3A = [...IEND, 'goldtrousers', 'bandphoto', 'turbohair']; // the attic done
 export const I3K = [...I3A, 'wateringcan']; // the kitchen arrival done
 export const I3D = [...IEND, 'bandphoto', 'turbohair', 'wateringcan', 'soap']; // Dad ready
 export const I3F = [...I3D, 'flask']; // the kitchen done
 export const I3R = [...IEND, 'bandphoto', 'wateringcan', 'soap']; // the band complete
+export const I3END = [...IEND, 'bandphoto']; // the song sung, the end of chapter 3

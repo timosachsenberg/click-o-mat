@@ -79,4 +79,7 @@ export const EN_STRINGS: Partial<UIStrings> = {
   saveFailed: t('Save failed.', 'Speichern hat nicht geklappt.'),
   loadFailed: t('Load failed.', 'Laden hat nicht geklappt.'),
   slotEmpty: t('That slot is empty.', 'Der Platz ist leer.'),
+  // The title screen shows no German help (and the help starts off), so
+  // the tagline itself tells where to find it.
+  tagline: 'Just Add Water! – an adventure in English · Deutsche Hilfe: DE-Knopf oder Taste G',
 };

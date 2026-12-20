@@ -80,7 +80,7 @@ import {
 } from '../art/roof';
 import { AWAY, call, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
 import { C3_EASY, c3Hooks, c3Items, peanutSay } from '../c3';
-import { C3_ROOF, IEND, I3R, devScene } from '../dev';
+import { C3_ROOF, C3_ROOF_OUT, C3_ROOF_SUNG, CH3_DONE, I3END, I3R, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 
@@ -1899,18 +1899,16 @@ const room: RoomDef = {
 // The trip to the roof (spec §6.17), run by `startRoof` in c3.ts.
 c3Hooks.startRoof = roofArrival;
 
-/** The roof's dev scenes (spec §9.4). */
-const ROOF_OUT = { ...C3_ROOF, c3BellowsOut: true, c3StageFright: true };
-const ROOF_SUNG = { ...ROOF_OUT, c3DadWatered: true, c3Verse: 4, c3SongSung: true, c3HighNoteFailed: true };
-
+/** The roof's dev scenes (spec §9.4), on the chapter-3 end constants of
+ *  dev.ts (which chapter 4's scenes start from). */
 export const ROOF: RoomModule = {
   room,
   dialogs: { vikingsong },
   devScenes: [
     devScene('c3-roof', 'Ch3 · roof, Mr Bellows stuck', 'roof', 'window', C3_ROOF, I3R),
-    devScene('c3-roof-out', 'Ch3 · everybody out, stage fright', 'roof', 'window', ROOF_OUT, [...IEND, 'bandphoto', 'wateringcan']),
-    devScene('c3-roof-song', 'Ch3 · the song, verse 3', 'roof', 'window', { ...ROOF_OUT, c3DadWatered: true, c3Verse: 2 }, [...IEND, 'bandphoto']),
-    devScene('c3-roof-highnote', 'Ch3 · after ACHOO, the plant sings on', 'roof', 'window', ROOF_SUNG, [...IEND, 'bandphoto']),
-    devScene('c3-end', 'Ch3 · to be continued (rain)', 'roof', 'window', { ...ROOF_SUNG, c3PlantAsleep: true, c3Tagged: true, chapter3Done: true }, [...IEND, 'bandphoto']),
+    devScene('c3-roof-out', 'Ch3 · everybody out, stage fright', 'roof', 'window', C3_ROOF_OUT, [...I3END, 'wateringcan']),
+    devScene('c3-roof-song', 'Ch3 · the song, verse 3', 'roof', 'window', { ...C3_ROOF_OUT, c3DadWatered: true, c3Verse: 2 }, I3END),
+    devScene('c3-roof-highnote', 'Ch3 · after ACHOO, the plant sings on', 'roof', 'window', C3_ROOF_SUNG, I3END),
+    devScene('c3-end', 'Ch3 · to be continued (rain)', 'roof', 'window', CH3_DONE, I3END),
   ],
 };

@@ -186,6 +186,264 @@ const start = async (url) => {
   await g.page.close();
 }
 
+// --- engine: a scene with a party (E1), the portrait click (E2), portraits
+// that fit their box (E3) — on the demo, whose party is Norb and Pia ------------
+
+/** The portrait strip as drawn: its frames' ids in order, the active one's
+ *  (highlighted) frame, and each picture's texture and displayed size. */
+const strip = (g) => g.ev(() => {
+  const ui = window.__engine.uiScene;
+  return {
+    visible: ui.partyBar.visible,
+    ids: ui.portraitFrames.map((p) => p.id),
+    lit: ui.portraitFrames.filter((p) => p.frame.lineWidth === 3).map((p) => p.id),
+    icons: ui.partyBar.list.filter((o) => o.type === 'Image').map((o) => ({ key: o.texture.key, w: o.displayWidth, h: o.displayHeight })),
+  };
+});
+/** Party, rooms, stored spots and inventories, and where the members in the
+ *  room stand. */
+const partyState = (g) => g.ev(() => {
+  const e = window.__engine, s = e.state;
+  const actors = {};
+  for (const id of s.party) {
+    const a = e.roomScene.actors.get(id);
+    actors[id] = a ? { x: a.x, y: a.y, facing: a.facing } : null;
+  }
+  return { scene: e.roomScene.roomDef.id, room: s.currentRoom, active: s.activeChar, party: [...s.party], chars: JSON.parse(JSON.stringify(s.chars)), actors };
+});
+const near = (p, x, y) => !!p && Math.abs(p.x - x) <= 2 && Math.abs(p.y - y) <= 2;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** Every portrait inside its 46 px box (E3 scales it to 38 px by both sides). */
+const fits = (st) => st.icons.length > 0 && st.icons.every((i) => i.w <= 46 && i.h <= 46 && Math.max(i.w, i.h) > 37);
+/** Centre of portrait i (12 + i·52, 10; 46 px). */
+const portrait = (i) => ({ x: 12 + i * 52 + 23, y: 10 + 23 });
+
+{
+  const g = await start(urlFor('demo', ''));
+  const jump = (sc) => g.ev((sc) => window.__engine.devJump(sc), sc);
+  const FLAGS = { introDone: true, 'once:mountain-intro': true };
+
+  // Both in the lab; the active member is the second; a pos wins over the
+  // entry (whose facing it keeps); the scene's own entry and items are ignored.
+  const sc1 = {
+    id: 'test-party-lab', label: 'test', room: 'lab', entry: 'fromHallway', items: ['battery'], flags: FLAGS,
+    party: { active: 'pia', members: [
+      { id: 'norb', room: 'lab', entry: 'fromHallway', pos: { x: 640, y: 420 }, items: ['canteen'] },
+      { id: 'pia', room: 'lab', pos: { x: 300, y: 400 }, facing: 'left', items: ['medal', 'canteen'] },
+    ] },
+  };
+  const ok1 = await jump(sc1);
+  await g.settle();
+  let p = await partyState(g);
+  let st = await strip(g);
+  check('E1 party jump: refused nothing, the active member\'s room entered', ok1 === true && p.scene === 'lab' && p.room === 'lab', JSON.stringify({ ok1, scene: p.scene }));
+  check('E1: the party exactly as named, in order, the second one active',
+    same(p.party, ['norb', 'pia']) && p.active === 'pia' && same(Object.keys(p.chars).sort(), ['norb', 'pia']), JSON.stringify(p.party));
+  check('E1: each member\'s stored room, spot, facing and whole inventory (pos wins over the entry)',
+    same(p.chars.norb, { room: 'lab', pos: { x: 640, y: 420 }, facing: 'down', inventory: ['canteen'] }) &&
+    same(p.chars.pia, { room: 'lab', pos: { x: 300, y: 400 }, facing: 'left', inventory: ['medal', 'canteen'] }), JSON.stringify(p.chars));
+  check('E1: the active member at its spot, the other parked at hers (±2 px, facings)',
+    near(p.actors.pia, 300, 400) && p.actors.pia.facing === 'left' && near(p.actors.norb, 640, 420) && p.actors.norb.facing === 'down', JSON.stringify(p.actors));
+  check('E1: the scene\'s own entry and items are ignored with a party',
+    !(await g.ev(() => window.__engine.state.party.some((id) => window.__engine.state.hasItem('battery', id)))));
+  check('E1: the strip redrawn — two portraits in party order, the active one lit',
+    st.visible && same(st.ids, ['norb', 'pia']) && same(st.lit, ['pia']) && same(st.icons.map((i) => i.key), ['guy-front-idle-0', 'pal-front-idle-0']), JSON.stringify(st));
+  check('E3: every portrait fits its box (the demo\'s tall figures as before)', fits(st), JSON.stringify(st.icons));
+  await g.page.screenshot({ path: `${SHOT}/dev-05-party.png` });
+
+  // Two rooms: a member's entry gives its point and facing; neither pos nor
+  // facing: 'down'. The other member is stored, not in the room.
+  const sc2 = {
+    id: 'test-party-two', label: 'test', room: 'lab', flags: FLAGS,
+    party: { active: 'pia', members: [
+      { id: 'norb', room: 'mountain', entry: 'fromDoor', items: ['canteen', 'battery'] },
+      { id: 'pia', room: 'lab', pos: { x: 360, y: 410 } },
+    ] },
+  };
+  const ok2 = await jump(sc2);
+  await g.settle();
+  p = await partyState(g);
+  check('E1 two rooms: in the lab, Norb stored on the mountain at its entry (point and facing)',
+    ok2 === true && p.scene === 'lab' && p.active === 'pia' && same(p.party, ['norb', 'pia']) && p.actors.norb === null &&
+    same(p.chars.norb, { room: 'mountain', pos: { x: 170, y: 812 }, facing: 'right', inventory: ['canteen', 'battery'] }) &&
+    same(p.chars.pia, { room: 'lab', pos: { x: 360, y: 410 }, facing: 'down', inventory: [] }) && near(p.actors.pia, 360, 410), JSON.stringify(p));
+  await g.page.keyboard.press('1');
+  await g.settle();
+  await g.page.waitForTimeout(300);
+  p = await partyState(g);
+  check('E1: a switch to him loads the mountain with him at his spot; she stays stored at hers',
+    p.scene === 'mountain' && p.active === 'norb' && near(p.actors.norb, 170, 812) && p.actors.norb.facing === 'right' &&
+    p.chars.pia.room === 'lab' && near(p.chars.pia.pos, 360, 410), JSON.stringify(p));
+  await g.page.keyboard.press('2');
+  await g.settle();
+  await g.page.waitForTimeout(300);
+
+  // A jump without a party: as before — flags, items to the active member,
+  // the scene's room; the party and the others stay as they are.
+  const plain = await g.ev(() => window.__engine.devJump(window.__engine.devScenes.find((s) => s.id === 'gallery')));
+  await g.settle();
+  p = await partyState(g);
+  check('a jump without a party keeps the party: Pia into the gallery, Norb still on the mountain',
+    plain === true && p.scene === 'gallery' && p.active === 'pia' && same(p.party, ['norb', 'pia']) &&
+    p.chars.pia.room === 'gallery' && p.chars.norb.room === 'mountain' && near(p.chars.norb.pos, 170, 812), JSON.stringify(p));
+
+  // A party the game cannot have: an error in the console, the jump refused,
+  // nothing changed.
+  const nErr = errors.length;
+  const badScenes = [
+    { id: 'test-bad-room', label: 'bad', room: 'lab', party: { members: [{ id: 'norb', room: 'nowhere' }] } },
+    { id: 'test-bad-entry', label: 'bad', room: 'lab', party: { members: [{ id: 'norb', room: 'lab', entry: 'nope' }] } },
+    { id: 'test-bad-active', label: 'bad', room: 'lab', party: { active: 'tent', members: [{ id: 'norb', room: 'lab' }] } },
+    { id: 'test-bad-scene-room', label: 'bad', room: 'gallery', party: { members: [{ id: 'norb', room: 'lab' }] } },
+    { id: 'test-bad-actor', label: 'bad', room: 'lab', party: { members: [{ id: 'nobody', room: 'lab' }] } },
+  ];
+  const refusedAll = [];
+  for (const sc of badScenes) refusedAll.push(await jump(sc));
+  await g.page.waitForTimeout(300);
+  const badErrors = errors.slice(nErr);
+  p = await partyState(g);
+  check('E1: a party with an unknown room, entry, active member, actor, or another room than the scene\'s is refused, loudly',
+    refusedAll.every((r) => r === false) && badErrors.length === badScenes.length &&
+    badScenes.every((sc) => badErrors.some((m) => m.includes(`"${sc.id}"`))) &&
+    p.scene === 'gallery' && same(p.party, ['norb', 'pia']) && p.active === 'pia', JSON.stringify({ refusedAll, badErrors }));
+  errors.splice(nErr); // expected
+
+  // E2: the active character's own portrait runs the game's hook, like an
+  // item look (input locked); another member's portrait still switches.
+  await g.ev(() => {
+    window.__pc = [];
+    window.__engine.portraitClick = async (ctx, id) => {
+      window.__pc.push({ id, busy: window.__engine.busy });
+      await ctx.wait(100);
+    };
+  });
+  const acts0 = await g.ev(() => window.__engine.playerActs);
+  await g.click(portrait(1).x, portrait(1).y); // Pia, active
+  await g.settle();
+  let pc = await g.ev(() => window.__pc);
+  check('E2: a click on the active portrait runs the hook once, with her id, input locked',
+    same(pc, [{ id: 'pia', busy: true }]) && (await g.ev(() => window.__engine.playerActs)) === acts0 + 1 &&
+    (await g.ev(() => window.__engine.state.activeChar)) === 'pia', JSON.stringify(pc));
+  await g.ev(() => { void window.__engine.runScript('x'.repeat(60), ''); });
+  await g.page.waitForTimeout(400);
+  await g.click(portrait(1).x, portrait(1).y); // while a scene runs: skips the line
+  await g.settle();
+  check('E2: not while a scene runs', (await g.ev(() => window.__pc.length)) === 1);
+  await g.page.waitForTimeout(400);
+  await g.click(portrait(0).x, portrait(0).y); // Norb: a switch, no hook
+  await g.settle();
+  await g.page.waitForTimeout(300);
+  p = await partyState(g);
+  check('E2: a click on the other portrait still switches (no hook)', p.active === 'norb' && p.scene === 'mountain' && (await g.ev(() => window.__pc.length)) === 1, JSON.stringify(p.active));
+  await g.ev(() => { window.__engine.portraitClick = null; });
+  await g.page.waitForTimeout(400);
+  await g.click(portrait(0).x, portrait(0).y); // Norb, active, no hook
+  await g.page.waitForTimeout(300);
+  check('E2: without a hook a click on the active portrait does nothing',
+    (await g.ev(() => window.__engine.busy)) === false && (await partyState(g)).active === 'norb');
+  check('E3: the strip after the switches still fits', fits(await strip(g)));
+
+  // E4: a getter in a game's strings stays a getter (read on every use);
+  // plain values come out as before. On an engine of its own, so the
+  // running game is untouched.
+  const e4 = await g.ev(async () => {
+    const { Engine } = await import('/src/engine/Engine.ts');
+    const { DEFAULT_STRINGS } = await import('/src/engine/strings.ts');
+    let who = 'Kit';
+    const content = {
+      id: 'e4-test', rooms: {}, items: {}, actors: {}, dialogs: {}, playerId: 'p', startRoom: 'r', startEntry: 's',
+      strings: {
+        get cantReach() { return `${who} can't go there.`; },
+        noEffect: 'plain',
+        defaultResponses: { ...DEFAULT_STRINGS.defaultResponses, get lookat() { return `${who} looks.`; } },
+      },
+    };
+    const eng = new Engine();
+    eng.registerContent(content);
+    const r = { a: eng.strings.cantReach, look: eng.strings.defaultResponses.lookat };
+    who = 'Peanut';
+    r.b = eng.strings.cantReach;
+    r.look2 = eng.strings.defaultResponses.lookat;
+    r.getter = typeof Object.getOwnPropertyDescriptor(eng.strings, 'cantReach').get === 'function';
+    r.plain = eng.strings.noEffect;
+    r.plainData = Object.getOwnPropertyDescriptor(eng.strings, 'noEffect').writable === true;
+    r.defaults = Object.keys(DEFAULT_STRINGS).filter((k) => !(k in content.strings)).every((k) => eng.strings[k] === DEFAULT_STRINGS[k]);
+    return r;
+  });
+  check('E4: a getter in a game\'s strings is read on every use (top level and nested)',
+    e4.a === "Kit can't go there." && e4.b === "Peanut can't go there." && e4.getter && e4.look === 'Kit looks.' && e4.look2 === 'Peanut looks.', JSON.stringify(e4));
+  check('E4: plain values and the defaults as before', e4.plain === 'plain' && e4.plainData && e4.defaults, JSON.stringify(e4));
+  await g.page.close();
+}
+
+// --- E4 on the games: their strings come out exactly as a spread gave them ----------
+for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], ['english', '/src/english/strings.ts', 'EN_STRINGS']]) {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(urlFor(game));
+  await page.waitForFunction(() => Object.keys(window.__engine?.rooms ?? {}).length > 0); // the game registered
+  const r = await page.evaluate(async ({ file, name }) => {
+    const { DEFAULT_STRINGS } = await import('/src/engine/strings.ts');
+    const own = (await import(file))[name];
+    const old = { ...DEFAULT_STRINGS, ...own };
+    const s = window.__engine.strings;
+    const show = (v) => (typeof v === 'function' ? v.toString() : JSON.stringify(v));
+    return { diff: [...new Set([...Object.keys(old), ...Object.keys(s)])].filter((k) => show(s[k]) !== show(old[k])), tagline: s.tagline };
+  }, { file, name });
+  check(`E4: the ${game} game's strings are the same as before (no field differs)`, r.diff.length === 0, JSON.stringify(r.diff));
+  if (game === 'english') {
+    check('English: its title tagline as before', r.tagline === 'Just Add Water! – an adventure in English · Deutsche Hilfe: DE-Knopf oder Taste G', r.tagline);
+  }
+  await page.close();
+}
+
+// --- the English game: every scene has a solo party (E1, boot and jump) -------------
+{
+  // ?dev=<id> boot: Kit alone, at the scene's entry, with its inventory.
+  const g = await start(urlFor('english', 'bedroom-peanut'));
+  let p = await partyState(g);
+  const sc = await g.ev(() => {
+    const s = window.__engine.devScenes.find((x) => x.id === 'bedroom-peanut');
+    return { party: s.party, entry: window.__engine.rooms[s.room].entries[s.entry] };
+  });
+  check('English: every scene has a solo party of Kit in its room at its entry',
+    await g.ev(() => window.__engine.devScenes.every((s) => s.party && s.party.active === 'player' && s.party.members.length === 1 &&
+      s.party.members[0].id === 'player' && s.party.members[0].room === s.room && s.party.members[0].entry === s.entry &&
+      s.party.members[0].items[0] === 'phone')));
+  check('English ?dev= boot: a party of exactly Kit, at the scene\'s entry, with the start items and the scene\'s',
+    same(p.party, ['player']) && p.active === 'player' && same(Object.keys(p.chars), ['player']) && p.scene === 'bedroom' &&
+    same(p.chars.player.inventory, ['phone', 'peanut']) && same(sc.party.members[0].items, ['phone', 'peanut']) &&
+    near(p.actors.player, sc.entry.x, sc.entry.y), JSON.stringify({ p, sc }));
+  check('English: no strip for Kit alone', !(await strip(g)).visible);
+
+  // A party of three (a wide elephant and a wide mouse among them) …
+  const trio = await g.ev(() => window.__engine.devJump({
+    id: 'test-trio', label: 'test', room: 'bedroom', flags: {},
+    party: { active: 'player', members: [
+      { id: 'player', room: 'bedroom', pos: { x: 400, y: 440 }, items: ['phone'] },
+      { id: 'peanut', room: 'bedroom', pos: { x: 330, y: 436 } },
+      { id: 'mouse', room: 'bedroom', pos: { x: 500, y: 436 } },
+    ] },
+  }));
+  await g.settle();
+  const st = await strip(g);
+  p = await partyState(g);
+  check('English: a jump into a party of three (Kit, Peanut, the mouse)', trio === true && same(p.party, ['player', 'peanut', 'mouse']) && same(st.ids, ['player', 'peanut', 'mouse']), JSON.stringify(p.party));
+  check('E3: the wide portraits (Peanut, the mouse) fit their box by both sides', fits(st) && st.icons.length === 3, JSON.stringify(st.icons));
+  await g.page.screenshot({ path: `${SHOT}/dev-06-english-trio.png` });
+
+  // … and a jump into an older scene (a solo party) leaves Kit alone again.
+  const back = await g.ev(() => window.__engine.devJump(window.__engine.devScenes.find((s) => s.id === 'c2-bedroom-stuck')));
+  await g.settle();
+  p = await partyState(g);
+  const want = await g.ev(() => window.__engine.devScenes.find((s) => s.id === 'c2-bedroom-stuck').party.members[0].items);
+  check('English: a jump into an older scene gives a party of exactly Kit, with that scene\'s inventory (nothing kept)',
+    back === true && same(p.party, ['player']) && same(Object.keys(p.chars), ['player']) && p.active === 'player' &&
+    same(p.chars.player.inventory, want) && !(await strip(g)).visible, JSON.stringify(p));
+  await g.page.close();
+}
+
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');
 if (errors.length) process.exitCode = 1;
 await browser.close();

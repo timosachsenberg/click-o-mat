@@ -244,7 +244,14 @@ export class UIScene extends Phaser.Scene {
       frame.on('pointerdown', () => {
         if (engine.menuOpen) return;
         if (engine.busy || engine.dialogMode) return this.skipLine();
-        if (!engine.clickMayAct || id === engine.state.activeChar) return;
+        if (!engine.clickMayAct) return;
+        // The active character's own portrait: the game's hook
+        // (GameContent.onPortraitClick), run like an item look.
+        if (id === engine.state.activeChar) {
+          const hook = engine.portraitClick;
+          if (hook) void engine.runScript((ctx) => hook(ctx, id), '');
+          return;
+        }
         engine.playerActs++;
         void engine.switchTo(id);
       });
@@ -253,7 +260,9 @@ export class UIScene extends Phaser.Scene {
       const texKey = `${engine.actors[id]?.textureSet}-front-idle-0`;
       if (this.textures.exists(texKey)) {
         const icon = this.add.image(x + size / 2, y0 + size - 3, texKey).setOrigin(0.5, 1);
-        icon.setScale((size - 8) / icon.height); // fit the figure in the box
+        // Fit the figure in the box by both sides: a tall one by its height,
+        // a wide one (a mouse) by its width.
+        icon.setScale(Math.min((size - 8) / icon.height, (size - 8) / icon.width));
         this.partyBar.add(icon);
       } else {
         this.partyBar.add(

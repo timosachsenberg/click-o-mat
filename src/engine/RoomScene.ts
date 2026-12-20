@@ -113,9 +113,10 @@ export class RoomScene extends Phaser.Scene {
     // Developer mode, ?dev=<scene id>: start right in that scene.
     const devScene = engine.devMode ? engine.devScenes.find((s) => s.id === engine.devStart) : undefined;
     engine.devStart = null;
-    if (devScene && engine.rooms[devScene.room]) {
+    if (devScene && engine.devSceneOk(devScene)) {
       const { room, entry } = engine.applyDevScene(devScene);
       await this.enterRoom(room, entry);
+      engine.events.emit('party'); // the scene's party (and pictures) in the strip
     } else if (restore) await this.enterRoom(engine.state.currentRoom, undefined, restore);
     else await this.enterRoom(engine.startRoom, engine.startEntry);
   }

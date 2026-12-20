@@ -50,12 +50,10 @@ export const CONTENT: GameContent = {
   dialogs: { ...MODULES.dialogs, ...C2_DIALOGS },
   assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...C3_ICONS, ...UI_IMAGES] },
   theme: UI_THEME,
-  strings: {
-    ...EN_STRINGS,
-    // The title screen shows no German help (and the help starts off), so
-    // the tagline itself tells where to find it.
-    tagline: 'Just Add Water! – an adventure in English · Deutsche Hilfe: DE-Knopf oder Taste G',
-  },
+  // As it is, not spread into a new object: a spread would freeze its
+  // getters (strings that depend on the active character; the engine keeps
+  // them alive).
+  strings: EN_STRINGS,
   gloss: { lookup: german, button: 'DE' },
   music: EN_MUSIC,
   playerId: 'player',

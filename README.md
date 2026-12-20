@@ -1063,6 +1063,31 @@ export const DEV_SCENES: DevScene[] = [
   whatever was jumped to before, let every scene start from one shared set of
   switched-off flags (the adventure's `BASE`) and turn on what it shows.
 - A game that defines no `devScenes` gets one row per room.
+- **Dev scenes with a party.** A scene may name its whole party:
+  `party: { active?, members }` (`DevPartyMember`). Each member names its
+  `room`, an `entry` of that room (its point and facing) or a `pos` (feet;
+  wins over `entry`), a `facing` (default: the entry's, else `'down'`) and its
+  whole inventory `items`. The jump makes the party exactly that — the
+  members in order (the portrait strip's order and the keys 1–n), nobody
+  else, each in its room at its spot with its things — and enters the active
+  member's room (default: the first member) at its spot; members in that room
+  stand parked at theirs. The scene's `room` must be the active member's room;
+  its `entry` and `items` are ignored. A party with an unknown room, entry,
+  actor or active member is refused with an error in the console, also for
+  `?dev=<id>` (which then starts the game as usual). Without `party` a jump
+  sets flags and gives `items` to the active character, as before.
+
+  ```ts
+  { id: 'two-rooms', label: 'Pia in the lab, Norb on the mountain', room: 'lab',
+    party: { active: 'pia', members: [
+      { id: 'norb', room: 'mountain', entry: 'fromDoor', items: ['canteen'] },
+      { id: 'pia', room: 'lab', pos: { x: 360, y: 410 }, facing: 'left' },
+    ] } }
+  ```
+
+  The English game gives every scene a party: its chapter-1–3 scenes Kit
+  alone (`devScene()` in `src/english/dev.ts`, with `party4(active, members)`),
+  so a jump into an older scene never keeps another member.
 - A jump is a room transition like any other: the leaving room's `onExit` and
   the new room's `onEnter` run (intros included — Esc skips them), and the
   AUTO slot is refreshed. Like loading a save, it is refused while a scene or
@@ -1093,6 +1118,10 @@ export const DEV_SCENES: DevScene[] = [
   is a `UIStrings` field (`engine/strings.ts`, English defaults).
   `GameContent.strings` overrides any subset; `src/goa/strings.ts` is the
   complete German set (Gib · Nimm · Benutze · Öffne · Schau an · …).
+  **Strings with getters:** a game's `strings` may define getters (e.g.
+  default responses that depend on the active character); the engine keeps
+  them as getters, read on every use, not evaluated once. (Hand the object
+  over as it is: spreading it into another object would read them once.)
 
 ### A room (`src/game/rooms/*.ts`)
 
@@ -1469,6 +1498,17 @@ Once there are 2+ characters:
 - Switching to someone in **another room** fades there; characters you leave
   behind stay **parked** where you left them.
 - Save/load round-trips the whole party (old single-character saves migrate).
+- **Portrait clicks.** `GameContent.onPortraitClick(ctx, id)` runs when the
+  player clicks the portrait of the character they already control — a good
+  place for "what now?". It runs like an item look (input locked until it is
+  done); without it such a click does nothing. Portraits are scaled to fit
+  their 46 px box by both sides, so a wide figure (a mouse) fits too.
+- The portrait strip redraws on the `party` event (`addToParty`, a switch, a
+  load, a developer jump). A game whose actors change their texture set
+  while in the party (a getter on `textureSet`) emits
+  `engine.events.emit('party')` itself, so the strip shows the new picture.
+- A developer scene can set up a whole party — see
+  [Developer mode](#developer-mode-jump-to-any-scene).
 
 In the demo: climb the mountain, talk to **Pia** at the summit to recruit her,
 then switch with the portraits / number keys, and hand her the meadow

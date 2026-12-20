@@ -174,23 +174,49 @@ export interface LayerDef {
   tile?: { scrollX?: number; scrollY?: number; scale?: number };
 }
 
+/** One party member of a developer scene (`DevScene.party`). */
+export interface DevPartyMember {
+  /** Actor id of the party member. */
+  id: string;
+  /** The room the member is in. */
+  room: string;
+  /** A named entry of `room`: the member stands at its point, facing its
+   *  way… (neither `entry` nor `pos`: the room's first entry) */
+  entry?: string;
+  /** …or at these feet (room coordinates; wins over `entry`). */
+  pos?: Vec2;
+  /** Default: the entry's facing, else 'down'. */
+  facing?: Facing;
+  /** The member's whole inventory (default: empty). */
+  items?: string[];
+}
+
 /** A jump target of the developer scene picker (`GameContent.devScenes`;
  *  the picker is there with `?dev` in the URL). A jump moves the player
  *  into the room and sets what the scene needs — everything else in the
- *  running game stays as it is. */
+ *  running game stays as it is (unless the scene names its `party`). */
 export interface DevScene {
   /** Stable id: `?dev=<id>` starts the game right in this scene. */
   id: string;
   /** Row label in the picker. */
   label: string;
+  /** The room entered (with `party`: the active member's room). */
   room: string;
-  /** Named entry (default: the room's first). */
+  /** Named entry (default: the room's first). Ignored with `party`. */
   entry?: string;
   /** Flags set before entering: the story state the scene shows (`false`
    *  takes one back). */
   flags?: Record<string, unknown>;
-  /** Items the active character gets, unless already carried. */
+  /** Items the active character gets, unless already carried. Ignored with
+   *  `party`. */
   items?: string[];
+  /** The exact party: its members in order (the portrait strip's order and
+   *  the keys 1–n) and the active one (default: the first). The jump makes
+   *  the party exactly this — every member's room, spot, facing and whole
+   *  inventory — and enters the active member's room at its spot; the
+   *  others stand parked at theirs. With it, `entry` and `items` are
+   *  ignored, and `room` must be the active member's. */
+  party?: { active?: string; members: DevPartyMember[] };
 }
 
 export interface RoomDef {
