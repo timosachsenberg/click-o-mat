@@ -2616,6 +2616,7 @@ export async function c4Enter(ctx: ScriptContext, room: string): Promise<void> {
 /** The music of a chapter-4 room (spec §9.4). */
 export function c4Music(s: GameState, room: string): string | null {
   if (room === 'kitchen' && on(s, 'c4Grown')) return 'c4-finale';
+  if (room === 'attic') return 'c4-rain-roof';
   if (KIT_ROOMS.includes(room)) return 'c4-rain';
   if (room === 'underbed') return 'c4-under';
   if (room === 'mousetown') return 'c4-mousemarch';

@@ -29,6 +29,7 @@ import {
   withC4,
   withC4Actors,
   withC4Casts,
+  wandaSpot4,
   type C4Arrival,
   type C4Table,
 } from '../c4';
@@ -262,6 +263,7 @@ const layer = (l: LayerDef): LayerDef => {
 function home(ctx: ScriptContext, id: string, alpha?: number): void {
   const o = ctx.layerObj(id);
   ctx.scene.tweens.killTweensOf(o);
+  o.setOrigin(0);
   o.setPosition(HOME[id].x, HOME[id].y);
   o.setScale(1);
   o.setAngle(0);
@@ -288,8 +290,10 @@ function marbleWhere(s: GameState): 'feet' | 'spot' | 'net' | null {
 
 const LAYERS: LayerDef[] = [
   svg('bg', Layer.BEHIND, { x: 0, y: 0, w: W, h: H }, A.mouseTownBg()),
-  svg('feet', Layer.BEHIND, A.FEET_BOX, A.feet(), { visible: (s) => charRoom(s, KIT) === 'attic' }),
-  svg('score', Layer.BEHIND, A.SCORE_BOX, (s) => A.scoreboard(on(s, 'c4Goal'))),
+  // Kit's shoes (and Wanda's trainers when she is up there with Kit) through a crack.
+  svg('feet', Layer.BEHIND, A.FEET_BOX, (s) => A.feet(wandaSpot4(s, 'attic') !== null), { visible: (s) => charRoom(s, KIT) === 'attic' }),
+  // S23 holds the board at 7 : 7 until its flip (row 5); the rest of the side view catches up under the close-up.
+  svg('score', Layer.BEHIND, A.SCORE_BOX, (s) => A.scoreboard(on(s, 'c4Goal') && !stage.boardHeld)),
   anim('fans', Layer.BEHIND, A.FANS_BOX, 'mt-fans'),
   svg('stevewink', Layer.BEHIND, A.WINK_BOX, A.steveWink(), { alpha: 0 }),
   svg('lineup', 349, A.LINEUP_BOX, A.lineup(), { visible: (s) => on(s, 'c4Whistle') && !on(s, 'c4Goal') }),
@@ -303,6 +307,8 @@ const LAYERS: LayerDef[] = [
   svg('gate', 394.5, A.GATE_BOX, A.gateArt(false), { visible: (s) => !on(s, 'c4GateOpen') }),
   svg('gateopen', 394.5, A.GATE_BOX, A.gateArt(true), { visible: (s) => on(s, 'c4GateOpen') }),
   svg('pile', 399, A.PILE_BOX, A.pile(), { alpha: 0 }),
+  svg('carriers', 376, A.CARRY_BOX, A.carriers(), { alpha: 0 }),
+  svg('crumb', 402, A.CRUMB_BOX, A.crumb(), { alpha: 0 }),
   svg('runners', 401, A.RUNNERS_BOX, A.runners(), { alpha: 0 }),
   cam('pcback', FULL_SCREEN, A.pcBack()),
   cam('pccoach', FULL_SCREEN, A.pcCoach()),
@@ -349,6 +355,8 @@ const stage = {
   s19: null as 'yes' | 'no' | null,
   kickRight: false,
   prizeWon: false,
+  /** S23: the scoreboard stays at 7 : 7 until it flips (the `score` layer reads it). */
+  boardHeld: false,
 };
 
 function resetStage(ctx: ScriptContext): void {
@@ -358,8 +366,9 @@ function resetStage(ctx: ScriptContext): void {
   stage.s19 = null;
   stage.kickRight = false;
   stage.prizeWon = false;
+  stage.boardHeld = false;
   for (const id of PC_LAYERS) home(ctx, id, 0);
-  for (const id of ['match', 'pile', 'runners', 'stevewink']) home(ctx, id, 0);
+  for (const id of ['match', 'pile', 'runners', 'stevewink', 'carriers', 'crumb']) home(ctx, id, 0);
   for (const id of ['scrum', 'ball', 'gate', 'lineup', 'marble4', 'liftcar', 'score']) home(ctx, id, 1);
 }
 
@@ -665,13 +674,29 @@ async function closeCam(ctx: ScriptContext, ms = 500): Promise<void> {
   await ctx.followPlayer(300);
 }
 
-/** Big Brian hops to the screen's left to show it, and back (1 s). */
+/**
+ * Big Brian hops to the screen's left to show it, and back (about 1 s), with
+ * his `jumpleft` frames: a crouch, the leap (in the air, arms up), the
+ * landing crouch over there, then a hop home on his feet.
+ */
 async function keeperHop(ctx: ScriptContext): Promise<void> {
-  const k = ctx.layerObj('pckeeper');
-  await ctx.tween(k, { x: HOME.pckeeper.x - 120, y: HOME.pckeeper.y - 26 }, 260);
-  await ctx.tween(k, { y: HOME.pckeeper.y }, 220);
+  const show = (id: string, dx = 0, dy = 0) => {
+    for (const o of ['pckeeper', 'pccrouch', 'pcdive1']) ctx.layerObj(o).setAlpha(0);
+    return ctx.layerObj(id).setPosition(HOME[id].x + dx, HOME[id].y + dy).setAlpha(1);
+  };
+  show('pccrouch');
+  await ctx.wait(120);
+  // The leap: the in-air frame is drawn 110 px to the left; it flies there from above his spot.
+  const d = show('pcdive1', 96, 6);
+  await ctx.tween(d, { x: HOME.pcdive1.x - 10, y: HOME.pcdive1.y - 8 }, 260);
+  show('pccrouch', -120);
+  await ctx.wait(150);
+  const k = show('pckeeper', -120);
   await ctx.tween(k, { x: HOME.pckeeper.x, y: HOME.pckeeper.y - 20 }, 280);
   await ctx.tween(k, { y: HOME.pckeeper.y }, 240);
+  home(ctx, 'pccrouch', 0);
+  home(ctx, 'pcdive1', 0);
+  home(ctx, 'pckeeper', 1);
 }
 
 /** Seven kicks in the close-up: the kick pose for a moment. */
@@ -713,8 +738,15 @@ async function kickLeft(ctx: ScriptContext): Promise<void> {
 /** D6, MIDDLE: the marble rolls very, very slowly; Brian has a sandwich and stops it with one foot. */
 async function kickMiddle(ctx: ScriptContext): Promise<void> {
   await camKick(ctx);
-  ctx.layerObj('pcsandwich').setAlpha(1);
-  await marbleTo(ctx, { x: A.PC_KEEPER.x + 18, y: A.PC_KEEPER.y - 6 }, 1500, 0.9);
+  const sw = ctx.layerObj('pcsandwich').setAlpha(1);
+  // He takes a bite (the sandwich to his mouth and back) while the marble rolls to his foot.
+  const bite = async () => {
+    await ctx.wait(300);
+    await ctx.tween(sw, { x: HOME.pcsandwich.x - 10, y: HOME.pcsandwich.y - 4 }, 260);
+    ctx.sfx('step');
+    await ctx.tween(sw, { x: HOME.pcsandwich.x, y: HOME.pcsandwich.y }, 300);
+  };
+  await Promise.all([bite(), marbleTo(ctx, { x: A.PC_KEEPER.x + 18, y: A.PC_KEEPER.y - 6 }, 1500, 0.9)]);
   ctx.sfx('step');
   await keeperSays(ctx, L.TOO_SLOW);
   camReady(ctx);
@@ -775,10 +807,11 @@ async function s22(ctx: ScriptContext): Promise<void> {
   ctx.layerObj('marble4').setAlpha(0);
   m.setAlpha(1);
   ctx.sfx('win');
+  // Seven's legs run along the front of the cloud (his depth above the match layer's 352), so he is seen chasing.
   const legs: Array<[number, Vec2]> = [
-    [-150, P(780, 350)],
-    [130, P(1060, 334)],
-    [-20, P(940, 360)],
+    [-150, P(780, 362)],
+    [130, P(1060, 358)],
+    [-20, P(940, 366)],
   ];
   for (const [dx, to] of legs) {
     await Promise.all([ctx.tween(m, { x: HOME.match.x + dx }, 2000), ctx.walkTo(SEVEN, to.x, to.y)]);
@@ -797,9 +830,54 @@ async function s22(ctx: ScriptContext): Promise<void> {
   await penalty(ctx, false);
 }
 
+/** The scoreboard flips (a calendar page) to 8 : 7. */
+async function flipBoard(ctx: ScriptContext): Promise<void> {
+  const sc = ctx.layerObj('score');
+  await ctx.tween(sc, { scaleY: 0 }, 180);
+  stage.boardHeld = false;
+  await ctx.repaint();
+  await ctx.tween(sc, { scaleY: 1 }, 220);
+}
+
+/**
+ * How high the players lift Seven (his feet on their raised paws; his
+ * `cheer` frames are drawn off the ground already), and how far they carry
+ * him (and back). Lifted from the penalty spot (y 372) he stays at depth 350,
+ * in front of the dancers (349).
+ */
+const CARRY_LIFT = 22;
+const CARRY_RUN = -84;
+
+/** The players carry Seven (`cheer`) along the pitch and back, 2 s. */
+async function carrySeven(ctx: ScriptContext): Promise<void> {
+  if (!hasActor(ctx, SEVEN)) return;
+  const seven = ctx.actor(SEVEN);
+  const sp = seven.sprite;
+  const x0 = sp.x;
+  const y0 = sp.y;
+  const facing = seven.facing;
+  const c = ctx.layerObj('carriers');
+  const cx = x0 - A.CARRY_FEET.x;
+  const cy = y0 - A.CARRY_FEET.y;
+  c.setPosition(cx, cy + 10).setAlpha(0);
+  void ctx.animate(SEVEN, 'cheer');
+  await Promise.all([ctx.tween(c, { alpha: 1, y: cy }, 300), ctx.tween(sp, { y: y0 - CARRY_LIFT }, 300)]);
+  for (const dx of [CARRY_RUN, 0]) {
+    await Promise.all([ctx.tween(c, { x: cx + dx }, 650), ctx.tween(sp, { x: x0 + dx }, 650)]);
+  }
+  await Promise.all([ctx.tween(sp, { y: y0 }, 250), ctx.tween(c, { alpha: 0, y: cy + 10 }, 250)]);
+  home(ctx, 'carriers', 0);
+  ctx.place(SEVEN, x0, y0, facing);
+  await ctx.animate(SEVEN, null);
+}
+
 /** S23 (§6.21): GOAL! */
 async function s23(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c4Goal', true);
+  // Under the close-up the side view catches up: the players dance, the
+  // marble lies in the net. Only the scoreboard waits for its flip (row 5).
+  stage.boardHeld = true;
+  await ctx.repaint();
   await sevenSay4(ctx, L.KICK_RIGHT);
   await camKick(ctx);
   void camDive(ctx);
@@ -807,25 +885,39 @@ async function s23(ctx: ScriptContext): Promise<void> {
   ctx.sfx('win');
   await ctx.wait(700);
   await closeCam(ctx, 800);
+  // Big Brian turns round to the marble in his net.
+  if (hasActor(ctx, 'keeper')) ctx.face('keeper', 'right');
   await fans(ctx, L.GOAAAL);
   // The cuckoo clock upstairs, through the floorboards.
   await voice(ctx, 'cuckoo', CUCKOO_AT, L.CUCKOO_GOAL, true);
-  // The scoreboard flips (a calendar page) to 8 : 7; the players dance; the fans carry Seven.
-  const sc = ctx.layerObj('score');
-  await ctx.tween(sc, { scaleY: 0 }, 180);
-  await ctx.repaint();
-  await ctx.tween(sc, { scaleY: 1 }, 220);
-  const sp = ctx.actor(SEVEN).sprite;
-  const y = sp.y;
-  void ctx.animate(SEVEN, 'cheer');
-  await ctx.tween(sp, { y: y - 26 }, 500);
-  await ctx.wait(700);
-  await ctx.tween(sp, { y }, 500);
-  await ctx.animate(SEVEN, null);
+  // The scoreboard flips to 8 : 7 as the players carry Seven.
+  await Promise.all([flipBoard(ctx), carrySeven(ctx)]);
   await sevenSay4(ctx, L.RIGHT_IS_RIGHT);
   coachTurns(ctx);
   await coachSays(ctx, L.WHAT_DO_YOU_WANT);
   await prize(ctx);
+}
+
+/** D7, cheese: the coach hands over the BIGGEST crumb, Seven eats it in three bites (1 s). */
+async function eatCrumb(ctx: ScriptContext): Promise<void> {
+  if (!hasActor(ctx, SEVEN) || !hasActor(ctx, 'coach')) return;
+  const seven = ctx.actor(SEVEN);
+  const coach = ctx.actor('coach');
+  const dir = coach.x < seven.x ? -1 : 1;
+  ctx.face(SEVEN, dir < 0 ? 'left' : 'right');
+  const c = ctx.layerObj('crumb').setOrigin(0.5);
+  // From the coach's paw to Seven's.
+  c.setPosition(coach.x - dir * 14, coach.y - 44).setAlpha(1);
+  ctx.sfx('pickup');
+  await ctx.tween(c, { x: seven.x + dir * 12, y: seven.y - 30 }, 320);
+  void ctx.animate(SEVEN, 'talk', 1000);
+  for (const k of [0.68, 0.36, 0]) {
+    ctx.sfx('step');
+    await ctx.tween(c, { scale: k }, 120);
+    await ctx.wait(213);
+  }
+  home(ctx, 'crumb', 0);
+  await ctx.animate(SEVEN, null);
 }
 
 const c4Prize: DialogDef = {
@@ -838,8 +930,7 @@ const c4Prize: DialogDef = {
           text: L.CHEESE_PLEASE,
           script: async (ctx) => {
             await coachSays(ctx, L.BIGGEST_CRUMB);
-            ctx.sfx('pickup');
-            await ctx.animate(SEVEN, 'talk', 1000);
+            await eatCrumb(ctx);
             await sevenSay4(ctx, L.YUM);
           },
         },
@@ -1006,12 +1097,18 @@ const HOTSPOTS: HotspotDef[] = [
   {
     id: 'gate',
     name: t('gate', 'Tor'),
-    rect: { x: 850, y: 334, w: 62, h: 62 },
-    walkTo: P(826, 414),
+    // Closed: the drawer behind the guard. Open: the drawer slid aside, and the
+    // gap right of the guard (he stays on top in between, listed after it).
+    get rect() {
+      return gateOpenNow() ? { x: 798, y: 344, w: 116, h: 52 } : { x: 850, y: 334, w: 62, h: 62 };
+    },
+    get walkTo() {
+      return gateOpenNow() ? ON_PITCH : P(826, 414);
+    },
     facing: 'right',
     defaultVerb: 'open',
   },
-  { id: 'guard', name: t('guard', 'Wächter'), rect: { x: 852, y: 306, w: 38, h: 94 }, walkTo: P(812, 414), facing: 'right' },
+  { id: 'guard', name: t('guard', 'Wächter'), rect: { x: 852, y: 306, w: 34, h: 94 }, walkTo: P(812, 414), facing: 'right' },
   {
     id: 'keeper',
     name: t('goalkeeper', 'Torwart'),
@@ -1051,7 +1148,7 @@ const HOTSPOTS: HotspotDef[] = [
     name: t('blue ball', 'blauer Ball'),
     get rect() {
       const p = A.MARBLE_AT[marbleWhere(engine.state) ?? 'feet'];
-      return { x: p.x - 9, y: p.y - 16, w: 18, h: 18 };
+      return { x: p.x - 13, y: p.y - A.MARBLE4_R - 13, w: 26, h: 26 };
     },
     visible: (s) => marbleWhere(s) !== null,
     get walkTo() {

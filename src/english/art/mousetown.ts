@@ -542,16 +542,27 @@ export function mouseTownBg(): string {
 
 // ---- state layers ------------------------------------------------------------------------
 
-/** Kit's shoes over a crack in the floorboards (`feet`, while Kit is in the attic). */
+/**
+ * Kit's shoes over a crack in the floorboards (`feet`, while Kit is in the
+ * attic), and Wanda's trainers beside them when she is up there too: the
+ * soles' shadows, Kit's plain with a heel, Wanda's with a zigzag tread.
+ */
 export const FEET_BOX = B(1262, 0, 80, 40);
-export function feet(): string {
-  return boxed(FEET_BOX, [
-    rect(1270, 0, 64, 34, { fill: DAY }),
-    glow('mtFeet', 1302, 30, 46, '#fff2c0', 0.4),
-    ellipse(1290, 16, 13, 6, { fill: '#2a1a24', opacity: 0.85 }),
-    ellipse(1316, 18, 13, 6, { fill: '#2a1a24', opacity: 0.85 }),
-    path('M1270 0v34M1334 0v34', { stroke: INK, sw: 1.6 }),
-  ]);
+export function feet(wanda: boolean): string {
+  const sole = (x: number, rx: number) => ellipse(x, 17, rx, 6, { fill: '#2a1a24', opacity: 0.85 });
+  const s = [rect(1266, 0, 72, 34, { fill: DAY }), glow('mtFeet', 1302, 30, 50, '#fff2c0', 0.4)];
+  if (!wanda) s.push(sole(1290, 13), sole(1316, 13));
+  else {
+    // Kit's shoes on the left, a little smaller to make room.
+    s.push(sole(1278, 9.5), sole(1297, 9.5), ellipse(1272, 17, 2.6, 4.4, { fill: '#160c14', opacity: 0.7 }), ellipse(1291, 17, 2.6, 4.4, { fill: '#160c14', opacity: 0.7 }));
+    // Wanda's trainers: a wide, rounded sole, the tread showing as light zigzags.
+    for (const x of [1314, 1331]) {
+      s.push(path(`M${x - 8} 17c0 -6 3 -7 8 -7s8 1 8 7s-3 7 -8 7s-8 -1 -8 -7z`, { fill: '#2a1a24', opacity: 0.85 }));
+      s.push(path(`M${x - 5} 14l2 2l2 -2l2 2l2 -2l2 2M${x - 5} 19l2 2l2 -2l2 2l2 -2l2 2`, { stroke: '#8a7060', sw: 0.9, opacity: 0.8 }));
+    }
+  }
+  s.push(path('M1266 0v34M1338 0v34', { stroke: INK, sw: 1.6 }));
+  return boxed(FEET_BOX, s);
 }
 
 /** The scoreboard: a calendar page on a nail, 7 : 7 (8 : 7 after the goal). */
@@ -682,12 +693,25 @@ export function ballArt(): string {
   return boxed(BALL_BOX, sausage(BALL_AT.x, BALL_AT.y - 1, -8));
 }
 
-/** Where the marble is, by state: at the coach's feet, on the penalty spot, in the net. */
-export const MARBLE_AT = { feet: { x: 980, y: 380 }, spot: { x: 1146, y: 371 }, net: { x: 1236, y: 338 } };
+/**
+ * Where the marble lies, by state (the point it touches the felt): at the
+ * coach's feet, on the penalty spot, in the net. On the pitch it lies just
+ * above the fence's sticks, so the fence never hides it.
+ */
+export const MARBLE_AT = { feet: { x: 976, y: 373 }, spot: { x: 1146, y: 372 }, net: { x: 1236, y: 340 } };
+/** The marble's radius in the side view (Peanut's ball, big enough to spot). */
+export const MARBLE4_R = 7;
 export const MARBLE4_BOX = B(960, 320, 300, 72);
 export function marble4(where: 'feet' | 'spot' | 'net'): string {
   const p = MARBLE_AT[where];
-  return boxed(MARBLE4_BOX, marble(p.x, p.y - 5, 5, where !== 'net'));
+  const r = MARBLE4_R;
+  const cy = p.y - r;
+  return boxed(MARBLE4_BOX, [
+    // A thicker ink ring, the marble, and a bright white glint.
+    circle(p.x, cy, r + 0.9, { fill: INK }),
+    marble(p.x, cy, r, where !== 'net'),
+    circle(p.x - r * 0.42, cy - r * 0.46, 1.5, { fill: '#ffffff' }),
+  ]);
 }
 
 /** The lolly-stick fence along the front of the pitch, with the gate's gap. */
@@ -739,6 +763,45 @@ export function runners(): string {
 export const PILE_BOX = B(0, 0, 90, 90);
 export function pile(): string {
   return group([figure(MOUSE_COACH, 'front', 'talk', 1, 45, 70, 0.7, false, kit('city', 4)), path('M18 20l4 6M70 18l-3 7M45 8v7', { stroke: '#fff2a8', sw: 2 })]);
+}
+
+/**
+ * The players who carry Seven after the goal (`carriers`, staging): three of
+ * them in a huddle, paws up, in the teams' kits. Drawn round a local point
+ * (`CARRY_FEET`): Seven's feet before they lift him.
+ */
+export const CARRY_BOX = B(0, 0, 110, 84);
+export const CARRY_FEET = { x: 55, y: 74 };
+export function carriers(): string {
+  const s: string[] = [];
+  // Feet 4 px in front of Seven's (so they stand on the pitch just before him).
+  const spots: Array<[number, number, 'united' | 'city', number]> = [
+    [28, 78, 'city', 1],
+    [82, 78, 'united', 2],
+    [55, 80, 'united', 0],
+  ];
+  spots.forEach(([x, y, team, k], i) => {
+    const fur = FURS[(k * 2 + 1) % FURS.length];
+    const swap: Record<string, string> = { '#8a5a3c': fur[0], '#66402a': fur[1], '#a87250': fur[2], '#d9b28c': fur[3] };
+    s.push(shadow(x, y - 1, 14, 2.6, 0.3));
+    s.push(figure(SEVEN_BIG_ACTOR, 'front', 'cheer', (i * 2) % 4, x, y, 0.72, i === 1, swap));
+    const c = team === 'united' ? '#2f6ac8' : '#d8473a';
+    s.push(path(`M${x - 10} ${y - 30}q10 5 20 0`, { stroke: c, sw: 5 }));
+  });
+  return s.join('');
+}
+
+/** The BIGGEST crumb in Mouse Town (`crumb`, staging, D7): a lump of bread with holes. */
+export const CRUMB_BOX = B(0, 0, 32, 26);
+export function crumb(): string {
+  return group([
+    inked(puff(16, 13, 12, 9, 7, 77, 0.28), '#e8b866', 1.6),
+    path(puff(18, 15, 8, 5, 6, 78, 0.3), { fill: '#f6d898', opacity: 0.9 }),
+    path('M8 9q3 -3 7 -2', { stroke: '#b8823a', sw: 1.4 }),
+    ellipse(13, 13, 1.6, 1.2, { fill: '#b8823a' }),
+    ellipse(20, 11, 1.3, 1, { fill: '#b8823a' }),
+    ellipse(19, 17, 1.4, 1.1, { fill: '#b8823a' }),
+  ]);
 }
 
 /** Steve's wink: one silver eyelid over his left eye (`stevewink`, staging). */
@@ -809,17 +872,24 @@ export function pcKeeper(pose: 'idle' | 'dive1' | 'dive2' | 'crouch'): string {
   if (pose === 'dive1') return group([shadow(x - 110, y + 2, 50, 7, 0.25), figure(MOUSE_KEEPER, 'front', 'jumpleft', 1, x - 110, y - 40, k)]);
   return group([shadow(x - 150, y + 2, 70, 8, 0.35), figure(MOUSE_KEEPER, 'front', 'jumpleft', 2, x - 120, y, k)]);
 }
-/** The crumb sandwich Brian bites (MIDDLE). */
+/**
+ * The crumb sandwich Brian bites (MIDDLE): resting on his right glove (the
+ * screen's right) by his cheek, tilted to his mouth, a bite out of its near end.
+ */
+export const PC_SANDWICH = { x: PC_KEEPER.x + 39, y: PC_KEEPER.y - 62 };
 export function pcSandwich(): string {
-  const x = PC_KEEPER.x + 56;
-  const y = PC_KEEPER.y - 132;
-  return group([
-    inked(`M${x - 22} ${y}h44l-3 10h-38z`, '#e8c07a', 2),
-    inked(`M${x - 22} ${y - 6}h44v6h-44z`, '#6ab04a', 1.6),
-    inked(`M${x - 22} ${y - 16}q22 -10 44 0v10h-44z`, '#f0d08a', 2),
-    path(`M${x + 16} ${y - 14}a6 6 0 0 0 6 6`, { fill: '#6a4228', stroke: INK, sw: 1.6 }),
-    ...[0, 1, 2].map((kk) => circle(x - 12 + kk * 10, y - 12, 1.6, { fill: '#c99a4a' })),
-  ]);
+  const { x, y } = PC_SANDWICH;
+  return group(
+    [
+      inked('M-19 4h38l-3 9h-32z', '#e8c07a', 2),
+      inked('M-19 -2h38v6h-38z', '#6ab04a', 1.6),
+      inked('M-19 -12q19 -10 38 0v10h-38z', '#f0d08a', 2),
+      // The bite: a round notch out of the end nearest his mouth.
+      path('M-20 -9a6 6 0 0 0 0 13', { fill: '#6a4228', stroke: INK, sw: 1.6 }),
+      ...[0, 1, 2].map((kk) => circle(-7 + kk * 9, -8, 1.5, { fill: '#c99a4a' })),
+    ],
+    `translate(${x} ${y}) rotate(-14)`
+  );
 }
 /** The coach peeking in at the right edge. */
 export function pcCoach(): string {

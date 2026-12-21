@@ -86,6 +86,20 @@ export const EN_MUSIC: Record<string, MusicTrack> = {
     lead: [7, 10, 15, 10, 12, null, 10, 7, 8, 12, 10, 7, 5, null, null, null],
     arp: [null, null, null, 27, null, null, null, null, null, 31, null, null, null, null, 24, null],
   },
+  // The attic, right under the roof (§2.4 `rain4`): `c4-rain` with the rain
+  // drumming on the roof (c4Music plays it there): soft, uneven noise ticks
+  // and a dull tap now and then.
+  'c4-rain-roof': {
+    bpm: 96,
+    bassType: 'triangle',
+    leadType: 'triangle',
+    leadLevel: 0.45,
+    echo: 0.25,
+    bass: [-21, null, -14, null, -24, null, -17, null, -16, null, -21, null, -26, null, -19, null],
+    lead: [7, 10, 15, 10, 12, null, 10, 7, 8, 12, 10, 7, 5, null, null, null],
+    arp: [null, null, null, 27, null, null, null, null, null, 31, null, null, null, null, 24, null],
+    drums: { hat: 'oo.ooo.o.oo.oooo.o.oo.oo.o.ooo.o', snare: '.....o.......o......o........o..' },
+  },
   // Under the bed: a low, slow triangle bass and a music-box lead in the
   // attic waltz's colour, a little spooky (A minor with a sharp fourth), quiet.
   'c4-under': {
