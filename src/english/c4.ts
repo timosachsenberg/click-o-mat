@@ -17,6 +17,11 @@ import type {
   VerbId,
 } from '../engine/types';
 import { c4WandaMouse, setC4WandaMouse } from './actors';
+import { C4_PARTY_CAST } from './art/cast';
+import { GRANDMA_PHONES_CAST } from './art/cast/grandma';
+import { GRANDPA_CAST, GRANDPA_TINY_CAST, GRANDPA_UNDER_CAST } from './art/cast/grandpa';
+import { MOUSETOWN_CAST } from './art/cast/mouse';
+import { PEANUT_BIG_CAST } from './art/cast/peanut';
 import { C4_ICONS } from './art/c4icons';
 import { call, dropTurn, giveTurn, sevenSay, turnOpen, turnTaken, withC2Actors, withC2Casts } from './c2';
 import { t } from './lang';
@@ -147,8 +152,26 @@ export const c4Stage = {
 /** Seven still rides on Wanda's head (for Wanda's set getter in `actors.ts`). */
 export const sevenOnWanda = (): boolean => c4Stage.sevenOnWanda;
 
-/** How the member entering a room came: `char` (the actor id) by `via` (the
- *  exit's name, e.g. `'gap'`, `'hole'`, `'stairs'`, `'lift'`). */
+/**
+ * How the member entering a room came: `char` (the actor id) by `via`, one of
+ * these names (spec §1.4; the room entered and `via` say where from):
+ *
+ * | entering   | via             | who                  | from                               |
+ * |------------|-----------------|----------------------|------------------------------------|
+ * | underbed   | `'gap'`         | peanut, numberseven  | bedroom, under the bed             |
+ * | bedroom    | `'gap'`         | peanut, numberseven  | underbed `out`                     |
+ * | mousetown  | `'hole'`        | numberseven          | bedroom `mousehole`, underbed `hole` (both come out of the `tunnel`) |
+ * | bedroom    | `'tunnel'`      | numberseven          | mousetown `tunnel` (the bedroom's `hole` entry) |
+ * | kitchen    | `'lift'`        | numberseven          | mousetown Green Lift (lands on the leaf) |
+ * | attic      | `'atticstairs'` | numberseven          | mousetown Attic Stairs (the attic's `mousecorner`) |
+ * | mousetown  | `'mousecorner'` | numberseven          | attic mouse corner (mousetown `attic` entry) |
+ * | kitchen    | `'stairs'`      | player, peanut, numberseven | bedroom stairs (Peanut's first time: the banister slide, S27) |
+ * | bedroom    | `'stairs'`      | player, peanut, numberseven | kitchen stairs (Peanut's first time: the seventeen stairs, `once:c4Stairs`) |
+ * | attic      | `'hatch'`       | player, numberseven  | bedroom hatch ladder               |
+ * | bedroom    | `'hatch'`       | player, numberseven  | attic hatch                        |
+ *
+ * A new way in gets a new row here.
+ */
 export interface C4Arrival {
   char: string;
   via: string;
@@ -235,22 +258,24 @@ export const c4Hooks: C4Hooks = { enter: {}, exit: {}, wandaEntrance: {}, planSt
 // ---- casts and actors (spec §5.3, §5.4, §9.6) ---------------------------------------------
 
 /**
- * The chapter's cast lists, per room (spec §9.6). The cast developer draws
- * them in another worktree; the integrator replaces each `[]` with the cast's
- * exports, as the comments name them. Rooms add them through `withC4Casts`.
+ * The chapter's cast lists, per room (spec §9.6). Rooms add them through
+ * `withC4Casts`. The party's sets load with every chapter-4 room, not at
+ * boot (only their portraits are global, `C4_PORTRAITS`): loading them
+ * globally doubled the boot time and the memory of a tab.
  */
 export const C4_CAST: Record<'party' | 'bedroom' | 'underbed' | 'attic' | 'mousetown' | 'kitchen', SvgActorAsset[]> = {
   /** Every chapter-4 room: Peanut's rider sets and Seven's sets. */
-  party: [], // CAST: filled at integration — C4_PARTY_CAST (art/cast.ts)
+  party: C4_PARTY_CAST,
   /** Tiny Grandpa in the parcel. */
-  bedroom: [], // CAST: filled at integration — GRANDPA_TINY_CAST (art/cast/grandpa.ts)
+  bedroom: GRANDPA_TINY_CAST,
   /** Big Peanut and Grandpa behind the teddy. */
-  underbed: [], // CAST: filled at integration — PEANUT_BIG_CAST (art/cast/peanut.ts), GRANDPA_UNDER_CAST (art/cast/grandpa.ts)
-  attic: [], // CAST: filled at integration — (none: Seven's sets are in `party`)
+  underbed: [...PEANUT_BIG_CAST, ...GRANDPA_UNDER_CAST],
+  /** None of its own: Seven's sets are in `party`. */
+  attic: [],
   /** The guard, the coach and the keeper. */
-  mousetown: [], // CAST: filled at integration — MOUSETOWN_CAST (art/cast/mouse.ts)
+  mousetown: MOUSETOWN_CAST,
   /** Big Grandpa and Grandma with her headphones. */
-  kitchen: [], // CAST: filled at integration — GRANDPA_CAST (art/cast/grandpa.ts), GRANDMA_PHONES_CAST (art/cast/grandma.ts)
+  kitchen: [...GRANDPA_CAST, ...GRANDMA_PHONES_CAST],
 };
 
 /**

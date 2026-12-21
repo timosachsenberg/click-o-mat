@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import { makeSettle, untilClickMayAct } from './helpers.mjs';
+import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!", chapter 3 (chapter3-spec.md §9.8, items 1–11; item 12,
 // chapters 1 and 2 unchanged, is verify-english.mjs and verify-chapter2.mjs):
@@ -19,8 +19,9 @@ import { makeSettle, untilClickMayAct } from './helpers.mjs';
 //
 // As verify-chapter2.mjs: the jobs below run side by side, each in a tab of
 // its own (a new browser context: no saves, no settings, easy mode off);
-// C3_PARALLEL=<n> runs at most n at a time, C3_JOBS=<names> only the jobs
-// named (see JOBS at the end). What has to land at a moment of the game (a
+// as many at a time as the memory holds (`tabLimit` in helpers.mjs;
+// C3_PARALLEL=<n> runs at most n), C3_JOBS=<names> only the jobs named
+// (see JOBS at the end). What has to land at a moment of the game (a
 // click in a player's turn, F5/F9, Esc) is done in the page (pageLib, its
 // `window.__t`), and so is every click on the room (a hotspot or the floor,
 // its point found and clicked in one go: Grandma skates onto a point found a
@@ -440,8 +441,8 @@ function pageLib() {
       const items = typeof def.items === 'string' ? dev[def.items] : def.items ?? [];
       return dev.devScene(def.id, def.id, def.room, def.entry, flags, items);
     },
-    /** Jump to a developer scene with an empty inventory (a jump only adds
-     *  the scene's items), then let what it starts play out, lines skipped,
+    /** Jump to a developer scene (its party replaces the inventory with
+     *  exactly the scene's items), then let what it starts play out, lines skipped,
      *  until nothing runs: the frame a turn its room gives on entry opens
      *  (or the song's words are up). */
     async jump(def) {
@@ -450,8 +451,6 @@ function pageLib() {
       const id = sc?.id ?? def;
       if (!sc) throw new Error(`no developer scene ${id}`);
       await T.must(() => T.settled(), `the jump to ${id}: the scene before never ended`, { ms: 90000, skip: true });
-      e.state.inventory = [];
-      e.events.emit('ui');
       if (!(await e.devJump(sc))) throw new Error(`the jump to ${id} was refused`);
       await T.must(() => e.roomScene?.roomDef?.id === sc.room && e.state.currentRoom === sc.room, `the jump to ${id} never arrived`, { ms: 15000 });
       await T.must(() => T.settled(true) && !T.selfStarting(), `the scene of ${id} never ended`, { ms: 120000, skip: true });
@@ -2430,7 +2429,7 @@ const JOBS = [
   ['phone', phoneCalls],
   ['market-canal', marketCanal],
 ].filter(([name]) => !only?.length || only.includes(name));
-const limit = Math.max(1, Number(process.env.C3_PARALLEL ?? JOBS.length));
+const limit = tabLimit(JOBS.length, 'C3_PARALLEL');
 let next = 0;
 await Promise.all(
   Array.from({ length: limit }, async () => {

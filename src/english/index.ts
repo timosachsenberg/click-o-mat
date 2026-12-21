@@ -1,7 +1,7 @@
 import type { GameContent } from '../engine/Engine';
 import { UI_IMAGES, UI_THEME } from '../game/art/ui';
 import { ACTORS } from './actors';
-import { EN_CAST } from './art/cast';
+import { C4_PORTRAITS, EN_CAST } from './art/cast';
 import { C2_DIALOGS } from './c2';
 import { C3_ICONS, C3_ITEMS } from './c3';
 import { C4_DIALOGS, C4_ICONS, C4_ITEMS, c4Hint, withC4ItemLooks } from './c4';
@@ -67,7 +67,7 @@ export const CONTENT: GameContent = {
   items: withC4ItemLooks({ ...MODULES.items, ...C3_ITEMS, ...C4_ITEMS }),
   actors: { ...ACTORS, ...MODULES.actors },
   dialogs: { ...MODULES.dialogs, ...C2_DIALOGS, ...C4_DIALOGS },
-  assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...C3_ICONS, ...C4_ICONS, ...UI_IMAGES] },
+  assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...C3_ICONS, ...C4_ICONS, ...UI_IMAGES, ...C4_PORTRAITS] },
   theme: UI_THEME,
   // As it is, not spread into a new object: a spread would freeze its
   // getters (strings that depend on the active character; the engine keeps

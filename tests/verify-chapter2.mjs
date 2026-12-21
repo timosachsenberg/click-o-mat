@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import { makeSettle, untilClickMayAct } from './helpers.mjs';
+import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!", chapter 2 (spec §9.7, items 2–8 and 10; item 9, chapter 1
 // unchanged, is verify-english.mjs): every chapter-2 developer scene; the
@@ -18,8 +18,9 @@ import { makeSettle, untilClickMayAct } from './helpers.mjs';
 // The jobs below run side by side, each in a tab of its own (a new browser
 // context: no saves, no settings): the timing jobs mostly wait for scenes to
 // play at their real speed, so they run next to the playthrough instead of
-// after it. C2_PARALLEL=<n> runs at most n at a time, C2_JOBS=<names> only
-// the jobs named (see JOBS at the end). A scene's time is
+// after it, as many at a time as the memory holds (`tabLimit` in helpers.mjs;
+// C2_PARALLEL=<n> runs at most n), C2_JOBS=<names> only the jobs named
+// (see JOBS at the end). A scene's time is
 // measured on the game clock (the sum of the frame times the scene's timers
 // and tweens run on, `engine.gameTime`), so a busy machine does not stretch
 // it; the stopwatch time is printed next to it. With eight tabs busy a round
@@ -408,16 +409,14 @@ function pageLib() {
       const s = E().state, f = (k) => !!s.getFlag(k);
       return (s.currentRoom === 'classroom' && f('chapterDone') && !f('c2Started')) || (s.currentRoom === 'attic' && f('peanutSmall') && !f('chapter2Done'));
     },
-    /** Jump to a developer scene with an empty inventory (a jump only adds
-     *  the scene's items), then let what it starts play out, lines skipped,
+    /** Jump to a developer scene (its party replaces the inventory with
+     *  exactly the scene's items), then let what it starts play out, lines skipped,
      *  until nothing runs: the frame a turn its room gives on entry opens. */
     async jump(id) {
       const e = E();
       const sc = e.devScenes.find((x) => x.id === id);
       if (!sc) throw new Error(`no developer scene ${id}`);
       await T.must(() => T.settled(), `the jump to ${id}: the scene before never ended`, { ms: 90000, skip: true });
-      e.state.inventory = [];
-      e.events.emit('ui');
       if (!(await e.devJump(sc))) throw new Error(`the jump to ${id} was refused`);
       await T.must(() => e.roomScene?.roomDef?.id === sc.room && e.state.currentRoom === sc.room, `the jump to ${id} never arrived`, { ms: 15000 });
       await T.must(() => T.settled(true) && !T.selfStarting(), `the scene of ${id} never ended`, { ms: 120000, skip: true });
@@ -2598,7 +2597,7 @@ const JOBS = [
   ['turns-class', turnsClassMarket],
   ['turns-canal', turnsCanalAttic],
 ].filter(([name]) => !only?.length || only.includes(name));
-const limit = Math.max(1, Number(process.env.C2_PARALLEL ?? JOBS.length));
+const limit = tabLimit(JOBS.length, 'C2_PARALLEL');
 let next = 0;
 await Promise.all(
   Array.from({ length: limit }, async () => {

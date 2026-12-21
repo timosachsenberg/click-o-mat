@@ -82,7 +82,7 @@ async function lift(ctx: ScriptContext): Promise<void> {
 
 /** Up the Attic Stairs to the attic's mouse corner (`mousecorner` once the attic has it). */
 async function atticStairs(ctx: ScriptContext): Promise<void> {
-  setArrival(SEVEN, 'stairs');
+  setArrival(SEVEN, 'atticstairs');
   await ctx.goToRoom('attic', entryOf('attic', 'mousecorner'));
 }
 

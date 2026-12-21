@@ -5,6 +5,59 @@
  * They drive the game through the dev-only `window.__engine` hook.
  */
 
+import { readFileSync } from 'node:fs';
+import os from 'node:os';
+
+/** Bytes a tab of the English game needs at its peak (about 1.1 GB measured, plus room for a scene). */
+const TAB_BYTES = 1.25e9;
+/** Bytes kept free for the browser's own processes, the dev server and Node. */
+const RESERVE_BYTES = 2e9;
+
+/**
+ * The memory this process may use: the machine's, or less where a cgroup caps
+ * it (v2 `memory.max` or v1 `memory.limit_in_bytes`, on its own group and the
+ * groups above it).
+ */
+export function memoryLimit() {
+  let limit = os.totalmem();
+  try {
+    for (const line of readFileSync('/proc/self/cgroup', 'utf8').split('\n')) {
+      const [, ctrl, path] = line.split(':');
+      if (path === undefined || !(ctrl === '' || ctrl.split(',').includes('memory'))) continue;
+      const root = ctrl === '' ? '/sys/fs/cgroup' : '/sys/fs/cgroup/memory';
+      const file = ctrl === '' ? 'memory.max' : 'memory.limit_in_bytes';
+      for (let dir = path; ; dir = dir.slice(0, dir.lastIndexOf('/')) || '/') {
+        try {
+          const v = Number(readFileSync(`${root}${dir === '/' ? '' : dir}/${file}`, 'utf8').trim());
+          if (Number.isFinite(v) && v > 0) limit = Math.min(limit, v);
+        } catch {
+          // no such file at this level (or `max`): no cap here
+        }
+        if (dir === '/') break;
+      }
+    }
+  } catch {
+    // not Linux: the machine's memory
+  }
+  return limit;
+}
+
+/**
+ * How many tabs of the game a suite runs side by side: `env` (e.g.
+ * `C3_PARALLEL`) if set, else as many as the memory holds (`memoryLimit`,
+ * less a reserve, at `TAB_BYTES` a tab) — at least 2, at most `jobs`. A tab
+ * over the limit is killed by the kernel and the suite fails with a crashed
+ * tab, so the count follows the memory, not the number of jobs.
+ */
+export function tabLimit(jobs, env) {
+  const set = Number(process.env[env]);
+  if (set > 0) return Math.min(jobs, Math.floor(set));
+  const fit = Math.floor((memoryLimit() - RESERVE_BYTES) / TAB_BYTES);
+  const n = Math.max(1, Math.min(jobs, Math.max(2, fit)));
+  console.log(`  (${n} of ${jobs} jobs at a time: ${(memoryLimit() / 1e9).toFixed(1)} GB of memory; ${env}=<n> sets it)`);
+  return n;
+}
+
 /**
  * Dismiss the speech line that is showing — what a click on the room does
  * while a line is up, but without the click. A real click that lands just

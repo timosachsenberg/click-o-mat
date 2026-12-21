@@ -1,5 +1,6 @@
 import { engine } from '../engine/Engine';
 import type { ActorDef } from '../engine/types';
+import { setReady } from './art/cast';
 import { DAD_HEADROOM } from './art/cast/dad';
 import { KIT_BASE_SCALE } from './art/cast/kit';
 import { MOUSE_ROOM } from './art/cast/wanda';
@@ -37,21 +38,23 @@ const holds = (id: string, item: string): boolean => {
 };
 /**
  * Whether a whole texture set is in (its anims are registered after all its
- * frames). Not `loaded()`: the party sets' portraits (`<set>-front-idle-0`)
- * are global, so that test is true in rooms that never loaded the set (the
- * cast's `setReady` in `art/cast.ts` is the same test).
+ * frames; the cast's `setReady`). Not `loaded()`: the party sets' portraits
+ * (`<set>-front-idle-0`) are global, so that test is true in rooms that never
+ * loaded the set.
  */
-const ready = (set: string): boolean => !!engine.roomScene?.anims.exists(`${set}-idle-front`);
+const ready = (set: string): boolean => setReady(engine.roomScene, set);
 /** The first of `sets` that is in, else `fallback` (so a room without the art never shows a missing texture). */
 const firstReady = (sets: string[], fallback: string): string => sets.find(ready) ?? fallback;
-/** Each chapter-4 Peanut set's air above the head (its frame minus the art; measured from the cast's frames). */
+/** Each chapter-4 Peanut set's air above the art (the topmost opaque row of
+ *  its idle, talk and walk frames, measured on the rendered frames; `peanut`
+ *  keeps chapter 1's value). */
 const PEANUT_HEADROOM: Record<string, number> = {
   peanut: 15,
-  'peanut-rider': 20,
-  'peanut-rider-cap': 21,
-  'peanut-big': 50,
-  'peanut-big-rider': 70,
-  'peanut-big-rider-cap': 72,
+  'peanut-rider': 21,
+  'peanut-rider-cap': 22,
+  'peanut-big': 59,
+  'peanut-big-rider': 73,
+  'peanut-big-rider-cap': 75,
 };
 
 export const ACTORS: Record<string, ActorDef> = {
@@ -312,7 +315,8 @@ export const ACTORS: Record<string, ActorDef> = {
       return firstReady(sets, 'mouse');
     },
     get headroom() {
-      return this.textureSet === 'seven-big' ? 16 : 6;
+      const set = this.textureSet;
+      return set === 'seven-big' ? 20 : set === 'seven' ? 7 : 6;
     },
     speed: 120,
   },
@@ -324,7 +328,9 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return engine.state?.currentRoom === 'underbed' ? firstReady(['grandpa-under', 'grandpa-tiny'], 'voice') : firstReady(['grandpa-tiny'], 'voice');
     },
-    headroom: 4,
+    get headroom() {
+      return this.textureSet === 'grandpa-under' ? 1 : this.textureSet === 'grandpa-tiny' ? 5 : 0;
+    },
     speed: 40,
   },
   /** Grandpa, big again (the kitchen, from F1). */
@@ -339,7 +345,11 @@ export const ACTORS: Record<string, ActorDef> = {
     stance(s) {
       return s.getFlag('chapter4Done') && engine.roomScene?.anims.exists('grandpa-sit-front') ? 'sit' : undefined;
     },
-    headroom: 16,
+    /** Seated, his hat is lower in the frame. */
+    get headroom() {
+      const s = engine.state;
+      return s && this.stance?.(s) === 'sit' ? 26 : 14;
+    },
     speed: 70,
     baseScale: 0.85,
   },
@@ -351,7 +361,9 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return firstReady(['mouse-guard'], 'mouse');
     },
-    headroom: 8,
+    get headroom() {
+      return this.textureSet === 'mouse-guard' ? 5 : 6;
+    },
     speed: 60,
   },
   /** The coach of Mouse Town's football team. */
@@ -362,7 +374,9 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return firstReady(['mouse-coach'], 'mouse');
     },
-    headroom: 8,
+    get headroom() {
+      return this.textureSet === 'mouse-coach' ? 18 : 6;
+    },
     speed: 90,
   },
   /** Big Brian, the goalkeeper. */
@@ -373,7 +387,9 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return firstReady(['mouse-keeper'], 'mouse');
     },
-    headroom: 8,
+    get headroom() {
+      return this.textureSet === 'mouse-keeper' ? 15 : 6;
+    },
     speed: 90,
   },
   /** Kit's voice where she has no body in the picture: her giant eye under the bed, the floorboards over Mouse Town (`kitSay`). */
