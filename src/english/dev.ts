@@ -68,6 +68,73 @@ export const C3_ONCE_KEYS = [
   'wordFive',
 ] as const;
 
+/** Chapter 4's once keys (chapter4-spec.md §4.4), the same way: BASE has
+ *  them all seen, `C4_FRESH` switches them all back on. Add a new chapter-4
+ *  key here. */
+export const C4_ONCE_KEYS = [
+  // the party: switching, hellos, the give tip
+  'c4Switched',
+  'c4SwitchNudge',
+  'c4HelloKit',
+  'c4HelloSeven',
+  'c4GiveTip',
+  // one-time lines and scenes
+  'c4Under',
+  'c4Lego',
+  'c4Dust',
+  'c4Shadow',
+  'c4Slide',
+  'c4Stairs',
+  'c4LiftRide',
+  'c4BallTold',
+  'c4Cheese1',
+  'c4Cheese2',
+  'c4Wink',
+  'c4WipeFeet',
+  // Wanda's word gags (spec §6.12, §6.14, §6.28)
+  'wordRat',
+  'wordKind',
+  'wordBald',
+] as const;
+
+/** Chapter 4's story flags (spec §4.4), all switched off in BASE. */
+export const C4_FLAGS = [
+  'c4Started',
+  'c4ParcelOpen',
+  'c4GrandpaLost',
+  'c4PeanutFree',
+  'c4Lamp',
+  'c4PhoneFound',
+  'c4GrandpaFound',
+  'c4PlanKnown',
+  'c4SlotEmpty',
+  'c4SignRead',
+  'c4WandaCalled',
+  'c4SevenFree',
+  'c4GateOpen',
+  'c4RefNeeded',
+  'c4Whistle',
+  'c4BallWanted',
+  'c4MarbleIn',
+  'c4FinalPlayed',
+  'c4Goal',
+  'c4MatchWon',
+  'c4CodeOn',
+  'c4GrandmaSaw',
+  'c4GrandmaKnows',
+  'c4Jobs',
+  'c4Table',
+  'c4Chair',
+  'c4Napkins',
+  'c4UnderLeaf',
+  'c4Grown',
+  'c4Present',
+  'c4BookShown',
+  'chapter4Done',
+  'c4OldPeanut',
+  'c4LegoAway',
+] as const;
+
 export const BASE: Record<string, unknown> = {
   // Room intros: seen (a scene that shows an intro switches its key back off).
   'once:intro': true,
@@ -210,6 +277,9 @@ export const BASE: Record<string, unknown> = {
   c3PlantAsleep: false,
   c3Tagged: false,
   chapter3Done: false,
+  // chapter 4 (spec §4.4): every story flag off, every once key seen
+  ...Object.fromEntries(C4_FLAGS.map((k) => [k, false])),
+  ...Object.fromEntries(C4_ONCE_KEYS.map((k) => [`once:${k}`, true])),
 };
 
 /** The exact party of a dev scene (`DevScene.party`, spec §9.5): its members
@@ -374,3 +444,183 @@ export const I3D = [...IEND, 'bandphoto', 'turbohair', 'wateringcan', 'soap']; /
 export const I3F = [...I3D, 'flask']; // the kitchen done
 export const I3R = [...IEND, 'bandphoto', 'wateringcan', 'soap']; // the band complete
 export const I3END = [...IEND, 'bandphoto']; // the song sung, the end of chapter 3
+
+// ---- chapter 4 (chapter4-spec.md §9.5) ----
+
+/** Chapter 4's chain of story states: each includes the one before. The once
+ *  keys a step adds are seen in BASE already; they are named so that
+ *  `{ ...C4_FRESH, ...C4_LIGHT }` gives the once keys exactly as a
+ *  playthrough leaves them at that point. */
+export const C4 = { ...CH3_DONE, c4Started: true };
+export const C4_LOST = { ...C4, c4ParcelOpen: true, c4GrandpaLost: true };
+export const C4_FREE = { ...C4_LOST, c4PeanutFree: true, 'once:c4Switched': true, 'once:c4SwitchNudge': true };
+export const C4_LIGHT = { ...C4_FREE, c4Lamp: true, 'once:c4Under': true, 'once:c4HelloKit': true };
+export const C4_FOUND = { ...C4_LIGHT, c4GrandpaFound: true, c4PhoneFound: true };
+export const C4_PLAN = { ...C4_FOUND, c4PlanKnown: true, 'once:c4GiveTip': true };
+export const C4_SIGN = { ...C4_PLAN, c4SlotEmpty: true, c4SignRead: true };
+export const C4_SEVEN = { ...C4_SIGN, c4WandaCalled: true, c4SevenFree: true, 'once:c4HelloSeven': true, 'once:wordRat': true };
+export const C4_GATE = { ...C4_SEVEN, c4GateOpen: true };
+export const C4_REF = { ...C4_GATE, c4RefNeeded: true };
+export const C4_WHISTLE = { ...C4_REF, c4Whistle: true, c4BallWanted: true, 'once:c4BallTold': true };
+export const C4_MARBLE = { ...C4_WHISTLE, c4MarbleIn: true };
+export const C4_GOAL = { ...C4_MARBLE, c4FinalPlayed: true, c4Goal: true };
+export const C4_WON = { ...C4_GOAL, c4MatchWon: true };
+export const C4_KNOWS = { ...C4_WON, c4CodeOn: true, c4GrandmaSaw: true, c4GrandmaKnows: true, 'once:c4Slide': true };
+export const C4_JOBS = { ...C4_KNOWS, c4Jobs: true, c4Table: true, c4Chair: true, c4Napkins: true };
+export const C4_GROWN = { ...C4_JOBS, c4Grown: true };
+export const C4_END = { ...C4_GROWN, c4Present: true, c4BookShown: true, chapter4Done: true };
+
+/** Every chapter-4 once key switched back on (a test that wants a scene's
+ *  intro or gag spreads it over the scene's flags). */
+export const C4_FRESH: Record<string, boolean> = Object.fromEntries(C4_ONCE_KEYS.map((k) => [`once:${k}`, false]));
+
+/** Where the dev scenes put the members (spec §9.5): the parking spots, and
+ *  the chapter-4 entry points not every room has yet (a scene gives them as a
+ *  `pos` with the entry's facing, so a jump never depends on a room's
+ *  entries list). */
+const AT = {
+  kitBedroom: { x: 400, y: 440 },
+  kitKitchen: { x: 525, y: 425 },
+  peanutBedroom: { x: 330, y: 436 },
+  peanutKitchen: { x: 440, y: 436 },
+  sevenBedroom: { x: 500, y: 436 },
+  /** LEAF_FOOT, Seven's kitchen spot. */
+  sevenKitchen: { x: 645, y: 440 },
+  sevenTown: { x: 940, y: 410 },
+  /** The bedroom's `desk` entry (facing up). */
+  desk: { x: 470, y: 400 },
+  /** The bedroom's `underbed` entry (facing down). */
+  bedGap: { x: 150, y: 420 },
+  /** HOLE_SPOT, at the bedroom's mouse hole. */
+  holeSpot: { x: 308, y: 352 },
+  /** Under the bed: the mouse hole (S17, S18). */
+  underHole: { x: 780, y: 330 },
+  underMid: { x: 480, y: 380 },
+  /** UNDER, under the kitchen's leaf. */
+  under: { x: 690, y: 372 },
+  /** The roof's STAND.aside, beside the tomato pots. */
+  roofAside: { x: 278, y: 432 },
+} as const;
+
+const KIT = 'player';
+const PEANUT = 'peanut';
+const SEVEN = 'numberseven';
+/** Kit's usual chapter-4 things. */
+const I4K = ['phone', 'peanuts'];
+
+/** One chapter-4 picker row: `flags` on top of `BASE`, and the exact party
+ *  (its `room` is the active member's). A flag missing from BASE throws. */
+function c4Scene(
+  id: string,
+  label: string,
+  flags: Record<string, unknown>,
+  active: string,
+  members: DevPartyMember[]
+): DevScene {
+  for (const k of Object.keys(flags)) {
+    if (!(k in BASE)) throw new Error(`dev scene "${id}": flag "${k}" is missing from BASE in src/english/dev.ts`);
+  }
+  const lead = members.find((m) => m.id === active);
+  if (!lead) throw new Error(`dev scene "${id}": the active member "${active}" is not in its party`);
+  return { id, label, room: lead.room, flags: { ...BASE, ...flags }, party: party4(active, members) };
+}
+
+const kitBed = (items: string[] = I4K): DevPartyMember => ({ id: KIT, room: 'bedroom', pos: AT.kitBedroom, facing: 'down', items });
+const kitHatch = (items: string[] = I4K): DevPartyMember => ({ id: KIT, room: 'attic', entry: 'hatch', items });
+const kitKitchen = (items: string[] = I4K): DevPartyMember => ({ id: KIT, room: 'kitchen', pos: AT.kitKitchen, facing: 'down', items });
+const peanutBed = (items: string[] = []): DevPartyMember => ({ id: PEANUT, room: 'bedroom', pos: AT.peanutBedroom, facing: 'right', items });
+const peanutKitchen = (items: string[] = []): DevPartyMember => ({ id: PEANUT, room: 'kitchen', pos: AT.peanutKitchen, facing: 'right', items });
+const sevenTown = (): DevPartyMember => ({ id: SEVEN, room: 'mousetown', pos: AT.sevenTown, facing: 'left' });
+const sevenKitchen = (items: string[] = []): DevPartyMember => ({ id: SEVEN, room: 'kitchen', pos: AT.sevenKitchen, facing: 'right', items });
+
+/** The 24 chapter-4 scenes of spec §9.5, in story order (`index.ts`
+ *  registers them after the room modules' scenes). */
+export const C4_DEV_SCENES: DevScene[] = [
+  // Kit beside Grandma's tomato pots: the roof puts her there on any jump
+  // to its `window` entry (spec §9.5 "its entry"), so the scene names the spot.
+  c4Scene('c4-seam', "C4 · roof: chapter 3's end", CH3_DONE, KIT, [{ id: KIT, room: 'roof', pos: AT.roofAside, facing: 'right', items: I3END }]),
+  c4Scene('c4-parcel', 'C4 · bedroom: the parcel', C4, KIT, [
+    { id: KIT, room: 'bedroom', pos: AT.desk, facing: 'up', items: ['phone', 'peanut', 'peanuts'] },
+  ]),
+  c4Scene('c4-lost', 'C4 · bedroom: Grandpa is lost', C4_LOST, KIT, [kitBed(['peanut', 'peanuts'])]),
+  c4Scene('c4-dark', 'C4 · under the bed: dark', C4_FREE, PEANUT, [
+    kitBed(['peanuts']),
+    { id: PEANUT, room: 'underbed', entry: 'front', items: [] },
+  ]),
+  c4Scene('c4-light', 'C4 · under the bed: the lamp is on', C4_LIGHT, PEANUT, [
+    kitBed(['peanuts']),
+    { id: PEANUT, room: 'underbed', entry: 'front', items: [] },
+  ]),
+  c4Scene('c4-plan', 'C4 · bedroom: Peanut brings Grandpa (S8 plays)', C4_FOUND, PEANUT, [
+    kitBed(['peanuts']),
+    { id: PEANUT, room: 'bedroom', pos: AT.bedGap, facing: 'down', items: ['phone'] },
+  ]),
+  c4Scene('c4-phone', 'C4 · under the bed: give the phone back', C4_PLAN, PEANUT, [
+    kitBed(['peanuts']),
+    { id: PEANUT, room: 'underbed', pos: AT.underMid, facing: 'up', items: ['phone', 'marble'] },
+  ]),
+  c4Scene('c4-tin', 'C4 · attic: the empty tin', C4_PLAN, KIT, [kitHatch(), peanutBed(['marble'])]),
+  c4Scene('c4-call', 'C4 · attic: call Wanda', C4_SIGN, KIT, [kitHatch(), peanutBed(['marble'])]),
+  c4Scene('c4-arrive', 'C4 · attic: Wanda is coming (S13 plays)', { ...C4_SIGN, c4WandaCalled: true }, KIT, [
+    kitHatch(),
+    peanutBed(['marble']),
+  ]),
+  c4Scene('c4-gate', 'C4 · Mouse Town: the gate', C4_SEVEN, SEVEN, [
+    kitHatch(),
+    peanutBed(['marble']),
+    { id: SEVEN, room: 'mousetown', entry: 'attic', items: [] },
+  ]),
+  c4Scene('c4-shadow', 'C4 · bedroom: the giant shadow (S33 plays)', { ...C4_SEVEN, 'once:c4Shadow': false }, SEVEN, [
+    kitBed(),
+    peanutBed(['marble']),
+    { id: SEVEN, room: 'bedroom', pos: AT.holeSpot, facing: 'right', items: [] },
+  ]),
+  c4Scene('c4-scrum', 'C4 · Mouse Town: no referee', C4_REF, SEVEN, [kitHatch(), peanutBed(['marble']), sevenTown()]),
+  c4Scene('c4-referee', 'C4 · under the bed: toot into the hole', C4_REF, PEANUT, [
+    kitBed(),
+    { id: PEANUT, room: 'underbed', pos: AT.underHole, facing: 'right', items: ['marble'] },
+    sevenTown(),
+  ]),
+  c4Scene('c4-marble', 'C4 · under the bed: roll the marble in', C4_WHISTLE, PEANUT, [
+    kitBed(),
+    { id: PEANUT, room: 'underbed', pos: AT.underHole, facing: 'right', items: ['marble'] },
+    sevenTown(),
+  ]),
+  c4Scene('c4-final', 'C4 · Mouse Town: the final', C4_MARBLE, SEVEN, [
+    kitBed(),
+    { id: PEANUT, room: 'underbed', pos: AT.underHole, facing: 'right', items: [] },
+    sevenTown(),
+  ]),
+  c4Scene('c4-prize', 'C4 · Mouse Town: the prize', C4_GOAL, SEVEN, [
+    kitBed(),
+    { id: PEANUT, room: 'underbed', pos: AT.underHole, facing: 'right', items: [] },
+    sevenTown(),
+  ]),
+  c4Scene('c4-handover', 'C4 · bedroom: the capsule to Grandpa', C4_WON, SEVEN, [
+    kitBed(),
+    peanutBed(),
+    { id: SEVEN, room: 'bedroom', pos: AT.sevenBedroom, facing: 'left', items: ['xxl'] },
+  ]),
+  c4Scene('c4-grandma', 'C4 · kitchen: the toot code', { ...C4_PLAN, 'once:c4Slide': true }, PEANUT, [
+    kitBed(),
+    peanutKitchen(['marble']),
+  ]),
+  c4Scene('c4-jobs', "C4 · kitchen: Grandma's jobs (S31 plays)", C4_KNOWS, KIT, [
+    { id: KIT, room: 'kitchen', entry: 'stairs', items: I4K },
+    peanutKitchen(['xxl']),
+    sevenKitchen(),
+  ]),
+  c4Scene('c4-bald', 'C4 · kitchen: big bald (S32 plays)', { ...C4_JOBS, 'once:wordBald': false }, KIT, [
+    kitKitchen(),
+    peanutKitchen(['xxl']),
+    sevenKitchen(),
+  ]),
+  // Peanut stands under the leaf: `c4UnderLeaf` mirrors it (spec §9.9; c4Enter would set it).
+  c4Scene('c4-drop', 'C4 · kitchen: ONE drop (climb!)', { ...C4_JOBS, c4UnderLeaf: true }, SEVEN, [
+    kitKitchen(),
+    { id: PEANUT, room: 'kitchen', pos: AT.under, facing: 'right', items: ['xxl'] },
+    sevenKitchen(),
+  ]),
+  c4Scene('c4-present', 'C4 · kitchen: the present (F2a plays)', C4_GROWN, KIT, [kitKitchen(), peanutKitchen(), sevenKitchen()]),
+  c4Scene('c4-end', 'C4 · kitchen: after the end', C4_END, KIT, [kitKitchen(), peanutKitchen(), sevenKitchen()]),
+];

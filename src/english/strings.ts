@@ -1,5 +1,23 @@
 import type { UIStrings } from '../engine/strings';
+import { c4Default, c4ItemLook } from './c4';
 import { de, t } from './lang';
+
+/** Kit's defaults (chapter 1), everybody's before chapter 4. */
+const KIT_DEFAULTS: UIStrings['defaultResponses'] = {
+  give: t('I want to keep it.', 'Das will ich behalten.'),
+  pickup: t("I don't need that.", 'Das brauche ich nicht.'),
+  use: t("I can't use that.", 'Das kann ich nicht benutzen.'),
+  open: t("I can't open that.", 'Das kann ich nicht öffnen.'),
+  lookat: t("It's nothing special.", 'Das ist nichts Besonderes.'),
+  push: t("It doesn't move.", 'Das bewegt sich nicht.'),
+  close: t("It isn't open.", 'Das ist nicht offen.'),
+  talkto: t("It can't talk.", 'Das kann nicht sprechen.'),
+  pull: t("Nope. It doesn't move.", 'Nö. Das bewegt sich nicht.'),
+};
+const CANT_REACH = t("I can't go there.", 'Da kann ich nicht hingehen.');
+const NO_EFFECT = t("That doesn't work.", 'Das funktioniert nicht.');
+const NOT_WANTED = t("Nobody wants that here.", 'Das will hier keiner.');
+const NO_COMBINE = t("These things don't go together.", 'Diese Sachen passen nicht zusammen.');
 
 /**
  * The engine's UI text for the English game: English (that's what is being
@@ -22,22 +40,52 @@ export const EN_STRINGS: Partial<UIStrings> = {
   useWith: (item) => t(`Use ${item} with`, `Benutze ${de(item)} mit`),
   giveTo: (item) => t(`Give ${item} to`, `Gib ${de(item)} an`),
   walkTo: t('Walk to', 'Gehe zu'),
+  // Getters (spec chapter4 §1.6.6): in chapter 4 the active character's own
+  // default (Peanut's toots, Number Seven's squeaks, `c4Default` in c4.ts);
+  // Kit's are the game's, and they are everybody's before chapter 4. The
+  // engine keeps getters alive (never spread this object).
   defaultResponses: {
-    give: t('I want to keep it.', 'Das will ich behalten.'),
-    pickup: t("I don't need that.", 'Das brauche ich nicht.'),
-    use: t("I can't use that.", 'Das kann ich nicht benutzen.'),
-    open: t("I can't open that.", 'Das kann ich nicht öffnen.'),
-    lookat: t("It's nothing special.", 'Das ist nichts Besonderes.'),
-    push: t("It doesn't move.", 'Das bewegt sich nicht.'),
-    close: t("It isn't open.", 'Das ist nicht offen.'),
-    talkto: t("It can't talk.", 'Das kann nicht sprechen.'),
-    pull: t("Nope. It doesn't move.", 'Nö. Das bewegt sich nicht.'),
+    get give() {
+      return c4Default('give') ?? KIT_DEFAULTS.give;
+    },
+    get pickup() {
+      return c4Default('pickup') ?? KIT_DEFAULTS.pickup;
+    },
+    get use() {
+      return c4Default('use') ?? KIT_DEFAULTS.use;
+    },
+    get open() {
+      return c4Default('open') ?? KIT_DEFAULTS.open;
+    },
+    get lookat() {
+      return c4Default('lookat') ?? KIT_DEFAULTS.lookat;
+    },
+    get push() {
+      return c4Default('push') ?? KIT_DEFAULTS.push;
+    },
+    get close() {
+      return c4Default('close') ?? KIT_DEFAULTS.close;
+    },
+    get talkto() {
+      return c4Default('talkto') ?? KIT_DEFAULTS.talkto;
+    },
+    get pull() {
+      return c4Default('pull') ?? KIT_DEFAULTS.pull;
+    },
   },
-  cantReach: t("I can't go there.", 'Da kann ich nicht hingehen.'),
-  noEffect: t("That doesn't work.", 'Das funktioniert nicht.'),
-  notWanted: t("Nobody wants that here.", 'Das will hier keiner.'),
-  noCombine: t("These things don't go together.", 'Diese Sachen passen nicht zusammen.'),
-  itemLook: (item) => t(`Hmm. My ${item}.`, `Hm. Mein Ding: ${de(item)}.`),
+  get cantReach() {
+    return c4Default('cantReach') ?? CANT_REACH;
+  },
+  get noEffect() {
+    return c4Default('noEffect') ?? NO_EFFECT;
+  },
+  get notWanted() {
+    return c4Default('notWanted') ?? NOT_WANTED;
+  },
+  get noCombine() {
+    return c4Default('noCombine') ?? NO_COMBINE;
+  },
+  itemLook: (item) => c4ItemLook() ?? t(`Hmm. My ${item}.`, `Hm. Mein Ding: ${de(item)}.`),
   pickedUp: (item) => t(`Picked up: ${item}`, `Genommen: ${de(item)}`),
   gaveTo: (item, char) => t(`Gave ${item} to ${char}.`, `${de(item)} an ${de(char)} gegeben.`),
 

@@ -37,6 +37,7 @@ import {
   withC2Casts,
 } from '../c2';
 import { C3_EASY, ROOF_TURN, c3, c3Items, giveRoofTurn, roofStarter } from '../c3';
+import { c4, c4Enter } from '../c4';
 import { DAD_CAST } from '../art/cast/dad';
 import {
   BASKET_BOX,
@@ -2749,6 +2750,7 @@ const room: RoomDef = {
     // Chapter 3: home on a Saturday — Grandma skates again, Dad sings.
     dropTurn();
     dadGoing = null;
+    if (c4(ctx.state)) return c4Enter(ctx, 'kitchen');
     const ch2 = ctx.flag('c2Started');
     const ch3 = c3(ctx.state);
     const byFrontDoor = Math.hypot(ctx.player.x - room.entries.frontdoor.x, ctx.player.y - room.entries.frontdoor.y) < 4;

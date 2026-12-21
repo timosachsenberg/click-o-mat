@@ -446,7 +446,8 @@ const C3_HELD: Record<string, (s: GameState) => boolean> = {
  */
 export function c3Items(ctx: ScriptContext): void {
   const s = ctx.state;
-  if (!c3(s)) return;
+  // Chapter 4 mends the party's items itself (`c4Items`, chapter4-spec.md §3.1).
+  if (!c3(s) || on(s, 'c4Started')) return;
   for (const [id, held] of Object.entries(C3_HELD)) {
     if (held(s) && !ctx.hasItem(id)) ctx.addItem(id, { silent: true });
     else if (!held(s) && ctx.hasItem(id)) ctx.removeItem(id);
@@ -458,8 +459,8 @@ export function c3Items(ctx: ScriptContext): void {
 /** The turn before `startRoof`, after the scene that completes the band. */
 export const ROOF_TURN = 'c3ToRoof';
 
-/** The band is complete and nobody is on the roof yet. */
-export const roofDue = (s: GameState): boolean => c3(s) && bandComplete(s) && !on(s, 'c3RoofArrived');
+/** The band is complete and nobody is on the roof yet (never in chapter 4). */
+export const roofDue = (s: GameState): boolean => c3(s) && bandComplete(s) && !on(s, 'c3RoofArrived') && !on(s, 'c4Started');
 
 /**
  * Hand over the turn `c3ToRoof` if the roof is due (else nothing). Call it

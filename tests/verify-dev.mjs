@@ -438,8 +438,8 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
     const s = window.__engine.devScenes.find((x) => x.id === 'bedroom-peanut');
     return { party: s.party, entry: window.__engine.rooms[s.room].entries[s.entry] };
   });
-  check('English: every scene has a solo party of Kit in its room at its entry',
-    await g.ev(() => window.__engine.devScenes.every((s) => s.party && s.party.active === 'player' && s.party.members.length === 1 &&
+  check('English: every chapter-1–3 scene has a solo party of Kit in its room at its entry',
+    await g.ev(() => window.__engine.devScenes.filter((s) => !s.id.startsWith('c4-')).every((s) => s.party && s.party.active === 'player' && s.party.members.length === 1 &&
       s.party.members[0].id === 'player' && s.party.members[0].room === s.room && s.party.members[0].entry === s.entry &&
       s.party.members[0].items[0] === 'phone')));
   check('English ?dev= boot: a party of exactly Kit, at the scene\'s entry, with the start items and the scene\'s',
@@ -510,6 +510,77 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
   check('E1 ?dev= boot: the strip drawn — three portraits in party order, the active one lit, each fitting its box',
     st.visible && same(st.ids, ['player', 'peanut', 'grandma']) && same(st.lit, ['peanut']) && fits(st) && st.icons.length === 3, JSON.stringify(st));
   await g.page.screenshot({ path: `${SHOT}/dev-07-english-boot-party.png` });
+  await g.page.close();
+}
+
+// --- the English game's chapter-4 scenes (chapter4-spec.md §9.5): each jump
+// gives exactly the scene's party — its order and active member, every
+// member's room, spot (±2 px: the stored one, and the live actor for those in
+// the room) and whole inventory — with no page error. Each jump is made in
+// the page in a frame where nothing runs (a scene's own scene may have
+// started: lines are skipped meanwhile), and the state is read right after
+// it, before a scene of the room moves anybody.
+{
+  const C4_IDS = ['c4-seam', 'c4-parcel', 'c4-lost', 'c4-dark', 'c4-light', 'c4-plan', 'c4-phone', 'c4-tin', 'c4-call', 'c4-arrive', 'c4-gate', 'c4-shadow',
+    'c4-scrum', 'c4-referee', 'c4-marble', 'c4-final', 'c4-prize', 'c4-handover', 'c4-grandma', 'c4-jobs', 'c4-bald', 'c4-drop', 'c4-present', 'c4-end'];
+  const g = await start(urlFor('english', ''));
+  const ids = await g.ev(() => window.__engine.devScenes.filter((s) => s.id.startsWith('c4-')).map((s) => s.id));
+  check('English: the 24 chapter-4 scenes of §9.5, in story order', same(ids, C4_IDS), JSON.stringify(ids));
+  for (const id of C4_IDS) {
+    const before = errors.length;
+    const r = await g.ev(async (id) => {
+      const e = window.__engine, w0 = performance.now();
+      let skipped = 0;
+      while (e.busy || e.dialogMode) {
+        if (performance.now() - w0 > 60000) return { refused: 'busy' };
+        if (e.busy && !e.interruptible && performance.now() - skipped > 150) {
+          skipped = performance.now();
+          e.events.emit('skipLine');
+        }
+        await new Promise((res) => requestAnimationFrame(res));
+      }
+      const sc = e.devScenes.find((x) => x.id === id);
+      const ok = await e.devJump(sc);
+      const s = e.state;
+      const actors = {};
+      for (const m of s.party) {
+        const a = e.roomScene.actors.get(m);
+        actors[m] = a ? { x: a.x, y: a.y } : null;
+      }
+      // What the scene asks for: each member's room, spot (a pos, else its entry's point) and items.
+      const want = sc.party.members.map((m) => {
+        const at = m.pos ?? e.rooms[m.room].entries[m.entry ?? Object.keys(e.rooms[m.room].entries)[0]];
+        return { id: m.id, room: m.room, x: at.x, y: at.y, items: m.items ?? [] };
+      });
+      return {
+        ok, want, wantActive: sc.party.active, sceneRoom: sc.room, flagsOk: Object.entries(sc.flags).every(([k, v]) => s.getFlag(k) === v || (v === false && !s.getFlag(k))),
+        room: s.currentRoom, built: e.roomScene.roomDef?.id, active: s.activeChar, party: [...s.party], chars: JSON.parse(JSON.stringify(s.chars)), actors,
+      };
+    }, id);
+    const problems = [];
+    if (r.refused || !r.ok) problems.push(`jump refused (${r.refused ?? 'devJump false'})`);
+    else {
+      if (!same(r.party, r.want.map((m) => m.id))) problems.push(`party ${JSON.stringify(r.party)}`);
+      if (r.active !== r.wantActive) problems.push(`active ${r.active}`);
+      if (r.room !== r.sceneRoom || r.built !== r.sceneRoom) problems.push(`room ${r.room}/${r.built}, want ${r.sceneRoom}`);
+      if (!r.flagsOk) problems.push('flags differ from the scene');
+      if (!same(Object.keys(r.chars).sort(), r.want.map((m) => m.id).sort())) problems.push(`chars ${Object.keys(r.chars)}`);
+      for (const m of r.want) {
+        const c = r.chars[m.id];
+        if (!c) continue;
+        if (c.room !== m.room) problems.push(`${m.id} in ${c.room}`);
+        if (!near(c.pos, m.x, m.y)) problems.push(`${m.id} stored at ${JSON.stringify(c.pos)}, want ${m.x},${m.y}`);
+        if (!same(c.inventory, m.items)) problems.push(`${m.id} carries ${JSON.stringify(c.inventory)}, want ${JSON.stringify(m.items)}`);
+        const live = r.actors[m.id];
+        if (m.room === r.room && !near(live, m.x, m.y)) problems.push(`${m.id} stands at ${JSON.stringify(live)}, want ${m.x},${m.y}`);
+        if (m.room !== r.room && live) problems.push(`${m.id} has an actor here (in ${m.room})`);
+      }
+    }
+    await g.page.waitForTimeout(600); // the room's first ambients and its entry scene have a moment to throw
+    if (errors.length > before) problems.push(`page errors: ${errors.slice(before).join(' | ')}`);
+    check(`English chapter-4 scene ${id}: party, rooms, spots and inventories exactly as §9.5`, problems.length === 0, problems.join('; '));
+  }
+  await g.page.screenshot({ path: `${SHOT}/dev-08-english-c4-end.png` });
   await g.page.close();
 }
 

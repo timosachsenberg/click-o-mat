@@ -5,6 +5,7 @@ import type { ScriptContext } from '../../engine/ScriptContext';
 import * as A from '../art/attic';
 import { AWAY, EASY, c2Hooks, closeTurn, dropTurn, easy, finaleItems, giveTurn, goalLines, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { C3_EASY, PHOTO, c3, c3Hooks, c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
+import { c4, c4Enter } from '../c4';
 import { C2_CANAL, C2_HOUSE, C2_LIT, C3, C3_FRESH, I2, I3A, IEND, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
@@ -2252,6 +2253,7 @@ const room: RoomDef = {
   async onEnter(ctx) {
     // Turns aren't saved: the evening's comes again after its card.
     dropTurn();
+    if (c4(ctx.state)) return c4Enter(ctx, 'attic');
     c3Items(ctx);
     nudged = false;
     idleActs = -1;
