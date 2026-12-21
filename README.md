@@ -323,12 +323,49 @@ attic, Kit's bedroom, the kitchen, the market and the canal again, and the new
 roof: eight rooms in all. Until Wanda rings at the kitchen door, the attic's
 talking **cuckoo clock** gives the hints ("What now?").
 
+Chapter 4, *"A Very Small Grandpa"*, starts on the roof after TO BE
+CONTINUED…: **open the round window** (a save from the end of chapter 3
+continues there). Monday, four o'clock, rain, and a parcel from India with air
+holes on Kit's desk. In it is Grandpa, back from India and **tiny**: his new
+capsule, FLY-SMALL (small people fly for free). A moment after "SURPRISE!"
+he bounces off Kit's bed into the dark under it, and Kit's phone goes with
+him. To be big again he must hold the last big capsule of his attic
+tin, **GROW-A-PET XXL**, while exactly ONE drop of water falls on it. But the
+attic mice have taken the capsule to their football final in Mouse Town as
+the ball, the only drop that is exactly ONE hangs on a leaf of the plant that
+has grown down into the kitchen, and Grandma stands right under it with her
+headphones on and a full watering can. Kit is too big for under the bed and for
+Mouse Town, so this time the player plays **three characters**: **Kit** (only
+she speaks English, reads and phones), **Peanut** (he fits under the bed and
+can TOOT, but he is afraid of mice) and, from the middle of the chapter,
+**Number Seven**, Wanda's mouse (he goes through mouse holes and climbs, and
+every mouse in Mouse Town takes him for a famous football player). Their
+pictures are top left: **click a picture** or press **1**, **2** or **3** to
+play that character; the others wait where they are. A click on **your own
+picture** asks for a hint. The rooms are Kit's bedroom, the old attic and the
+kitchen again, and two new ones, **under the bed** and **Mouse Town**: five
+rooms (the roof is only the way in). Peanut toots and Seven squeaks, with what
+they mean in brackets: *"Toot! (BEHIND the teddy!)"*. Once Wanda has come,
+*"What now, Wanda?"* gives the next step; *"What now, Grandpa?"* asks Grandpa
+on Peanut's back, and in the attic the cuckoo clock calls who acts next
+(*"CUCKOO! … MOUSE!"*).
+
 - **German help:** the **DE** button next to the options gear (or the G key, or
   the options panel) shows the German under every English text — speech, the
   sentence line, verbs, dialog choices, toasts and title cards. It is off by
   default and remembered.
 - **Easy mode** (options ⚙, the row *Hints · Tipps*): Kit says much more clearly
   what to do next.
+- **Three characters** (chapter 4): a click on another picture top left, the
+  keys **1** (Kit), **2** (Peanut) and **3** (Number Seven), or a click on a
+  team member in the same room switches to them, into their room if they are
+  somewhere else. Each has their own things: **Give** an item to a team member
+  in the same room. A click on your own picture asks for a hint: the
+  character's own idea if it is their turn, else who can do it (*"Peanut can
+  do it! Press 2."*), and a toast **"Next: …"** says who acts next and where
+  (*Next: Seven, in Mouse Town*, or *Next: YOU!*). The same toast comes with
+  every switch into another room, and after 40 seconds without a click (25 in
+  easy mode) the character says the hint by itself.
 - **Time to read:** lines stay up about three times as long as in the other
   games (about five letters a second at the default text speed, a bit over
   three and a half at the slowest; the German under a line gets less extra
@@ -517,6 +554,98 @@ everybody goes up to the roof, wherever Kit is, after a moment.
 4. A big, loud end: **use Peanut with the drum** — TOOOOOOT through the empty
    elephant, and the plant falls asleep. Then Mum, ten out of ten, Grandpa's
    call from India, the rain… TO BE CONTINUED… The roof stays playable.
+
+**Chapter 4 — Kit's bedroom.** **Open the round window** on the roof:
+Monday, four o'clock, and a parcel from India with holes on Kit's desk. Who
+acts is named first: Kit, Peanut or Seven.
+1. Kit: **open the parcel**. SURPRISE! Grandpa, tiny. After Kit's next click
+   he jumps onto the bed — Wheee! — and lands in the dark at the back under
+   it, with Kit's phone. Kit's arm is too short.
+2. Kit: **use Peanut with the bed** and choose **"Peanut, go UNDER the bed!
+   Please?"**. Peanut hops down and joins the team: his picture comes up top
+   left. **Click on Peanut's picture** (or press 2).
+3. Peanut: **use the gap under the bed**. It's dark: "Then we need LIGHT. Kit
+   has got a lamp!" Kit (press 1): **pick up the lamp** on the desk and **use
+   it with the bed**.
+
+**Under the bed** (Peanut, in the light).
+1. Grandpa is "BEHIND something BLUE and SOFT" (the red slipper is soft but
+   not blue, the marble blue but hard…). **Use the blue teddy** and choose
+   **"Toot! (BEHIND the teddy!)"**: Grandpa climbs onto Peanut's back.
+2. **Pick up the phone** (in the dark: "something flat"): it rings, it's Mum.
+   **Give the phone to Kit** — to her eye at the edge of the bed, or to Kit in
+   her room.
+3. Back **out** to Kit: with Kit and Peanut in one room Grandpa tells his
+   plan — the **XXL capsule** in the attic, and ONE drop of water. ONE!
+
+**The old attic** (Kit; Peanut doesn't climb ladders).
+1. **Use the ladder** and **look at the capsule tin**: the XXL capsule is
+   gone, and the card says *ONE drop: BIG. TWO drops: VERY BIG. THREE drops:
+   OH NO.*
+2. **Look at the sign** in the mouse corner: *Password: squeak squeak
+   squeak.* Kit is too big for Mouse Town — "I need a mouse… NUMBER SEVEN!"
+3. **Use the phone**: **Wanda**, **"Wanda, I need a mouse!"** (She has a RAT
+   for Kit: German for a tip.) After Kit's next click, ten minutes later,
+   Wanda comes in wherever Kit is, and Number Seven joins the team: press 3.
+
+**Mouse Town** (Seven: in through **the mouse hole** in Kit's room, the one
+under the bed or the mouse corner in the attic; the tunnel leads back to Kit's
+room, the Attic Stairs up to the attic, the **Green Lift** down to the
+kitchen).
+1. Seven: the stadium is MICE ONLY. **Talk to the guard**: **"Squeak squeak
+   squeak."**, then **"Squeak! (I'm Number Seven.)"** — THE Number Seven?!
+2. Seven: **talk to the coach**. The final is a scrum, and his whistle only
+   goes "pfff": "A BIG, LOUD referee!" — "Big and loud… PEANUT!"
+3. Peanut: **talk to the mouse hole** in Kit's room (or the one under the
+   bed): TOOOOOOOOT! — "The REFEREE!"
+4. Seven: **talk to the coach** again and answer **yes** or **no** (not the
+   cheese question). Their purple ball "rolls funny. It's a SAUSAGE!" After a
+   click they want a new ball: SMALL, ROUND and BLUE.
+5. Peanut: under the bed, **pick up the marble** and **use it with the mouse
+   hole** (under the bed or in Kit's room) — "A BLUE BALL!". If Peanut has
+   given it to Kit, she can roll it into her room's mouse hole.
+6. Seven: **talk to the coach**: the final, and a penalty. **Talk to the
+   goalkeeper**: "I ALWAYS jump to YOUR left!" So kick **"Squeak! (I kick
+   RIGHT!)"** — GOAL! — and ask for the prize: **"Squeak! (The purple
+   sausage, please.)"**. It is Grandpa's XXL capsule.
+7. Peanut is afraid of mice (if Seven gives him the capsule: TOOOOOOOOT!,
+   and he runs). Seven: **give the capsule to Kit**. Kit: **give it to
+   Peanut** — Grandpa takes it: "All part of my plan!" — "Grandpa. You
+   haven't GOT a plan."
+
+**The kitchen** (Peanut can come any time after he has found Grandpa; Kit and
+Seven come for the party).
+1. Peanut, with Grandpa: **use the door** of Kit's room and slide down the
+   banister. Grandma dances right under the leaf with her headphones on and
+   can't hear Kit. **Talk to Grandma** (any toot; she hears tea, a train, a
+   dance), and Grandpa makes a code: "ONE toot: YES. TWO toots: NO." Answer
+   her five questions **no, yes, no, yes, yes** (*Is it about Kit? … about
+   Grandpa? … Is Grandpa in India? … Is he HERE? … Is he ON you?*):
+   "GRANDPA?! You're TINY!" After a click she goes to the table: "Then first:
+   a party! Grandpa is HOME!"
+2. Once the capsule is won, Grandma gives three jobs, each for one character
+   in the kitchen, in any order: Kit **picks up the plates** (or uses the
+   table), Peanut **uses Grandpa's chair** (A-a-a-TOOT! The dust!), Seven
+   **picks up the party box** (the napkins — and ONE piece of cheese). After
+   their job nobody leaves the kitchen: "Everybody is here! Now: the drop!"
+3. Peanut, with the capsule: **walk to the shiny spot** under the leaf. Seven:
+   **use the pipe** (or the leaf) and climb ON the leaf: ONE drop on the
+   capsule — POP! POP! POP! — Grandpa, normal size. Then, each after a
+   click: his present, a book, *ENGLISH FOR ELEPHANTS* (page seven: TOOT), and
+   Grandma's whole watering can for the poor, thirsty plant: NO MORE WATER! …
+   OH NO. TO BE CONTINUED… The kitchen stays playable.
+
+Other orders work too: Kit may bring the lamp before Peanut goes under the
+bed, Peanut may pick up the phone any time after he has joined (even in the
+dark), and the toot code in the kitchen may come any time after Grandpa rides
+on Peanut. A climb before everything is ready costs nothing (a new drop
+comes). And for fun:
+- Peanut **talks to the mouse hole** before Seven has talked to the coach:
+  the mice behind the wall — "GOAL! … No! … YES! … NO!"
+- Seven by the mouse hole in Kit's room once the lamp is on the floor: a GIANT
+  MOUSE on the wall — "… Oh. That's me."
+- After the end: **talk to Grandpa** in his armchair, and Seven **looks at the
+  singing plant** at the window: it has opened an eye, and it winks.
 
 </details>
 
@@ -890,8 +1019,17 @@ src/
     actors.ts          Everybody (outfits that change with the story via getters)
     art/cast.ts        The cast loaded at boot (Kit, Peanut, Grandma, the mouse);
                        people of one room come with that room (art/cast/*.ts)
-    art/<room>.ts      Each room's art and its items' icons
-    rooms/<room>.ts    bedroom, kitchen, market, canteen, classroom
+    art/cast/grandpa.ts  Grandpa (chapter 4): tiny in the parcel, small under
+                       the bed and on Peanut, normal size in the kitchen
+    art/<room>.ts      Each room's art and its items' icons (art/underbed.ts,
+                       art/mousetown.ts: chapter 4's new rooms; art/c4icons.ts:
+                       its new items)
+    rooms/<room>.ts    bedroom, kitchen, market, canteen, classroom (chapter 1),
+                       attic, canal (2), roof (3), underbed, mousetown (4)
+    c2.ts, c3.ts       What the rooms of chapters 2 and 3 share (Wanda, the
+                       phone, the hints, the player's turns)
+    c4.ts              Chapter 4's party of three: the rules every room keeps,
+                       the hints, the toasts, the shared scenes and dialogs
     dev.ts             Dev scenes on a BASE of all story flags switched off
     music.ts           Procedural tracks (home, market, school, finale)
 public/
@@ -1796,7 +1934,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (29 suites in
+The engine ships with an end-to-end Playwright harness (31 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -1818,7 +1956,21 @@ and the song's falling score, "What now?" in every reachable state, every turn
 given again after a save and a load, the time of every long scene (a warning
 above 45 s or more than 15 % off the suite's own baseline, a failure above
 60 s), every speaker in the picture, every chapter-3 dev scene and the phone
-in every part of the chapter; fourteen tabs side by side, about 8 minutes).
+in every part of the chapter; fourteen tabs side by side, about 8 minutes)
+and its fourth chapter (`verify-chapter4`: the seam from the roof, the chapter
+played through with switches by picture and by key, in the design's order and
+in the other orders it allows, the party after every join (who is in it,
+where, with what) and the pictures in the strip, the time of every long scene
+(a failure above 45 s, a warning above 110 % of the design's time), that
+Peanut and Seven only toot and squeak, every speaker in the picture, every
+hotspot with every character, the hint for every member in every dev scene,
+the default answers, no dead ends, a save and a load at every turn, the German
+help, the present tense, the parking spots, switches between every two rooms,
+and that a switch, a load or a jump stages no arrival). The jobs of the
+three chapter suites run side by side in as many tabs as the free memory holds
+(`tabLimit` in `tests/helpers.mjs`); `C2_PARALLEL=<n>`, `C3_PARALLEL=<n>` and
+`C4_PARALLEL=<n>` set the number, `C2_JOBS=<names>`, `C3_JOBS=<names>` and
+`C4_JOBS=<names>` run only some jobs.
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
@@ -1863,7 +2015,7 @@ The runner starts its own Vite dev server (suites need the dev-only
 `tests/screenshots/` (git-ignored). The same suite runs in CI on every push
 (`.github/workflows/test.yml`). The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english`, `verify-chapter2` and `verify-chapter3` to the English game). To
+`verify-english`, `verify-chapter2`, `verify-chapter3` and `verify-chapter4` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG
