@@ -1400,19 +1400,32 @@ const HINT_JOBS = [];
 // (noted at the end of the job), and node-side calls through partyIn, which
 // ends a job whose tab crashed at once. The jobs:
 //   party-park-a/-b      item 14: every dev scene × room, each member on
-//                        every parking spot in all four facings
+//                        every parking spot in all four facings; Wanda's
+//                        live kitchen spot
 //   party-switch-a/-b    item 15: four placements that cover the 20
 //                        directions between the five rooms, by portrait
 //                        and by key
 //   party-arrival        item 16: c4-drop as it is and with Seven on the
 //                        lift point and Peanut on the stairs' foot: the
-//                        jump, a switch to each, a load
+//                        jump, a switch to each, a load; then two real
+//                        arrivals (the Green Lift, the banister), each
+//                        followed by a load, a switch away and back and a
+//                        jump; every run watched TURN_MS + 1 s past quiet
 //   party-saves-scenes   item 11: F5/F9 in every dev scene
-//   party-saves-turns    item 11: F5/F9 in every turn of §6.33
+//   party-saves-turns    item 11: F5/F9 in every turn of §6.33 (c4Kind:
+//                        S14 still comes after the load)
 //   party-deadends-1..3  item 10: every member of every dev scene switches
-//                        in, walks to its row's hotspot and leaves
+//                        in, walks to its row's hotspot (which must be
+//                        shown, and the walk must end on its walkTo) and
+//                        leaves
 //   party-items          item 10: c4Items mends what is with nobody; the
 //                        capsule never reaches the leaf with Seven
+// Wherever a job plays a scene or a staged arrival (saves-turns, deadends,
+// arrival), the members who are not active and that it moved are judged
+// where it left them (P.liveCheck, §4.5); every room hook notes
+// peekArrival() in and after it (item 16: null after every c4Enter); every
+// dialog P.calm leaves is logged, and a goodbye that changed a chapter-4
+// flag fails.
 
 /** The rooms each member can be in (§4.5). */
 const PARTY_ROOMS = {
@@ -1609,7 +1622,7 @@ PAGE_EXT.push(function partyLib() {
   const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
   /** §9.7's chapter-1–3 arrival helpers: none may run in chapter 4. */
   const FORBIDDEN = ['upStairs', 'downLadder', 'c2Enter', 'restMouse', 'c3FirstEntry', 'downStairs', 'climbStairs', 'placeC3', 'restC3', 'atHatch', 'placeWanda', 'entryOfKit', 'c3Items', 'giveRoofTurn'];
-  const SPY = { on: false, calls: [], exits: [], hooks: [], wrapped: false };
+  const SPY = { on: false, calls: [], exits: [], hooks: [], wrapped: false, dialog: null };
   const frames = (stack) => [...String(stack).matchAll(/at (?:async )?([^\s(]+) \(/g)].map((m) => m[1].split('.').pop());
   const r1 = (v) => Math.round(v * 10) / 10;
   const FACINGS = ['left', 'right', 'up', 'down'];
@@ -1725,13 +1738,34 @@ PAGE_EXT.push(function partyLib() {
           }
         };
       }
+      // Each room hook notes the arrival c4Enter handed it (`arr`) and what
+      // peekArrival() says when it is called (`peek0`: c4Enter has taken the
+      // arrival by then) and after it is done (`peek1`): item 16 wants both
+      // null after every c4Enter, the arrival's own included.
+      const plain = (a) => (a ? { char: a.char, via: a.via } : null);
       for (const [room, f] of Object.entries(c4.c4Hooks.enter)) {
-        c4.c4Hooks.enter[room] = function (ctx, arr) {
-          SPY.hooks.push({ room, arr: arr ? { char: arr.char, via: arr.via } : null });
-          return f.call(this, ctx, arr);
+        c4.c4Hooks.enter[room] = async function (ctx, arr) {
+          const rec = { room, arr: plain(arr), peek0: plain(c4.peekArrival()), peek1: undefined };
+          SPY.hooks.push(rec);
+          try {
+            return await f.call(this, ctx, arr);
+          } finally {
+            rec.peek1 = plain(c4.peekArrival());
+          }
         };
       }
+      // The dialogs that run (for P.calm's log of what it picks).
+      const rd = e.runDialog;
+      e.runDialog = function (id, ...rest) {
+        SPY.dialog = id;
+        return rd.call(this, id, ...rest);
+      };
     },
+    /** The room hooks noted so far (SPY.hooks grows for the page's life): pass to hooksSince. */
+    hookCount: () => SPY.hooks.length,
+    hooksSince: (n) => SPY.hooks.slice(n),
+    /** The hook records that saw an arrival left in place (peekArrival() not null in or after a room hook). */
+    stale: (hooks) => hooks.filter((h) => h.peek0 !== null || (h.peek1 !== undefined && h.peek1 !== null)),
     begin() {
       SPY.calls = [];
       SPY.exits = [];
@@ -1821,12 +1855,86 @@ PAGE_EXT.push(function partyLib() {
      *  them in all four facings, against the hotspots the others need now
      *  (`need`, PARTY_NEED) and the room's own list (`spec`, parking spots
      *  only). Every actor goes back where it stood. */
+    /** PARTY_NEED's row `n` is the next step now (its flags, who holds what). */
+    due(n) {
+      const s = E().state, on = (k) => !!s.getFlag(k);
+      const holds = (item, id) => (s.chars[id]?.inventory ?? []).includes(item);
+      return (n.f ?? []).every(on) && !(n.n ?? []).some(on) && (!n.holds || holds(n.holds[0], n.holds[1]));
+    },
+    /** The centre(s) of a rect or polygon hotspot (a polygon: its box's and its corners' mean). */
+    centres(hs) {
+      if (hs.rect) return [{ x: hs.rect.x + hs.rect.w / 2, y: hs.rect.y + hs.rect.h / 2 }];
+      if (hs.polygon) {
+        const xs = hs.polygon.map((p) => p.x), ys = hs.polygon.map((p) => p.y);
+        return [
+          { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
+          { x: xs.reduce((a, b) => a + b, 0) / xs.length, y: ys.reduce((a, b) => a + b, 0) / ys.length },
+        ];
+      }
+      return [];
+    },
+    /** Wanda in the kitchen: her live place against wandaSpot4 (§1.6.8: (360, 414), always). */
+    async wandaKitchen() {
+      const e = E(), rs = e.roomScene, s = e.state, c4 = await window.__t.c4();
+      if (rs.roomDef.id !== 'kitchen') return null;
+      const spot = c4.wandaSpot4(s, 'kitchen');
+      const a = rs.actors.get('wanda');
+      // AWAY (c4.ts: -300, 430) is left of every room: Wanda is not here then.
+      const here = !!a && a.sprite.visible && a.x > -50;
+      return { spot: spot ? { x: spot.x, y: spot.y } : null, live: here ? { x: r1(a.x), y: r1(a.y) } : null };
+    },
+    /** PARTY-4 (§4.5: "every scene and every staged arrival leaves a member
+     *  who is not active on its room's parking spot"): the members who are
+     *  not active, in the room shown, that moved (or came in) since `before`
+     *  ({ chars: P.snap().chars, live: P.live() }), judged where they stand
+     *  now, in the facing they have, as parkCheck judges a parking spot: no
+     *  centre of a hotspot another member needs now (PARTY_NEED), nor of the
+     *  room's parking-rule list, inside their sprite bounds + 6 px. Members
+     *  that did not move are where the dev scene put them (party-park judges
+     *  those). */
+    liveCheck({ need, before, label }) {
+      const e = E(), rs = e.roomScene, s = e.state, room = rs.roomDef.id;
+      const out = { label, room, judged: [], bad: [] };
+      const list = need[room];
+      if (!list) return out;
+      for (const m of s.party) {
+        if (m === s.activeChar || s.chars[m]?.room !== room) continue;
+        const a = rs.actors.get(m);
+        if (!a || !a.sprite.visible) continue;
+        const c0 = before?.chars?.[m], was = before?.live?.[m] ?? c0?.pos ?? null;
+        if (c0 && c0.room === room && was && Math.hypot(a.x - was.x, a.y - was.y) <= 2) continue;
+        const b = a.sprite.getBounds();
+        const box = { x: b.x - 6, y: b.y - 6, r: b.right + 6, b: b.bottom + 6 };
+        const inside = (c) => c.x >= box.x && c.x <= box.r && c.y >= box.y && c.y <= box.b;
+        const at = `${Math.round(a.x)},${Math.round(a.y)} ${a.facing}`;
+        out.judged.push(`${m} ${at}${c0 && c0.room === room && was ? ` (from ${Math.round(was.x)},${Math.round(was.y)})` : ` (came in from the ${c0?.room ?? '?'})`}`);
+        for (const n of list) {
+          const hs = rs.roomDef.hotspots.find((h) => h.id === n.id);
+          if (!hs) continue;
+          const others = n.who.filter((o) => o !== m && s.party.includes(o));
+          const stepDue = others.length > 0 && P.due(n);
+          const specDue = !!n.spec;
+          if (!stepDue && !specDue) continue;
+          if (hs.actor) {
+            const xa = rs.actors.get(hs.actor);
+            if (!stepDue || hs.actor === m || !xa || s.chars[hs.actor]?.room !== room) continue;
+            const xb = xa.sprite.getBounds();
+            const c = { x: xb.centerX, y: xb.centerY };
+            if (inside(c)) out.bad.push({ m, at, id: n.id, for: others, c: { x: Math.round(c.x), y: Math.round(c.y) } });
+            continue;
+          }
+          if (stepDue && hs.visible && !hs.visible(s) && !specDue) continue;
+          for (const c of P.centres(hs)) if (inside(c)) out.bad.push({ m, at, id: n.id, for: specDue && !stepDue ? 'the room’s parking rule' : others, c: { x: Math.round(c.x), y: Math.round(c.y) } });
+        }
+      }
+      return out;
+    },
+    /** A "before" for liveCheck: the stored records and the live places now. */
+    before: () => ({ chars: P.snap().chars, live: P.live() }),
     async parkCheck({ room, spots, need }) {
       const e = E(), rs = e.roomScene, s = e.state, c4 = await window.__t.c4();
       if (rs.roomDef.id !== room) throw new Error(`parkCheck: the ${rs.roomDef.id} is shown, not the ${room}`);
-      const on = (k) => !!s.getFlag(k);
-      const holds = (item, id) => (s.chars[id]?.inventory ?? []).includes(item);
-      const due = (n) => (n.f ?? []).every(on) && !(n.n ?? []).some(on) && (!n.holds || holds(n.holds[0], n.holds[1]));
+      const due = (n) => P.due(n);
       const present = s.party.filter((id) => s.chars[id]?.room === room && rs.actors.get(id));
       const live = Object.fromEntries(present.map((id) => [id, { x: rs.actors.get(id).x, y: rs.actors.get(id).y, f: rs.actors.get(id).facing }]));
       const put = (id, p, f) => {
@@ -1836,18 +1944,8 @@ PAGE_EXT.push(function partyLib() {
         a.applyPerspective(rs.roomDef.scaling);
         return a.sprite.getBounds();
       };
-      const centres = (hs) => {
-        if (hs.rect) return [{ x: hs.rect.x + hs.rect.w / 2, y: hs.rect.y + hs.rect.h / 2 }];
-        if (hs.polygon) {
-          const xs = hs.polygon.map((p) => p.x), ys = hs.polygon.map((p) => p.y);
-          return [
-            { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
-            { x: xs.reduce((a, b) => a + b, 0) / xs.length, y: ys.reduce((a, b) => a + b, 0) / ys.length },
-          ];
-        }
-        return [];
-      };
-      const out = { room, present, measured: 0, checked: 0, specChecked: 0, bad: [], missing: [], wanda: room === 'kitchen' ? c4.wandaSpot4(s, 'kitchen') : null, row: c4.c4Row(s).id };
+      const centres = (hs) => P.centres(hs);
+      const out = { room, present, measured: 0, checked: 0, specChecked: 0, bad: [], missing: [], wanda: room === 'kitchen' ? await P.wandaKitchen() : null, row: c4.c4Row(s).id };
       const missing = new Set();
       try {
         for (const m of present) {
@@ -1932,6 +2030,9 @@ PAGE_EXT.push(function partyLib() {
       } else if (hx.length) pr.push(`xxl: with ${who(hx)} (none to be had)`);
       const hn = holders('peanuts');
       if (hn.join() !== 'player') pr.push(`peanuts: with ${who(hn)}`);
+      // §3.1 rule 7: anything else (a chapter-1–3 item, chapter 2's item `numberseven`) goes.
+      const SIX = ['peanut', 'phone', 'lamp', 'marble', 'xxl', 'peanuts'];
+      for (const id of s.party) for (const it of inv(id)) if (!SIX.includes(it)) pr.push(`stray ${it} with ${id}`);
       return { problems: pr, inv: Object.fromEntries(s.party.map((id) => [id, inv(id)])) };
     },
     /** Item 15: walk the active member a little (so its live place is not
@@ -1970,11 +2071,16 @@ PAGE_EXT.push(function partyLib() {
         lines: T.since(m).lines.map((l) => `${l.who}: ${l.text}`), err,
       };
     },
-    /** Item 16: run `how` ('jump' to `def`, 'key' to `id`, 'load') and watch
-     *  the kitchen until it is quiet: each member's track there (where it
+    /** Item 16: run `how` ('jump' to `def`, 'key' to `id`, 'load', or
+     *  'exit': the active member uses the exit hotspot `exit`, a real
+     *  arrival) and watch the kitchen until it is quiet, then `watchMs` of
+     *  game time more (a turn's poll or an ambient that would start a
+     *  staging later), then quiet again: each member's track there (where it
      *  came up, how far it moved, how high it went), the poses, the lines,
-     *  the arrivals the room hooks got, and `peekArrival` after. */
-    async arrivalRun({ how, def, id }) {
+     *  the arrivals the room hooks got (and peekArrival() in and after each
+     *  hook), `peekArrival` at the end, and (`need`, a real arrival) where
+     *  the members who are not active stand if it moved them (liveCheck). */
+    async arrivalRun({ how, def, id, exit, watchMs = 0, need = null }) {
       const T = window.__t, e = E(), c4 = await T.c4();
       await P.install();
       const tracks = [];
@@ -2005,14 +2111,19 @@ PAGE_EXT.push(function partyLib() {
         const fl = typeof sc === 'string' ? e.devScenes.find((x) => x.id === sc).flags : Object.assign({}, ...sc.flags);
         f0 = { grown: !!fl.c4Grown, slide: !!fl['once:c4Slide'], wipe: !!fl['once:c4WipeFeet'], present: !!fl.c4Present };
       }
-      const m = T.mark();
+      const before = P.before(), m = T.mark(), t0 = T.now();
       P.begin();
       let err = null;
       try {
         if (how === 'jump') await P.jump(def, { quiet: 0 });
         else if (how === 'key') await P.switchTo(id, { by: 'key', quiet: 0 });
         else if (how === 'load') await P.saveLoad({ quiet: 0 });
+        else if (how === 'exit') await T.verbOn('use', exit);
         await T.quiet(1500);
+        if (watchMs) {
+          await T.wait(watchMs);
+          await T.quiet(1500);
+        }
       } catch (x) {
         err = x.message;
       }
@@ -2021,16 +2132,26 @@ PAGE_EXT.push(function partyLib() {
       await watch;
       const r = (v) => Math.round(v);
       return {
-        how, err, f0, f1: flagsOf(), room: e.state.currentRoom, active: e.state.activeChar, arrival: c4.peekArrival(),
+        how, err, f0, f1: flagsOf(), room: e.state.currentRoom, active: e.state.activeChar, arrival: c4.peekArrival(), watched: Math.round(T.now() - t0),
         hooks: rec.hooks, poses: rec.poses.filter((p) => (p[0] === 'numberseven' || p[0] === 'peanut') && p[1] !== null),
         tracks: tracks.map((t) => ({ id: t.id, x0: r(t.x0), y0: r(t.y0), minY: r(t.minY), maxD: Math.round(t.maxD * 10) / 10, x: r(t.x), y: r(t.y) })),
         lines: T.since(m).lines.map((l) => `${l.who}: ${l.text}`),
+        // Only a real arrival stages anything: a jump, a switch or a load puts
+        // the members where the scene, the stored records or the save say.
+        live: need && how === 'exit' ? P.liveCheck({ need, before, label: `the arrival by ${exit}` }) : null,
       };
     },
     /** Item 10: switch to `member` (key), walk it to its row's hotspot here
-     *  (with Look: performVerb walks to the hotspot first and says the
-     *  can't-reach line if the way is blocked), then take its first way out. */
-    async deadEnd({ member, rowHs, route, exits }) {
+     *  (with Look: performVerb walks to the hotspot's walkTo first, or beside
+     *  an actor), then take its first way out. A row that names a hotspot in
+     *  this room that is not shown, or whose way (PARTY_ROUTE) towards the
+     *  room of its step is not shown, is a dead end (`fail`). Where the walk
+     *  ended is read (`reach`: the feet against the walkTo, and whether a
+     *  fixed walkTo lies in the walk area), since the engine's can't-reach line only
+     *  comes for a walk area that is not connected. After the Look and after
+     *  the exit, liveCheck judges where the members who are not active were
+     *  left, and the exit's room hooks are kept (`exitHooks`). */
+    async deadEnd({ member, rowHs, route, exits, need }) {
       const T = window.__t, e = E(), s = () => e.state;
       const out = { member, switched: false };
       if (s().activeChar !== member) {
@@ -2049,52 +2170,104 @@ PAGE_EXT.push(function partyLib() {
       const roomOf = (r) => (r === '*kit' ? s().chars.player?.room : r === '*peanut' ? s().chars.peanut?.room : r);
       let target = null;
       if (row.who === member) {
-        const opts = (rowHs[row.id] ?? []).map(([r, h]) => [roomOf(r), h]);
-        const here = opts.find(([r, h]) => r === out.room && h && shown(h));
-        if (here) {
-          target = here[1];
-          out.why = 'its step';
-        } else if (opts.length && !opts.some(([r]) => r === out.room)) {
-          const hs = route[out.room]?.[opts[0][0]] ?? route[out.room]?.['*'];
-          if (hs && shown(hs)) {
+        const listed = rowHs[row.id];
+        const opts = (listed ?? []).map(([r, h]) => [roomOf(r), h]);
+        const here = opts.filter(([r]) => r === out.room);
+        if (!listed) out.why = 'its step needs no hotspot';
+        else if (here.length) {
+          const named = here.map(([, h]) => h).filter(Boolean);
+          if (!named.length) out.why = 'its step needs no hotspot here';
+          else if ((target = named.find(shown) ?? null)) out.why = 'its step';
+          else out.fail = `its step's hotspot ${named.join(' / ')} is not shown in the ${out.room}`;
+        } else {
+          const to = opts[0]?.[0];
+          const hs = to ? route[out.room]?.[to] ?? route[out.room]?.['*'] : null;
+          if (!to) out.fail = `the room of its step is not known (${JSON.stringify(listed)})`;
+          else if (!hs) out.fail = `PARTY_ROUTE names no way from the ${out.room} to the ${to}`;
+          else if (!shown(hs)) out.fail = `the way to its step in the ${to} (${hs}) is not shown in the ${out.room}`;
+          else {
             target = hs;
-            out.why = `the way to its step in the ${opts[0][0]}`;
+            out.why = `the way to its step in the ${to}`;
           }
         }
-        if (!target) out.why = opts.length ? 'its step needs no hotspot here' : 'its step needs no hotspot';
       } else out.why = `the row ${row.id} is ${row.who}'s`;
       out.target = target;
       if (target) {
         const cant = e.strings.cantReach;
+        const before = P.before();
         const r = await T.verbOn('lookat', target);
         out.lookLines = r.lines.map((l) => l.text);
         out.cantReach = r.lines.some((l) => l.text === cant);
         out.dialog = !!e.choicesShowing;
         if (out.dialog) await P.calm(800);
         await T.must(() => T.settled() && !T.fading(), `after Look at ${target}`, { ms: 120000, skip: true });
+        const rs = e.roomScene, hs = rs.roomDef.hotspots.find((h) => h.id === target), me = rs.actors.get(member);
+        if (s().currentRoom === out.room && hs && me) {
+          // performVerb's approach point: walkTo, or beside the bound actor (either side).
+          let pts = hs.walkTo ? [hs.walkTo] : [];
+          const ta = !hs.walkTo && hs.actor ? rs.actors.get(hs.actor) : null;
+          if (ta) {
+            const gap = 55 * ta.sprite.scale + 25;
+            pts = [{ x: ta.x - gap, y: ta.y }, { x: ta.x + gap, y: ta.y }];
+          }
+          if (pts.length) {
+            const d = (p) => Math.hypot(me.x - p.x, me.y - p.y);
+            const wt = pts.reduce((a, p) => (d(p) < d(a) ? p : a));
+            const cl = rs.walkArea.clamp(wt);
+            // A walkTo that is a getter (c4.ts approachSpot: beside the
+            // member it names, wherever that one stands) is live: near the
+            // walk area's edge the engine clamps it, so only the feet count.
+            const live = !hs.walkTo || !!Object.getOwnPropertyDescriptor(hs, 'walkTo')?.get;
+            out.reach = { walkTo: { x: r1(wt.x), y: r1(wt.y) }, feet: { x: r1(me.x), y: r1(me.y) }, d: r1(d(wt)), inside: rs.walkArea.contains(wt), off: r1(Math.hypot(cl.x - wt.x, cl.y - wt.y)), live };
+          } else out.reach = { none: true };
+        } else out.reach = { left: s().currentRoom };
+        out.liveLook = P.liveCheck({ need, before, label: `Look at ${target}` });
       }
       out.room2 = s().currentRoom;
       const mine = exits[out.room2]?.[member] ?? [];
       const exit = [...(target && out.room2 === out.room && mine.includes(target) ? [target] : []), ...mine].find(shown) ?? null;
       out.exit = exit;
       if (!exit) return out;
-      const m = T.mark();
+      const m = T.mark(), before2 = P.before(), h0 = P.hookCount();
       await T.verbOn('use', exit);
       await T.must(() => T.settled() && !T.fading(), `after Use ${exit}`, { ms: 120000, skip: true });
       out.after = { room: s().chars[member]?.room ?? null, active: s().activeChar, shown: e.roomScene.roomDef.id, built: !!e.roomScene.actors.get(member), lines: T.since(m).lines.map((l) => l.text) };
       out.flags = { jobs: !!s().getFlag('c4Jobs'), done: !!s().getFlag('chapter4Done'), table: !!s().getFlag('c4Table'), chair: !!s().getFlag('c4Chair'), napkins: !!s().getFlag('c4Napkins') };
+      await P.calm(800);
+      out.exitHooks = P.hooksSince(h0);
+      out.liveExit = P.liveCheck({ need, before: before2, label: `after Use ${exit}` });
       return out;
     },
-    /** Until nothing runs for `ms`; a dialog's choices are left by their
-     *  last choice (its goodbye), at most eight times. */
+    /** What P.calm picked to leave dialogs: { dialog, room, active, choices, pick, changed }. */
+    picks: [],
+    /** T.quiet(ms) (pageLib's: lines skipped, it returns when choices are
+     *  up), and a dialog that waits for a choice is left by its goodbye (a
+     *  choice like "Bye", "Later", "Nothing", else its last), at most eight
+     *  times. Every pick is noted in P.picks with the dialog, its choices and
+     *  the chapter-4 flags it changed; the job fails on a pick that changed
+     *  one (leaving a dialog must not move the story on unseen). */
     async calm(ms = 1500) {
       const T = window.__t, e = E();
+      let last = null;
+      const close = () => {
+        if (!last) return;
+        const f1 = P.flags(), f0 = last.f0;
+        delete last.f0;
+        last.changed = [...new Set([...Object.keys(f0), ...Object.keys(f1)])].filter((k) => f0[k] !== f1[k]).map((k) => `${k}=${f1[k]}`);
+        P.picks.push(last);
+        last = null;
+      };
       for (let k = 0; k < 8; k++) {
         await T.quiet(ms);
+        close();
         if (!e.choicesShowing) return true;
         const ch = T.choices();
-        await T.pick(ch.find((c) => /bye|later|nothing|never mind/i.test(c)) ?? ch[ch.length - 1]);
+        const pick = ch.find((c) => /bye|later|nothing|never mind/i.test(c)) ?? ch[ch.length - 1];
+        last = { dialog: SPY.dialog, room: e.state.currentRoom, active: e.state.activeChar, choices: ch, pick, f0: P.flags() };
+        await T.pick(pick);
       }
+      await T.quiet(ms);
+      close();
       return !e.choicesShowing;
     },
     /** Where the members in the shown room stand now. */
@@ -2139,39 +2312,64 @@ PAGE_EXT.push(function partyLib() {
      *  room gives it again in, or `setup` a scene played to it), F5/F9 in it,
      *  then (`again`) a click on the floor: its rest must start after that
      *  click, long before TURN_MS. */
-    async turnRun({ row, keys, turnMs }) {
+    async turnRun({ row, keys, turnMs, need }) {
       const T = window.__t, e = E(), c2 = await import('/src/english/c2.ts');
       const open = (k) => c2.turnOpen(e.makeContext(), k);
-      const out = { key: row.key };
-      if (row.def) await P.jump(row.def, { quiet: 0 });
-      else if (row.setup === 'seam') {
+      const out = { key: row.key, live: [] };
+      // `before`: the members' places once the jump is in and before the
+      // scene that gives the turn (liveCheck: where that scene left them).
+      let before = null;
+      if (row.def) {
+        await P.jump(row.def, { quiet: 0 });
+        before = P.before();
+      } else if (row.setup === 'seam') {
         await P.jump('c4-seam', { quiet: 1500 });
+        before = P.before();
         await T.verbOn('use', 'roundwindow', { wait: false });
       } else if (row.setup === 'switch') {
         await P.jump('c4-lost', { quiet: 1500 });
+        before = P.before();
         await T.useOn('peanut', 'bed');
         await T.pick('Peanut, go UNDER the bed! Please?');
-      } else if (row.setup === 'gap') await P.jump({ id: 'turn c4Light', from: 'c4-dark', flags: [{ 'once:c4Under': false }] }, { quiet: 0 });
-      else if (row.setup === 'kind') {
-        await P.jump('c4-arrive', { quiet: 0 });
+      } else if (row.setup === 'gap') {
+        await P.jump({ id: 'turn c4Light', from: 'c4-dark', flags: [{ 'once:c4Under': false }] }, { quiet: 0 });
+        before = P.before();
+      } else if (row.setup === 'kind') {
+        // BASE has every once key seen: S14 (once:wordKind) fresh, as in play.
+        await P.jump({ id: 'turn c4Kind', from: 'c4-arrive', flags: [{ 'once:wordKind': false }] }, { quiet: 0 });
+        before = P.before();
         await T.must(() => open('c4Arrive'), 'c4-arrive: the turn c4Arrive never opened', { ms: 20000, skip: true });
         await T.floor(E().roomScene.actors.get(e.state.activeChar).x + 80, E().roomScene.actors.get(e.state.activeChar).y);
       }
       out.reached = await T.until(() => open(row.key) && T.settled() && !T.fading(), { ms: 120000, skip: true });
       if (!out.reached) return out;
       out.room = e.state.currentRoom;
+      out.live.push(P.liveCheck({ need, before, label: `the scene that gives ${row.key}` }));
       const r = await P.saveRun({ keys });
       Object.assign(out, r);
       out.openAfter = open(row.key);
+      if (row.key === 'c4Kind' && !out.openAfter) {
+        // §6.33: after the load the ambient kindMeet plays S14 once Kit,
+        // Wanda and Peanut-with-Grandpa are in one view: Kit goes down the
+        // hatch to the bedroom, where Peanut stands (Wanda follows Kit).
+        const m = T.mark(), t0 = T.now(), b = P.before(), pre = !!e.state.getFlag('once:wordKind');
+        await T.verbOn('use', 'hatch');
+        const ok = !pre && (await T.until(() => !!e.state.getFlag('once:wordKind'), { ms: 60000, skip: true }));
+        out.kind = { pre, ok, ms: Math.round(T.now() - t0), room: e.state.currentRoom };
+        await T.quiet(1000);
+        out.kind.said = T.since(m).lines.some((l) => /^Wanda, this is my grandpa\.$/.test(l.text));
+        out.live.push(P.liveCheck({ need, before: b, label: 'S14 after the load' }));
+      }
       if (!row.again || !out.openAfter) return out;
       // The rest after a click: a short walk, stamped.
       const me = e.roomScene.actors.get(e.state.activeChar);
-      const t0 = T.now();
+      const t0 = T.now(), b = P.before();
       await T.floor(me.x + (me.x > 600 ? -70 : 70), me.y, { stamp: true });
       const closed = await T.until(() => !open(row.key), { ms: turnMs * 3 });
       out.restAfter = closed ? Math.round(T.now() - t0) : null;
       out.restDone = await T.until(() => !!e.state.getFlag(row.rest), { ms: 180000, skip: true });
       await T.quiet(1000);
+      out.live.push(P.liveCheck({ need, before: b, label: `the rest of ${row.key}` }));
       return out;
     },
     /** The lowest y (highest on screen) `id` reaches while `fn` runs. */
@@ -2222,13 +2420,48 @@ async function partyIn(tab, fn, arg) {
   }
 }
 
-/** A job of this region: its steps that needed P.patient's patience are noted at its end. */
+/** The hook records that found an arrival left in place: peekArrival() not
+ *  null when the room hook was called (c4Enter takes it before) or after it. */
+const partyStale = (hooks) => (hooks ?? []).filter((h) => h.peek0 !== null || (h.peek1 !== undefined && h.peek1 !== null));
+
+/** PARTY-4: each job's liveCheck results (P.liveCheck), judged at its end by partyLiveReport. */
+const PARTY_LIVE = new Map();
+function partyLiveAdd(tab, res, where) {
+  if (!res) return;
+  const l = PARTY_LIVE.get(tab.name) ?? { judged: 0, checks: 0, bad: [] };
+  PARTY_LIVE.set(tab.name, l);
+  l.checks++;
+  l.judged += res.judged.length;
+  for (const b of res.bad) {
+    const k = `${where}, ${res.label}: ${PARTY_NAME[b.m]} left at ${b.at} in the ${res.room} covers ${b.id} (centre ${partyAt(b.c)}) — needed by ${Array.isArray(b.for) ? b.for.map((x) => PARTY_NAME[x]).join('/') : b.for}`;
+    if (!l.bad.includes(k)) l.bad.push(k);
+  }
+}
+/** §4.5 / §9.10.14 at the end of a job: where its scenes and staged arrivals left the members who are not active. */
+function partyLiveReport(tab, minJudged = 1) {
+  const l = PARTY_LIVE.get(tab.name) ?? { judged: 0, checks: 0, bad: [] };
+  for (const b of l.bad) console.log(`    [${tab.name}] ${b}`);
+  tab.ok(
+    `§4.5/§9.10.14 the members who are not active, where this job's scenes and staged arrivals left them (${l.checks} moments, ${l.judged} members judged that a scene had moved): no centre of a hotspot another member needs, nor of the room's parking rule, in their sprite bounds + 6 px`,
+    l.bad.length === 0 && l.judged >= minJudged,
+    `${l.bad.length} covered; ${l.judged} judged (at least ${minJudged})`
+  );
+}
+
+/** A job of this region: its steps that needed P.patient's patience are
+ *  noted at its end, and the dialogs P.calm left (PARTY-10): every pick is
+ *  logged, and one that changed a chapter-4 flag fails. */
 const partyJob = (run) => async (tab) => {
   try {
     await run(tab);
   } finally {
-    const slow = tab.crashed ? [] : await partyIn(tab, () => window.__t?.party?.slow.splice(0) ?? []).catch(() => []);
-    for (const s of slow) console.log(`  (note: [${tab.name}] slow under load: ${s})`);
+    const got = tab.crashed ? null : await partyIn(tab, () => ({ slow: window.__t?.party?.slow.splice(0) ?? [], picks: window.__t?.party?.picks.splice(0) ?? [] })).catch(() => null);
+    for (const s of got?.slow ?? []) console.log(`  (note: [${tab.name}] slow under load: ${s})`);
+    if (got) {
+      for (const k of got.picks) console.log(`    [${tab.name}] P.calm left the dialog ${k.dialog ?? '?'} (${k.active} in the ${k.room}) by "${k.pick}" of [${k.choices.join(' | ')}]${k.changed.length ? `; flags changed: ${k.changed.join(', ')}` : ''}`);
+      const moved = got.picks.filter((k) => k.changed.length);
+      tab.ok(`leaving dialogs (P.calm: ${got.picks.length} picks, each logged) changed no chapter-4 flag`, moved.length === 0, moved.map((k) => `${k.dialog}: "${k.pick}" → ${k.changed.join(', ')}`).join('; '));
+    }
   }
 };
 
@@ -2307,7 +2540,12 @@ async function partyPark(tab, rooms) {
       v.scenes.add(p.scene);
       g.bad.set(k, v);
     }
-    if (r.wanda) wanda.push({ scene: p.scene, at: r.wanda });
+    // Wanda (§1.6.8): where she stands, which must be her spot (wandaSpot4).
+    if (r.wanda && (r.wanda.spot || r.wanda.live)) {
+      const w = r.wanda;
+      const off = !w.spot ? 'in the kitchen, though wandaSpot4 gives no spot' : !w.live ? `not in the kitchen, though wandaSpot4 gives ${partyAt(w.spot)}` : !near(w.live, w.spot, 2) ? `at ${partyAt(w.live)}, not on her spot ${partyAt(w.spot)}` : null;
+      wanda.push({ scene: p.scene, at: w.live ?? w.spot, off });
+    }
   }
   for (const room of rooms) {
     const g = per[room];
@@ -2324,9 +2562,15 @@ async function partyPark(tab, rooms) {
     for (const w of wanda) ks.push({ who: `Wanda (${w.scene})`, x: w.at.x });
     const out = ks.filter((q) => q.x < 340 || q.x > 940);
     tab.ok(
-      `§9.10.14 every kitchen spot inside x 340–940 (${ks.length} spots: the members' parking spots and dev places, Wanda's spot in ${wanda.length} states)`,
+      `§9.10.14 every kitchen spot inside x 340–940 (${ks.length} spots: the members' parking spots and dev places, where Wanda stands in ${wanda.length} states)`,
       out.length === 0 && wanda.length >= 3 && ks.length >= 6,
       out.map((q) => `${q.who} at x ${q.x}`).join(', ')
+    );
+    const wOff = wanda.filter((w) => w.off);
+    tab.ok(
+      `§1.6.8 Wanda in the kitchen stands on her spot (wandaSpot4, (360, 414)) in all ${wanda.length} states she is there (read from her actor, ±2 px)`,
+      wOff.length === 0 && wanda.length >= 3,
+      wOff.map((w) => `${w.scene}: ${w.off}`).join('; ')
     );
   }
 }
@@ -2388,7 +2632,7 @@ async function partySwitch(tab, ids) {
         if (r.rec.forbidden.length) probs.push(`chapter-1–3 helpers ran: ${r.rec.forbidden.join(', ')} (${r.rec.forbiddenAt.join(' ; ')})`);
         if (!r.rec.c4Enter || !r.rec.hooks.some((h) => h.room === r.toRoom)) probs.push(`c4Enter of the ${r.toRoom} never ran (the spy saw ${r.rec.c4Enter ? 'c4Enter but not its room hook' : 'no c4Enter'})`);
         else entered++;
-        if (r.arrival !== null || r.rec.hooks.some((h) => h.arr !== null)) probs.push(`an arrival: ${JSON.stringify(r.arrival)} ${JSON.stringify(r.rec.hooks)}`);
+        if (r.arrival !== null || r.rec.hooks.some((h) => h.arr !== null) || partyStale(r.rec.hooks).length) probs.push(`an arrival: ${JSON.stringify(r.arrival)} ${JSON.stringify(r.rec.hooks)}`);
         if (r.changed.length) probs.push(`flags changed: ${r.changed.join(', ')}`);
         seen[by].add(`${r.fromRoom}>${r.toRoom}`);
         if (probs.length) bad.push(`${tri.id} ${by} ${PARTY_NAME[r.from]} (${r.fromRoom}) → ${PARTY_NAME[to]} (${r.toRoom}): ${probs.join('; ')}`);
@@ -2410,11 +2654,41 @@ async function partySwitch(tab, ids) {
 }
 
 // ---- item 16 -----------------------------------------------------------------------------------------------
+/** What a run without an arrival (P.arrivalRun) must not show in the
+ *  kitchen: [] if it staged nothing. `expect`: id → where each member must
+ *  stay (±2 px, never higher); `crossRoom`: the kitchen was entered. */
+function partyNoStaging(r, expect, crossRoom) {
+  const probs = [];
+  if (r.err) probs.push(r.err);
+  if (r.room !== 'kitchen') probs.push(`in the ${r.room}`);
+  if (crossRoom && !r.hooks.some((h) => h.room === 'kitchen')) probs.push('no c4Enter of the kitchen (the hook never ran)');
+  if (r.hooks.some((h) => h.arr !== null)) probs.push(`c4Enter handed on an arrival: ${JSON.stringify(r.hooks)}`);
+  const st = partyStale(r.hooks);
+  if (st.length) probs.push(`peekArrival() not null in or after c4Enter: ${JSON.stringify(st)}`);
+  if (r.arrival !== null) probs.push(`arrival after c4Enter: ${JSON.stringify(r.arrival)}`);
+  for (const [id, want] of Object.entries(expect)) {
+    const tr = r.tracks.filter((t) => t.id === id).pop();
+    if (!tr) probs.push(`${PARTY_NAME[id]} never seen in the kitchen`);
+    else if (!near({ x: tr.x, y: tr.y }, want) || tr.maxD > 2 || tr.minY < want.y - 2) probs.push(`${PARTY_NAME[id]} came up at ${tr.x0},${tr.y0}, moved ${tr.maxD} px (highest y ${tr.minY}), ends at ${tr.x},${tr.y} (expected to stay at ${partyAt(want)})`);
+  }
+  const staged = r.poses.filter((p) => /climb|slide|walk/.test(String(p[1])));
+  if (staged.length) probs.push(`poses: ${staged.map((p) => p.join(' ')).join(', ')}`);
+  const said = r.lines.filter((l) => PARTY_STAGED.test(l));
+  if (said.length) probs.push(`staged lines: ${said.join(' | ')}`);
+  if (r.f1.grown !== r.f0.grown || r.f1.slide !== r.f0.slide || r.f1.wipe !== r.f0.wipe || r.f1.present !== r.f0.present) probs.push(`flags: ${JSON.stringify(r.f0)} → ${JSON.stringify(r.f1)}`);
+  return probs;
+}
+
 /** c4-drop as it is (Seven active at LEAF_FOOT, Peanut UNDER the leaf),
  *  and with Seven on the lift point and Peanut on the stairs' foot (the once
  *  keys of the slide and of Grandma's wipe-your-feet fresh): the jump, a
  *  load, a switch to Seven in the room and from the bedroom, a switch to
- *  Peanut from the bedroom, a load with Peanut active. */
+ *  Peanut from the bedroom, a load with Peanut active. Then two real
+ *  arrivals (PARTY-1): Seven down the Green Lift and Peanut down the
+ *  banister, each staged once, then F5/F9, a switch away and back, and the
+ *  jump c4-drop after it, which must stage nothing — `arrival` gone after
+ *  the arrival's own c4Enter. Every run watches the kitchen TURN_MS + 1 s of
+ *  game time past its quiet moment (PARTY-9). */
 async function partyArrival(tab) {
   await partyOpen(tab, 'c4-drop');
   const at = await tab.ev(async () => {
@@ -2422,53 +2696,109 @@ async function partyArrival(tab) {
     return { lift: { x: k.lift.x, y: k.lift.y }, stairs: { x: k.stairs.x, y: k.stairs.y }, under: (await window.__t.c4()).UNDER, leafFoot: (await window.__t.c4()).C4_PARK.kitchen.numberseven };
   });
   tab.ok('the points of item 16: LEAF_FOOT (645, 440), the lift entry (640, 380), the stairs entry (130, 410), UNDER (690, 372)', near(at.leafFoot, { x: 645, y: 440 }, 0) && near(at.lift, { x: 640, y: 380 }, 0) && near(at.stairs, { x: 130, y: 410 }, 0) && near(at.under, { x: 690, y: 372 }, 0), JSON.stringify(at));
+  const watchMs = TURN_MS + 1000;
   const V = { id: 'arrival: lift and stairs', from: 'c4-drop', flags: [{ 'once:c4Slide': false, 'once:c4WipeFeet': false }], put: { numberseven: { pos: at.lift }, peanut: { pos: at.stairs } } };
   const kitAway = (def) => ({ ...def, id: `${def.id} (Kit in the bedroom)`, active: 'player', put: { ...(def.put ?? {}), player: { room: 'bedroom', pos: { x: 600, y: 440 } } } });
   const D = { id: 'arrival: c4-drop', from: 'c4-drop' };
+  const drop = { numberseven: at.leafFoot, peanut: at.under };
+  const lifted = { numberseven: at.lift, peanut: at.stairs };
   const runs = [
-    { label: 'the jump c4-drop', how: 'jump', def: 'c4-drop', seven: at.leafFoot, peanut: at.under },
-    { label: 'a load in c4-drop (Seven active)', how: 'load', seven: at.leafFoot, peanut: at.under },
-    { label: 'c4-drop: Kit → Seven by key in the kitchen', pre: ['1'], how: 'key', id: 'numberseven', seven: at.leafFoot, peanut: at.under },
-    { label: 'c4-drop, Kit in the bedroom: → Seven by key', jumpFirst: kitAway(D), how: 'key', id: 'numberseven', seven: at.leafFoot, peanut: at.under },
-    { label: 'a load in c4-drop, Seven active after the switch', how: 'load', seven: at.leafFoot, peanut: at.under },
-    { label: 'the jump to c4-drop with Seven on the lift point, Peanut on the stairs', how: 'jump', def: V, seven: at.lift, peanut: at.stairs },
-    { label: 'a load there (Seven active on the lift point)', how: 'load', seven: at.lift, peanut: at.stairs },
-    { label: 'there: Kit → Seven by key in the kitchen', pre: ['1'], how: 'key', id: 'numberseven', seven: at.lift, peanut: at.stairs },
-    { label: 'there, Kit in the bedroom: → Seven (lift point) by key', jumpFirst: kitAway(V), how: 'key', id: 'numberseven', seven: at.lift, peanut: at.stairs },
-    { label: 'there, Kit in the bedroom: → Peanut (stairs) by key', jumpFirst: kitAway(V), how: 'key', id: 'peanut', seven: at.lift, peanut: at.stairs },
-    { label: 'a load there with Peanut active on the stairs', how: 'load', seven: at.lift, peanut: at.stairs },
-    { label: 'there: Peanut → Seven by key in the kitchen', how: 'key', id: 'numberseven', seven: at.lift, peanut: at.stairs },
+    { label: 'the jump c4-drop', how: 'jump', def: 'c4-drop', expect: drop },
+    { label: 'a load in c4-drop (Seven active)', how: 'load', expect: drop },
+    { label: 'c4-drop: Kit → Seven by key in the kitchen', pre: 'player', how: 'key', id: 'numberseven', expect: drop },
+    { label: 'c4-drop, Kit in the bedroom: → Seven by key', jumpFirst: kitAway(D), how: 'key', id: 'numberseven', expect: drop },
+    { label: 'a load in c4-drop, Seven active after the switch', how: 'load', expect: drop },
+    { label: 'the jump to c4-drop with Seven on the lift point, Peanut on the stairs', how: 'jump', def: V, expect: lifted },
+    { label: 'a load there (Seven active on the lift point)', how: 'load', expect: lifted },
+    { label: 'there: Kit → Seven by key in the kitchen', pre: 'player', how: 'key', id: 'numberseven', expect: lifted },
+    { label: 'there, Kit in the bedroom: → Seven (lift point) by key', jumpFirst: kitAway(V), how: 'key', id: 'numberseven', expect: lifted },
+    { label: 'there, Kit in the bedroom: → Peanut (stairs) by key', jumpFirst: kitAway(V), how: 'key', id: 'peanut', expect: lifted },
+    { label: 'a load there with Peanut active on the stairs', how: 'load', expect: lifted },
+    { label: 'there: Peanut → Seven by key in the kitchen', how: 'key', id: 'numberseven', expect: lifted },
   ];
-  let n = 0;
+  const step = async (run) => {
+    if (run.jumpFirst) await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), run.jumpFirst);
+    if (run.pre) await partyIn(tab, (id) => window.__t.party.switchTo(id, { by: 'key', quiet: 800 }), run.pre);
+    return partyIn(tab, (a) => window.__t.party.arrivalRun(a), { how: run.how, def: run.def, id: run.id, watchMs, need: PARTY_NEED });
+  };
+  let n = 0, watched = Infinity;
   const bad = [];
   for (const run of runs) {
-    if (run.jumpFirst) await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), run.jumpFirst);
-    for (const k of run.pre ?? []) await partyIn(tab, (k) => window.__t.party.switchTo(window.__engine.state.party[Number(k) - 1], { by: 'key', quiet: 800 }), k);
-    const r = await partyIn(tab, (a) => window.__t.party.arrivalRun(a), { how: run.how, def: run.def, id: run.id });
+    const r = await step(run);
     n++;
+    watched = Math.min(watched, r.watched);
+    partyLiveAdd(tab, r.live, run.label);
+    const probs = partyNoStaging(r, run.expect, run.how !== 'key' || !!run.jumpFirst);
+    if (probs.length) bad.push(`${run.label}: ${probs.join('; ')}`);
+    else console.log(`    [${tab.name}] ok: ${run.label} (${r.tracks.map((t) => `${PARTY_NAME[t.id]} ${t.x},${t.y}`).join(', ')}; ${r.lines.length} lines; watched ${r.watched} ms)`);
+  }
+  // The real arrivals (PARTY-1): c4-handover's state (Grandma under the leaf,
+  // no turn of the kitchen open), the mover active.
+  const REAL = [
+    {
+      label: 'Seven down the Green Lift (c4-handover; Kit holds the capsule)',
+      def: { id: 'arrival: the Green Lift', from: 'c4-handover', active: 'numberseven', put: { numberseven: { room: 'mousetown', pos: { x: 940, y: 410 }, items: [] }, player: { items: ['phone', 'peanuts', 'xxl'] } } },
+      mover: 'numberseven', exit: 'lift', via: 'lift', line: /^Oh! The plant waters MY watering can! How sweet!$/, high: 200,
+    },
+    {
+      label: 'Peanut down the banister (c4-handover; once:c4Slide fresh)',
+      def: { id: 'arrival: the banister', from: 'c4-handover', active: 'peanut', flags: [{ 'once:c4Slide': false }] },
+      mover: 'peanut', exit: 'door', via: 'stairs', line: /^Wheee! … Again! AGAIN!$/,
+    },
+  ];
+  let real = 0, after = 0;
+  for (const ra of REAL) {
+    await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), ra.def);
+    const r = await partyIn(tab, (a) => window.__t.party.arrivalRun(a), { how: 'exit', exit: ra.exit, watchMs, need: PARTY_NEED });
+    partyLiveAdd(tab, r.live, ra.label);
     const probs = [];
     if (r.err) probs.push(r.err);
-    if (r.room !== 'kitchen') probs.push(`in the ${r.room}`);
-    const kitchenHooks = r.hooks.filter((h) => h.room === 'kitchen');
-    const crossRoom = run.how !== 'key' || !!run.jumpFirst;
-    if (crossRoom && kitchenHooks.length === 0) probs.push('no c4Enter of the kitchen (the hook never ran)');
-    if (r.hooks.some((h) => h.arr !== null)) probs.push(`c4Enter handed on an arrival: ${JSON.stringify(r.hooks)}`);
-    if (r.arrival !== null) probs.push(`arrival after c4Enter: ${JSON.stringify(r.arrival)}`);
-    for (const [id, want] of [['numberseven', run.seven], ['peanut', run.peanut]]) {
-      const tr = r.tracks.filter((t) => t.id === id).pop();
-      if (!tr) probs.push(`${PARTY_NAME[id]} never seen in the kitchen`);
-      else if (!near({ x: tr.x, y: tr.y }, want) || tr.maxD > 2 || tr.minY < want.y - 2) probs.push(`${PARTY_NAME[id]} came up at ${tr.x0},${tr.y0}, moved ${tr.maxD} px (highest y ${tr.minY}), ends at ${tr.x},${tr.y} (expected to stay at ${partyAt(want)})`);
+    if (r.room !== 'kitchen' || r.active !== ra.mover) probs.push(`${PARTY_NAME[r.active]} active in the ${r.room}`);
+    const own = r.hooks.filter((h) => h.room === 'kitchen');
+    if (!own.some((h) => h.arr && h.arr.char === ra.mover && h.arr.via === ra.via)) probs.push(`the kitchen's hook got no arrival { ${ra.mover}, ${ra.via} }: ${JSON.stringify(r.hooks)}`);
+    const st = partyStale(r.hooks);
+    if (st.length) probs.push(`peekArrival() not null after the arrival's own c4Enter: ${JSON.stringify(st)}`);
+    if (r.arrival !== null) probs.push(`arrival left after the staging: ${JSON.stringify(r.arrival)}`);
+    const tr = r.tracks.filter((t) => t.id === ra.mover).pop();
+    if (!r.lines.some((l) => ra.line.test(l.replace(/^[^:]*: /, '')))) probs.push(`the staging never said ${ra.line}: ${r.lines.join(' | ')}`);
+    if (!tr || tr.maxD < 20 || (ra.high && tr.minY > ra.high)) probs.push(`${PARTY_NAME[ra.mover]} was not staged: ${JSON.stringify(tr)}`);
+    if (probs.length) {
+      bad.push(`${ra.label}: ${probs.join('; ')}`);
+      continue;
     }
-    const staged = r.poses.filter((p) => /climb|slide|walk/.test(String(p[1])));
-    if (staged.length) probs.push(`poses: ${staged.map((p) => p.join(' ')).join(', ')}`);
-    const said = r.lines.filter((l) => PARTY_STAGED.test(l));
-    if (said.length) probs.push(`staged lines: ${said.join(' | ')}`);
-    if (r.f1.grown !== r.f0.grown || r.f1.slide !== r.f0.slide || r.f1.wipe !== r.f0.wipe || r.f1.present !== r.f0.present) probs.push(`flags: ${JSON.stringify(r.f0)} → ${JSON.stringify(r.f1)}`);
-    if (probs.length) bad.push(`${run.label}: ${probs.join('; ')}`);
-    else console.log(`    [${tab.name}] ok: ${run.label} (${r.tracks.filter((t) => t.id).map((t) => `${PARTY_NAME[t.id]} ${t.x},${t.y}`).join(', ')}; ${r.lines.length} lines)`);
+    real++;
+    console.log(`    [${tab.name}] ok: ${ra.label}: staged once (${PARTY_NAME[ra.mover]} from ${tr.x0},${tr.y0}, highest y ${tr.minY}, ends ${tr.x},${tr.y}; ${r.lines.length} lines), arrival null after its c4Enter`);
+    const here = { [ra.mover]: { x: tr.x, y: tr.y } };
+    const follow = [
+      { label: `${ra.label}, then F5/F9`, how: 'load', expect: here },
+      { label: `${ra.label}, then to Kit (the bedroom) and back by key`, pre: 'player', how: 'key', id: ra.mover, expect: here, cross: true },
+      { label: `${ra.label}, then the jump c4-drop`, how: 'jump', def: 'c4-drop', expect: drop },
+    ];
+    for (const f of follow) {
+      const q = await step(f);
+      n++;
+      watched = Math.min(watched, q.watched);
+      partyLiveAdd(tab, q.live, f.label);
+      const pr = partyNoStaging(q, f.expect, f.how !== 'key' || !!f.cross);
+      if (pr.length) bad.push(`${f.label}: ${pr.join('; ')}`);
+      else {
+        after++;
+        console.log(`    [${tab.name}] ok: ${f.label} (${q.tracks.map((t) => `${PARTY_NAME[t.id]} ${t.x},${t.y}`).join(', ')}; ${q.lines.length} lines; watched ${q.watched} ms)`);
+      }
+    }
   }
   for (const b of bad) console.log(`    [${tab.name}] ${b}`);
-  tab.ok(`§9.10.16 no staging without an arrival: ${n} runs (jumps, loads, switches to Seven and Peanut in and into the kitchen) — no slide, no climb, no F1, no banister slide, nobody moved, the flags kept, arrival null after every c4Enter`, bad.length === 0 && n === runs.length, `${bad.length} wrong`);
+  tab.ok(
+    `§9.10.16 no staging without an arrival: ${n} runs (jumps, loads, switches to Seven and Peanut in and into the kitchen, and the same after two real arrivals), each watched TURN_MS + 1 s past its quiet moment — no slide, no climb, no F1, no banister slide, nobody moved, the flags kept; arrival null in and after every c4Enter`,
+    bad.length === 0 && n === runs.length + REAL.length * 3 && watched >= watchMs,
+    `${bad.length} wrong; shortest watch ${watched} ms`
+  );
+  tab.ok(
+    `§9.10.16 a real arrival is staged once: ${REAL.length} (Seven down the Green Lift, Peanut down the banister) staged, peekArrival() null in and after their own c4Enter, and the load, the switch away and back and the jump after them (${REAL.length * 3}) stage nothing`,
+    real === REAL.length && after === REAL.length * 3,
+    `${real} staged, ${after} clean after`
+  );
+  partyLiveReport(tab, 0);
 }
 
 // ---- item 11 -----------------------------------------------------------------------------------------------
@@ -2489,7 +2819,7 @@ function partySaveProblems(r, { ch3 = false } = {}) {
   }
   if (Object.keys(r.live0).join() !== Object.keys(r.live1).join()) p.push(`in the room: ${Object.keys(r.live0)} → ${Object.keys(r.live1)}`);
   if (r.changed.length) p.push(`flags changed: ${r.changed.join(', ')}`);
-  if (r.arrival !== null || r.hooks.some((h) => h.arr !== null)) p.push(`an arrival: ${JSON.stringify(r.arrival)} ${JSON.stringify(r.hooks)}`);
+  if (r.arrival !== null || r.hooks.some((h) => h.arr !== null) || partyStale(r.hooks).length) p.push(`an arrival: ${JSON.stringify(r.arrival)} ${JSON.stringify(r.hooks)}`);
   if (r.forbidden.length && !ch3) p.push(`chapter-1–3 helpers ran: ${r.forbidden.join(', ')} (${r.forbiddenAt.join(' ; ')})`);
   if (r.items.length) p.push(`items: ${r.items.join('; ')}`);
   const lostAgain = r.open0.filter((k) => PARTY_TURN_AGAIN.includes(k) && !r.open1.includes(k));
@@ -2546,11 +2876,12 @@ async function partySavesScenes(tab) {
 async function partySavesTurns(tab) {
   await partyOpen(tab, 'c4-parcel');
   const bad = [];
-  let n = 0, again = 0;
+  let n = 0, again = 0, kind = 0;
   for (const row of PARTY_TURNS) {
     const lost0 = tab.lost.length;
-    const r = await partyIn(tab, (a) => window.__t.party.turnRun(a), { row, keys: PARTY_TURN_KEYS, turnMs: TURN_MS });
+    const r = await partyIn(tab, (a) => window.__t.party.turnRun(a), { row, keys: PARTY_TURN_KEYS, turnMs: TURN_MS, need: PARTY_NEED });
     await tab.wait(300);
+    for (const l of r.live ?? []) partyLiveAdd(tab, l, row.key);
     const p = [];
     if (!r.reached) p.push('the turn never opened');
     else {
@@ -2564,52 +2895,79 @@ async function partySavesTurns(tab) {
         else if (!r.restDone) p.push(`its rest never set ${row.rest}`);
         else again++;
       } else if (r.openAfter) p.push('a teaching turn given again');
+      // §6.33: c4Kind's rest S14 is not lost by a load — the ambient kindMeet
+      // plays it once Kit, Wanda and Peanut-with-Grandpa are in one view.
+      if (row.key === 'c4Kind' && !r.openAfter) {
+        if (!r.kind) p.push('S14 after the load: never tried');
+        else if (r.kind.pre) p.push('S14 after the load: once:wordKind was set already (S14 played before)');
+        else if (!r.kind.ok || !r.kind.said) p.push(`S14 after the load: Kit down the hatch to Peanut in the ${r.kind.room}, then once:wordKind ${r.kind.ok ? 'set' : 'never set'} and "Wanda, this is my grandpa." ${r.kind.said ? 'said' : 'never said'} within 60 s`);
+        else kind++;
+      }
     }
     if (tab.lost.length > lost0) p.push(`lines lost: ${tab.lost.slice(lost0).join(' | ')}`);
     if (p.length) bad.push(`${row.key}: ${p.join('; ')}`);
-    else console.log(`    [${tab.name}] ok: ${row.key} in the ${r.room}${row.again ? ` (the rest ${r.restAfter} ms after the click, ${row.rest} set)` : ` (${row.why}; not given again, as §6.33 says)`}`);
+    else console.log(`    [${tab.name}] ok: ${row.key} in the ${r.room}${row.again ? ` (the rest ${r.restAfter} ms after the click, ${row.rest} set)` : ` (${row.why}; not given again, as §6.33 says${r.kind ? `; S14 ${r.kind.ms} ms after Kit used the hatch` : ''})`}`);
   }
   for (const b of bad) console.log(`    [${tab.name}] ${b}`);
   tab.ok(
-    `§9.10.11 F5/F9 at all ${PARTY_TURNS.length} turns of §6.33: the same party, rooms and places; each turn given again on entry is open after the load and its rest plays after a click; the teaching turns are not given again; no line lost`,
-    bad.length === 0 && n === PARTY_TURNS.length && again === PARTY_TURN_AGAIN.length,
-    `${bad.length} wrong; ${again} rests after a click`
+    `§9.10.11 F5/F9 at all ${PARTY_TURNS.length} turns of §6.33: the same party, rooms and places; each turn given again on entry is open after the load and its rest plays after a click; the teaching turns are not given again; c4Kind's rest S14 still comes (kindMeet, Kit with Peanut in the bedroom); no line lost`,
+    bad.length === 0 && n === PARTY_TURNS.length && again === PARTY_TURN_AGAIN.length && kind === 1,
+    `${bad.length} wrong; ${again} rests after a click; S14 after the load ${kind ? 'came' : 'never came'}`
   );
+  partyLiveReport(tab, 1);
 }
 
 // ---- item 10 -----------------------------------------------------------------------------------------------
 /** Every member of each dev scene of `ids`: switch in (by key), walk to the
- *  hotspot of its row (Look: the walk comes first, and a blocked one says
- *  the can't-reach line), leave the room; no item with nobody. */
+ *  hotspot of its row (Look: the walk comes first) — a hotspot of its step
+ *  not shown here, or its way towards the step's room not shown, is a dead
+ *  end; the walk must end on the hotspot's walkTo (±12 px), and a fixed
+ *  walkTo in the walk area —, leave the room; no item with nobody; every exit's
+ *  arrival is gone after its c4Enter; where the scenes and arrivals left the
+ *  members who are not active (liveCheck). */
 async function partyDeadEnds(tab, ids) {
   const scenes = (await partyOpen(tab, ids[0])).filter((s) => ids.includes(s.id));
   tab.ok(`§9.10.10 the scenes ${ids.join(', ')}`, scenes.length === ids.length, scenes.map((s) => s.id).join(', '));
   const bad = [];
-  let runs = 0, walks = 0, left = 0, refused = 0;
+  let runs = 0, walks = 0, noWalk = 0, left = 0, refused = 0, handed = 0;
   for (const sc of scenes) {
     for (const { id: member } of sc.members) {
       const r = await partyIn(
         tab,
-        async ({ id, member, rowHs, route, exits }) => {
+        async ({ id, member, rowHs, route, exits, need }) => {
           const T = window.__t, P = T.party;
           await P.jump(id, { quiet: 1500 });
           await P.calm(800);
           const items0 = P.items().problems;
-          const out = await P.deadEnd({ member, rowHs, route, exits });
+          const out = await P.deadEnd({ member, rowHs, route, exits, need });
           await P.calm(800);
           out.items0 = items0;
           out.items1 = P.items().problems;
           return out;
         },
-        { id: sc.id, member, rowHs: PARTY_ROW_HS, route: PARTY_ROUTE, exits: PARTY_EXITS }
+        { id: sc.id, member, rowHs: PARTY_ROW_HS, route: PARTY_ROUTE, exits: PARTY_EXITS, need: PARTY_NEED }
       );
       runs++;
       const p = [];
       const who = `${sc.id} ${PARTY_NAME[member]}`;
+      partyLiveAdd(tab, r.liveLook, who);
+      partyLiveAdd(tab, r.liveExit, who);
       if (!r.inRoom) p.push(`did not switch in (active ${r.after?.active}, the ${r.room})`);
+      if (r.fail) p.push(`a dead end: row ${r.row} (${PARTY_NAME[r.who] ?? r.who}): ${r.fail}`);
+      let how = r.why;
       if (r.target) {
+        const q = r.reach ?? {};
         if (r.cantReach) p.push(`can't reach ${r.target} (${r.why}): ${r.lookLines.join(' | ')}`);
-        else walks++;
+        else if (q.left) p.push(`Look at ${r.target} took ${PARTY_NAME[member]} out of the ${r.room} (to the ${q.left})`);
+        else if (q.none) {
+          noWalk++;
+          how = `${r.target} needs no walk (no walkTo; ${r.why})`;
+        } else if (!(q.d <= 12)) p.push(`walked to ${r.target} (${r.why}) but stands at ${partyAt(q.feet)}, ${q.d} px from its walkTo ${partyAt(q.walkTo)}`);
+        else if (!q.inside && q.off > 2 && !q.live) p.push(`the walkTo ${partyAt(q.walkTo)} of ${r.target} lies ${q.off} px outside the walk area`);
+        else {
+          walks++;
+          how = `walked to ${r.target} (${r.why}; feet ${q.d} px from its ${q.live ? 'live ' : ''}walkTo${!q.inside && q.off > 2 ? `, which the engine clamps by ${q.off} px` : ''})`;
+        }
       }
       const job = PARTY_JOB[member];
       if (!r.exit) p.push(`no way out of the ${r.room2} shown (${(PARTY_EXITS[r.room2]?.[member] ?? []).join(', ')})`);
@@ -2620,18 +2978,25 @@ async function partyDeadEnds(tab, ids) {
       } else if (r.after.room !== PARTY_EXIT_TO[r.room2][r.exit] || r.after.active !== member || r.after.shown !== r.after.room || !r.after.built) {
         p.push(`${r.exit} of the ${r.room2} led to the ${r.after.room} (shown ${r.after.shown}, active ${r.after.active}): ${r.after.lines.join(' | ')}`);
       } else left++;
+      if (r.exitHooks) {
+        const st = partyStale(r.exitHooks);
+        if (st.length) p.push(`peekArrival() not null after the c4Enter of ${r.exit}: ${JSON.stringify(st)}`);
+        if (r.exitHooks.some((h) => h.arr && h.arr.char === member)) handed++;
+      }
       if (r.items0.length || r.items1.length) p.push(`items: ${[...r.items0, ...r.items1].join('; ')}`);
       if (p.length) bad.push(`${who}: ${p.join('; ')}`);
-      else console.log(`    [${tab.name}] ok: ${who} — row ${r.row} (${PARTY_NAME[r.who] ?? r.who}), ${r.target ? `walked to ${r.target} (${r.why})` : r.why}; ${r.after.room === r.room2 ? `${r.exit} refused after ${job} (§2.6): "${r.after.lines.join(' ')}"` : `out by ${r.exit} → ${r.after.room}`}`);
+      else console.log(`    [${tab.name}] ok: ${who} — row ${r.row} (${PARTY_NAME[r.who] ?? r.who}), ${how}; ${r.after.room === r.room2 ? `${r.exit} refused after ${job} (§2.6): "${r.after.lines.join(' ')}"` : `out by ${r.exit} → ${r.after.room}`}`);
     }
   }
   for (const b of bad) console.log(`    [${tab.name}] ${b}`);
   const members = scenes.reduce((a, s) => a + s.members.length, 0);
   tab.ok(
-    `§9.10.10 no dead ends: each of the ${members} members of ${scenes.length} dev scenes switches in, reaches its row's hotspot (${walks} walks), and leaves the room (${left}; ${refused} refused by the kitchen after the member's own job, §2.6); no item with nobody (§3.1)`,
+    `§9.10.10 no dead ends: each of the ${members} members of ${scenes.length} dev scenes switches in, its row's hotspot (or its way to the room of its step) is shown and reached — the feet end on its walkTo, ±12 px, and a fixed walkTo lies in the walk area (a live one beside a member the engine clamps) (${walks} walks, ${noWalk} without a walkTo) —, and it leaves the room (${left}; ${refused} refused by the kitchen after the member's own job, §2.6); no item with nobody, none stray (§3.1)`,
     bad.length === 0 && runs === members && walks >= Math.ceil(members / 3) && left + refused === members,
     `${bad.length} wrong`
   );
+  tab.ok(`§9.10.16 the ${left} exits taken: ${handed} handed their arrival to the next room's c4Enter, and peekArrival() is null in and after every c4Enter`, !bad.some((b) => /peekArrival\(\) not null/.test(b)) && handed >= Math.min(left, 1), `${handed} arrivals handed on`);
+  partyLiveReport(tab, 0);
 }
 
 /** c4Items mends what a member should not hold (§3.1); the capsule never
@@ -2643,6 +3008,8 @@ async function partyItems(tab) {
     { label: 'c4-gate, Seven with the phone, Kit without', def: { id: 'items: phone', from: 'c4-gate', put: { numberseven: { items: ['phone'] }, player: { items: ['peanuts'] } } }, who: 'player', item: 'phone' },
     { label: 'c4-marble, Seven with the marble, Peanut without', def: { id: 'items: marble', from: 'c4-marble', put: { numberseven: { items: ['marble'] }, peanut: { items: [] } } }, who: 'peanut', item: 'marble' },
     { label: 'c4-drop, Peanut without the capsule', def: { id: 'items: xxl drop', from: 'c4-drop', put: { peanut: { items: [] } } }, who: 'numberseven', item: 'xxl' },
+    // §3.1 rule 7: what chapter 4 does not know goes (a chapter-3 item, chapter 2's item `numberseven`).
+    { label: "c4-tin, Kit with chapter 3's band photo and chapter 2's item numberseven, Peanut with the watering can", def: { id: 'items: strays', from: 'c4-tin', put: { player: { items: ['phone', 'peanuts', 'bandphoto', 'numberseven'] }, peanut: { items: ['marble', 'wateringcan'] } } }, who: '', item: 'bandphoto', also: ['numberseven', 'wateringcan'] },
   ];
   for (const m of mends) {
     const r = await partyIn(
@@ -2655,7 +3022,12 @@ async function partyItems(tab) {
       m.def
     );
     const holders = Object.entries(r.inv).filter(([, c]) => c.inv.includes(m.item)).map(([id]) => id);
-    tab.ok(`§9.10.10 c4Items: ${m.label} → the ${m.item} with ${PARTY_NAME[m.who]} only, no item with nobody`, holders.join() === m.who && r.items.length === 0, `with ${holders.join(', ') || 'nobody'}; ${r.items.join('; ')}`);
+    const strays = Object.entries(r.inv).flatMap(([id, c]) => (m.also ?? []).filter((x) => c.inv.includes(x)).map((x) => `${x} with ${id}`));
+    tab.ok(
+      `§9.10.10 c4Items: ${m.label} → the ${m.item} ${m.who ? `with ${PARTY_NAME[m.who]} only` : `and ${(m.also ?? []).join(', ')} with nobody (§3.1 rule 7)`}, no item with nobody, none stray`,
+      holders.join() === m.who && strays.length === 0 && r.items.length === 0,
+      `with ${holders.join(', ') || 'nobody'}; ${[...strays, ...r.items].join('; ')}`
+    );
   }
   // Seven with the capsule at the pipe: every way up refuses.
   const X = { id: 'items: Seven holds the capsule', from: 'c4-drop', put: { numberseven: { items: ['xxl'] }, peanut: { items: [] } } };
@@ -2687,8 +3059,8 @@ async function partyItems(tab) {
       { def: X, step: tr.step }
     );
     tab.ok(
-      `§9.10.10 the capsule never reaches the leaf with Seven: ${tr.label} — he never climbs (his feet stay below y 250; a climb takes them up to y 104), the capsule stays his, no growing`,
-      !r.err && r.minY >= 250 && r.sevenHas && !r.grown && r.room === 'kitchen' && (tr.step.item || r.lines.some((l) => /With a capsule\? I need my paws/.test(l))),
+      `§9.10.10 the capsule never reaches the leaf with Seven: ${tr.label} — he never climbs (his feet stay below y 250; a climb takes them up to y 104), the capsule stays his, no growing, and he says "Squeak! (With a capsule? I need my paws!)" (§3, §6.31 row 1)`,
+      !r.err && r.minY >= 250 && r.sevenHas && !r.grown && r.room === 'kitchen' && r.lines.some((l) => /^Squeak! \(With a capsule\? I need my paws!\)$/.test(l)),
       `highest y ${r.minY}; ${r.lines.slice(0, 3).join(' | ')}${r.err ? `; ${r.err}` : ''}`
     );
   }
