@@ -1361,29 +1361,43 @@ const PLAY_JOBS = [];
 //            stretch's first row, §6.0);
 //   'run'    the moment the verb runs, the member already at the hotspot:
 //            the first scene note after the stamped click (the walk to a
-//            hotspot's walkTo is the player's own and is no scene's, §6.0);
+//            hotspot's walkTo is the player's own and is no scene's, §6.0).
+//            A scene that starts on a room's entry (S5, S27, S33 on an
+//            arrival) is timed from the verb that leaves the room before:
+//            the player has no click from there on;
 //   'scene'  a rest of a turn: the first scene note after the turn opened;
-//   'built'  a room's entry (S5, S27: the scene starts on arrival);
 //   'line'   a scene an ambient starts: the scene running when its first
 //            line comes up;
 // and ends at the next moment the player can click (CONTROL: control, a
-// turn, or a dialog's choices); J3 ends, and J4 starts, as J4's first line
-// comes up. Each row also names its proof — a flag the scene sets and/or a
-// line it says between the click and the stretch's end — so a stretch that
-// timed something else (a refusal, the wrong menu, an idle nudge) fails.
-// A dev scene has every chapter-4 once key seen: a scene behind one (S5,
-// S14, S20, S27, T0a) gets it switched off in the jump that sets it up.
+// turn, or a dialog's choices); the row J3 ends, and J4 starts, as J4's
+// first line comes up (J4 is appended to the third job, §6.27), and the
+// chain J3+J4 (TIMING_CHAINS) is the whole stretch without a click from
+// J3's verb to control. Each row also names its proof — a flag the scene
+// sets and the last line it says (or, for a stretch that ends at a menu,
+// the line before it) between the click and the stretch's end — so a
+// stretch that timed something else (a refusal, the wrong menu, an idle
+// nudge) or stopped early fails. A dev scene has every chapter-4 once key
+// seen: a scene behind one (S5, S14, S20, S27, S33, T0a) gets it switched
+// off in the jump that sets it up.
 //
 // The table: id → { s (§6.32's seconds), job (the timing job that measures
 // it), setup (the dev scene and the steps before), start (the click), end }.
+// Copied from chapter4-spec.md §6.32 as of 2026-12-21 (the spec the
+// c4-base integration at bfa589e was built against), except the rows of
+// TIMING_SPEC_WAS, where §6.32 disagrees with its own scene section (the
+// static job warns about each until the spec is fixed).
 // The scenes the dev scenes start (S8 in c4-plan, S13 in c4-arrive, S31 in
 // c4-jobs, S32 in c4-bald, S33 in c4-shadow, F2a in c4-present) are played
-// there too, each with its speakers checked line by line; the kitchen's
-// three with the camera at the left end of its range, then at the right
-// end (the active member walks there first). Those extra stretches are
-// timed against their row and printed with a suffix.
+// there too, each with its speakers checked line by line; in the kitchen
+// (§9.10.6) every scene a player can start there with the camera at either
+// end of its range — S31, S32, F2a then F2b then F3 (timing-9), S30, S8,
+// S13, S14 (timing-10) — with the camera at the left end, then at the right
+// end (the active member walks there first: the click of the turn before,
+// or before an ambient's scene). Those extra stretches are timed against
+// their row and printed with a suffix.
 const TIMING = {
-  'S0+S1': { s: 30.2, job: 'timing-1', setup: 'c4-seam', start: 'Kit: Use the round window', end: 'turn c4Open (control)' },
+  // §6.1: "Total: about 37 s" (measured 37.5–37.8 s); §6.32 still has the first plan, 30.2 s.
+  'S0+S1': { s: 37.6, job: 'timing-1', setup: 'c4-seam', start: 'Kit: Use the round window', end: 'turn c4Open (control)' },
   'D3 Grandpa, parcel': { s: 17.1, job: 'timing-1', setup: 'c4-parcel (once keys fresh): Use the phone', start: 'the contact "Grandpa"', end: 'control' },
   'D3 Mum, first': { s: 20.3, job: 'timing-1', setup: 'as above: Use the phone', start: 'the contact "Mum"', end: 'control' },
   S2: { s: 39.8, job: 'timing-1', setup: 'c4-parcel (once keys fresh)', start: 'Kit: Open the parcel', end: 'turn c4Jump' },
@@ -1393,7 +1407,7 @@ const TIMING = {
   'D1 NEXT TO': { s: 15.7, job: 'timing-1', setup: "D1's menu", start: '"Peanut, go NEXT TO the bed!"', end: "D1's menu" },
   S4: { s: 39.8, job: 'timing-1', setup: "D1's menu", start: '"Peanut, go UNDER the bed! Please?"', end: 'turn c4Switch' },
   T0a: { s: 7.7, job: 'timing-1', setup: 'after S4, Kit still active, once:c4SwitchNudge off', start: 'the rest of c4Switch', end: 'control' },
-  S5: { s: 27.2, job: 'timing-2', setup: 'C4_FREE with once:c4Under off, Peanut and Kit in the bedroom', start: 'Peanut: Use under the bed (from the underbed room built)', end: 'turn c4Light' },
+  S5: { s: 27.2, job: 'timing-2', setup: 'C4_FREE with once:c4Under off, Peanut and Kit in the bedroom', start: 'Peanut: Use under the bed (from the verb run: the crawl into the gap, the fade, the entry)', end: 'turn c4Light' },
   S6: { s: 18.1, job: 'timing-2', setup: 'key 1, Kit picks up the desk lamp', start: 'Kit: Use the lamp with the bed', end: 'control' },
   'D2 UNDER': { s: 17.7, job: 'timing-2', setup: "Peanut's portrait; a click on the teddy: D2's menu", start: '"Toot! (UNDER the teddy!)"', end: "D2's menu" },
   'D2 IN FRONT OF': { s: 21.4, job: 'timing-2', setup: "D2's menu", start: '"Toot! (IN FRONT OF the teddy!)"', end: "D2's menu" },
@@ -1427,22 +1441,23 @@ const TIMING = {
   'D10 football': { s: 28.3, job: 'timing-6', setup: "Seven gives Kit the capsule; key 1; Kit: Talk to Wanda, D10's menu", start: '"Seven is a football star!"', end: "D10's menu" },
   'D11 OK': { s: 15.8, job: 'timing-6', setup: "Kit: Talk to Peanut (Grandpa riding), D11's menu", start: '"Are you OK?"', end: "D11's menu" },
   S26: { s: 34.5, job: 'timing-6', setup: 'Kit holds the capsule', start: 'Kit: Give the capsule to Peanut', end: 'control' },
-  S33: { s: 33.1, job: 'timing-6', setup: 'c4-shadow', start: 'the ambient shadowPoll', end: 'control' },
-  S27: { s: 28.4, job: 'timing-7', setup: 'c4-grandma with once:c4Slide off, Peanut (riding) and Kit in the bedroom', start: 'Peanut: Use the door (from the kitchen built)', end: 'control' },
-  S28: { s: 37.1, job: 'timing-7', setup: "Peanut: Talk to Grandma, D8's menu", start: '"Toot! (Grandma! Grandpa is here!)"', end: "D9's menu" },
+  S33: { s: 33.1, job: 'timing-6', setup: 'c4-scrum with once:c4Shadow off: Seven in Mouse Town, Peanut in the bedroom', start: 'Seven: Use the tunnel (a bedroom arrival, from the verb run; also under the bed, and as c4-shadow starts it)', end: 'control (after his step to (500, 436))' },
+  S27: { s: 28.4, job: 'timing-7', setup: 'c4-grandma with once:c4Slide off, Peanut (riding) and Kit in the bedroom', start: 'Peanut: Use the door (from the verb run: the way out, the fade, the slide)', end: 'control' },
+  // §6.24 times the longest pair, the tea pair (6.7 + 7.7 s); §6.32's 37.1 s is the dance pair's (5.1 + 6.7 s): 37.1 + 2.6.
+  S28: { s: 39.7, job: 'timing-7', setup: "Peanut: Talk to Grandma, D8's menu", start: '"Toot! (Grandma! Grandpa is here!)"', end: "D9's menu" },
   'D9 Q4 wrong': { s: 23.4, job: 'timing-7', setup: 'D9: No, Yes, No', start: '"Toot toot! (No.)" at question 4', end: "D9's menu" },
   'D9 Q5 wrong': { s: 21.0, job: 'timing-7', setup: 'D9: Yes at question 4', start: '"Toot toot! (No.)" at question 5', end: "D9's menu" },
   S29: { s: 26.7, job: 'timing-7', setup: "D9's menu, question 5", start: '"Toot! (Yes.)"', end: 'turn c4Reunion' },
   S30: { s: 25.2, job: 'timing-7', setup: 'after S29, no click', start: 'the rest of c4Reunion', end: 'turn c4JobsCall' },
   J1: { s: 14.0, job: 'timing-8', setup: 'c4-jobs with c4Jobs (no S31)', start: 'Kit: Pick up the plates', end: 'control' },
   J2: { s: 23.2, job: 'timing-8', setup: 'key 2', start: "Peanut: Use Grandpa's chair", end: 'control' },
-  J3: { s: 29.8, job: 'timing-8', setup: 'key 3', start: 'Seven: Pick up the party box', end: "the end of J3's last line (J4 follows)" },
-  J4: { s: 16.4, job: 'timing-8', setup: "Seven's job the third", start: "the end of J3's last line", end: 'control' },
+  J3: { s: 29.8, job: 'timing-8', setup: 'key 3', start: 'Seven: Pick up the party box', end: "J4's first line (J4 follows: the chain J3+J4)" },
+  J4: { s: 16.4, job: 'timing-8', setup: "Seven's job the third", start: 'its first line', end: 'control' },
   UL: { s: 6.9, job: 'timing-8', setup: 'key 2: Peanut (riding, with the capsule) clicks the shiny spot', start: 'the ambient underLeafPoll', end: 'control' },
   F1: { s: 42.9, job: 'timing-8', setup: 'key 3: the set-up complete', start: 'Seven: Use the pipe', end: 'turn c4PresentCall' },
   F2a: { s: 23.2, job: 'timing-8', setup: 'after F1, no click (and from c4-present, both camera ends)', start: 'the rest of c4PresentCall', end: 'turn c4Book' },
-  F2b: { s: 32.5, job: 'timing-8', setup: 'after F2a, no click', start: 'the rest of c4Book', end: 'turn c4Hook' },
-  F3: { s: 41.7, job: 'timing-8', setup: 'after F2b, no click', start: 'the rest of c4Hook', end: 'control' },
+  F2b: { s: 32.5, job: 'timing-8', setup: 'after F2a, no click (and after F2a at both camera ends, a walk there in the turn)', start: 'the rest of c4Book', end: 'turn c4Hook' },
+  F3: { s: 41.7, job: 'timing-8', setup: 'after F2b, no click (and after F2b at both camera ends, a walk there in the turn)', start: 'the rest of c4Hook', end: 'control' },
   S31: { s: 21.6, job: 'timing-9', setup: 'c4-jobs; Kit walks to the camera\'s left (then right) end in the turn', start: 'the rest of c4JobsCall', end: 'control' },
   S32: { s: 22.8, job: 'timing-9', setup: "c4-bald with once:wordBald on; Kit walks to the camera's left (then right) end; once:wordBald off", start: 'the ambient baldMeet', end: 'control' },
 };
@@ -1454,6 +1469,36 @@ const TIMING_IDS = [
   'D3 Mum, first', 'D3 Wanda, open', 'D4 one squeak', 'D4 Kit', 'D6 LEFT', 'D6 MIDDLE', 'D7 cheese', 'D9 Q4 wrong', 'D9 Q5 wrong',
   'D10 football', 'D11 OK', 'D12 sock',
 ];
+/** The rows where TIMING differs from §6.32 as the spec has it now: id →
+ *  the spec's seconds (the reason is at the row). The static job warns
+ *  about each: fix the spec, then drop the entry. */
+const TIMING_SPEC_WAS = { 'S0+S1': 30.2, S28: 37.1 };
+/**
+ * The stretches without a click that run through more than one row (§6.0:
+ * a total runs to the next moment the player can click): J4 is appended to
+ * whichever job is the third (§6.27), so the third job and J4 are one
+ * stretch. id → { rows, overlap (seconds of those rows the spec plans side
+ * by side: none so far), job, setup, start, end }; planned at the sum of
+ * the rows less the overlap; the static job holds the plan to 45 s, the
+ * job measures the whole stretch from the third job's verb to control.
+ */
+const TIMING_CHAINS = {
+  'J3+J4': { rows: ['J3', 'J4'], overlap: 0, job: 'timing-8', setup: 'J1 and J2 done (c4-jobs with c4Jobs)', start: 'Seven: Pick up the party box', end: 'control (after J4)' },
+  'J1+J4': { rows: ['J1', 'J4'], overlap: 0, job: 'timing-11', setup: 'c4-jobs with c4Jobs, c4Chair, c4Napkins', start: 'Kit: Pick up the plates', end: 'control (after J4)' },
+  'J2+J4': { rows: ['J2', 'J4'], overlap: 0, job: 'timing-11', setup: 'c4-jobs with c4Jobs, c4Table, c4Napkins; Peanut active', start: "Peanut: Use Grandpa's chair", end: 'control (after J4)' },
+};
+/** A chain's planned seconds. */
+const timingChainS = (c) => Math.round((c.rows.reduce((a, k) => a + (TIMING[k]?.s ?? NaN), 0) - c.overlap) * 10) / 10;
+/** J4's first and last lines (with the capsule in Peanut's trunk). */
+const TIMING_J4_FIRST = 'Everybody is here! Now: the drop!';
+const TIMING_J4_LAST = 'Peanut, UNDER the leaf! Seven, ON the leaf!';
+/** The proofs of the rows played more than once: the flag each sets first, its last line. */
+const TIMING_PROOF = {
+  F2a: { flag: 'c4Present', line: 'English for… ELEPHANTS?' },
+  F2b: { flag: 'c4BookShown', line: '… Very good, Peanut.' },
+  F3: { flag: 'chapter4Done', line: '… All part of my plan?' },
+  S33: { flag: 'once:c4Shadow', line: "Squeak! (… Oh. That's me.)", lines: ["Toot. (… I'm not afraid. Never.)"] },
+};
 /** The stretches each timing job measured: job → [{ id, label, game, wall, expect }]. */
 const TIMING_RESULTS = new Map();
 const TIMING_FINISHED = new Set();
@@ -1492,29 +1537,60 @@ PAGE_EXT.push(function () {
     await T.must(() => E().choicesShowing && E().clickMayAct, 'the phone book never opened', { ms: 30000, skip: true });
   };
   /** §9.10.6 in the kitchen: jump to `def` (quiet 0: a turn it gives is
-   *  still open), walk the active member until the camera stands at the
-   *  `side` end of its range (`poke`: then, the walk over, switch the scene's
-   *  once key off, for a scene an ambient starts at once), and wait up to 20 s
-   *  of game time for the scene's `first` line. Returns the notes index from
-   *  before the walk, whether it started, the camera's scroll as the scene
-   *  started (the first frame a scene ran), and its range. */
-  T.kitchenEnd = async ({ def, side, poke, first }) => {
+   *  still open; with `poke`, quiet 1500), then for each line of `firsts`
+   *  (one scene each, the next one the rest of the turn the one before ends
+   *  with): walk the active member until the camera stands at the `side`
+   *  end of its range — the click of the turn; for the first scene with
+   *  `poke`: then, the walk over, switch that once key off, for a scene an
+   *  ambient starts — and wait up to 20 s of game time for the scene's first
+   *  line; then, its lines not skipped, until the player has had control
+   *  again (the next turn) for 1.3 s, and the next walk. Returns, per scene until the
+   *  first that never started: the notes index from before the walk,
+   *  whether it started, the camera's scroll and the active member's x the
+   *  first frame a scene ran, the camera's range, the room. */
+  T.kitchenRun = async ({ def, side, poke, firsts }) => {
     const e = E();
     await T.jump(def, { quiet: poke ? 1500 : 0 });
-    const rs = e.roomScene, cam = rs.cameras.main, max = rs.roomSize.w - cam.width;
-    const at = window.__rec.length, heard = T.heard().length;
-    await T.floor(side === 'left' ? 60 : 940, 425);
-    if (poke) {
-      await T.must(() => T.settled(), 'the walk never ended', { ms: 30000 });
-      await T.camStill();
-      e.state.setFlag(poke, false);
+    const out = [];
+    for (let k = 0; k < firsts.length; k++) {
+      if (k > 0) {
+        await T.must(() => T.settled() && !T.fading(), `the scene before "${firsts[k]}" never handed back control`, { ms: 120000 });
+        // A second and a bit of control first, still early in the turn: the
+        // stretch before ends where the player has had control for a second.
+        await T.control(1300);
+      }
+      const rs = e.roomScene, cam = rs.cameras.main, max = rs.roomSize.w - cam.width;
+      const at = window.__rec.length, heard = T.heard().length;
+      await T.floor(side === 'left' ? 60 : 940, 425);
+      if (poke && k === 0) {
+        await T.must(() => T.settled(), 'the walk never ended', { ms: 30000 });
+        await T.camStill();
+        e.state.setFlag(poke, false);
+      }
+      let scroll = null, x = null;
+      const started = await T.until(() => {
+        if (scroll === null && e.busy && !e.interruptible) {
+          scroll = Math.round(cam.scrollX * 10) / 10;
+          x = Math.round(rs.actors.get(e.state.activeChar)?.x ?? NaN);
+        }
+        return T.said(firsts[k], heard);
+      }, { ms: 20000 });
+      const r = { at, started, scroll, x, max, room: e.state.currentRoom };
+      if (!started) {
+        // What happened instead: the notes since the walk, and the state now.
+        const kit = rs.actors.get(e.state.activeChar);
+        r.why = {
+          notes: T.notes(at).slice(-30).map((n) => `${n.k}:${n.f !== undefined ? `${n.f}=${n.v}` : (n.v ?? n.text ?? n.room ?? n.id ?? '')}@${Math.round(n.t)}`),
+          heard: T.heard().slice(heard),
+          active: e.state.activeChar, at: kit ? [Math.round(kit.x), Math.round(kit.y)] : null,
+          busy: e.busy, interruptible: e.interruptible, dialog: e.dialogMode, menu: e.menuOpen,
+          verb: e.selectedVerb ?? null, item: e.pendingItem ?? null, now: Math.round(T.now()),
+        };
+      }
+      out.push(r);
+      if (!started) break;
     }
-    let scroll = null;
-    const started = await T.until(() => {
-      if (scroll === null && e.busy && !e.interruptible) scroll = Math.round(cam.scrollX * 10) / 10;
-      return T.said(first, heard);
-    }, { ms: 20000 });
-    return { at, started, scroll, max, room: e.state.currentRoom, x: Math.round(rs.actors.get(e.state.activeChar).x) };
+    return out;
   };
 });
 
@@ -1545,16 +1621,16 @@ async function timingEnded(tab, since, from, to) {
 const timingIs = (line, text) => (typeof line === 'string' ? text === line : line.test(text));
 
 /**
- * Time row `id` (or an extra stretch of it, `label`) from the notes since
- * index `since`: `from` 'click' | 'run' | 'scene' | { built: room } | { line }
- * | a note matcher (see the region's head), `to` CONTROL or a note matcher.
- * `proof`: { flag, line, lines } that must show between `since` and the
- * stretch's end. Returns { game, wall, start, end (note indexes), t0, t1
- * (its game times) }, or throws when the stretch never ended (the job
- * cannot go on).
+ * Time row `id` of TIMING or chain `id` of TIMING_CHAINS (or an extra
+ * stretch of it, `label`) from the notes since index `since`: `from`
+ * 'click' | 'run' | 'scene' | { line } | a note matcher (see the region's
+ * head), `to` CONTROL or a note matcher. `proof`: { flag, line, lines } that
+ * must show between `since` and the stretch's end. Returns { game, wall,
+ * start, end (note indexes), t0, t1 (its game times) }, or throws when the
+ * stretch never ended (the job cannot go on).
  */
 async function timingRow(tab, id, since, { from = 'run', to = CONTROL, proof = {}, label = id } = {}) {
-  const row = TIMING[id];
+  const row = TIMING[id] ?? (TIMING_CHAINS[id] && { s: timingChainS(TIMING_CHAINS[id]) });
   if (!row) throw new Error(`TIMING has no row ${id}`);
   if (!TIMING_FRESH.has(tab.name)) {
     TIMING_FRESH.add(tab.name);
@@ -1565,7 +1641,6 @@ async function timingRow(tab, id, since, { from = 'run', to = CONTROL, proof = {
   if (typeof from === 'function') match = from;
   else if (from === 'click') match = CLICK;
   else if (from === 'run' || from === 'scene') match = is('scene');
-  else if (from.built) match = (x) => x.k === 'built' && x.room === from.built;
   else if (from.line) {
     // The scene an ambient starts: the one running when its first line comes up.
     let notes = [];
@@ -1617,33 +1692,45 @@ async function timingSpeakers(tab, label, span, least = 2) {
   );
 }
 
-/** §9.10.6 in the kitchen: scene `id` started by dev scene `def` with the
- *  camera at its left end, then at its right end. */
-async function timingKitchenEnds(tab, id, def, { poke = null, first, from, proof }) {
+/** §9.10.6 in the kitchen: the scenes `steps` ([{ id, first (its first
+ *  line), proof }], each the rest of the turn the one before ends with)
+ *  from dev scene `def` (`poke`: the once key of the ambient that starts the
+ *  first), with the camera at its left end, then at its right end: each
+ *  must start there, is timed against its row, and has its speakers in view. */
+async function timingKitchenEnds(tab, def, steps, { poke = null } = {}) {
+  const devId = typeof def === 'string' ? def : def.from;
   for (const side of ['left', 'right']) {
-    const r = await tab.inPage((arg) => window.__t.kitchenEnd(arg), { def, side, poke, first });
-    const devId = typeof def === 'string' ? def : def.from;
-    const end = side === 'left' ? 0 : r.max;
-    tab.ok(
-      `§9.10.6 ${id} (${devId}): it starts with the kitchen's camera at its ${side} end (scroll ${end} of 0…${r.max}; its first line "${first}" within 20 s)`,
-      r.started && r.room === 'kitchen' && r.max > 0 && r.scroll !== null && Math.abs(r.scroll - end) <= 4,
-      JSON.stringify(r)
-    );
-    if (!r.started) continue;
-    const label = side === 'left' && TIMING[id].job === tab.name ? id : `${id} (${devId}, camera ${side})`;
-    const span = await timingRow(tab, id, r.at, { from, proof, label });
-    await timingSpeakers(tab, `${id} (${devId}, camera ${side})`, span);
+    const runs = await tab.inPage((arg) => window.__t.kitchenRun(arg), { def, side, poke, firsts: steps.map((x) => x.first) });
+    for (let k = 0; k < steps.length; k++) {
+      const { id, first, proof } = steps[k];
+      const r = runs[k];
+      if (!r) break; // the scene before never started (its FAIL is printed)
+      const end = side === 'left' ? 0 : r.max;
+      tab.ok(
+        `§9.10.6 ${id} (${devId}): it starts with the kitchen's camera at its ${side} end (scroll ${end} of 0…${r.max}; its first line "${first}" within 20 s)`,
+        r.started && r.room === 'kitchen' && r.max > 0 && r.scroll !== null && Math.abs(r.scroll - end) <= 4,
+        JSON.stringify(r)
+      );
+      if (!r.started) break;
+      const label = side === 'left' && TIMING[id].job === tab.name ? id : `${id} (${devId}, camera ${side})`;
+      const span = await timingRow(tab, id, r.at, { from: 'scene', proof, label });
+      await timingSpeakers(tab, `${id} (${devId}, camera ${side})`, span);
+    }
   }
 }
 
-/** The end of a timing job: every row it owns measured; the last timing job
- *  to end prints the whole table and checks that every row was measured. */
+/** The rows and chains job `name` owns. */
+const timingOwned = (name) => [...TIMING_IDS.filter((k) => TIMING[k]?.job === name), ...Object.keys(TIMING_CHAINS).filter((k) => TIMING_CHAINS[k].job === name)];
+
+/** The end of a timing job: every row and chain it owns measured; the last
+ *  timing job to end prints the whole table and checks that every row was
+ *  measured. */
 function timingDone(tab) {
   TIMING_FINISHED.add(tab.name);
-  const mine = TIMING_IDS.filter((k) => TIMING[k]?.job === tab.name);
+  const mine = timingOwned(tab.name);
   const got = new Set((TIMING_RESULTS.get(tab.name) ?? []).filter((r) => r.game !== undefined).map((r) => r.label));
   const missing = mine.filter((k) => !got.has(k));
-  tab.ok(`timing: every §6.32 row of this job measured (${mine.join(', ')})`, mine.length > 0 && missing.length === 0, missing.length ? `not measured: ${missing.join(', ')}` : '');
+  if (mine.length) tab.ok(`timing: every §6.32 row and chain of this job measured (${mine.join(', ')})`, missing.length === 0, missing.length ? `not measured: ${missing.join(', ')}` : '');
   const jobs = chosen.filter((j) => j.name.startsWith('timing-') && j.browser !== false);
   if (!jobs.every((j) => TIMING_FINISHED.has(j.name))) return;
   const all = jobs.flatMap((j) => (TIMING_RESULTS.get(j.name) ?? []).map((r) => ({ ...r, job: j.name })));
@@ -1653,12 +1740,15 @@ function timingDone(tab) {
   const row = (r, name) => {
     const pct = r?.game !== undefined ? Math.round((r.game / r.expect) * 100) : null;
     const flag = r?.game === undefined ? '  NOT MEASURED' : r.game > TIME_LIMIT ? '  FAIL' : r.game > r.expect * TIME_WARN ? '  WARN' : '';
-    console.log(`  ${name.padEnd(44)} ${(r?.game?.toFixed(1) ?? '–').padStart(7)} ${(r?.wall?.toFixed(1) ?? '–').padStart(10)} ${String(r?.expect ?? TIMING[name]?.s ?? '–').padStart(7)} ${(pct === null ? '–' : pct + ' %').padStart(5)}${flag}`);
+    const planned = r?.expect ?? TIMING[name]?.s ?? (TIMING_CHAINS[name] ? timingChainS(TIMING_CHAINS[name]) : '–');
+    console.log(`  ${name.padEnd(44)} ${(r?.game?.toFixed(1) ?? '–').padStart(7)} ${(r?.wall?.toFixed(1) ?? '–').padStart(10)} ${String(planned).padStart(7)} ${(pct === null ? '–' : pct + ' %').padStart(5)}${flag}`);
   };
   const ran = TIMING_IDS.filter((k) => jobs.some((j) => j.name === TIMING[k].job));
   for (const k of ran) row(byLabel.get(k), k);
   if (ran.length < TIMING_IDS.length) console.log(`  (${TIMING_IDS.length - ran.length} more rows: their jobs did not run)`);
-  for (const r of all.filter((r) => !TIMING_IDS.includes(r.label))) row(r, r.label);
+  const chains = Object.keys(TIMING_CHAINS).filter((k) => jobs.some((j) => j.name === TIMING_CHAINS[k].job));
+  for (const k of chains) row(byLabel.get(k), `${k} (no click between)`);
+  for (const r of all.filter((r) => !TIMING_IDS.includes(r.label) && !TIMING_CHAINS[r.label])) row(r, r.label);
   const every = TIMING_IDS.every((k) => chosen.some((j) => j.name === TIMING[k].job));
   if (every) {
     const not = TIMING_IDS.filter((k) => byLabel.get(k)?.game === undefined);
@@ -1698,12 +1788,26 @@ const TIMING_JOBS = [
     browser: false,
     run: async (tab) => {
       const ids = Object.keys(TIMING);
-      const jobs = new Set(['timing-1', 'timing-2', 'timing-3', 'timing-4', 'timing-5', 'timing-6', 'timing-7', 'timing-8', 'timing-9']);
+      const jobs = new Set(TIMING_JOBS.filter((j) => j.browser !== false).map((j) => j.name));
       const bad = ids.filter((k) => !TIMING_IDS.includes(k) || !(TIMING[k].s > 0) || !jobs.has(TIMING[k].job) || !TIMING[k].setup || !TIMING[k].start || !TIMING[k].end);
       const lacking = TIMING_IDS.filter((k) => !TIMING[k]);
       tab.ok(`TIMING holds the ${TIMING_IDS.length} rows of §6.32, each with its seconds, its job, set-up, start and end`, bad.length === 0 && lacking.length === 0 && ids.length === TIMING_IDS.length, bad.length || lacking.length ? `wrong: ${bad.join(', ')}; missing: ${lacking.join(', ')}` : '');
       const long = TIMING_IDS.filter((k) => TIMING[k] && TIMING[k].s > TIME_LIMIT);
       tab.ok(`no row of the table is planned above ${TIME_LIMIT} s (the longest: F1)`, long.length === 0 && Math.max(...TIMING_IDS.map((k) => TIMING[k]?.s ?? 0)) === TIMING.F1.s, long.join(', '));
+      // §6.0: a total runs to the next moment the player can click, so a
+      // chain of rows without a click between is one stretch under the limit.
+      for (const [id, c] of Object.entries(TIMING_CHAINS)) {
+        const planned = timingChainS(c);
+        const shape = c.rows.every((k) => TIMING[k]) && c.overlap >= 0 && jobs.has(c.job) && c.setup && c.start && c.end;
+        tab.ok(
+          `the stretch ${id} without a click (§6.27: J4 follows the third job at once) is planned at most ${TIME_LIMIT} s (${c.rows.map((k) => `${k} ${TIMING[k]?.s}`).join(' + ')}${c.overlap ? ` − ${c.overlap} side by side` : ''} = ${planned} s)`,
+          shape && planned <= TIME_LIMIT,
+          shape ? `${planned} s: §6.27/§6.32 plan this stretch over the limit` : 'a chain without its rows, job, set-up, start or end'
+        );
+      }
+      for (const [id, was] of Object.entries(TIMING_SPEC_WAS)) {
+        tab.warn(`TIMING.${id} is ${TIMING[id]?.s} s, §6.32 says ${was} s (its own scene section disagrees; see the row): fix §6.32, then drop the entry from TIMING_SPEC_WAS`);
+      }
     },
   },
 
@@ -1725,7 +1829,7 @@ const TIMING_JOBS = [
     });
     await timingRow(tab, 'D3 Mum, first', at, { from: 'click', proof: { line: "There's a parcel. With HOLES.", lines: ['Lovely! See you at six!'] } });
     at = await tab.inPage(() => window.__t.timedAct('open', null, 'parcel'));
-    let s = await timingRow(tab, 'S2', at, { proof: { flag: 'c4ParcelOpen', line: "SURPRISE! I'm your present!" } });
+    let s = await timingRow(tab, 'S2', at, { proof: { flag: 'c4ParcelOpen', line: "SURPRISE! I'm your present!", lines: ['Small people fly for FREE!'] } });
     s = await timingRow(tab, 'S3', s.end, { from: 'scene', proof: { flag: 'c4GrandpaLost', line: 'My arm is too short…' } });
     at = await tab.inPage(() => window.__t.timedAct('use', 'peanut', 'bed'));
     await timingRow(tab, 'D1 open', at, { proof: { line: "Peanut, you're small. Can you help?" } });
@@ -1754,12 +1858,12 @@ const TIMING_JOBS = [
       },
     });
     let at = await tab.inPage(() => window.__t.timedAct('use', null, 'underbed'));
-    await timingRow(tab, 'S5', at, { from: { built: 'underbed' }, proof: { line: 'Then we need LIGHT. Kit has got a lamp!' } });
+    await timingRow(tab, 'S5', at, { proof: { line: 'Then we need LIGHT. Kit has got a lamp!' } });
     await tab.switchTo('player', { by: 'key' });
     await tab.inPage(() => window.__t.act('pickup', null, 'lamp'));
     tab.ok('Kit picks up the desk lamp', (await tab.inv('player')).includes('lamp'), (await tab.inv('player')).join(','));
     at = await tab.inPage(() => window.__t.timedAct('use', 'lamp', 'bed'));
-    await timingRow(tab, 'S6', at, { proof: { flag: 'c4Lamp', line: 'Light under the bed! Peanut, can you see?' } });
+    await timingRow(tab, 'S6', at, { proof: { flag: 'c4Lamp', line: 'Light under the bed! Peanut, can you see?', lines: ['Colours! Thank you, Kit!'] } });
     await tab.switchTo('peanut', { by: 'portrait' });
     await tab.inPage(() => window.__t.act('use', null, 'bob'));
     at = await tab.inPage(() => window.__t.timedPick('Toot! (UNDER the teddy!)'));
@@ -1782,24 +1886,24 @@ const TIMING_JOBS = [
     // Every chapter-4 once key is seen in a dev scene: the Kind gag (S14) not yet.
     await tab.jump({ id: 'timing-tin', from: 'c4-tin', flags: [{ 'once:wordKind': false }] });
     let at = await tab.inPage(() => window.__t.timedAct('lookat', null, 'tray'));
-    await timingRow(tab, 'S10', at, { proof: { flag: 'c4SlotEmpty' } });
+    await timingRow(tab, 'S10', at, { proof: { flag: 'c4SlotEmpty', line: 'Mice and capsules. AGAIN!' } });
     at = await tab.inPage(() => window.__t.timedAct('lookat', null, 'micesign'));
-    await timingRow(tab, 'S11', at, { proof: { flag: 'c4SignRead' } });
+    await timingRow(tab, 'S11', at, { proof: { flag: 'c4SignRead', line: "I'm too big. I need a mouse… NUMBER SEVEN!" } });
     at = await tab.inPage(async () => {
       await window.__t.phoneBook();
       return window.__t.timedPick('Wanda');
     });
     await timingRow(tab, 'D3 Wanda, open', at, { from: 'click', proof: { line: "Hi, Kit! What's up?" } });
     at = await tab.inPage(() => window.__t.timedPick('Wanda, I need a mouse!'));
-    let s = await timingRow(tab, 'S12', at, { from: 'click', proof: { flag: 'c4WandaCalled' } });
-    s = await timingRow(tab, 'S13', s.end, { from: 'scene', proof: { flag: 'c4SevenFree', line: 'Seven! Go and help Kit!' } });
+    let s = await timingRow(tab, 'S12', at, { from: 'click', proof: { flag: 'c4WandaCalled', line: "My tip: Number Seven! We're coming!" } });
+    s = await timingRow(tab, 'S13', s.end, { from: 'scene', proof: { flag: 'c4SevenFree', line: 'Seven! Go and help Kit!', lines: ['… A little.'] } });
     at = (await tab.mark()).notes;
     await tab.inPage(() => window.__t.act('use', null, 'hatch', { wait: false }));
     s = await timingRow(tab, 'S14', at, { from: { line: 'Wanda, this is my grandpa.' }, proof: { flag: 'once:wordKind', line: "A child? I'm EIGHTY!" } });
     await timingSpeakers(tab, 'S14 (kindMeet in the bedroom)', s);
     await tab.jump('c4-arrive', { quiet: 0 });
     at = (await tab.mark()).notes;
-    s = await timingRow(tab, 'S13', at, { from: 'scene', label: 'S13 (c4-arrive)', proof: { flag: 'c4SevenFree', line: 'Seven! Go and help Kit!' } });
+    s = await timingRow(tab, 'S13', at, { from: 'scene', label: 'S13 (c4-arrive)', proof: { flag: 'c4SevenFree', line: 'Seven! Go and help Kit!', lines: ['… A little.'] } });
     await timingSpeakers(tab, 'S13 (c4-arrive)', s);
   }),
 
@@ -1813,17 +1917,17 @@ const TIMING_JOBS = [
     at = await tab.inPage(() => window.__t.timedPick("Squeak! (I'm Kit.)"));
     await timingRow(tab, 'D4 Kit', at, { from: 'click', proof: { line: "Kit? Kit is a GIRL. A HUMAN girl. You're a mouse." } });
     at = await tab.inPage(() => window.__t.timedPick("Squeak! (I'm Number Seven.)"));
-    await timingRow(tab, 'S15', at, { from: 'click', proof: { flag: 'c4GateOpen' } });
+    await timingRow(tab, 'S15', at, { from: 'click', proof: { flag: 'c4GateOpen', line: 'In you go, Number Seven!', lines: ['SEV-EN! SEV-EN!'] } });
     await tab.inPage(() => window.__t.act('talkto', null, 'guard'));
     at = await tab.inPage(() => window.__t.timedPick('Squeak? (Where are you from?)'));
     await timingRow(tab, 'D12 sock', at, { from: 'click', proof: { line: "I'm from a sock. A green sock." } });
     await tab.inPage(() => window.__t.choose('Squeak. (Bye.)'));
     await tab.switchTo('peanut', { by: 'key' });
     at = await tab.inPage(() => window.__t.timedAct('talkto', null, 'mousehole'));
-    await timingRow(tab, 'S17', at, { proof: { line: 'GOAL! … No! … YES! … NO!' } });
+    await timingRow(tab, 'S17', at, { proof: { line: 'GOAL! … No! … YES! … NO!', lines: ['Toot? (Football? In the wall?)'] } });
     await tab.switchTo('numberseven', { by: 'key' });
     at = await tab.inPage(() => window.__t.timedAct('talkto', null, 'coach'));
-    await timingRow(tab, 'S16', at, { proof: { flag: 'c4RefNeeded' } });
+    await timingRow(tab, 'S16', at, { proof: { flag: 'c4RefNeeded', line: 'Squeak. (Big and loud… PEANUT!)' } });
   }),
 
   // The referee, the ball, the marble, the final and the prize: S18–S24, D6, D7.
@@ -1831,33 +1935,34 @@ const TIMING_JOBS = [
     await timingStart(tab, 'c4-lost');
     await tab.jump({ id: 'timing-referee', from: 'c4-referee', flags: [{ 'once:c4BallTold': false }] });
     let at = await tab.inPage(() => window.__t.timedAct('talkto', null, 'hole'));
-    await timingRow(tab, 'S18', at, { proof: { flag: 'c4Whistle' } });
+    await timingRow(tab, 'S18', at, { proof: { flag: 'c4Whistle', line: "Toot! (I'm a referee! Seven, GO!)" } });
     await tab.switchTo('numberseven', { by: 'key' });
     await tab.inPage(() => window.__t.act('talkto', null, 'coach'));
     at = await tab.inPage(() => window.__t.timedPick('Squeak. (No. I want your purple ball.)'));
-    let s = await timingRow(tab, 'S19', at, { from: 'click', proof: { flag: 'c4BallWanted' } });
-    await timingRow(tab, 'S20', s.end, { from: 'scene', proof: { flag: 'once:c4BallTold', line: 'And BLUE, please! Blue is our colour!' } });
+    let s = await timingRow(tab, 'S19', at, { from: 'click', proof: { flag: 'c4BallWanted', line: "Our ball? It rolls funny. It's a SAUSAGE!" } });
+    await timingRow(tab, 'S20', s.end, { from: 'scene', proof: { flag: 'once:c4BallTold', line: 'And BLUE, please! Blue is our colour!', lines: ['Squeak! (OK!)'] } });
     await tab.switchTo('peanut', { by: 'key' });
     at = await tab.inPage(() => window.__t.timedAct('use', 'marble', 'hole'));
-    await timingRow(tab, 'S21', at, { proof: { flag: 'c4MarbleIn' } });
+    await timingRow(tab, 'S21', at, { proof: { flag: 'c4MarbleIn', line: 'A BLUE BALL!' } });
     await tab.switchTo('numberseven', { by: 'key' });
     at = await tab.inPage(() => window.__t.timedAct('talkto', null, 'coach'));
-    await timingRow(tab, 'S22', at, { proof: { flag: 'c4FinalPlayed' } });
+    await timingRow(tab, 'S22', at, { proof: { flag: 'c4FinalPlayed', line: 'Ha! I ALWAYS jump to YOUR left! … Oops.' } });
     at = await tab.inPage(() => window.__t.timedPick('Squeak! (I kick LEFT!)'));
     await timingRow(tab, 'D6 LEFT', at, { from: 'click', proof: { line: 'LEFT! I ALWAYS jump LEFT!' } });
     at = await tab.inPage(() => window.__t.timedPick('Squeak! (I kick in the MIDDLE!)'));
     await timingRow(tab, 'D6 MIDDLE', at, { from: 'click', proof: { line: "Too slow! Look: I've got a sandwich." } });
     at = await tab.inPage(() => window.__t.timedPick('Squeak! (I kick RIGHT!)'));
-    await timingRow(tab, 'S23', at, { from: 'click', proof: { flag: 'c4Goal' } });
+    await timingRow(tab, 'S23', at, { from: 'click', proof: { flag: 'c4Goal', line: 'Number Seven! The BEST! What do you want?' } });
     at = await tab.inPage(() => window.__t.timedPick('Squeak! (Cheese, please!)'));
     await timingRow(tab, 'D7 cheese', at, { from: 'click', proof: { line: 'Here! The BIGGEST crumb in Mouse Town!' } });
     at = await tab.inPage(() => window.__t.timedPick('Squeak! (The purple sausage, please.)'));
-    await timingRow(tab, 'S24', at, { from: 'click', proof: { flag: 'c4MatchWon' } });
+    await timingRow(tab, 'S24', at, { from: 'click', proof: { flag: 'c4MatchWon', line: "Squeak! (Grandpa's capsule! For KIT!)" } });
     tab.ok('S24: Seven holds the capsule', (await tab.inv('numberseven')).includes('xxl'));
   }),
 
   // The bedroom: S8 as c4-plan starts it; the capsule (S25, D10, D11, S26);
-  // S33 as c4-shadow starts it.
+  // S33 on its three starts: a bedroom arrival from Mouse Town (the row),
+  // an arrival under the bed, and as c4-shadow starts it.
   timingJob('timing-6', async (tab) => {
     await timingStart(tab, 'c4-lost');
     // c4-plan starts S8 by itself (planMeet, a second after the entry): from the jump on, no line skipped.
@@ -1882,9 +1987,29 @@ const TIMING_JOBS = [
     at = await tab.inPage(() => window.__t.timedAct('give', 'xxl', 'c4peanut'));
     await timingRow(tab, 'S26', at, { proof: { line: "Grandpa. You haven't GOT a plan." } });
     tab.ok('S26: Peanut (Grandpa) holds the capsule', (await tab.inv('peanut')).includes('xxl'));
-    await tab.jump('c4-shadow', { quiet: 0 });
+    // S33 on a bedroom arrival (§6.29: the TIMING value): Seven comes out of
+    // the tunnel from Mouse Town at the mouse hole, Peanut by the floor lamp;
+    // the stretch runs from the verb (the tunnel) to control, after his step
+    // to (500, 436).
+    await tab.jump({ id: 'timing-tunnel', from: 'c4-scrum', flags: [{ 'once:c4Shadow': false }] });
+    at = await tab.inPage(() => window.__t.timedAct('use', null, 'tunnel'));
+    s = await timingRow(tab, 'S33', at, { proof: TIMING_PROOF.S33 });
+    await timingSpeakers(tab, 'S33 (a bedroom arrival through the tunnel)', s);
+    const seven = (await tab.partyState()).chars.numberseven;
+    tab.ok('S33: on a bedroom arrival Seven ends at (500, 436)', seven?.room === 'bedroom' && near(seven.live, { x: 500, y: 436 }, 4), JSON.stringify(seven?.live ?? seven));
+    // S33 on the arrival under the bed (Seven through the gap; Peanut under the bed too).
+    await tab.jump({
+      id: 'timing-gap',
+      from: 'c4-shadow',
+      put: { numberseven: { pos: { x: 500, y: 436 }, facing: 'left' }, peanut: { room: 'underbed', pos: { x: 480, y: 380 }, facing: 'up' } },
+    });
+    at = await tab.inPage(() => window.__t.timedAct('use', null, 'underbed'));
+    s = await timingRow(tab, 'S33', at, { label: 'S33 (an arrival under the bed)', proof: TIMING_PROOF.S33 });
+    await timingSpeakers(tab, 'S33 (an arrival under the bed)', s);
+    // S33 as c4-shadow starts it (shadowPoll, a second after the entry): from the jump on, no line skipped.
     at = (await tab.mark()).notes;
-    s = await timingRow(tab, 'S33', at, { from: { line: 'Squeak! (A GIANT MOUSE! … I am NOT afraid!)' }, proof: { flag: 'once:c4Shadow', line: "Squeak! (… Oh. That's me.)" } });
+    await tab.jump('c4-shadow', { quiet: 0 });
+    s = await timingRow(tab, 'S33', at, { from: { line: 'Squeak! (A GIANT MOUSE! … I am NOT afraid!)' }, label: 'S33 (c4-shadow, shadowPoll)', proof: TIMING_PROOF.S33 });
     await timingSpeakers(tab, 'S33 (c4-shadow)', s);
   }),
 
@@ -1904,7 +2029,7 @@ const TIMING_JOBS = [
       },
     });
     let at = await tab.inPage(() => window.__t.timedAct('use', null, 'door'));
-    await timingRow(tab, 'S27', at, { from: { built: 'kitchen' }, proof: { flag: 'once:c4Slide' } });
+    await timingRow(tab, 'S27', at, { proof: { flag: 'once:c4Slide', line: 'Oh no! Grandma and her BIG watering can!' } });
     await tab.inPage(() => window.__t.act('talkto', null, 'grandma'));
     at = await tab.inPage(() => window.__t.timedPick('Toot! (Grandma! Grandpa is here!)'));
     await timingRow(tab, 'S28', at, { from: 'click', proof: { flag: 'c4CodeOn', line: 'Toot? … You want TEA! Of course, dear!' } });
@@ -1915,8 +2040,8 @@ const TIMING_JOBS = [
     at = await tab.inPage(() => window.__t.timedPick('Toot toot! (No.)'));
     await timingRow(tab, 'D9 Q5 wrong', at, { from: 'click', proof: { line: 'Not ON you. UNDER you? … No. BEHIND you? … No.', lines: ['Peanut! The OTHER one!'] } });
     at = await tab.inPage(() => window.__t.timedPick('Toot! (Yes.)'));
-    const s = await timingRow(tab, 'S29', at, { from: 'click', proof: { flag: 'c4GrandmaSaw' } });
-    await timingRow(tab, 'S30', s.end, { from: 'scene', proof: { flag: 'c4GrandmaKnows' } });
+    const s = await timingRow(tab, 'S29', at, { from: 'click', proof: { flag: 'c4GrandmaSaw', line: 'Toot?! (A MOUSE?! Where?!)' } });
+    await timingRow(tab, 'S30', s.end, { from: 'scene', proof: { flag: 'c4GrandmaKnows', line: 'Then first: a party! Grandpa is HOME!' } });
   }),
 
   // The jobs and the finale: J1–J4, UL, F1, F2a, F2b, F3.
@@ -1924,37 +2049,101 @@ const TIMING_JOBS = [
     await timingStart(tab, 'c4-end');
     await tab.jump({ id: 'timing-jobs', from: 'c4-jobs', flags: [{ c4Jobs: true }] });
     let at = await tab.inPage(() => window.__t.timedAct('pickup', null, 'plates4'));
-    await timingRow(tab, 'J1', at, { proof: { flag: 'c4Table' } });
+    await timingRow(tab, 'J1', at, { proof: { flag: 'c4Table', line: 'Not for long!' } });
     await tab.switchTo('peanut', { by: 'key' });
     at = await tab.inPage(() => window.__t.timedAct('use', null, 'gchair'));
-    await timingRow(tab, 'J2', at, { proof: { flag: 'c4Chair' } });
+    await timingRow(tab, 'J2', at, { proof: { flag: 'c4Chair', line: 'Thank you, Peanut. … I think.' } });
     await tab.switchTo('numberseven', { by: 'key' });
     at = await tab.inPage(() => window.__t.timedAct('pickup', null, 'partybox'));
     // J3 ends where J4 begins: as J4's first line comes up (J4 is appended to
-    // the third job, §6.27; its first row, a glide of at most 1 s, is J3's here).
-    const J4_FIRST = 'Everybody is here! Now: the drop!';
-    await timingRow(tab, 'J3', at, { to: isText(J4_FIRST), proof: { flag: 'c4Napkins', line: '… Yes. That IS one piece.' } });
-    await timingRow(tab, 'J4', at, { from: isText(J4_FIRST), proof: { line: J4_FIRST } });
+    // the third job, §6.27; its first row, a glide of at most 1 s, is J3's
+    // here). The two rows are one stretch without a click: the chain J3+J4,
+    // from the verb to control, must stay under the limit too.
+    await timingRow(tab, 'J3', at, { to: isText(TIMING_J4_FIRST), proof: { flag: 'c4Napkins', line: '… Yes. That IS one piece.' } });
+    await timingRow(tab, 'J4', at, { from: isText(TIMING_J4_FIRST), proof: { line: TIMING_J4_FIRST, lines: [TIMING_J4_LAST] } });
+    await timingRow(tab, 'J3+J4', at, { proof: { flag: 'c4Napkins', lines: ['… Yes. That IS one piece.', TIMING_J4_FIRST, TIMING_J4_LAST] } });
     await tab.switchTo('peanut', { by: 'key' });
     at = (await tab.mark()).notes;
     await tab.inPage(() => window.__t.act('use', null, 'dropshine', { wait: false }));
     await timingRow(tab, 'UL', at, { from: { line: 'Now we need… somebody ON the leaf!' }, proof: { line: 'Now we need… somebody ON the leaf!' } });
     await tab.switchTo('numberseven', { by: 'key' });
     at = await tab.inPage(() => window.__t.timedAct('use', null, 'pipe4'));
-    let s = await timingRow(tab, 'F1', at, { proof: { flag: 'c4Grown' } });
-    s = await timingRow(tab, 'F2a', s.end, { from: 'scene', proof: { flag: 'c4Present' } });
-    s = await timingRow(tab, 'F2b', s.end, { from: 'scene', proof: { flag: 'c4BookShown' } });
-    await timingRow(tab, 'F3', s.end, { from: 'scene', proof: { flag: 'chapter4Done' } });
+    let s = await timingRow(tab, 'F1', at, { proof: { flag: 'c4Grown', line: 'Welcome home, dear!' } });
+    s = await timingRow(tab, 'F2a', s.end, { from: 'scene', proof: TIMING_PROOF.F2a });
+    s = await timingRow(tab, 'F2b', s.end, { from: 'scene', proof: TIMING_PROOF.F2b });
+    await timingRow(tab, 'F3', s.end, { from: 'scene', proof: TIMING_PROOF.F3 });
   }),
 
   // §9.10.6 in the kitchen: the scenes the kitchen's dev scenes start (S31,
-  // S32, F2a), each with the camera at the left end of its range, then at
-  // the right end, before it starts.
+  // S32, F2a) and the finale's turns after F2a (F2b, F3), each with the
+  // camera at the left end of its range, then at the right end, before it
+  // starts.
   timingJob('timing-9', async (tab) => {
     await timingStart(tab, 'c4-end');
-    await timingKitchenEnds(tab, 'S31', 'c4-jobs', { first: 'Kit, the table, please!', from: 'scene', proof: { flag: 'c4Jobs', line: 'Seven, the napkins… not the CHEESE, Seven!' } });
-    await timingKitchenEnds(tab, 'S32', { id: 'timing-bald', from: 'c4-bald', flags: [{ 'once:wordBald': true }] }, { poke: 'once:wordBald', first: 'Kit! Is your grandpa bald big?', from: 'scene', proof: { flag: 'once:wordBald', line: 'Oh. Sorry, Grandpa!' } });
-    await timingKitchenEnds(tab, 'F2a', 'c4-present', { first: 'First: my taxi money!', from: 'scene', proof: { flag: 'c4Present' } });
+    await timingKitchenEnds(tab, 'c4-jobs', [{ id: 'S31', first: 'Kit, the table, please!', proof: { flag: 'c4Jobs', line: 'Seven, the napkins… not the CHEESE, Seven!' } }]);
+    await timingKitchenEnds(tab, { id: 'timing-bald', from: 'c4-bald', flags: [{ 'once:wordBald': true }] }, [{ id: 'S32', first: 'Kit! Is your grandpa bald big?', proof: { flag: 'once:wordBald', line: 'Oh. Sorry, Grandpa!' } }], { poke: 'once:wordBald' });
+    await timingKitchenEnds(tab, 'c4-present', [
+      { id: 'F2a', first: 'First: my taxi money!', proof: TIMING_PROOF.F2a },
+      { id: 'F2b', first: "It's for Peanut!", proof: TIMING_PROOF.F2b },
+      { id: 'F3', first: 'And now: the poor plant! So thirsty!', proof: TIMING_PROOF.F3 },
+    ]);
+  }),
+
+  // §9.10.6 in the kitchen, the other scenes a player can start there: S30
+  // (the rest of c4Reunion, given again on a kitchen entry), and S8, S13 and
+  // S14 with Kit in the kitchen (planMeet, the rest of c4Arrive, kindMeet);
+  // each with the camera at the left end, then at the right end.
+  timingJob('timing-10', async (tab) => {
+    await timingStart(tab, 'c4-end');
+    const kitHere = { id: 'player', room: 'kitchen', pos: { x: 525, y: 425 }, facing: 'down', items: ['phone', 'peanuts'] };
+    await timingKitchenEnds(tab, { id: 'timing-reunion', from: 'c4-grandma', flags: [{ c4CodeOn: true, c4GrandmaSaw: true }] }, [
+      { id: 'S30', first: 'We need ONE drop. From that leaf!', proof: { flag: 'c4GrandmaKnows', line: 'Then first: a party! Grandpa is HOME!' } },
+    ]);
+    await timingKitchenEnds(
+      tab,
+      {
+        id: 'timing-plan-kitchen',
+        from: 'c4-plan',
+        flags: [{ c4PlanKnown: true }],
+        party: { active: 'player', members: [{ ...kitHere, items: ['peanuts'] }, { id: 'peanut', room: 'kitchen', pos: { x: 440, y: 436 }, facing: 'right', items: ['phone'] }] },
+      },
+      [{ id: 'S8', first: 'Grandpa! Are you OK?', proof: { flag: 'c4PlanKnown', line: 'OK! The attic!' } }],
+      { poke: 'c4PlanKnown' }
+    );
+    await timingKitchenEnds(
+      tab,
+      {
+        id: 'timing-arrive-kitchen',
+        from: 'c4-arrive',
+        party: { active: 'player', members: [kitHere, { id: 'peanut', room: 'bedroom', pos: { x: 330, y: 436 }, facing: 'right', items: ['marble'] }] },
+      },
+      [{ id: 'S13', first: "Sorry, I'm late!", proof: { flag: 'c4SevenFree', line: 'Seven! Go and help Kit!', lines: ['… A little.'] } }]
+    );
+    await timingKitchenEnds(
+      tab,
+      {
+        id: 'timing-kind-kitchen',
+        from: 'c4-gate',
+        party: {
+          active: 'player',
+          members: [kitHere, { id: 'peanut', room: 'kitchen', pos: { x: 440, y: 436 }, facing: 'right', items: ['marble'] }, { id: 'numberseven', room: 'mousetown', pos: { x: 940, y: 410 }, facing: 'left', items: [] }],
+        },
+      },
+      [{ id: 'S14', first: 'Wanda, this is my grandpa.', proof: { flag: 'once:wordKind', line: "A child? I'm EIGHTY!" } }],
+      { poke: 'once:wordKind' }
+    );
+  }),
+
+  // The stretch J4 makes with the third job when that is Kit's (J1) or
+  // Peanut's (J2): the chains J1+J4 and J2+J4 (J3+J4 is timing-8's).
+  timingJob('timing-11', async (tab) => {
+    await timingStart(tab, 'c4-end');
+    await tab.jump({ id: 'timing-j1-last', from: 'c4-jobs', flags: [{ c4Jobs: true, c4Chair: true, c4Napkins: true }] });
+    let at = await tab.inPage(() => window.__t.timedAct('pickup', null, 'plates4'));
+    await timingRow(tab, 'J1+J4', at, { proof: { flag: 'c4Table', lines: ['Not for long!', TIMING_J4_FIRST, TIMING_J4_LAST] } });
+    await tab.jump({ id: 'timing-j2-last', from: 'c4-jobs', flags: [{ c4Jobs: true, c4Table: true, c4Napkins: true }], active: 'peanut' });
+    at = await tab.inPage(() => window.__t.timedAct('use', null, 'gchair'));
+    await timingRow(tab, 'J2+J4', at, { proof: { flag: 'c4Chair', lines: ['Thank you, Peanut. … I think.', TIMING_J4_FIRST, TIMING_J4_LAST] } });
   }),
 ];
 // ======== END REGION timing ========
