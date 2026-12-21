@@ -2052,7 +2052,7 @@ export function roofBeam(): string {
  *  SINGING PLANT (its card still in the slot), TALK-A-LOT (a pink ring where
  *  the pink-and-white capsule was), TURBO HAIR (orange, until taken),
  *  GROW-A-PET XXL (huge, purple). */
-function capsuleTinC3(hair: boolean): string {
+function capsuleTinC3(hair: boolean, xxl = true): string {
   const { x, y } = AT.tin;
   const s: string[] = [];
   const w = 80;
@@ -2087,9 +2087,12 @@ function capsuleTinC3(hair: boolean): string {
     s.push(ellipse(hx, y + 0.6, 6, 3, { fill: '#f2902a', stroke: INK, sw: 0.9 }) + path(`M${n1(hx - 3.4)} ${y - 0.6}h4`, { stroke: '#ffe0b0', sw: 0.9 }));
     s.push(path(`M${n1(hx + 2)} ${y - 1.6}q2 -4 0 -6M${n1(hx + 4)} ${y - 1}q3 -3 2 -6`, { stroke: '#e86a1a', sw: 0.9 }));
   }
-  // GROW-A-PET XXL: too big for its slot.
+  // GROW-A-PET XXL: too big for its slot. In chapter 4 (`xxl` false) the
+  // slot is empty, and Grandpa's little white card with a purple elephant
+  // stands in it.
   const gx = slotX(4);
-  s.push(group([inked('M-9 -4q0 -5 5 -5h8q5 0 5 5v1q0 5 -5 5h-8q-5 0 -5 -5z', '#9a5ad8', 1.2), path('M-6 -6h6', { stroke: '#e8c8ff', sw: 1.2 }), path('M0 -9v11', { stroke: '#6a2aa8', sw: 0.8 })], `translate(${n1(gx)} ${y - 1}) rotate(-14)`));
+  if (xxl) s.push(group([inked('M-9 -4q0 -5 5 -5h8q5 0 5 5v1q0 5 -5 5h-8q-5 0 -5 -5z', '#9a5ad8', 1.2), path('M-6 -6h6', { stroke: '#e8c8ff', sw: 1.2 }), path('M0 -9v11', { stroke: '#6a2aa8', sw: 0.8 })], `translate(${n1(gx)} ${y - 1}) rotate(-14)`));
+  else s.push(xxlCard(gx, y));
   s.push(path(`M${x0 + w} ${y + 4}q-4 0 -5 3q1 3 -1 5h6z`, { fill: '#1a0c08', stroke: INK, sw: 0.8 }));
   return s.join('');
 }
@@ -2215,4 +2218,230 @@ export function photoRight(): string {
     defs(`<clipPath id="p3PhotoRight"><rect x="${PHOTO_FOLD_X}" y="0" width="${PHOTO_W - PHOTO_FOLD_X}" height="${PHOTO_H}"/></clipPath>`) +
     photoScaled(group(group(photoClose(true), undefined, 'clip-path="url(#p3PhotoRight)"'), `translate(${-PHOTO_FOLD_X} 0)`))
   );
+}
+
+// ---- chapter 4: the attic at 4.20 pm, in the rain (chapter4-spec.md §2.4) ----------------
+
+/** Grandpa's little card in the empty XXL slot: white, with a purple elephant. */
+function xxlCard(x: number, y: number): string {
+  const s: string[] = [inked('M-6 1v-15h12v15z', '#fffaf0', 1)];
+  // The purple elephant: a round body, a big ear, a curled trunk, two legs.
+  s.push(inked('M-3.4 -4.6q0 -4.4 3.6 -4.4q3.4 0 3.4 3.6q0 2.4 -1.6 2.8h-4q-1.4 0 -1.4 -2z', '#9a5ad8', 0.6));
+  s.push(path('M-3.2 -6.4q-2.6 0.2 -2.6 2.4q0 1.8 1.4 2.4', { stroke: '#6a2aa8', sw: 0.9 }));
+  s.push(path('M-1 -6.6q1 -1.6 2.4 -0.6q0.6 1.6 -0.8 2.2z', { fill: '#c49ae8', stroke: '#6a2aa8', sw: 0.4 }));
+  s.push(path('M-2.4 -2.4v1.8M1.6 -2.4v1.8', { stroke: '#6a2aa8', sw: 0.9 }));
+  s.push(circle(-1.8, -6.2, 0.45, { fill: INK }));
+  s.push(print(0, -10.6, 'XXL', 2.8, '#9a5ad8', 8));
+  return group(s, `translate(${n1(x)} ${n1(y - 1)}) rotate(-7)`);
+}
+
+/** The tin in chapter 4 (`tin4`): open, the XXL slot empty, the card in it;
+ *  TURBO HAIR is gone (chapter 3). The `tray` layer's chapter-4 state. */
+export function trayC4(): string {
+  return box(TRUNK_BOX.x, TRUNK_BOX.y, trunkOpenArt(capsuleTinC3(false, false)));
+}
+/** The card in the XXL slot (the `card4` hotspot's box). */
+export const CARD4_BOX = B(1081, 226, 22, 24);
+
+/** The cuckoo clock's face at twenty past four (chapter 4). */
+export function clock420(): string {
+  const { x } = AT.cuckoo;
+  const y = AT.cuckoo.y + 7;
+  const s: string[] = [circle(x, y, 10.5, { fill: '#f6ecd2', stroke: INK, sw: 1.6 })];
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    s.push(circle(x + Math.sin(a) * 8, y - Math.cos(a) * 8, k % 3 ? 0.5 : 0.9, { fill: INK }));
+  }
+  const ha = ((4 + 20 / 60) / 12) * Math.PI * 2;
+  const ma = (20 / 60) * Math.PI * 2;
+  s.push(line([x, y], [x + Math.sin(ha) * 5.2, y - Math.cos(ha) * 5.2], INK, 1.8));
+  s.push(line([x, y], [x + Math.sin(ma) * 7.6, y - Math.cos(ma) * 7.6], INK, 1.3));
+  s.push(circle(x, y, 1.2, { fill: '#c8902a' }));
+  return box(CLOCK7_BOX.x, CLOCK7_BOX.y, s.join(''));
+}
+
+/** Where the mice's floor door is (the Attic Stairs come up here). */
+export const MOUSEDOOR = { x: 1304, y: 394 };
+
+/** Fresh muddy mouse footprints (`prints`): from the trunk across the floor
+ *  to the mouse corner's floor door, and beside them the faint purple smear
+ *  of a capsule rolled along. */
+export const PRINTS_BOX = B(1060, 326, 262, 78);
+export function prints(): string {
+  const s: string[] = [];
+  const at = (u: number): Pt => [1072 + u * (MOUSEDOOR.x - 10 - 1072), 342 + Math.sin(u * Math.PI * 1.2) * 9 + u * u * (MOUSEDOOR.y - 2 - 342)];
+  // The capsule's smear: a soft purple stripe that wobbles along.
+  const smear: Pt[] = [];
+  for (let k = 0; k <= 12; k++) {
+    const [x, y] = at(k / 12);
+    smear.push([x + 3, y + 7 + Math.sin(k * 1.7) * 1.4]);
+  }
+  s.push(path(poly(smear, false), { stroke: '#9a5ad8', sw: 3.4, opacity: 0.22 }));
+  s.push(path(poly(smear, false), { stroke: '#c49ae8', sw: 1.2, opacity: 0.3 }));
+  const r = rng(411);
+  for (let k = 0; k < 26; k++) {
+    const u = k / 25;
+    const [x, y] = at(u);
+    const side = k % 2 ? 2.8 : -2.8;
+    const mud = { fill: '#2e1a0e', opacity: 0.78 + r() * 0.18 };
+    s.push(ellipse(x, y + side, 2.6, 1.7, mud));
+    s.push(circle(x + 2.8, y + side - 1.4, 0.8, mud) + circle(x + 3.2, y + side, 0.8, mud) + circle(x + 2.8, y + side + 1.4, 0.8, mud));
+    s.push(ellipse(x - 0.4, y + side - 0.5, 1.2, 0.5, { fill: '#8a6040', opacity: 0.5 }));
+    if (k % 4 === 2) s.push(ellipse(x - 3, y + side + 0.8, 2, 0.8, { fill: '#4a2e1c', opacity: 0.5 }));
+  }
+  return box(PRINTS_BOX.x, PRINTS_BOX.y, s.join(''));
+}
+
+/** The mice's sign (`micesign`, depth 396): a torn postage stamp on a
+ *  matchstick, crooked mouse letters across it. */
+export const MICESIGN_BOX = B(1246, 312, 48, 88);
+export function miceSign(): string {
+  const s: string[] = [shadow(1268, 396, 8, 2, 0.3)];
+  // The matchstick, its red head down in the floor crack.
+  s.push(inked('M1266.4 396v-58h3.2v58z', '#e8c890', 1.2));
+  s.push(path('M1268.6 392v-52', { stroke: '#fff0c8', sw: 0.8, opacity: 0.7 }));
+  s.push(ellipse(1268, 396, 3, 1.6, { fill: '#c83a2a', stroke: INK, sw: 0.8 }));
+  // The stamp: perforated edges, one corner torn off.
+  const x0 = 1250, y0 = 318, w = 38, h = 28;
+  const edge: Pt[] = [];
+  const perf = (ax: number, ay: number, bx: number, by: number, n: number) => {
+    for (let k = 0; k < n; k++) {
+      const u0 = k / n, u1 = (k + 0.5) / n;
+      edge.push([ax + (bx - ax) * u0, ay + (by - ay) * u0]);
+      const mx = ax + (bx - ax) * u1, my = ay + (by - ay) * u1;
+      const nx = -(by - ay) / Math.hypot(bx - ax, by - ay), ny = (bx - ax) / Math.hypot(bx - ax, by - ay);
+      edge.push([mx + nx * 1.1, my + ny * 1.1]);
+    }
+  };
+  perf(x0 + 6, y0, x0 + w, y0, 8);
+  perf(x0 + w, y0, x0 + w, y0 + h, 6);
+  perf(x0 + w, y0 + h, x0, y0 + h, 9);
+  perf(x0, y0 + h, x0, y0 + 7, 4);
+  edge.push([x0 + 3, y0 + 3]);
+  const st = group(
+    [
+      path(poly(edge), { fill: '#fbf3dc', stroke: INK, sw: 1.2 }),
+      rect(x0 + 4, y0 + 4, w - 8, h - 8, { fill: 'none', stroke: '#c84a3a', sw: 1 }),
+      // The stamp's old picture, faded under the letters: a little ship.
+      path(`M${x0 + 10} ${y0 + 19}h18l-3 4h-12z`, { fill: '#7aa8d8', opacity: 0.5 }),
+      path(`M${x0 + 19} ${y0 + 18}v-9l6 8z`, { fill: '#9ac0e8', opacity: 0.5 }),
+      marker(x0 + w / 2, y0 + 12, 'CUP', 8.6, '#1e1424', 20, -4),
+      marker(x0 + w / 2 + 1, y0 + 21.6, 'FINAL!', 7.4, '#c82a2a', 30, -6),
+      path(`M${x0 + 30} ${y0 + 24}l3 2`, { stroke: '#1e1424', sw: 1 }),
+    ],
+    'rotate(-6 1268 332)'
+  );
+  s.push(st);
+  // A blob of glue (porridge?) holding it to the matchstick.
+  s.push(ellipse(1268, 334, 2.6, 2, { fill: '#f2e8c8', stroke: INK, sw: 0.6 }));
+  return box(MICESIGN_BOX.x, MICESIGN_BOX.y, s.join(''));
+}
+
+/** The mice's floor door in the mouse corner (`mousedoor4`): a knot hole,
+ *  warm light from below, the tops of the matchstick stairs poking up. */
+export const MOUSEDOOR_BOX = B(1282, 374, 46, 30);
+export function mouseDoor4(): string {
+  const { x, y } = MOUSEDOOR;
+  const s: string[] = [
+    defs(radial('atDoorGlow', x, y, 14, [[0, '#ffd878', 0.95], [0.6, '#e89a3a', 0.7], [1, '#3a1a0a', 0.9]], 5)),
+    ellipse(x, y + 0.6, 15, 6, { fill: '#6e4224', opacity: 0.55 }),
+    ellipse(x, y, 13, 5, { fill: 'url(#atDoorGlow)', stroke: INK, sw: 1.6 }),
+  ];
+  // Matchstick tops (the stairs' handrail) and a tiny lantern glow.
+  s.push(path(`M${x - 6} ${y + 1}l2 -12M${x - 1} ${y + 2}l1 -10`, { stroke: INK, sw: 3 }));
+  s.push(path(`M${x - 6} ${y + 1}l2 -12M${x - 1} ${y + 2}l1 -10`, { stroke: '#e8c890', sw: 1.6 }));
+  s.push(circle(x - 4, y - 11.6, 1.8, { fill: '#c83a2a', stroke: INK, sw: 0.6 }) + circle(x, y - 8.6, 1.8, { fill: '#c83a2a', stroke: INK, sw: 0.6 }));
+  s.push(glow('atDoorHalo', x, y - 2, 20, '#ffd27a', 0.3, 10));
+  return box(MOUSEDOOR_BOX.x, MOUSEDOOR_BOX.y, s.join(''));
+}
+
+/** The new pale shoot (`shoot4`): out of the bucket's side and down through
+ *  a crack in the floorboards — the top of Mouse Town's Green Lift. */
+export const SHOOT4_BOX = B(780, 322, 46, 70);
+export function shoot4(): string {
+  const PALE = '#a8e28a';
+  const s: string[] = [];
+  // The crack in the floorboards.
+  s.push(path('M786 384l10 -1l8 2l12 -1', { stroke: '#2a160c', sw: 4.4 }));
+  s.push(path('M788 385l8 -1l8 2l10 -1', { stroke: '#120804', sw: 2 }));
+  const d = 'M812 348q10 4 8 16q-2 10 -12 14q-6 3 -6 7';
+  s.push(path(d, { stroke: INK, sw: 6.4 }) + path(d, { stroke: PALE, sw: 4 }) + path(d, { stroke: '#e0fac8', sw: 1.2, opacity: 0.8 }));
+  s.push(bigLeaf(818, 360, 13, -30, 0.44, 331));
+  s.push(bigLeaf(808, 376, 10, 160, 0.44, 332));
+  // A curly tendril, pointing down: "this way".
+  s.push(path('M818 366q6 4 4 9q-2 3 -4 1', { stroke: INK, sw: 2.6 }) + path('M818 366q6 4 4 9q-2 3 -4 1', { stroke: PALE, sw: 1.2 }));
+  return box(SHOOT4_BOX.x, SHOOT4_BOX.y, s.join(''));
+}
+
+/** Rain on the round window (the `rain4` anim): a grey wash over the view,
+ *  streaks and drops running down the glass, in three frames. */
+export const RAIN4_BOX = B(AT.window.cx - AT.window.glass, AT.window.cy - AT.window.glass, AT.window.glass * 2, AT.window.glass * 2);
+function rain4Frame(f: number): string {
+  const { cx, cy, glass } = AT.window;
+  const s: string[] = [
+    defs(`<clipPath id="atRain${f}"><circle cx="${cx}" cy="${cy}" r="${glass - 1}"/></clipPath>`, linear(`atRainSky${f}`, 0, cy - glass, 0, cy + glass, [[0, '#6a7688', 0.75], [1, '#8a96a8', 0.55]])),
+  ];
+  const r = rng(420 + f * 7);
+  const inner: string[] = [rect(cx - glass, cy - glass, glass * 2, glass * 2, { fill: `url(#atRainSky${f})` })];
+  for (let k = 0; k < 18; k++) {
+    const x = cx - glass + r() * glass * 2;
+    const y = cy - glass + ((r() * glass * 2 + f * 22) % (glass * 2));
+    inner.push(line([x, y], [x - 4, y + 14], '#e8f0f8', 1, 0.55));
+  }
+  // Drops on the glass, sliding down a little each frame.
+  const d = rng(431);
+  for (let k = 0; k < 7; k++) {
+    const x = cx - glass * 0.8 + d() * glass * 1.6;
+    const y0 = cy - glass * 0.7 + d() * glass * 1.2;
+    const y = y0 + f * 3 * (0.6 + d());
+    inner.push(path(`M${n1(x)} ${n1(y0)}V${n1(y)}`, { stroke: '#dce8f4', sw: 1, opacity: 0.4 }));
+    inner.push(circle(x, y, 1.8, { fill: '#eef6ff', stroke: '#8aa0b8', sw: 0.5, opacity: 0.85 }));
+  }
+  s.push(group(inner, undefined, `clip-path="url(#atRain${f})"`));
+  return box(RAIN4_BOX.x, RAIN4_BOX.y, s.join(''));
+}
+export const RAIN4_FRAMES: SvgImageAsset[] = [0, 1, 2].map((f) => ({ key: `attic-rain4-${f}`, width: RAIN4_BOX.w, height: RAIN4_BOX.h, svg: rain4Frame(f) }));
+
+/** The rain through the plant's roof holes (`roofrain`, over `plant3`): a
+ *  grey sky over the blue one and streaks of rain. */
+export const ROOFRAIN_BOX = B(700, 0, 190, 92);
+export function roofRain(): string {
+  const holeL = wobble([[719, 0], [771, 0], [771, 74], [758, 80], [744, 70], [730, 62], [726, 42], [716, 20]], { seed: 301, wobble: 1.6 });
+  const holeR = wobble([[819, 28], [846, 26], [872, 32], [866, 52], [850, 62], [834, 58], [819, 66]], { seed: 302, wobble: 1.6 });
+  // The rain falls behind the stalk and its young leaf: they are masked out.
+  const stalks = ['M748 46C751 24 751 8 755 -24', 'M790 178C770 168 752 150 747 120C742 96 742 70 749 40'];
+  const mask =
+    `<mask id="atRoofRain" maskUnits="userSpaceOnUse" x="700" y="0" width="190" height="92">` +
+    `<path d="${holeL}" fill="#ffffff"/><path d="${holeR}" fill="#ffffff"/>` +
+    stalks.map((d) => `<path d="${d}" fill="none" stroke="#000000" stroke-width="27"/>`).join('') +
+    `<path d="M750 22L728 -6" stroke="#000000" stroke-width="22" stroke-linecap="round"/></mask>`;
+  const s: string[] = [defs(mask)];
+  const inner: string[] = [rect(700, 0, 190, 92, { fill: '#5a6678', opacity: 0.62 })];
+  const r = rng(441);
+  for (let k = 0; k < 26; k++) {
+    const x = 712 + r() * 170;
+    const y = r() * 80;
+    inner.push(line([x, y], [x - 3, y + 12], '#dfe8f2', 1.1, 0.7));
+  }
+  s.push(group(inner, undefined, 'mask="url(#atRoofRain)"'));
+  // Drips hanging off the broken boards.
+  for (const [x, y] of [[744, 72], [760, 82], [836, 60], [852, 64]] as Pt[]) {
+    s.push(path(`M${x} ${y}q-2 4 0 6q2 -2 0 -6z`, { fill: '#cfe0f0', stroke: '#6a8098', sw: 0.6 }));
+  }
+  return box(ROOFRAIN_BOX.x, ROOFRAIN_BOX.y, s.join(''));
+}
+
+/** A rainy afternoon's cool tint over everything, the actors too (FRONT). */
+export function rainLight(): string {
+  return [
+    defs(linear('atRainLight', 0, 0, 0, AT.h, [[0, '#3a4a68', 0.2], [1, '#4a5a78', 0.1]])),
+    rect(0, 0, AT.w, AT.h, { fill: 'url(#atRainLight)' }),
+  ].join('');
+}
+
+/** The sleeping plant's snore (staging): a soft green "Zzz". */
+export const ZZZ4_SIZE = { w: 46, h: 40 };
+export function zzz4(): string {
+  const z = (x: number, y: number, size: number) => text(x, y, 'Z', { size, fill: '#9ae07a', stroke: '#2f7a36', sw: 2, family: HAND, weight: 700 });
+  return [path(puff(18, 26, 14, 9, 6, 451), { fill: '#c8f0b0', opacity: 0.35 }), z(12, 34, 15), z(25, 22, 12), z(36, 11, 9)].join('');
 }
