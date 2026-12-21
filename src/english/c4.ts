@@ -214,8 +214,12 @@ let lastSeen: { state: GameState | null; chars: unknown; active: string; room: s
 let helloDue: { id: string; prev: string; newRoom: boolean; parked: number } | null = null;
 /** The animals' two Look defaults alternate (spec §1.6.6), counted per read. */
 let lookCount = 0;
-/** Toasts waiting for the one on screen (the engine shows one at a time). */
-const toastQueue: string[] = [];
+/**
+ * Toasts waiting for the one on screen (the engine shows one at a time),
+ * each with the active member and the game state it was meant for: a switch
+ * or a load drops it (a tip for Peanut must not show once Kit plays).
+ */
+const toastQueue: Array<{ text: string; active: string; state: GameState }> = [];
 let toastFreeAt = 0;
 /** The idle nudge's clock: the player's last action. */
 let idleSince = 0;
@@ -730,7 +734,7 @@ export async function easy4(ctx: ScriptContext, row?: C4Row | string | null): Pr
  */
 export function c4Toast(ctx: ScriptContext, text: string): void {
   if (!toastQueue.length && ctx.gameTime >= toastFreeAt) showToast(ctx, text);
-  else toastQueue.push(text);
+  else toastQueue.push({ text, active: ctx.state.activeChar, state: ctx.state });
 }
 
 function showToast(ctx: ScriptContext, text: string): void {
@@ -806,6 +810,10 @@ export interface C4Row {
   thought: Partial<Record<C4Char, string>>;
   /** Kit says it in easy mode; a toast while an animal is active (R5). */
   easy?: string;
+  /** The helper line in Kit's mouth, where `helper` names her (`helperFor`). */
+  kit?: string;
+  /** The helper line in Grandpa's mouth, where `helper` names him (`helperFor`). */
+  grandpa?: string;
 }
 
 const K = (): C4Who => KIT;
@@ -824,6 +832,7 @@ const R33_HELPER = t('Hooray! Grandpa is big again!', 'Hurra! Opa ist wieder gro
 const R33_THOUGHT: Partial<Record<C4Char, string>> = { player: R33_HELPER, peanut: t('Toot! (Hooray!)', 'Töröö! (Hurra!)'), numberseven: t('Squeak! (Hooray!)', 'Piep! (Hurra!)') };
 const R13_LINE = t('Wanda is coming. With Number Seven!', 'Wanda kommt. Mit Nummer Sieben!');
 const R32_LINE = t('Grandpa is big again! And… a present?', 'Opa ist wieder groß! Und … ein Geschenk?');
+const R33_GRANDPA = t("Hooray! I'm big again!", 'Hurra! Ich bin wieder groß!');
 
 /** Spec §4.3's table, in its order (the order is the priority). */
 export const C4_ROWS: C4Row[] = [
@@ -863,6 +872,7 @@ export const C4_ROWS: C4Row[] = [
     open: all(f('c4GrandpaLost'), not('c4Lamp')),
     who: K,
     helper: t("It's dark under the bed. Kit has got a lamp!", 'Unter dem Bett ist es dunkel. Kit hat eine Lampe!'),
+    grandpa: t("It's dark here! Kit, you have got a lamp!", 'Hier ist es dunkel! Kit, du hast eine Lampe!'),
     thought: { player: t('Dark under the bed… My elephant lamp!', 'Dunkel unter dem Bett … Meine Elefantenlampe!') },
     easy: t('Kit: pick up the lamp. Use it with the bed.', 'Kit: Nimm die Lampe. Benutze sie mit dem Bett.'),
   },
@@ -879,6 +889,8 @@ export const C4_ROWS: C4Row[] = [
     open: all(f('c4GrandpaFound'), not('c4PlanKnown')),
     who: (s) => (charRoom(s, PEANUT) === 'underbed' ? PEANUT : KIT),
     helper: t('Peanut and Grandpa: out to Kit!', 'Peanut und Opa: raus zu Kit!'),
+    kit: t('Peanut! Grandpa! Come out to me!', 'Peanut! Opa! Kommt raus zu mir!'),
+    grandpa: t('Peanut! Out to Kit! Go, go, go!', 'Peanut! Raus zu Kit! Los, los, los!'),
     thought: {
       peanut: t('Toot! (Out! To Kit!)', 'Töröö! (Raus! Zu Kit!)'),
       player: t('Grandpa is on Peanut! I want to see him!', 'Opa sitzt auf Peanut! Ich will ihn sehen!'),
@@ -890,6 +902,7 @@ export const C4_ROWS: C4Row[] = [
     open: all(f('c4PeanutFree'), f('c4Lamp'), not('c4PhoneFound')),
     who: PN,
     helper: t("Kit's phone is under the bed too. Peanut can get it!", 'Kits Handy ist auch unter dem Bett. Peanut kann es holen!'),
+    kit: t('My phone is under the bed too. Peanut can get it!', 'Mein Handy ist auch unter dem Bett. Peanut kann es holen!'),
     thought: { peanut: t("Toot. (Kit's phone. Under the bed!)", 'Töröö. (Kits Handy. Unter dem Bett!)') },
     easy: t('Peanut: pick up the phone under the bed.', 'Peanut: Nimm das Handy unter dem Bett.'),
   },
@@ -898,6 +911,7 @@ export const C4_ROWS: C4Row[] = [
     open: (s) => holds(s, 'phone', PEANUT),
     who: PN,
     helper: t("Peanut has got Kit's phone. Give it to Kit!", 'Peanut hat Kits Handy. Gib es Kit!'),
+    kit: t('Peanut has got my phone. Give it to me, Peanut!', 'Peanut hat mein Handy. Gib es mir, Peanut!'),
     thought: { peanut: t('Toot! (The phone! For Kit!)', 'Töröö! (Das Handy! Für Kit!)') },
     easy: t('Peanut: click "Give", the phone, then Kit.', 'Peanut: Klick auf „Gib“, das Handy, dann auf Kit.'),
   },
@@ -906,6 +920,7 @@ export const C4_ROWS: C4Row[] = [
     open: all(f('c4PlanKnown'), not('c4SlotEmpty')),
     who: K,
     helper: t("The XXL capsule! In Grandpa's tin. In the attic!", 'Die XXL-Kapsel! In Opas Dose. Auf dem Dachboden!'),
+    grandpa: t('The XXL capsule! In my tin. In the attic!', 'Die XXL-Kapsel! In meiner Dose. Auf dem Dachboden!'),
     thought: { player: t('The XXL capsule… In the attic!', 'Die XXL-Kapsel … Auf dem Dachboden!') },
     easy: t('Kit: up the ladder. Look at the tin.', 'Kit: die Leiter hoch. Schau dir die Dose an.'),
   },
@@ -1004,6 +1019,7 @@ export const C4_ROWS: C4Row[] = [
     open: (s) => holds(s, 'xxl', SEVEN),
     who: S7,
     helper: t('Seven, give the capsule to KIT, please!', 'Sieben, gib die Kapsel KIT, bitte!'),
+    kit: t('Seven, give the capsule to ME, please!', 'Sieben, gib MIR die Kapsel, bitte!'),
     thought: { numberseven: t('Squeak. (The capsule to KIT!)', 'Piep. (Die Kapsel zu KIT!)') },
     easy: t('Seven: go to Kit. "Give", the capsule, then Kit.', 'Sieben: Geh zu Kit. „Gib“, die Kapsel, dann Kit.'),
   },
@@ -1012,6 +1028,7 @@ export const C4_ROWS: C4Row[] = [
     open: (s) => holds(s, 'xxl', KIT),
     who: K,
     helper: t("Kit, give the capsule to Grandpa! He's on Peanut.", 'Kit, gib Opa die Kapsel! Er sitzt auf Peanut.'),
+    grandpa: t("Kit, give the capsule to ME! I'm on Peanut.", 'Kit, gib MIR die Kapsel! Ich sitze auf Peanut.'),
     thought: { player: t("The capsule… for Grandpa! He's on Peanut.", 'Die Kapsel … für Opa! Er sitzt auf Peanut.') },
     easy: t('Kit: give the capsule to Peanut.', 'Kit: Gib Peanut die Kapsel.'),
   },
@@ -1028,6 +1045,7 @@ export const C4_ROWS: C4Row[] = [
     open: all(f('c4GrandmaSaw'), not('c4GrandmaKnows')),
     who: PN,
     helper: t('Grandma can see Grandpa now!', 'Oma kann Opa jetzt sehen!'),
+    grandpa: t('Grandma can see me now!', 'Oma kann mich jetzt sehen!'),
     thought: { peanut: t('Toot! (Grandma sees Grandpa!)', 'Töröö! (Oma sieht Opa!)') },
   },
   {
@@ -1086,22 +1104,35 @@ export const C4_ROWS: C4Row[] = [
     open: all(f('c4Grown'), not('c4BookShown')),
     who: ACT,
     helper: R32_LINE,
+    grandpa: t("I'm big again! And now: the present!", 'Ich bin wieder groß! Und jetzt: das Geschenk!'),
     thought: {
       player: R32_LINE,
       peanut: t('Toot! (Grandpa is BIG! A present?)', 'Töröö! (Opa ist GROSS! Ein Geschenk?)'),
       numberseven: t('Squeak! (Grandpa is BIG! Cheese?)', 'Piep! (Opa ist GROSS! Käse?)'),
     },
   },
-  { id: 'R33', open: all(f('c4BookShown'), not('chapter4Done')), who: ACT, helper: R33_HELPER, thought: R33_THOUGHT },
+  { id: 'R33', open: all(f('c4BookShown'), not('chapter4Done')), who: ACT, helper: R33_HELPER, grandpa: R33_GRANDPA, thought: R33_THOUGHT },
 ];
 
 /** Every row met (after `chapter4Done`): R33's lines. */
-export const C4_ALL_DONE: C4Row = { id: 'ALL', open: () => true, who: ACT, helper: R33_HELPER, thought: R33_THOUGHT };
+export const C4_ALL_DONE: C4Row = { id: 'ALL', open: () => true, who: ACT, helper: R33_HELPER, grandpa: R33_GRANDPA, thought: R33_THOUGHT };
 
 /** A row's WHO as a member: "the active one" is whoever is active. */
 export function rowWho(s: GameState, row: C4Row): C4Char {
   const w = row.who(s);
   return (w === 'active' ? s.activeChar : w) as C4Char;
+}
+
+/**
+ * A row's helper line in the mouth of `speaker` (§4.3: "said by a person"):
+ * Wanda says it as written; Kit and Grandpa never name themselves — Kit says
+ * her own thought when she is the row's WHO, else her variant (`kit`);
+ * Grandpa his (`grandpa`).
+ */
+export function helperFor(s: GameState, row: C4Row, speaker: 'wanda' | 'kit' | 'grandpa'): string {
+  if (speaker === 'kit') return rowWho(s, row) === KIT ? (row.thought.player ?? row.kit ?? row.helper) : (row.kit ?? row.helper);
+  if (speaker === 'grandpa') return row.grandpa ?? row.helper;
+  return row.helper;
 }
 
 /**
@@ -1141,7 +1172,7 @@ export function nextToast(s: GameState, who: string): string | null {
  */
 export function c4Thought(s: GameState, row: C4Row, char: C4Char): string | null {
   const who = row.who(s);
-  if (who === 'active' || who === char) return row.thought[char] ?? (char === KIT ? row.helper : null);
+  if (who === 'active' || who === char) return row.thought[char] ?? (char === KIT ? helperFor(s, row, 'kit') : null);
   return switchLine(char, who);
 }
 
@@ -1168,7 +1199,7 @@ async function selfHint(ctx: ScriptContext, portrait: boolean): Promise<void> {
     const line = c4Thought(s, row, act);
     if (line) await activeSays(ctx, line);
   } else {
-    if (portrait && act === KIT) await kitSay(ctx, row.helper);
+    if (portrait && act === KIT) await kitSay(ctx, helperFor(s, row, 'kit'));
     const sw = switchLine(act, who);
     if (sw) await activeSays(ctx, sw);
     const nt = nextToast(s, who);
@@ -1575,7 +1606,7 @@ export function c4PartyHotspots(): HotspotDef[] {
 function buildPartyHotspots(): HotspotDef[] {
   const helper = (sound: string, who: C4Char) => async (ctx: ScriptContext) => {
     await memberSays(ctx, who, sound);
-    await kitSay(ctx, c4Row(ctx.state).helper);
+    await kitSay(ctx, helperFor(ctx.state, c4Row(ctx.state), 'kit'));
     await easy4(ctx);
   };
   const kit: HotspotDef = {
@@ -1753,7 +1784,7 @@ const c4Grandpa: DialogDef = {
               return;
             }
             const row = c4Row(ctx.state);
-            await grandpaSay(ctx, row.helper);
+            await grandpaSay(ctx, helperFor(ctx.state, row, 'grandpa'));
             if (!on(ctx.state, 'c4Grown')) await easy4(ctx, row);
           },
         },
@@ -2217,7 +2248,9 @@ const c4Hello: AmbientDef = {
 
 /** Show the next queued toast once the one before has had its time. */
 function drainToasts(ctx: ScriptContext): void {
-  if (toastQueue.length && ctx.gameTime >= toastFreeAt) showToast(ctx, toastQueue.shift()!);
+  const s = ctx.state;
+  while (toastQueue.length && (toastQueue[0].state !== s || toastQueue[0].active !== s.activeChar)) toastQueue.shift();
+  if (toastQueue.length && ctx.gameTime >= toastFreeAt) showToast(ctx, toastQueue.shift()!.text);
 }
 
 /**

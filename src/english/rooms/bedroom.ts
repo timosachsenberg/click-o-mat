@@ -19,6 +19,7 @@ import {
   c4Items,
   c4PartyHotspots,
   c4Row,
+  helperFor,
   c4Stage,
   c4Toast,
   easy4,
@@ -1961,7 +1962,7 @@ async function bedTalk(ctx: ScriptContext): Promise<void> {
   if (!grandpaLost(ctx.state)) return void (await kitSay(ctx, engine.strings.defaultResponses.talkto));
   await kitSay(ctx, L4.ARE_YOU_OK);
   await grandpaSay(ctx, ctx.flag('c4Lamp') ? L4.FINE_LIGHT : L4.FINE_DARK);
-  await grandpaSay(ctx, c4Row(ctx.state).helper);
+  await grandpaSay(ctx, helperFor(ctx.state, c4Row(ctx.state), 'grandpa'));
 }
 
 /** Kit's phone as a torch: only once it is hers again, before the lamp. */

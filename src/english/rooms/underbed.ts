@@ -19,6 +19,7 @@ import {
   c4Items,
   c4PartyHotspots,
   c4Row,
+  helperFor,
   c4Stage,
   c4Toast,
   easy4,
@@ -750,7 +751,7 @@ async function behindIt(ctx: ScriptContext, grandpa: string): Promise<void> {
 
 /** Kit's eye, talked to: the row's helper line, in Kit's voice under the eye. */
 async function eyeHelper(ctx: ScriptContext): Promise<void> {
-  await kitSay(ctx, c4Row(ctx.state).helper);
+  await kitSay(ctx, helperFor(ctx.state, c4Row(ctx.state), 'kit'));
   await easy4(ctx);
 }
 

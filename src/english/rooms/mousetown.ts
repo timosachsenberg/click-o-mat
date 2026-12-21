@@ -15,6 +15,7 @@ import {
   c4Hooks,
   c4PartyHotspots,
   c4Row,
+  helperFor,
   c4Toast,
   charRoom,
   easy4,
@@ -1033,7 +1034,7 @@ async function cracksLook(ctx: ScriptContext): Promise<void> {
 /** Talk up through the floorboards: Kit answers with the next step, if she is up there. */
 async function cracksTalk(ctx: ScriptContext): Promise<void> {
   if (charRoom(ctx.state, KIT) !== 'attic') return sevenSay4(ctx, L.NOBODY);
-  await kitSay(ctx, c4Row(ctx.state).helper);
+  await kitSay(ctx, helperFor(ctx.state, c4Row(ctx.state), 'kit'));
 }
 
 // ---- the hotspots (spec §2.5) ---------------------------------------------------------------
