@@ -479,7 +479,7 @@ export const C4_FRESH: Record<string, boolean> = Object.fromEntries(C4_ONCE_KEYS
  *  `pos` with the entry's facing, so a jump never depends on a room's
  *  entries list). */
 const AT = {
-  kitBedroom: { x: 400, y: 440 },
+  kitBedroom: { x: 600, y: 440 },
   kitKitchen: { x: 525, y: 425 },
   peanutBedroom: { x: 330, y: 436 },
   peanutKitchen: { x: 440, y: 436 },
