@@ -105,6 +105,8 @@ const GREEN = '#3f8f4f';
 const GREEN_SHADE = '#2b6a39';
 const GREEN_LIGHT = '#66b475';
 const SKIN = '#f6cba2';
+/** Water in the air (Grandma's big can). */
+const WATER_BLUE = '#8fd8ff';
 const HAND = "'Comic Sans MS', 'Trebuchet MS', sans-serif";
 
 /** Where the back window's garden shows through the backdrop. */
@@ -1475,6 +1477,57 @@ export function canInHand(): string {
   return group(wateringCan(), 'translate(36 45)');
 }
 
+/**
+ * Chapter 4: Grandma's BIG watering can, held up in both hands towards the
+ * leaf while she waters (her `water` pose, whose own little can it covers).
+ * The kitchen draws it in front of her and moves it with her. Its frame is
+ * set by her feet: they sit at (`fx`, `fy`) of it (outside it, below), and
+ * it is drawn facing left at her size under the leaf (`scale`); the room
+ * mirrors it when she faces right and scales it with her.
+ */
+export const GCAN = { w: 104, h: 124, fx: 90, fy: 146, scale: 0.8245 };
+/** Its bottom centre from her feet, how far it is tipped up (deg) and its size. */
+const GCAN_AT: Pt = [-40, -36];
+const GCAN_TIP = 27;
+const GCAN_K = 1.22;
+/** A point of `wateringCan()` (its own units) from her feet (frame px at `GCAN.scale`). */
+function gcanPt(q: Pt): Pt {
+  const a = (GCAN_TIP * Math.PI) / 180;
+  const x = q[0] * GCAN_K;
+  const y = q[1] * GCAN_K;
+  return [GCAN_AT[0] + x * Math.cos(a) - y * Math.sin(a), GCAN_AT[1] + x * Math.sin(a) + y * Math.cos(a)];
+}
+/** From her feet: the face of the rose (the water comes out up here) and the filler hole (a drop falls in). */
+export const GCAN_ROSE = gcanPt([-31.5, -33]);
+export const GCAN_MOUTH = gcanPt([-2, -22]);
+/** From her feet: the can, spout and rose included (the `wateringcan` hotspot). */
+export const GCAN_HIT = { x: -64, y: -96, w: 48, h: 68 };
+const gcanAt = (p: Pt) => `translate(${n1(p[0] + GCAN.fx)} ${n1(p[1] + GCAN.fy)})`;
+
+export function bigCan(): string {
+  const s: string[] = [];
+  s.push(group(wateringCan(), `${gcanAt(GCAN_AT)} rotate(${GCAN_TIP}) scale(${GCAN_K})`));
+  // Her two hands on it: on the handle, and under its back.
+  const hand = (p: Pt) => group(inked('M-3.6 -1.4q0 -3.6 3.6 -3.6q4.4 0 4.4 3.8q0 3.6 -4 3.6q-4 0 -4 -3.8z', SKIN, 1.3) + path('M-1.4 -3.4v3', { stroke: '#d89a78', sw: 0.9 }), gcanAt(p));
+  s.push(hand(gcanPt([3, -32])), hand(gcanPt([12, -6])));
+  return s.join('');
+}
+
+/** The water out of the big can's rose, up at the leaf: a fan and a fountain of drops (2 frames). */
+export function bigCanSpray(f: number): string {
+  const s: string[] = [];
+  const [rx, ry] = GCAN_ROSE;
+  const o = (x: number, y: number) => `${n1(rx + x + GCAN.fx)} ${n1(ry + y + GCAN.fy)}`;
+  for (const [dx, dy] of [[-7, -12], [1, -15], [8, -12]] as Pt[]) {
+    const k = f ? 1.2 : 1;
+    s.push(path(`M${o(dx * 0.2, dy * 0.2)}L${o(dx * k, dy * k)}`, { stroke: WATER_BLUE, sw: 2.4 }), path(`M${o(dx * 0.3, dy * 0.3)}L${o(dx * k * 0.8, dy * k * 0.8)}`, { stroke: '#ffffff', sw: 0.9, opacity: 0.8 }));
+  }
+  const drop = 'M0 -4.4C1.4 -2.2 2.8 -0.6 2.8 1.2A2.8 2.8 0 0 1 -2.8 1.2C-2.8 -0.6 -1.4 -2.2 0 -4.4Z';
+  const drops: Pt[] = f ? [[-12, -34], [6, -26], [14, -40], [-4, -48]] : [[-8, -24], [10, -34], [-14, -42], [4, -44]];
+  for (const [dx, dy] of drops) s.push(group(path(drop, { fill: WATER_BLUE, stroke: INK, sw: 1 }) + circle(-0.9, 0.4, 0.8, { fill: '#ffffff' }), `translate(${o(dx, dy)}) rotate(${dx * 2})`));
+  return s.join('');
+}
+
 /** The little door under the stairs open, the boiler at the back: an old
  *  white boiler with a big red switch, HOT WATER: ON (OFF from `c3DadOut`).
  *  In front, the mop and the old ball. Room coordinates. */
@@ -2030,30 +2083,59 @@ export function chairDust(): string {
   return s.join('');
 }
 
+/**
+ * Where the party is laid, in the parts of the tabletop that show from the
+ * kitchen floor: two places on the near rim between the near chairs (in
+ * front of the toaster's foot), one on the far side right of the toaster —
+ * each a plate and a cup — and Grandpa's VERY small cup on its saucer in the
+ * middle, next to a normal one.
+ */
+const LAID_PLATES: Pt[] = [[757, 344], [809, 345], [815, 327]];
+const LAID_CUPS: [number, number, string][] = [[775, 340, '#f27aa8'], [826, 340, '#5fb7e8'], [831, 324, '#f2c94c']];
+const TINY_CUP: Pt = [789, 347];
+
 /** The table laid for the party: plates, cups and a VERY small cup (for tiny Grandpa). */
 function tableLaid(): string {
-  const { cx, cy } = KI.table;
   const s: string[] = [];
-  const dish = (x: number, y: number) => ellipse(x, y, 11, 3, { fill: '#ffffff', stroke: INK, sw: 1.1 }) + ellipse(x, y, 6, 1.6, { stroke: '#5a86d8', sw: 0.8 });
-  const cup = (x: number, y: number, c: string) => inked(`M${x - 4} ${y - 7}h8l-1 7h-6z`, c, 1.1) + path(`M${x + 4} ${y - 5}q3 0 2 3t-3 1`, { stroke: INK, sw: 1 });
-  s.push(dish(cx - 62, cy - 3) + dish(cx + 46, cy - 6) + dish(cx + 70, cy + 1));
-  s.push(cup(cx - 50, cy - 4, '#f27aa8') + cup(cx + 58, cy - 7, '#8fd3b6') + cup(cx + 80, cy - 1, '#f2c94c'));
-  // The VERY small cup, on its own saucer.
-  s.push(ellipse(cx + 22, cy - 5, 4, 1.2, { fill: '#ffffff', stroke: INK, sw: 0.8 }) + inked(`M${cx + 20.6} ${cy - 7.6}h2.8l-0.4 2.4h-2z`, '#f27aa8', 0.7));
+  const dish = ([x, y]: Pt) =>
+    ellipse(x + 0.8, y + 1.6, 12.6, 3.6, { fill: '#5a2a1a', opacity: 0.28 }) +
+    ellipse(x, y, 12.4, 3.8, { fill: '#ffffff', stroke: INK, sw: 1.5 }) +
+    ellipse(x, y + 0.3, 7.4, 2, { fill: '#eef2f8', stroke: '#5a86d8', sw: 1.1 }) +
+    path(`M${x - 9} ${y - 1.4}q4 -1.6 8 -1.8`, { stroke: '#ffffff', sw: 1.2 });
+  const cup = (x: number, y: number, c: string) =>
+    ellipse(x + 0.6, y + 0.6, 6.4, 1.6, { fill: '#5a2a1a', opacity: 0.25 }) +
+    inked(`M${x - 5} ${y - 9.6}h10l-1.4 9.2q-0.2 0.8 -1 0.8h-5.2q-0.8 0 -1 -0.8z`, c, 1.4) +
+    ellipse(x, y - 9.6, 5, 1.4, { fill: '#7a3a1a', stroke: INK, sw: 1.1 }) +
+    path(`M${x + 4.6} ${y - 7.6}q4.2 0 3.4 3.4t-4.4 1.4`, { stroke: INK, sw: 1.4 }) +
+    path(`M${x - 3.2} ${y - 7.6}v5`, { stroke: '#ffffff', sw: 1.1, opacity: 0.75 });
+  for (const p of LAID_PLATES) s.push(dish(p));
+  for (const [x, y, c] of LAID_CUPS) s.push(cup(x, y, c));
+  // The VERY small cup, on its own little saucer, with a twinkle.
+  const [tx, ty] = TINY_CUP;
+  s.push(ellipse(tx, ty, 4.4, 1.4, { fill: '#ffffff', stroke: INK, sw: 1 }));
+  s.push(inked(`M${tx - 1.8} ${ty - 3.6}h3.6l-0.6 3h-2.4z`, '#f27aa8', 0.9) + path(`M${tx + 1.6} ${ty - 3}q1.6 0 1.2 1.4t-1.6 0.6`, { stroke: INK, sw: 0.7 }));
+  s.push(group(path('M0 -5L1.2 -1.2L5 0L1.2 1.2L0 5L-1.2 1.2L-5 0L-1.2 -1.2Z', { fill: '#fff6c0', stroke: '#c89a20', sw: 0.7 }), `translate(${tx + 6} ${ty - 9})`));
   return s.join('');
 }
 
-/** The napkins, folded into little paper hats on the plates. */
+/** The napkins, folded into little paper hats on the plates — and a tiny one by Grandpa's cup. */
 function napkinHats(): string {
-  const { cx, cy } = KI.table;
-  return [[cx - 62, cy - 4], [cx + 46, cy - 7], [cx + 70, cy], [cx + 22, cy - 6]]
-    .map(([x, y], i) => napkinHat(x, y, i === 3 ? 0.45 : 1, i))
+  return [...LAID_PLATES.map(([x, y]) => [x, y - 1, 1.3]), [TINY_CUP[0] - 7, TINY_CUP[1] - 1, 0.55]]
+    .map(([x, y, k], i) => napkinHat(x, y, k, i))
     .join('');
 }
 
 function napkinHat(x: number, y: number, k: number, i: number): string {
-  const c = ['#ffffff', '#fbd0e0', '#ffffff', '#fbd0e0'][i % 4];
-  return group([inked('M-8 0L0 -12L8 0z', c, 1.2), path('M-7 -2h14', { stroke: '#f27aa8', sw: 1.2 }), circle(0, -12, 1.4, { fill: '#f27aa8' })], `translate(${n1(x)} ${n1(y)}) scale(${k})`);
+  const band = ['#f27aa8', '#5fb7e8', '#f2c94c', '#3fa860'][i % 4];
+  return group(
+    [
+      inked('M-8 0L0 -12L8 0z', '#ffffff', 1.5),
+      path('M0 -12L3.4 0', { stroke: '#d8dce8', sw: 1.4 }),
+      path('M-7 -2.2h14', { stroke: band, sw: 2 }),
+      circle(0, -12.4, 1.8, { fill: band, stroke: INK, sw: 0.8 }),
+    ],
+    `translate(${n1(x)} ${n1(y)}) scale(${k})`
+  );
 }
 
 /** The four napkin hats in the air (page seven's TOOOOT blows them off the table). */
@@ -2145,11 +2227,12 @@ export function bookOpen(): string {
 }
 
 /** SPLOSH: the whole watering can onto the leaf (a big sheet of water from below). */
-export const SPLOSH_BOX = { x: 630, y: 44, w: 140, h: 230 };
+export const SPLOSH_BOX = { x: 626, y: 44, w: 144, h: 250 };
 export function splosh4(): string {
   const s: string[] = [];
-  s.push(path('M700 270C690 220 650 170 668 120C676 96 700 80 724 92C746 104 744 150 724 190C712 214 708 240 700 270Z', { fill: WET, stroke: '#3a6a9a', sw: 2.4, opacity: 0.9 }));
-  s.push(path('M700 250C694 210 670 170 682 128', { stroke: WET_LIGHT, sw: 4, opacity: 0.9 }));
+  // Out of the big can's rose (Grandma under the leaf: about (644, 281)) up onto the leaf.
+  s.push(path('M642 284C634 232 644 172 664 124C674 98 700 82 724 92C746 104 742 150 720 186C700 216 664 240 652 284Z', { fill: WET, stroke: '#3a6a9a', sw: 2.4, opacity: 0.9 }));
+  s.push(path('M648 266C646 216 658 168 680 128', { stroke: WET_LIGHT, sw: 4, opacity: 0.9 }));
   for (const [x, y, r] of [[650, 90, 6], [668, 62, 5], [700, 54, 7], [736, 66, 5], [756, 96, 6], [640, 130, 4], [760, 140, 4]] as number[][]) {
     s.push(circle(x, y, r, { fill: WET_LIGHT, stroke: '#3a6a9a', sw: 1.2 }));
   }
