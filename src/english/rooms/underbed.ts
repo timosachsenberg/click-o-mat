@@ -59,6 +59,7 @@ import {
   UBDUST_BOX,
   bob,
   darkShade,
+  grainArt,
   holeDust,
   hum,
   kitEye,
@@ -667,6 +668,14 @@ async function holeTalk(ctx: ScriptContext): Promise<void> {
   await clueToot(ctx);
 }
 
+/** Use / Open on the hole (Peanut): S18 while the mice need a referee (as
+ *  at the bedroom's mouse hole); else he won't go in there. */
+async function holeUse(ctx: ScriptContext): Promise<void> {
+  const s = ctx.state;
+  if (on4(s, 'c4RefNeeded') && !on4(s, 'c4Whistle')) return refereeToot(ctx);
+  await peanutSay4(ctx, L.HOLE_REFUSAL);
+}
+
 // ---- S33: the giant shadow under the bed ---------------------------------------------------
 
 async function giantShadow(ctx: ScriptContext): Promise<void> {
@@ -784,7 +793,7 @@ const TABLE: C4Table = {
   },
   slipper: {
     peanut: {
-      lookat: async (ctx) => peanutSay4(ctx, lit(ctx.state) ? L.P_SLIPPER : L.P_BOB_DARK),
+      lookat: async (ctx) => peanutSay4(ctx, lit(ctx.state) ? L.P_SLIPPER : L.P_BOB_GREY),
       push: (ctx) => behindIt(ctx, L.RED_TOMATO),
       pull: (ctx) => behindIt(ctx, L.RED_TOMATO),
       use: (ctx) => behindIt(ctx, L.RED_TOMATO),
@@ -793,7 +802,7 @@ const TABLE: C4Table = {
   },
   sock: {
     peanut: {
-      lookat: async (ctx) => peanutSay4(ctx, lit(ctx.state) ? L.P_SOCK : L.P_BOB_DARK),
+      lookat: async (ctx) => peanutSay4(ctx, lit(ctx.state) ? L.P_SOCK : L.P_BOB_GREY),
       push: (ctx) => behindIt(ctx, L.GREEN_PHEW),
       pull: (ctx) => behindIt(ctx, L.GREEN_PHEW),
       pickup: L.NO_THANKS,
@@ -814,7 +823,7 @@ const TABLE: C4Table = {
   },
   pen: {
     peanut: {
-      lookat: async (ctx) => peanutSay4(ctx, lit(ctx.state) ? L.P_PEN : L.P_MARBLE_DARK),
+      lookat: async (ctx) => peanutSay4(ctx, lit(ctx.state) ? L.P_PEN : L.P_BOB_GREY),
       push: (ctx) => behindIt(ctx, L.PEN_NO),
     },
   },
@@ -845,8 +854,8 @@ const TABLE: C4Table = {
   hole: {
     peanut: {
       lookat: L.P_HOLE,
-      use: L.HOLE_REFUSAL,
-      open: L.HOLE_REFUSAL,
+      use: holeUse,
+      open: holeUse,
       talkto: holeTalk,
       onItem: { use: { marble: marbleIn } },
     },
@@ -925,6 +934,8 @@ const LAYERS: LayerDef[] = [
   { id: 'lego', depth: Layer.BEHIND, ...LEGO_BOX, svg: (s) => lego(lit(s), on4(s, 'c4LegoAway')) },
   { id: 'oldpeanut', depth: Layer.BEHIND, ...OLDPEANUT_BOX, svg: (s) => oldPeanut(lit(s)), visible: (s) => !on4(s, 'c4OldPeanut') },
   { id: 'marble', depth: Layer.BEHIND, ...MARBLE_BOX, svg: (s) => marble(lit(s)), visible: marbleHere },
+  // Paper grain over the backdrop and the things on the floor.
+  { id: 'grain', depth: Layer.BEHIND, w: W, h: H, svg: grainArt() },
   // Grandpa's humming (while he is lost), over his head.
   { id: 'hum', depth: 300, ...HUM_BOX, svg: hum(), alpha: 0, visible: lost },
   // The teddy: his arm hides tiny Grandpa's feet.

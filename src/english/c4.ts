@@ -147,6 +147,8 @@ export const c4Stage = {
   clueThisVisit: false,
   /** The kitchen's drop is falling. */
   dropFalling: false,
+  /** When this room visit began (game clock): S8 waits until the room is on screen. */
+  enteredAt: 0,
 };
 
 /** Seven still rides on Wanda's head (for Wanda's set getter in `actors.ts`). */
@@ -331,7 +333,7 @@ export function withC4Actors(own: RoomActorPlacement[], room: string): RoomActor
 /** The parking spots of §9.5 (feet): where scenes leave a member who is not
  *  active, clear of every hotspot another member needs (§9.9). */
 export const C4_PARK: Record<string, Partial<Record<C4Char, Vec2>>> = {
-  bedroom: { player: P(400, 440), peanut: P(330, 436), numberseven: P(500, 436) },
+  bedroom: { player: P(600, 440), peanut: P(330, 436), numberseven: P(500, 436) },
   underbed: { peanut: P(480, 410) },
   mousetown: { numberseven: P(940, 410) },
   kitchen: { player: P(525, 425), peanut: P(440, 436), numberseven: P(645, 440) },
@@ -2032,6 +2034,9 @@ const planMeet: AmbientDef = {
   run: async (ctx) => {
     const s = ctx.state;
     if (!c4(s) || !idle(ctx) || (s.currentRoom !== 'bedroom' && s.currentRoom !== 'kitchen')) return;
+    // Not under the entry's fade: the room is on screen first (and a dev jump
+    // returns before the scene sets its flag).
+    if (ctx.gameTime - c4Stage.enteredAt < 1000) return;
     if (!on(s, 'c4GrandpaFound') || on(s, 'c4PlanKnown')) return;
     if (!memberHere(s, KIT) || !memberHere(s, PEANUT) || !hasActor(ctx, KIT) || !hasActor(ctx, PEANUT)) return;
     await planScene(ctx);
@@ -2578,6 +2583,7 @@ export async function c4Enter(ctx: ScriptContext, room: string): Promise<void> {
   c4Stage.sevenOnWanda = false;
   c4Stage.clueThisVisit = false;
   c4Stage.dropFalling = false;
+  c4Stage.enteredAt = ctx.gameTime;
   idleSince = ctx.gameTime;
   idleActs = ctx.playerActs;
   idleState = s;

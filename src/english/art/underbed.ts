@@ -4,6 +4,8 @@ import {
   circle,
   defs,
   ellipse,
+  grainDefs,
+  grainOverlay,
   group,
   inked,
   line,
@@ -512,20 +514,57 @@ export function kitHand(): string {
 
 // ---- tints over everything ---------------------------------------------------------------
 
-/** Before the lamp: dark blue-grey over everything (the actors too), only the front strip lit. */
+/** Before the lamp: dark blue-grey over everything (the actors too), only the
+ *  front strip lit by the bedroom; the corners near black, and a deep shadow
+ *  in the gap behind the teddy, where tiny Grandpa sits (drawn in shadow,
+ *  spec §6.5: Peanut has to find him by his words, not by his yellow hat). */
 export function darkShade(): string {
   return [
-    defs(radial('ubDark', 120, 470, 760, [[0, '#0b0e16', 0], [0.25, '#0b0e16', 0.18], [0.6, '#0b0e16', 0.42], [1, '#05070c', 0.62]], 520)),
+    defs(
+      radial('ubDark', 120, 470, 760, [[0, '#0b0e16', 0.06], [0.22, '#0b0e16', 0.24], [0.55, '#0b0e16', 0.5], [1, '#04060b', 0.74]], 520),
+      radial('ubHide', 646, 300, 70, [[0, '#04060b', 0.78], [0.45, '#04060b', 0.66], [1, '#04060b', 0]], 84),
+    ),
     rect(0, 0, UB.w, UB.h, { fill: 'url(#ubDark)' }),
     rect(0, 0, UB.w, UB.h, { fill: '#2a3a5a', opacity: 0.12 }),
+    ellipse(646, 300, 70, 84, { fill: 'url(#ubHide)' }),
+    vignette('ubDarkVig', UB.w, UB.h, 0.55, '#020308'),
   ].join('');
 }
 
-/** After the lamp: a warm cone from the front left, where the lamp lies. */
+/** After the lamp: Kit's elephant lamp lies outside the front left and
+ *  shines in — a warm beam fanning out to the back wall, a hot pool on the
+ *  planks, dust specks floating in it, and the far corners left in shadow. */
 export function lampLight(): string {
+  const r = rng(53);
+  const motes: string[] = [];
+  for (let k = 0; k < 26; k++) {
+    // Specks inside the beam: along it (t) and across it (u).
+    const t = 0.12 + r() * 0.8;
+    const u = r() * 2 - 1;
+    const x = 70 + t * 820 + u * 30;
+    const y = 450 - t * 230 + u * (40 + t * 120);
+    const big = r() < 0.25;
+    motes.push(circle(n1(x), n1(y), big ? 2.2 : 1.3, { fill: '#fff6d8', opacity: n1(0.35 + r() * 0.4) }));
+  }
   return [
-    defs(radial('ubLamp', 60, 440, 820, [[0, '#ffe0a0', 0.22], [0.35, '#ffcf70', 0.1], [0.7, '#2a1a20', 0.05], [1, '#140a10', 0.3]], 560)),
-    rect(0, 0, UB.w, UB.h, { fill: 'url(#ubLamp)' }),
-    vignette('ubVig', UB.w, UB.h, 0.35, '#140a10'),
+    defs(
+      linear('ubBeam', 60, 450, 900, 200, [[0, '#ffe7a8', 0.5], [0.35, '#ffd98a', 0.27], [0.75, '#ffcf70', 0.09], [1, '#ffcf70', 0]]),
+      radial('ubPool', 250, 410, 280, [[0, '#fff0c0', 0.4], [0.5, '#ffdf98', 0.16], [1, '#ffd890', 0]], 70),
+      radial('ubSource', 40, 460, 190, [[0, '#fff6d8', 0.55], [0.5, '#ffe7a8', 0.2], [1, '#ffe7a8', 0]], 150),
+      radial('ubFar', 120, 470, 900, [[0, '#140a10', 0], [0.55, '#140a10', 0.04], [0.85, '#140a10', 0.22], [1, '#0c0608', 0.45]], 560),
+    ),
+    '<defs><filter id="ubSoft" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="18"/></filter></defs>',
+    rect(0, 0, UB.w, UB.h, { fill: 'url(#ubFar)' }),
+    // The beam: from the lamp's shade at the front left, wide over the planks and up the wall.
+    `<g filter="url(#ubSoft)">${path('M-20 396L120 470L980 470L980 140L560 112Z', { fill: 'url(#ubBeam)' })}</g>`,
+    ellipse(250, 410, 280, 70, { fill: 'url(#ubPool)' }),
+    ellipse(40, 460, 190, 150, { fill: 'url(#ubSource)' }),
+    motes.join(''),
+    vignette('ubVig', UB.w, UB.h, 0.4, '#140a10'),
   ].join('');
+}
+
+/** Paper grain over the backdrop and the things on the floor (BEHIND, last). */
+export function grainArt(): string {
+  return defs(grainDefs(83)) + grainOverlay(UB.w, UB.h, 0.26, 0.18);
 }

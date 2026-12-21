@@ -1418,12 +1418,14 @@ const grandpaLost = (s: GameState): boolean => on4(s, 'c4GrandpaLost') && !on4(s
 /** The elephant lamp still stands on the desk. */
 const deskLamp = (s: GameState): boolean => !on4(s, 'c4Lamp') && !holds(s, 'lamp', KIT);
 
-/** Spots (feet): the parcel; the parking spots of §2.2; where Kit lays the
+/** Spots (feet): the parcel; the parking spots of §2.2 (c4.ts's `C4_PARK`:
+ *  Kit stands right of the chair, so her frame, headroom and all, leaves the
+ *  desk lamp, the parcel, the gap and the mouse hole free); where Kit lays the
  *  lamp down; the floor lamp; the gap under the bed (the `underbed` entry);
  *  where Seven squeezes under the door leaf; the mouse hole's mouth; the
  *  mice's voice (its line sits right above the hole); the bed's duvet. */
 const PARCEL_SPOT = P(520, 400);
-const KIT_PARK = P(400, 440);
+const KIT_PARK = P(600, 440);
 const SEVEN_PARK = P(500, 436);
 const LAMP_DOWN = P(300, 420);
 const FLOOR_LAMP = P(236, 420);
@@ -1501,6 +1503,7 @@ const L4 = {
   BED_LOST: t('My bed. And Grandpa is UNDER it. Somewhere.', 'Mein Bett. Und Opa ist DRUNTER. Irgendwo.'),
   ARE_YOU_OK: t('Grandpa? Are you OK?', 'Opa? Alles in Ordnung?'),
   FINE_DARK: t("I'm fine! But it's DARK here!", "Mir geht's gut! Aber hier ist es DUNKEL!"),
+  FINE_LIGHT: t("I'm fine! And now I can SEE! Thank you for the light!", "Mir geht's gut! Und jetzt sehe ich was! Danke für das Licht!"),
   BED_HEAVY: t("It's heavy. And Grandpa is under it!", 'Es ist schwer. Und Opa ist drunter!'),
   BED_HEAVY_1: t("It's too heavy.", 'Das ist zu schwer.'),
   P_BED: t("Toot. (Kit's bed. MY bed is her HAIR.)", 'Töröö. (Kits Bett. MEIN Bett sind ihre HAARE.)'),
@@ -1957,7 +1960,7 @@ async function layLamp(ctx: ScriptContext): Promise<void> {
 async function bedTalk(ctx: ScriptContext): Promise<void> {
   if (!grandpaLost(ctx.state)) return void (await kitSay(ctx, engine.strings.defaultResponses.talkto));
   await kitSay(ctx, L4.ARE_YOU_OK);
-  await grandpaSay(ctx, L4.FINE_DARK);
+  await grandpaSay(ctx, ctx.flag('c4Lamp') ? L4.FINE_LIGHT : L4.FINE_DARK);
   await grandpaSay(ctx, c4Row(ctx.state).helper);
 }
 
@@ -2288,19 +2291,31 @@ c4Hooks.exit.bedroom = () => {
   lampOn = false;
 };
 
-/** S8 row 1: Peanut has just come out from under the bed: he steps out to Kit. */
+/** S8 row 1: Peanut has just come out from under the bed: he steps out to
+ *  Kit. Kit, if she stands at the gap (Peanut came out at her feet), steps
+ *  back to her parking spot meanwhile, so that she neither hides him nor
+ *  parks on the gap; then the two face each other. */
 c4Hooks.planStage.bedroom = async (ctx) => {
   const s = ctx.state;
   if (!memberHere(s, PEANUT) || !hasActor(ctx, PEANUT)) return;
   const k = memberHere(s, KIT) && hasActor(ctx, KIT) ? ctx.actor(KIT) : null;
+  const moves: Promise<void>[] = [];
+  if (k && Math.hypot(k.x - GAP.x, k.y - GAP.y) < 90) {
+    moves.push(s.activeChar === KIT ? ctx.walkTo(KIT, KIT_PARK.x, KIT_PARK.y) : moveMate(ctx, KIT, KIT_PARK));
+  }
   if (justOut) {
     justOut = false;
     const to = P(GAP.x + 60, GAP.y + 6);
-    if (s.activeChar === PEANUT) {
-      await ctx.walkTo(PEANUT, to.x, to.y);
-      ctx.face(PEANUT, k && k.x < to.x ? 'left' : 'right');
-    } else await moveMate(ctx, PEANUT, to, k && k.x < to.x ? 'left' : 'right');
-  } else if (k && s.activeChar === PEANUT) ctx.face(PEANUT, k.x < ctx.actor(PEANUT).x ? 'left' : 'right');
+    moves.push(s.activeChar === PEANUT ? ctx.walkTo(PEANUT, to.x, to.y) : moveMate(ctx, PEANUT, to));
+  }
+  await Promise.all(moves);
+  if (!k || !k.sprite.active) return;
+  const p = ctx.actor(PEANUT);
+  const kitFaces: Facing = p.x < k.x ? 'left' : 'right';
+  if (s.activeChar === KIT) ctx.face(KIT, kitFaces);
+  else await moveMate(ctx, KIT, P(k.x, k.y), kitFaces);
+  if (s.activeChar === PEANUT) ctx.face(PEANUT, kitFaces === 'left' ? 'right' : 'left');
+  else await moveMate(ctx, PEANUT, P(p.x, p.y), kitFaces === 'left' ? 'right' : 'left');
 };
 
 /** S13 row 2 in the bedroom: Wanda (Seven on her head) comes in at the door. */
@@ -2913,8 +2928,13 @@ const ITEMS: Record<string, ItemDef> = {
     name: t('mobile phone', 'Handy'),
     icon: 'icon-phone',
     // Chapter 2 (`c2Started`, spec §1.7): Kit can phone, and "Use" calls at once.
+    // Chapter 4, in the bedroom once the phone is Kit's again and before the
+    // lamp: "Use" takes it in hand, so that "Use phone with bed" (a torch?)
+    // can be built (step 3's wrong try); a second click on it still phones.
     get useNow() {
-      return !!engine.state?.getFlag('c2Started');
+      const s = engine.state;
+      if (!s?.getFlag('c2Started')) return false;
+      return !(c4s(s) && s.currentRoom === 'bedroom' && on4(s, 'c4PhoneFound') && !on4(s, 'c4Lamp'));
     },
     lookAt: async (ctx) => ctx.playerSay(ctx.state.getFlag('c2Started') ? PHONE_LOOK_C2 : PHONE_LOOK),
     use: async (ctx) => (ctx.state.getFlag('c2Started') ? phoneUse(ctx) : ctx.playerSay(PHONE_USE)),
