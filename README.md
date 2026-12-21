@@ -331,24 +331,22 @@ capsule, FLY-SMALL (small people fly for free). A moment after "SURPRISE!"
 he bounces off Kit's bed into the dark under it, and Kit's phone goes with
 him. To be big again he must hold the last big capsule of his attic
 tin, **GROW-A-PET XXL**, while exactly ONE drop of water falls on it. But the
-attic mice have taken the capsule to their football final in Mouse Town as
-the ball, the only drop that is exactly ONE hangs on a leaf of the plant that
-has grown down into the kitchen, and Grandma stands right under it with her
-headphones on and a full watering can. Kit is too big for under the bed and for
-Mouse Town, so this time the player plays **three characters**: **Kit** (only
-she speaks English, reads and phones), **Peanut** (he fits under the bed and
-can TOOT, but he is afraid of mice) and, from the middle of the chapter,
-**Number Seven**, Wanda's mouse (he goes through mouse holes and climbs, and
-every mouse in Mouse Town takes him for a famous football player). Their
-pictures are top left: **click a picture** or press **1**, **2** or **3** to
-play that character; the others wait where they are. A click on **your own
-picture** asks for a hint. The rooms are Kit's bedroom, the old attic and the
-kitchen again, and two new ones, **under the bed** and **Mouse Town**: five
-rooms (the roof is only the way in). Peanut toots and Seven squeaks, with what
-they mean in brackets: *"Toot! (BEHIND the teddy!)"*. Once Wanda has come,
-*"What now, Wanda?"* gives the next step; *"What now, Grandpa?"* asks Grandpa
-on Peanut's back, and in the attic the cuckoo clock calls who acts next
-(*"CUCKOO! … MOUSE!"*).
+attic mice have the capsule: it is the ball of their football final in Mouse
+Town. And there is only ONE good drop: on a leaf of the plant in the kitchen.
+Grandma stands right under it, with her headphones on and a full watering can.
+Kit is too big for under the bed and for Mouse Town, so this time the player
+plays **three characters**: **Kit** (only she speaks English, reads and
+phones), **Peanut** (he fits under the bed and can TOOT) and, from the middle
+of the chapter, **Number Seven**, Wanda's mouse (he goes through mouse holes
+and climbs). Their pictures are top left: **click a picture** or press **1**,
+**2** or **3** to play that character; the others wait where they are. A click
+on **your own picture** asks for a hint. The rooms are Kit's bedroom, the old
+attic and the kitchen again, and two new ones, **under the bed** and **Mouse
+Town**: five rooms (the roof is only the way in). Peanut toots and Seven
+squeaks, with what they mean in brackets: *"Toot! (BEHIND the teddy!)"*.
+Once Wanda has come, *"What now, Wanda?"* gives the next step; *"What now,
+Grandpa?"* asks Grandpa on Peanut's back, and in the attic the cuckoo clock
+calls who acts next (*"CUCKOO! … MOUSE!"*).
 
 - **German help:** the **DE** button next to the options gear (or the G key, or
   the options panel) shows the German under every English text — speech, the
@@ -362,10 +360,11 @@ on Peanut's back, and in the attic the cuckoo clock calls who acts next
   somewhere else. Each has their own things: **Give** an item to a team member
   in the same room. A click on your own picture asks for a hint: the
   character's own idea if it is their turn, else who can do it (*"Peanut can
-  do it! Press 2."*), and a toast **"Next: …"** says who acts next and where
-  (*Next: Seven, in Mouse Town*, or *Next: YOU!*). The same toast comes with
-  every switch into another room, and after 40 seconds without a click (25 in
-  easy mode) the character says the hint by itself.
+  do it! Press 2."*) and a toast **"Next: …"** that says who and where
+  (*Next: Seven, in Mouse Town*). A toast also comes with every switch into
+  another room (*Next: YOU!* if it is that character's turn), and after 40
+  seconds without a click (25 in easy mode) the character says the hint by
+  itself.
 - **Time to read:** lines stay up about three times as long as in the other
   games (about five letters a second at the default text speed, a bit over
   three and a half at the slowest; the German under a line gets less extra
@@ -564,9 +563,9 @@ acts is named first: Kit, Peanut or Seven.
 2. Kit: **use Peanut with the bed** and choose **"Peanut, go UNDER the bed!
    Please?"**. Peanut hops down and joins the team: his picture comes up top
    left. **Click on Peanut's picture** (or press 2).
-3. Peanut: **use the gap under the bed**. It's dark: "Then we need LIGHT. Kit
-   has got a lamp!" Kit (press 1): **pick up the lamp** on the desk and **use
-   it with the bed**.
+3. Peanut: **use "under the bed"** (the dark gap under Kit's bed). It's dark:
+   "Then we need LIGHT. Kit has got a lamp!" Kit (press 1): **pick up the
+   lamp** on the desk and **use it with the bed**.
 
 **Under the bed** (Peanut, in the light).
 1. Grandpa is "BEHIND something BLUE and SOFT" (the red slipper is soft but
@@ -594,8 +593,9 @@ room, the Attic Stairs up to the attic, the **Green Lift** down to the
 kitchen).
 1. Seven: the stadium is MICE ONLY. **Talk to the guard**: **"Squeak squeak
    squeak."**, then **"Squeak! (I'm Number Seven.)"** — THE Number Seven?!
-2. Seven: **talk to the coach**. The final is a scrum, and his whistle only
-   goes "pfff": "A BIG, LOUD referee!" — "Big and loud… PEANUT!"
+2. Seven: **talk to the coach**. The players are one big ball of mice, and
+   his whistle only goes "pfff": "A BIG, LOUD referee!" — "Big and loud…
+   PEANUT!"
 3. Peanut: **talk to the mouse hole** in Kit's room (or the one under the
    bed): TOOOOOOOOT! — "The REFEREE!"
 4. Seven: **talk to the coach** again and answer **yes** or **no** (not the
@@ -604,16 +604,16 @@ kitchen).
 5. Peanut: under the bed, **pick up the marble** and **use it with the mouse
    hole** (under the bed or in Kit's room) — "A BLUE BALL!". If Peanut has
    given it to Kit, she can roll it into her room's mouse hole.
-6. Seven: **talk to the coach**: the final, and a penalty. **Talk to the
-   goalkeeper**: "I ALWAYS jump to YOUR left!" So kick **"Squeak! (I kick
-   RIGHT!)"** — GOAL! — and ask for the prize: **"Squeak! (The purple
-   sausage, please.)"**. It is Grandpa's XXL capsule.
+6. Seven: **talk to the coach**: the final, and a penalty. The goalkeeper
+   says it himself: "I ALWAYS jump to YOUR left! … Oops." So kick
+   **"Squeak! (I kick RIGHT!)"** — GOAL! — and ask for the prize:
+   **"Squeak! (The purple sausage, please.)"**. It is Grandpa's XXL capsule.
 7. Peanut is afraid of mice (if Seven gives him the capsule: TOOOOOOOOT!,
    and he runs). Seven: **give the capsule to Kit**. Kit: **give it to
    Peanut** — Grandpa takes it: "All part of my plan!" — "Grandpa. You
    haven't GOT a plan."
 
-**The kitchen** (Peanut can come any time after he has found Grandpa; Kit and
+**The kitchen** (Peanut does the toot code once Grandpa rides on him; Kit and
 Seven come for the party).
 1. Peanut, with Grandpa: **use the door** of Kit's room and slide down the
    banister. Grandma dances right under the leaf with her headphones on and
@@ -627,7 +627,8 @@ Seven come for the party).
    in the kitchen, in any order: Kit **picks up the plates** (or uses the
    table), Peanut **uses Grandpa's chair** (A-a-a-TOOT! The dust!), Seven
    **picks up the party box** (the napkins — and ONE piece of cheese). After
-   their job nobody leaves the kitchen: "Everybody is here! Now: the drop!"
+   their job, a character won't leave the kitchen any more. When all three are
+   done: "Everybody is here! Now: the drop!"
 3. Peanut, with the capsule: **walk to the shiny spot** under the leaf. Seven:
    **use the pipe** (or the leaf) and climb ON the leaf: ONE drop on the
    capsule — POP! POP! POP! — Grandpa, normal size. Then, each after a
@@ -644,6 +645,8 @@ comes). And for fun:
   the mice behind the wall — "GOAL! … No! … YES! … NO!"
 - Seven by the mouse hole in Kit's room once the lamp is on the floor: a GIANT
   MOUSE on the wall — "… Oh. That's me."
+- Seven **talks to the goalkeeper** in the stadium before the final: "I
+  ALWAYS jump to YOUR left! … Oops. Don't tell anybody!"
 - After the end: **talk to Grandpa** in his armchair, and Seven **looks at the
   singing plant** at the window: it has opened an eye, and it winks.
 
@@ -1020,7 +1023,7 @@ src/
     art/cast.ts        The cast loaded at boot (Kit, Peanut, Grandma, the mouse);
                        people of one room come with that room (art/cast/*.ts)
     art/cast/grandpa.ts  Grandpa (chapter 4): tiny in the parcel, small under
-                       the bed and on Peanut, normal size in the kitchen
+                       the bed and on Peanut's head, normal size after the drop
     art/<room>.ts      Each room's art and its items' icons (art/underbed.ts,
                        art/mousetown.ts: chapter 4's new rooms; art/c4icons.ts:
                        its new items)
