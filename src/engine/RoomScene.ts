@@ -833,17 +833,30 @@ export class RoomScene extends Phaser.Scene {
     engine.events.emit('hover', null);
   }
 
-  /** A co-located party member (not the active one) under the point, if any. */
+  /** A co-located party member (not the active one) under the point, if any.
+   *  Where members overlap, the one drawn on top (higher depth, then later in
+   *  the display list), not the first in party order: a click reaches the
+   *  member the player sees. */
   private partyMemberAt(p: Vec2): Actor | null {
+    let best: Actor | null = null;
+    let bestDepth = -Infinity;
+    let bestIndex = -1;
     for (const id of engine.state.party) {
       if (id === engine.state.activeChar) continue;
       const a = this.actors.get(id);
       if (!a) continue;
       const b = a.sprite.getBounds();
       Phaser.Geom.Rectangle.Inflate(b, 6, 6);
-      if (b.contains(p.x, p.y)) return a;
+      if (!b.contains(p.x, p.y)) continue;
+      const depth = a.sprite.depth;
+      const index = this.children.getIndex(a.sprite);
+      if (depth > bestDepth || (depth === bestDepth && index > bestIndex)) {
+        best = a;
+        bestDepth = depth;
+        bestIndex = index;
+      }
     }
-    return null;
+    return best;
   }
 
   /** Walk the active character to a party member and hand over an item. */
@@ -987,14 +1000,24 @@ export class RoomScene extends Phaser.Scene {
     const shown = (hs: HotspotDef) => !hs.visible || hs.visible(engine.state);
     // Actor-bound hotspots first: clicking directly on a character should
     // reach the character, not an overlapping static hotspot behind it.
-    for (let i = list.length - 1; i >= 0; i--) {
-      const hs = list[i];
-      if (!hs.actor || !shown(hs)) continue;
-      const a = this.actors.get(hs.actor);
-      if (!a) continue;
+    // Later ones win; but where the winner is bound to a party member, the
+    // member drawn on top among the overlapping ones wins, as in
+    // partyMemberAt (the sentence line names whom a click reaches).
+    const under = (hs: HotspotDef): Actor | null => {
+      const a = hs.actor && shown(hs) ? this.actors.get(hs.actor) : undefined;
+      if (!a) return null;
       const b = a.sprite.getBounds();
       Phaser.Geom.Rectangle.Inflate(b, 6, 6);
-      if (b.contains(p.x, p.y)) return hs;
+      return b.contains(p.x, p.y) ? a : null;
+    };
+    const party = engine.state.party;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const a = under(list[i]);
+      if (!a) continue;
+      if (!party.includes(a.def.id) || a.def.id === engine.state.activeChar) return list[i];
+      const top = this.partyMemberAt(p);
+      const hs = top && top !== a ? list.find((h) => h.actor === top.def.id && under(h)) : undefined;
+      return hs ?? list[i];
     }
     // Then static hotspots; later ones are "on top".
     for (let i = list.length - 1; i >= 0; i--) {

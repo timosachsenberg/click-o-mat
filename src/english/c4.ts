@@ -177,6 +177,12 @@ const nudged = new Set<string>();
 const greeted = new Set<string>();
 /** The game time each member was last switched away from (or seen parked). */
 const parkedAt: Record<string, number> = {};
+/**
+ * `Zzz…`'s own clock: the last moment a scene, a dialog or the menu ran, or
+ * Peanut spoke. Peanut falls asleep only after 45 s parked AND 45 s quiet,
+ * never the moment a long scene he took part in ends.
+ */
+let zzzQuietAt = 0;
 /** The `c4Hello` ambient's last look: the state, its chars, the active member and its room. */
 let lastSeen: { state: GameState | null; chars: unknown; active: string; room: string } = { state: null, chars: null, active: '', room: '' };
 /** A switch seen by `c4Hello` whose hello waits for a quiet moment. */
@@ -385,6 +391,17 @@ export const SWITCH_LINES: Record<C4Char, Partial<Record<C4Char, string>>> = {
   },
 };
 
+/**
+ * An animal's answer when Kit asks it "what now?" and Kit herself acts (a
+ * decision: the spec has no thought for an animal on Kit's rows, and the
+ * switch line "Kit can do it! Press 1." would tell the child, who is Kit
+ * already, to press 1).
+ */
+export const YOU_CAN_KIT: Record<'peanut' | 'numberseven', string> = {
+  peanut: t('Toot! (YOU can do it, Kit!)', 'Töröö! (DU kannst das, Kit!)'),
+  numberseven: t('Squeak! (YOU can do it, Kit!)', 'Piep! (DU kannst das, Kit!)'),
+};
+
 /** The eleven "next" toasts (§1.6.9): who acts next, in the room that member is in. Fixed strings, never joined. */
 export const NEXT_TOASTS: Record<C4Char, Record<string, string>> = {
   player: {
@@ -437,7 +454,11 @@ export async function say4(ctx: ScriptContext, actor: string, line: string): Pro
     return;
   }
   const a = ctx.actor(actor);
-  if (a.x > -100 && !inView(ctx, actor)) {
+  if (a.x <= -100) {
+    if (import.meta.env.DEV) console.warn(`say4: "${actor}" stands at AWAY in ${ctx.state.currentRoom}: ${line}`);
+    return;
+  }
+  if (!inView(ctx, actor)) {
     const cam = ctx.scene.cameras.main;
     const px = hasActor(ctx, ctx.state.activeChar) ? ctx.player.x : a.x;
     const both = Math.abs(px - a.x) <= cam.worldView.width - 2 * VIEW_EDGE;
@@ -547,6 +568,7 @@ export async function peanutSay4(ctx: ScriptContext, line: string, pose?: string
   }
   const posed = await poseIf(ctx, PEANUT, pose);
   await say4(ctx, PEANUT, line);
+  zzzQuietAt = ctx.gameTime;
   if (posed) await ctx.animate(PEANUT, null);
 }
 
@@ -1199,7 +1221,8 @@ function wrapHotspot(room: string, h: HotspotDef, table: C4Table): HotspotDef {
   }
   const itemMap = (kind: 'use' | 'give'): Record<string, ScriptOrLine> =>
     new Proxy({} as Record<string, ScriptOrLine>, {
-      get: (_t, item) => (typeof item === 'string' ? c4ItemReaction(h, table, kind, item) : undefined),
+      get: (_t, item) => (isItem(item) ? c4ItemReaction(h, table, kind, item) : undefined),
+      has: (_t, item) => isItem(item) && c4ItemReaction(h, table, kind, item) !== undefined,
     });
   const c4Items = { use: itemMap('use'), give: itemMap('give') };
   Object.defineProperty(out, 'on', { enumerable: true, configurable: true, get: () => (c4(engine.state) ? c4On : h.on) });
@@ -1237,8 +1260,13 @@ const ITEM_ELSEWHERE: Record<string, Partial<Record<C4Char, ScriptOrLine>>> = {
 
 // ---- the party hotspots and the give table (spec §2.0) -------------------------------------
 
-/** Move an item between members (silent); `party` when Peanut's inventory changed (his set shows the capsule). */
+/**
+ * Move an item between members (silent); `party` when Peanut's inventory
+ * changed (his set shows the capsule). Mends the items first (`c4Items`), so
+ * a scene that moves an item starts from §3.1's state.
+ */
 export function moveItem(ctx: ScriptContext, item: string, from: string, to: string): void {
+  c4Items(ctx);
   if (holds(ctx.state, item, from)) ctx.removeItem(item, from);
   if (ctx.state.party.includes(to) && !holds(ctx.state, item, to)) ctx.addItem(item, { silent: true, char: to });
   if (from === PEANUT || to === PEANUT) engine.events.emit('party');
@@ -1394,10 +1422,27 @@ function live<T extends object>(get: Record<string, () => unknown>): T {
   return o;
 }
 
-/** The give/use-item map of a party hotspot: the give table for every item. */
+/** An item id the game knows (an own key of the item registry: not `toJSON`, `then`, `constructor`, …). */
+const isItem = (key: string | symbol): key is string => typeof key === 'string' && Object.hasOwn(engine.items, key);
+
+/**
+ * The give/use-item map of a party hotspot: the give table for every item.
+ * Only item ids answer (a JSON.stringify, an await or a Symbol lookup of the
+ * map reads nothing). Every script mends the items first (`c4Items`, §3.1:
+ * the start of every scene that moves an item).
+ */
 function giveMap(to: C4Char): Record<string, ScriptOrLine> {
   return new Proxy({} as Record<string, ScriptOrLine>, {
-    get: (_t, item) => (typeof item === 'string' ? giveReaction(to, item) : undefined),
+    get: (_t, item) => {
+      if (!isItem(item)) return undefined;
+      const r = giveReaction(to, item);
+      if (typeof r !== 'function') return r;
+      return async (ctx: ScriptContext) => {
+        c4Items(ctx);
+        await r(ctx);
+      };
+    },
+    has: (_t, item) => isItem(item) && giveReaction(to, item) !== undefined,
   });
 }
 
@@ -1410,9 +1455,20 @@ function memberVerbs(rows: Partial<Record<C4Char, Partial<Record<VerbId, () => S
   return o;
 }
 
-/** "Kit, what now?": the member's own answer to the row (its thought, or its switch line). */
+/**
+ * What member `id`, not active, answers the active member's "what now?":
+ * `YOU_CAN_KIT` when Kit asks an animal on a row Kit acts on herself (no
+ * switch line telling her to press 1); else `c4Thought` (its thought, or
+ * its switch line naming the WHO).
+ */
+export function mateAnswer(s: GameState, row: C4Row, id: C4Char): string | null {
+  if (s.activeChar === KIT && id !== KIT && rowWho(s, row) === KIT) return YOU_CAN_KIT[id];
+  return c4Thought(s, row, id);
+}
+
+/** "Kit, what now?": the member's own answer to the row (`mateAnswer`). */
 async function memberThought(ctx: ScriptContext, id: C4Char): Promise<void> {
-  const line = c4Thought(ctx.state, c4Row(ctx.state), id);
+  const line = mateAnswer(ctx.state, c4Row(ctx.state), id);
   if (line) await memberSays(ctx, id, line);
 }
 
@@ -1425,7 +1481,7 @@ async function kitTalksToSeven(ctx: ScriptContext): Promise<void> {
     return;
   }
   const row = c4Row(s);
-  const thought = c4Thought(s, row, SEVEN);
+  const thought = mateAnswer(s, row, SEVEN);
   if (thought) await sevenSay4(ctx, thought);
   if (await ctx.once('c4Cheese1')) await say4(ctx, 'wanda', t('Seven says… "cheese".', 'Sieben sagt … „Käse“.'));
   else if (await ctx.once('c4Cheese2')) await say4(ctx, 'wanda', t('Seven says… "MORE cheese".', 'Sieben sagt … „MEHR Käse“.'));
@@ -1433,14 +1489,63 @@ async function kitTalksToSeven(ctx: ScriptContext): Promise<void> {
 }
 
 /**
+ * Where each member stands when it walks up to another member (a give, a
+ * talk, a look): beyond the engine's usual gap (`55 × scale + 25`) by `dx`,
+ * and `dy` lower. Different per member, so two members who walk up to the
+ * same third one never stop on the same spot (one would hide the other).
+ */
+const APPROACH: Record<C4Char, { dx: number; dy: number }> = {
+  player: { dx: 0, dy: 0 },
+  peanut: { dx: 34, dy: -6 },
+  numberseven: { dx: -26, dy: 8 },
+};
+
+/**
+ * The spot the active member walks to for member `target`'s party hotspot:
+ * on the active member's side (`APPROACH`), or on the other side when a
+ * third member stands within 40 px of it and the other side is free.
+ * Undefined while either actor is not in the room (the engine then uses
+ * its own rule).
+ */
+function approachSpot(target: string): Vec2 | undefined {
+  const scene = engine.roomScene;
+  const active = engine.state.activeChar;
+  const me = scene?.actors.get(active);
+  const to = scene?.actors.get(target);
+  if (!scene || !me || !to) return undefined;
+  const off = APPROACH[active as C4Char] ?? { dx: 0, dy: 0 };
+  const gap = 55 * to.sprite.scale + 25 + off.dx;
+  const spot = (side: number): Vec2 => P(to.x + side * gap, to.y + off.dy);
+  const taken = (v: Vec2): boolean =>
+    engine.state.party.some((id) => {
+      if (id === active || id === target) return false;
+      const a = scene.actors.get(id);
+      return !!a && Math.hypot(a.x - v.x, a.y - v.y) < 40;
+    });
+  const side = me.x <= to.x ? -1 : 1;
+  const near = spot(side);
+  return taken(near) && !taken(spot(-side)) ? spot(-side) : near;
+}
+
+/** The three party hotspots, built once (their verbs, items and visibility read the state live). */
+let partyHotspots: HotspotDef[] | null = null;
+
+/**
  * The three party hotspots of §2.0 (`c4kit`, `c4peanut`, `c4seven`), for
  * every chapter-4 room's hotspot list (they follow their actors; `withC4`
  * leaves them alone). Hidden for the active member (a click near yourself
- * walks; "about me" is the portrait click).
+ * walks; "about me" is the portrait click). The active member walks up to
+ * the clicked member at `approachSpot` (never onto another member's spot).
+ * The same three objects on every call.
  *
  *   hotspots: withC4('bedroom', [...c4PartyHotspots(), ...HOTSPOTS], TABLE),
  */
 export function c4PartyHotspots(): HotspotDef[] {
+  if (!partyHotspots) partyHotspots = buildPartyHotspots();
+  return partyHotspots;
+}
+
+function buildPartyHotspots(): HotspotDef[] {
   const helper = (sound: string, who: C4Char) => async (ctx: ScriptContext) => {
     await memberSays(ctx, who, sound);
     await kitSay(ctx, c4Row(ctx.state).helper);
@@ -1504,7 +1609,10 @@ export function c4PartyHotspots(): HotspotDef[] {
     }),
     onItem: { give: giveMap(SEVEN), use: giveMap(SEVEN) },
   };
-  for (const h of [kit, peanut, seven]) OWN_TABLE.add(h);
+  for (const h of [kit, peanut, seven]) {
+    Object.defineProperty(h, 'walkTo', { enumerable: true, get: () => approachSpot(h.actor!) });
+    OWN_TABLE.add(h);
+  }
   return [kit, peanut, seven];
 }
 
@@ -2058,16 +2166,19 @@ const c4Hello: AmbientDef = {
       lastSeen.active = s.activeChar;
     }
     lastSeen.room = room;
+    if (engine.canSkipLine || engine.menuOpen) zzzQuietAt = now;
     drainToasts(ctx);
     if (!idle(ctx)) return;
     if (helloDue) {
       const h = helloDue;
       helloDue = null;
       await hello(ctx, h);
+      zzzQuietAt = ctx.gameTime; // its own scene (this ambient does not look while it runs)
       return;
     }
-    // Zzz…: a parked Peanut in the picture, 45 s after he was last left.
-    if (memberHere(s, PEANUT) && s.activeChar !== PEANUT && on(s, 'c4PeanutFree') && !greeted.has(PEANUT) && now - (parkedAt[PEANUT] ?? now) >= 45000 && inView(ctx, PEANUT)) {
+    // Zzz…: a parked Peanut in the picture, 45 s after he was last left, with 45 s without a scene or a line of his.
+    const asleep = now - Math.max(parkedAt[PEANUT] ?? now, zzzQuietAt) >= 45000;
+    if (memberHere(s, PEANUT) && s.activeChar !== PEANUT && on(s, 'c4PeanutFree') && !greeted.has(PEANUT) && asleep && inView(ctx, PEANUT)) {
       greeted.add(PEANUT);
       await peanutSay4(ctx, C4_LINES.ZZZ);
     }
@@ -2437,6 +2548,7 @@ export async function c4Enter(ctx: ScriptContext, room: string): Promise<void> {
   arrival = null;
   nudged.clear();
   greeted.clear();
+  zzzQuietAt = ctx.gameTime;
   c4Stage.hopPending = false;
   c4Stage.sevenOnWanda = false;
   c4Stage.clueThisVisit = false;

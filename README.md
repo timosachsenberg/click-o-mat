@@ -1497,7 +1497,8 @@ Once there are 2+ characters:
 - Clicking a **co-located party member** switches to them; **giving** them an
   item runs their hotspot's `onItem.give` handler if they have one (a scripted
   exchange), else just transfers it. `ctx.giveTo(char, item)` does it from a
-  script.
+  script. Where members overlap, the click (and the sentence line) goes to
+  the one drawn on top, not the first in party order.
 - Switching to someone in **another room** fades there; characters you leave
   behind stay **parked** where you left them.
 - Save/load round-trips the whole party (old single-character saves migrate).

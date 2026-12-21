@@ -520,6 +520,48 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
 // the page in a frame where nothing runs (a scene's own scene may have
 // started: lines are skipped meanwhile), and the state is read right after
 // it, before a scene of the room moves anybody.
+// §9.5 written out as literal values, independent of dev.ts: per scene the
+// active member, each member's room and spot in party order (Kit, Peanut,
+// Seven; entries by their points: the bedroom's `desk` (470, 400) and
+// `underbed` (150, 420), the attic's `hatch` (316, 404), the underbed's
+// `front` (480, 410), Mouse Town's `attic` (1380, 420), the kitchen's
+// `stairs` (130, 410); the seam at the roof's aside spot (278, 432), where
+// the roof puts Kit on a jump to its entry), each member's items, and flags
+// that must be on (true) or off (false) there.
+const C4_SPEC = (() => {
+  const K = 'player', PN = 'peanut', S7 = 'numberseven';
+  const KB = ['bedroom', 400, 440], KH = ['attic', 316, 404], KK = ['kitchen', 525, 425];
+  const PB = ['bedroom', 330, 436], PU = ['underbed', 780, 330], PK = ['kitchen', 440, 436];
+  const ST = ['mousetown', 940, 410], SK = ['kitchen', 645, 440];
+  const KP = ['phone', 'peanuts'];
+  return {
+    'c4-seam': { active: K, at: { [K]: ['roof', 278, 432] }, items: { [K]: ['phone', 'peanuts', 'peanut', 'bandphoto'] }, flags: { chapter3Done: true, c4Started: false } },
+    'c4-parcel': { active: K, at: { [K]: ['bedroom', 470, 400] }, items: { [K]: ['phone', 'peanut', 'peanuts'] }, flags: { c4Started: true, c4ParcelOpen: false } },
+    'c4-lost': { active: K, at: { [K]: KB }, items: { [K]: ['peanut', 'peanuts'] }, flags: { c4ParcelOpen: true, c4GrandpaLost: true, c4PeanutFree: false } },
+    'c4-dark': { active: PN, at: { [K]: KB, [PN]: ['underbed', 480, 410] }, items: { [K]: ['peanuts'], [PN]: [] }, flags: { c4PeanutFree: true, c4Lamp: false } },
+    'c4-light': { active: PN, at: { [K]: KB, [PN]: ['underbed', 480, 410] }, items: { [K]: ['peanuts'], [PN]: [] }, flags: { c4Lamp: true, c4GrandpaFound: false } },
+    'c4-plan': { active: PN, at: { [K]: KB, [PN]: ['bedroom', 150, 420] }, items: { [K]: ['peanuts'], [PN]: ['phone'] }, flags: { c4GrandpaFound: true, c4PhoneFound: true, c4PlanKnown: false } },
+    'c4-phone': { active: PN, at: { [K]: KB, [PN]: ['underbed', 480, 380] }, items: { [K]: ['peanuts'], [PN]: ['phone', 'marble'] }, flags: { c4PlanKnown: true, c4SlotEmpty: false } },
+    'c4-tin': { active: K, at: { [K]: KH, [PN]: PB }, items: { [K]: KP, [PN]: ['marble'] }, flags: { c4PlanKnown: true, c4SlotEmpty: false } },
+    'c4-call': { active: K, at: { [K]: KH, [PN]: PB }, items: { [K]: KP, [PN]: ['marble'] }, flags: { c4SlotEmpty: true, c4SignRead: true, c4WandaCalled: false } },
+    'c4-arrive': { active: K, at: { [K]: KH, [PN]: PB }, items: { [K]: KP, [PN]: ['marble'] }, flags: { c4WandaCalled: true, c4SevenFree: false } },
+    'c4-gate': { active: S7, at: { [K]: KH, [PN]: PB, [S7]: ['mousetown', 1380, 420] }, items: { [K]: KP, [PN]: ['marble'], [S7]: [] }, flags: { c4SevenFree: true, c4GateOpen: false } },
+    'c4-shadow': { active: S7, at: { [K]: KB, [PN]: PB, [S7]: ['bedroom', 308, 352] }, items: { [K]: KP, [PN]: ['marble'], [S7]: [] }, flags: { c4SevenFree: true, c4GateOpen: false, 'once:c4Shadow': false } },
+    'c4-scrum': { active: S7, at: { [K]: KH, [PN]: PB, [S7]: ST }, items: { [K]: KP, [PN]: ['marble'], [S7]: [] }, flags: { c4GateOpen: true, c4RefNeeded: true, c4Whistle: false } },
+    'c4-referee': { active: PN, at: { [K]: KB, [PN]: PU, [S7]: ST }, items: { [K]: KP, [PN]: ['marble'], [S7]: [] }, flags: { c4RefNeeded: true, c4Whistle: false } },
+    'c4-marble': { active: PN, at: { [K]: KB, [PN]: PU, [S7]: ST }, items: { [K]: KP, [PN]: ['marble'], [S7]: [] }, flags: { c4Whistle: true, c4BallWanted: true, c4MarbleIn: false } },
+    'c4-final': { active: S7, at: { [K]: KB, [PN]: PU, [S7]: ST }, items: { [K]: KP, [PN]: [], [S7]: [] }, flags: { c4MarbleIn: true, c4FinalPlayed: false } },
+    'c4-prize': { active: S7, at: { [K]: KB, [PN]: PU, [S7]: ST }, items: { [K]: KP, [PN]: [], [S7]: [] }, flags: { c4FinalPlayed: true, c4Goal: true, c4MatchWon: false } },
+    'c4-handover': { active: S7, at: { [K]: KB, [PN]: PB, [S7]: ['bedroom', 500, 436] }, items: { [K]: KP, [PN]: [], [S7]: ['xxl'] }, flags: { c4MatchWon: true, c4CodeOn: false } },
+    'c4-grandma': { active: PN, at: { [K]: KB, [PN]: PK }, items: { [K]: KP, [PN]: ['marble'] }, flags: { c4PlanKnown: true, c4SevenFree: false, c4CodeOn: false, 'once:c4Slide': true } },
+    'c4-jobs': { active: K, at: { [K]: ['kitchen', 130, 410], [PN]: PK, [S7]: SK }, items: { [K]: KP, [PN]: ['xxl'], [S7]: [] }, flags: { c4CodeOn: true, c4GrandmaSaw: true, c4GrandmaKnows: true, c4Jobs: false } },
+    'c4-bald': { active: K, at: { [K]: KK, [PN]: PK, [S7]: SK }, items: { [K]: KP, [PN]: ['xxl'], [S7]: [] }, flags: { c4Jobs: true, c4Table: true, c4Chair: true, c4Napkins: true, c4Grown: false, 'once:wordBald': false } },
+    'c4-drop': { active: S7, at: { [K]: KK, [PN]: ['kitchen', 690, 372], [S7]: SK }, items: { [K]: KP, [PN]: ['xxl'], [S7]: [] }, flags: { c4Napkins: true, c4Grown: false } },
+    'c4-present': { active: K, at: { [K]: KK, [PN]: PK, [S7]: SK }, items: { [K]: KP, [PN]: [], [S7]: [] }, flags: { c4Grown: true, c4Present: false } },
+    'c4-end': { active: K, at: { [K]: KK, [PN]: PK, [S7]: SK }, items: { [K]: KP, [PN]: [], [S7]: [] }, flags: { c4Present: true, c4BookShown: true, chapter4Done: true } },
+  };
+})();
+
 {
   const C4_IDS = ['c4-seam', 'c4-parcel', 'c4-lost', 'c4-dark', 'c4-light', 'c4-plan', 'c4-phone', 'c4-tin', 'c4-call', 'c4-arrive', 'c4-gate', 'c4-shadow',
     'c4-scrum', 'c4-referee', 'c4-marble', 'c4-final', 'c4-prize', 'c4-handover', 'c4-grandma', 'c4-jobs', 'c4-bald', 'c4-drop', 'c4-present', 'c4-end'];
@@ -528,7 +570,8 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
   check('English: the 24 chapter-4 scenes of §9.5, in story order', same(ids, C4_IDS), JSON.stringify(ids));
   for (const id of C4_IDS) {
     const before = errors.length;
-    const r = await g.ev(async (id) => {
+    const spec = C4_SPEC[id];
+    const r = await g.ev(async ({ id, flagKeys }) => {
       const e = window.__engine, w0 = performance.now();
       let skipped = 0;
       while (e.busy || e.dialogMode) {
@@ -555,8 +598,9 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
       return {
         ok, want, wantActive: sc.party.active, sceneRoom: sc.room, flagsOk: Object.entries(sc.flags).every(([k, v]) => s.getFlag(k) === v || (v === false && !s.getFlag(k))),
         room: s.currentRoom, built: e.roomScene.roomDef?.id, active: s.activeChar, party: [...s.party], chars: JSON.parse(JSON.stringify(s.chars)), actors,
+        flags: Object.fromEntries(flagKeys.map((k) => [k, !!s.getFlag(k)])),
       };
-    }, id);
+    }, { id, flagKeys: Object.keys(spec?.flags ?? {}) });
     const problems = [];
     if (r.refused || !r.ok) problems.push(`jump refused (${r.refused ?? 'devJump false'})`);
     else {
@@ -574,6 +618,22 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
         const live = r.actors[m.id];
         if (m.room === r.room && !near(live, m.x, m.y)) problems.push(`${m.id} stands at ${JSON.stringify(live)}, want ${m.x},${m.y}`);
         if (m.room !== r.room && live) problems.push(`${m.id} has an actor here (in ${m.room})`);
+      }
+      // The literal §9.5 values (C4_SPEC), so a wrong spot, item or flag in dev.ts fails too.
+      if (!spec) problems.push('no literal §9.5 row');
+      else {
+        const ids = Object.keys(spec.at);
+        if (!same(r.party, ids)) problems.push(`§9.5: party ${JSON.stringify(r.party)}, want ${JSON.stringify(ids)}`);
+        if (r.active !== spec.active) problems.push(`§9.5: active ${r.active}, want ${spec.active}`);
+        if (r.room !== spec.at[spec.active][0]) problems.push(`§9.5: room ${r.room}, want ${spec.at[spec.active][0]}`);
+        for (const [m, [room, x, y]] of Object.entries(spec.at)) {
+          const c = r.chars[m];
+          if (!c) continue;
+          if (c.room !== room) problems.push(`§9.5: ${m} in ${c.room}, want ${room}`);
+          if (!near(c.pos, x, y)) problems.push(`§9.5: ${m} at ${JSON.stringify(c.pos)}, want ${x},${y}`);
+          if (!same(c.inventory, spec.items[m] ?? [])) problems.push(`§9.5: ${m} carries ${JSON.stringify(c.inventory)}, want ${JSON.stringify(spec.items[m] ?? [])}`);
+        }
+        for (const [k, v] of Object.entries(spec.flags)) if (r.flags[k] !== v) problems.push(`§9.5: ${k} is ${r.flags[k]}, want ${v}`);
       }
     }
     await g.page.waitForTimeout(600); // the room's first ambients and its entry scene have a moment to throw

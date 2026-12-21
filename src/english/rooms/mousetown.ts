@@ -89,6 +89,8 @@ async function atticStairs(ctx: ScriptContext): Promise<void> {
 const HOTSPOTS: HotspotDef[] = [
   { id: 'tunnel', name: t('tunnel', 'Tunnel'), rect: { x: 0, y: 340, w: 80, h: 100 }, walkTo: P(60, 420), defaultVerb: 'use' },
   { id: 'lift', name: t('Green Lift', 'Grüner Lift'), rect: { x: 110, y: 120, w: 90, h: 300 }, walkTo: P(160, 420), defaultVerb: 'use' },
+  // §1.4's name. §2.5 says "to the attic // zum Dachboden", which the sentence line
+  // turns into "Walk to to the attic" / "Gehe zu zum Dachboden": the spec must pick one.
   { id: 'atticstairs', name: t('Attic Stairs', 'Dachbodentreppe'), rect: { x: 1300, y: 300, w: 140, h: 140 }, walkTo: P(1380, 420), defaultVerb: 'use' },
 ];
 
