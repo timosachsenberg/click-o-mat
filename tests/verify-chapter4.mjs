@@ -1359,12 +1359,916 @@ const TIMING_JOBS = [];
 // ---- between the regions timing and sweep (keep this line) ----
 
 // ======== BEGIN REGION sweep (owner: writer-sweep) ========
-// §9.10 items 7 (every hotspot with every character in each dev scene:
-// every verb, Give of every carried item to every member; fail on any
-// chapter-1–3 line, any Kit line said by an animal, an exception) and 9
-// (each verb's default for each character, Kit's defaults back outside
-// chapter 4). Job names start with `sweep-`.
-const SWEEP_JOBS = [];
+// §9.10 items 7 (every hotspot with every character) and 9 (the defaults of
+// §1.6.6). Job names start with `sweep-`.
+//
+// Item 7 (the jobs sweep-<rooms>): each jump to a dev scene of the job's
+// group (the German help on, so `engine.glossMisses` counts) sweeps every
+// member in the active member's room — the scene's active one first, then
+// the others, switched to by their number key. For each: a quick save (F5),
+// then through the real UI (the verb's button, the item's slot, a click on
+// the room where the room's own hit test finds the target, and 3 px around
+// it too, clear of the buttons drawn over the room): every verb on every
+// visible hotspot; Give of every carried item to every other member there;
+// and Look at, Use and Use-with of the member's own items (the slots). What
+// a click starts plays out at once: the approach walk is finished (as Esc's
+// finishWalks does: a region at its end is entered, one crossed on the way
+// is not), each line is skipped (the engine's skipLine) three frames after
+// it came up, a scene with more than three lines or 4 s is fast-forwarded
+// with Esc, a dialog is left by an ending choice. The click's target is
+// checked (the room's performVerb got that hotspot, verb and item). In a
+// scrolling room the member first walks towards a hotspot off screen (floor
+// clicks); one no click reaches is acted on directly (RoomScene.performVerb,
+// as the click would) and warned about. An interaction that changed the
+// state (flags, rooms, inventories, the active member, the other members'
+// places, used choices) is undone by a quick load (F9), which must give the
+// state back exactly. Every line any actor says (Actor.say, recorded in the
+// page: also those Esc fast-forwards, which the harness's recorder never
+// sees) and every toast is judged:
+// - no chapter-1–3 line while `c4Started`: a text is chapter 1–3's when it
+//   is written (a t() call) in the game's code outside chapter 4's — the
+//   files chapter 4 added and the `// ---- chapter 4` sections of the
+//   revisited files (SWEEP_C4_FILES; the files all chapters share are
+//   neither) — and nowhere in chapter 4's; allowed are the strings the spec
+//   marks (ch1)/(ch2)/(ch3) (SWEEP_REUSED) and, for Kit's Look only, a
+//   hotspot's chapter-1–3 Look string (§1.6.7 R1.2: the engine got that
+//   very string from the hotspot). A line found in no source fails too
+//   (it cannot be judged);
+// - no Kit line said by an animal: every line of `peanut`, `peanutonkit`,
+//   `numberseven` (and, in chapter 4, `peanutvoice`, `seven`) is an animal
+//   line (§1.6.5: its sound first; the harness's animalProblem);
+// - no Kit line (`player`, `kitvoice`) while an animal is active beyond
+//   those the spec gives her: the helper line of the row the state chose
+//   (§1.6.9, c4.ts helperFor) and SWEEP_KIT_FOR_ANIMALS;
+// - every line and toast has its German, `glossMisses` stays empty;
+// - no exception and no console error (the harness's own check too);
+// - item 9 from the same data: every answer the engine took from the
+//   defaults is the active member's own (SWEEP_DEFAULTS), the animals' Look
+//   alternating.
+// Each scene prints its interactions per member.
+//
+// Item 9 (the job sweep-defaults): in a fresh tab, for each member, each
+// verb's default through the real UI on a hotspot the engine has no own
+// answer for (none for a verb: the engine's string read while that member
+// is active), the animals' Look twice in a row (1st and 2nd time), no
+// effect (Use + item), not wanted (Give + item), no combine (item on item),
+// Look at an own item, can't reach (read: no walk in chapter 4 is blocked);
+// then, in the same tab, a chapter-4 scene with an animal active and the
+// chapter-3 scene c4-seam after it: Kit's defaults again.
+
+/** §1.6.6, typed from the spec: each member's default per verb (Look at:
+ *  the 1st/3rd/… and the 2nd/4th/… time; Kit has one), and the other
+ *  defaults. Kit's `itemLook` is the game's "Hmm. My <item>." */
+const SWEEP_DEFAULTS = {
+  player: {
+    give: 'I want to keep it.', pickup: "I don't need that.", use: "I can't use that.", open: "I can't open that.",
+    lookat: ["It's nothing special."], push: "It doesn't move.", close: "It isn't open.", talkto: "It can't talk.", pull: "Nope. It doesn't move.",
+    cantReach: "I can't go there.", noEffect: "That doesn't work.", notWanted: 'Nobody wants that here.', noCombine: "These things don't go together.",
+    itemLook: (name) => `Hmm. My ${name}.`,
+  },
+  peanut: {
+    give: "Toot. (No. It's MINE now.)", pickup: 'Toot! (Too big for my trunk!)', use: "Toot. (My trunk is too short. I'm a BABY!)", open: "Toot. (I can't open it. KIT can!)",
+    lookat: ['Toot? (What is it? Can I eat it?)', 'Toot. (Sniff, sniff… Not food. Boring.)'], push: "Toot! (Hnnng! … I'm a SMALL elephant.)", close: "Toot? (Close it? It isn't open.)",
+    talkto: 'Toot! (Hello!) … (No answer.)', pull: 'Toot! (Pull, pull… Now my trunk is LONG!)',
+    cantReach: 'Toot? (Too far for my little legs.)', noEffect: 'Toot? (Nothing. … Maybe a BIGGER toot?)', notWanted: 'Toot! (Nobody wants it. More for me!)',
+    noCombine: "Toot? (Those two? I'm ONE WEEK old!)", itemLook: () => 'Toot! (Mine!)',
+  },
+  numberseven: {
+    give: 'Squeak! (No! Mice keep things!)', pickup: "Squeak! (Too heavy! I'm a MOUSE!)", use: 'Squeak. (My paws are too small. … But CUTE.)', open: "Squeak. (I can't open it. KIT can!)",
+    lookat: ['Squeak? (Is it cheese? … No.)', 'Squeak. (Not cheese. Next!)'], push: 'Squeak! (Push… push… I need a BIGGER mouse.)', close: 'Squeak? (Close it? Mice never close things.)',
+    talkto: "Squeak? (Hello? … It can't speak Mouse.)", pull: 'Squeak! (I pull with my teeth! … No.)',
+    cantReach: 'Squeak? (Too far for a little mouse.)', noEffect: 'Squeak? (Nothing. … Boring!)', notWanted: 'Squeak! (Nobody wants it. Fine!)',
+    noCombine: "Squeak? (Those two? … Mice don't DO that.)", itemLook: () => 'Squeak! (Mine!)',
+  },
+};
+const SWEEP_VERBS = ['give', 'pickup', 'use', 'open', 'lookat', 'push', 'close', 'talkto', 'pull'];
+const SWEEP_NAMES = { player: 'Kit', peanut: 'Peanut', numberseven: 'Seven' };
+
+/** The files chapter 4 added: all their texts are chapter 4's. */
+const SWEEP_C4_FILES = ['c4.ts', 'rooms/underbed.ts', 'rooms/mousetown.ts', 'art/underbed.ts', 'art/mousetown.ts', 'art/c4icons.ts', 'art/cast/grandpa.ts'];
+/** The files every chapter shares (the engine's UI strings — Kit's defaults
+ *  are §1.6.6's (ch1) ones —, the gloss, the dev scenes, the cast's names,
+ *  the music): neither chapter 1–3's nor chapter 4's. */
+const SWEEP_SHARED_FILES = ['strings.ts', 'lang.ts', 'dev.ts', 'index.ts', 'module.ts', 'music.ts', 'actors.ts'];
+/** The revisited rooms: each must have a chapter-4 section. */
+const SWEEP_C4_SECTIONS = ['rooms/bedroom.ts', 'rooms/attic.ts', 'rooms/kitchen.ts'];
+/** The chapter-1–3 strings the spec reuses on purpose (marked (ch1), (ch2),
+ *  (ch3): "reused byte for byte"), with where. */
+const SWEEP_REUSED = new Map([
+  ['Toot!', '(ch1)'], ['Toot?', '(ch1)'], ['TOOOOOOOOT!', '(ch1)'], ['Squeak!', '(ch1)'], ['Zzz…', '(ch3)'],
+  ['What now, Wanda?', '(ch2) D10'], ['TO BE CONTINUED…', '(ch3) the end'], ['No. The plant is asleep. Shhh!', '(ch3) §1.3'],
+  ['Bye, Kit!', '(ch2)'], ['Bye, Grandpa!', '(ch2)'], ['Nobody. Bye!', '(ch2)'], ['Are you OK?', '(ch2)'],
+  ["They're for Peanut. Not for me!", '(ch2) §3, Use peanuts'], ["That's OK.", '(ch1) S13'], ["Sorry, I'm late!", '(ch1) S13'],
+  ['Ten minutes later…', '(ch2)'], ['Shhh!', '(ch2)'], ["Matchbox houses. A sock bed. A little table. It's a mouse town!", '(ch2)'],
+  ['La la la… la la la!', '(ch2)'], ['Good boy, Peanut!', '(ch1)'], ['GROW-A-PET XXL: "Add MORE water!"', '(ch3)'],
+  ['GOAL! … Er, I mean: LATE!', '(ch3)'], ["DON'T RUN!", '(ch1)'], ['Chapter three? … OK. NOW!', '(ch3)'], ['Bless you!', '(ch1)'], ['ACHOO!', '(ch1)'],
+]);
+/** …and the reused chapter-1–3 texts built at run time (no literal to match). */
+const SWEEP_REUSED_RE = [
+  [/^This is Peanut\. He's from India\. He's one day old\.( He likes peanuts\.)?( He doesn't like mice\.)?$/, "§3: Kit's look at the `peanut` item until c4GrandpaLost is chapter 1's (ch1)"],
+];
+/** Kit's lines while an animal is active that the spec gives her (besides
+ *  the helper line of §1.6.9, which the page reads from c4.ts per click). */
+const SWEEP_KIT_FOR_ANIMALS = new Map([
+  ['Peanut! No MORE water!', '§1.6.6 water: Peanut uses or picks up water with Kit in the room'],
+  ['My phone! Thank you, Peanut!', '§2.0 give table: Peanut gives Kit the phone (S9b)'],
+  ['My old blue marble! I love it!', '§2.0 give table: Peanut gives Kit the marble'],
+  ["Thank you, Seven! You're the BEST.", '§2.0 give table: Seven gives Kit the capsule'],
+]);
+
+/** The English texts of the game by chapter, from the sources (built once):
+ *  { c4, ch13, shared: Map(text → file:line), templates: [{ re, kind, where }],
+ *  sections: { file: [[from, to]] } }. */
+let SWEEP_SRC = null;
+function sweepSources() {
+  if (SWEEP_SRC) return SWEEP_SRC;
+  const re = /(?:\bt\(|\bkit\(ctx,)\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1\s*,\s*(['"`])((?:\\.|(?!\3)[^\\])*)\3\s*[,)]/gs;
+  const unesc = (s) =>
+    s.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[\s\S])/g, (_, c) => {
+      if (c[0] === 'u' && c.length > 1) return String.fromCodePoint(parseInt(c.replace(/[u{}]/g, ''), 16));
+      if (c[0] === 'x' && c.length === 3) return String.fromCharCode(parseInt(c.slice(1), 16));
+      return { n: '\n', t: '\t', r: '\r', 0: '\0' }[c] ?? c;
+    });
+  const out = { c4: new Map(), ch13: new Map(), shared: new Map(), templates: [], sections: {} };
+  for (const file of englishFiles()) {
+    const rel = file.slice(SRC.length).replace(/\\/g, '/');
+    const src = readFileSync(file, 'utf8');
+    const lines = src.split('\n');
+    const ranges = [];
+    let open = null;
+    lines.forEach((l, i) => {
+      if (/^\/\/ ---- chapter 4\b/.test(l)) open ??= i + 1;
+      else if (open !== null && /^\/\/ ---- the room\b/.test(l)) {
+        ranges.push([open, i + 1]);
+        open = null;
+      }
+    });
+    if (open !== null) ranges.push([open, lines.length + 1]);
+    if (ranges.length) out.sections[rel] = ranges;
+    for (const m of src.matchAll(re)) {
+      const line = src.slice(0, m.index).split('\n').length;
+      const kind = SWEEP_C4_FILES.includes(rel) || ranges.some(([a, b]) => line >= a && line < b) ? 'c4' : SWEEP_SHARED_FILES.includes(rel) ? 'shared' : 'ch13';
+      const where = `${rel}:${line}`;
+      if (m[1] === '`' && m[2].includes('${')) {
+        const parts = m[2].split(/\$\{[^}]*\}/).map((p) => unesc(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        out.templates.push({ re: new RegExp('^' + parts.join('[\\s\\S]*?') + '$'), kind, where });
+      } else if (!out[kind].has(unesc(m[2]))) out[kind].set(unesc(m[2]), where);
+    }
+  }
+  return (SWEEP_SRC = out);
+}
+/** A text's chapter: { kind: 'c4' | 'shared' | 'ch13' | 'reused' | 'unknown', where }. Chapter 4's first (a
+ *  text chapter 4 writes again is its own), then the shared files, the spec's reuses, chapters 1–3. */
+function sweepKind(text) {
+  const s = sweepSources();
+  for (const kind of ['c4', 'shared']) {
+    if (s[kind].has(text)) return { kind, where: s[kind].get(text) };
+    const tp = s.templates.find((x) => x.kind === kind && x.re.test(text));
+    if (tp) return { kind, where: tp.where };
+  }
+  if (SWEEP_REUSED.has(text)) return { kind: 'reused', where: SWEEP_REUSED.get(text) };
+  const rr = SWEEP_REUSED_RE.find(([r]) => r.test(text));
+  if (rr) return { kind: 'reused', where: rr[1] };
+  if (s.ch13.has(text)) return { kind: 'ch13', where: s.ch13.get(text) };
+  const tp = s.templates.find((x) => x.kind === 'ch13' && x.re.test(text));
+  if (tp) return { kind: 'ch13', where: tp.where };
+  return { kind: 'unknown', where: null };
+}
+/** The classifier's footing: every chapter-4 file and section is there and holds texts. */
+function sweepSourcesOk(tab) {
+  const s = sweepSources();
+  const missing = SWEEP_C4_FILES.filter((f) => !englishFiles().some((p) => p.endsWith(f)));
+  const noSection = SWEEP_C4_SECTIONS.filter((f) => !s.sections[f]?.length);
+  tab.ok(
+    `the text sources: ${s.c4.size} chapter-4 texts (the ${SWEEP_C4_FILES.length} files chapter 4 added, its sections in ${Object.keys(s.sections).length} files), ${s.ch13.size} of chapters 1–3, ${s.shared.size} shared`,
+    !missing.length && !noSection.length && s.c4.size > 500 && s.ch13.size > 1000,
+    missing.length || noSection.length ? `missing: ${[...missing, ...noSection.map((f) => `the chapter-4 section of ${f}`)].join(', ')}` : ''
+  );
+}
+
+/** In the page (PAGE_EXT): every Actor.say and every call of the room's
+ *  performVerb, recorded with the sweep's interaction; errors with it; and
+ *  the sweep's steps on `window.__t`. Self-contained. */
+function sweepLib() {
+  const E = () => window.__engine;
+  const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const S = (window.__sweep = { says: [], errs: [], verbs: [], k: null, kLast: null, proto: null, scene: null, ui: null, offered: [], skipped: -1, skipFrame: 0, c4: null });
+  const noteErr = (msg) => S.errs.push({ k: S.k, after: S.kLast, msg: String(msg).slice(0, 500) });
+  window.addEventListener('error', (ev) => noteErr(ev.error?.stack ?? ev.message));
+  window.addEventListener('unhandledrejection', (ev) => noteErr(ev.reason?.stack ?? ev.reason));
+  const cerr = console.error;
+  console.error = function (...a) {
+    noteErr(a.map((x) => x?.stack ?? String(x)).join(' '));
+    return cerr.apply(this, a);
+  };
+  const lookup = (text) => {
+    try {
+      const g = E().glossLookup?.(text);
+      return { de: g ?? null, noDe: g === undefined };
+    } catch {
+      return { de: null, noDe: true };
+    }
+  };
+  const hook = () => {
+    const rs = E()?.roomScene, ui = E()?.uiScene;
+    if (!rs?.actors || !ui) return false;
+    if (S.ui !== ui) {
+      const pc = ui.presentChoices;
+      ui.presentChoices = function (texts) {
+        S.offered = [...texts];
+        return pc.call(this, texts);
+      };
+      S.ui = ui;
+    }
+    if (S.scene !== rs) {
+      const pv = rs.performVerb;
+      rs.performVerb = function (h, verb, item) {
+        S.verbs.push({ k: S.k, id: h?.id ?? null, verb, item: item ?? null });
+        return pv.call(this, h, verb, item);
+      };
+      S.scene = rs;
+    }
+    if (!S.proto) {
+      const a = rs.actors.values().next().value;
+      if (!a) return false;
+      const proto = Object.getPrototypeOf(a);
+      const say = proto.say;
+      proto.say = function (text, opts) {
+        try {
+          const e = E(), s = e.state;
+          S.says.push({ i: S.says.length, k: S.k, after: S.kLast, who: this.def?.id ?? null, text: String(text), active: s.activeChar, room: s.currentRoom, c4: !!s.getFlag('c4Started'), skipping: !!e.skipping, ...lookup(String(text)) });
+        } catch {
+          /* the recorder never stops a line */
+        }
+        return say.call(this, text, opts);
+      };
+      S.proto = proto;
+    }
+    return true;
+  };
+  const poll = () => {
+    try {
+      if (hook()) return;
+    } catch {
+      /* the game is still coming up */
+    }
+    requestAnimationFrame(poll);
+  };
+  requestAnimationFrame(poll);
+
+  const install = () => {
+    const T = window.__t;
+    if (!T) return void requestAnimationFrame(install);
+    const shown = (h) => !h.visible || h.visible(E().state);
+    /** Whether an interactive object of the UI scene (DEV, DE, the gear, the sound, the strip) is at a screen point. */
+    const uiAt = (sx, sy) => {
+      const hit = (o) => o.visible && ((o.input?.enabled && o.getBounds?.()?.contains(sx, sy)) || (o.list ?? []).some(hit));
+      return E().uiScene.children.list.some(hit);
+    };
+    const clear = (sx, sy) => sx > 8 && sx < 952 && sy > 8 && sy < 442 && T.clearOfUi(sx, sy) && !uiAt(sx, sy);
+    /** The state an interaction may change (the active member's own place excepted). */
+    T.sweepSnap = () => {
+      const e = E(), s = e.state, rs = e.roomScene;
+      const chars = {};
+      for (const id of Object.keys(s.chars).sort()) {
+        const c = s.chars[id];
+        const a = id !== s.activeChar && c.room === s.currentRoom ? rs.actors.get(id) : null;
+        const at = (p) => (p ? `${Math.round(p.x / 3)},${Math.round(p.y / 3)}` : null);
+        chars[id] = { room: c.room, inv: [...(c.inventory ?? [])].join(','), pos: id === s.activeChar ? null : at(c.pos), live: at(a) };
+      }
+      const flags = {};
+      for (const k of Object.keys(s.flags).sort()) flags[k] = s.flags[k];
+      return { room: s.currentRoom, built: rs.roomDef?.id ?? null, active: s.activeChar, party: s.party.join(','), chars, flags, used: [...(s.usedChoices ?? [])].join('|') };
+    };
+    T.sweepDiff = (a, b) => {
+      const d = [];
+      for (const k of ['room', 'built', 'active', 'party', 'used']) if (a[k] !== b[k]) d.push(`${k}: ${a[k]} → ${b[k]}`);
+      for (const id of new Set([...Object.keys(a.chars), ...Object.keys(b.chars)])) {
+        const x = a.chars[id] ?? {}, y = b.chars[id] ?? {};
+        for (const f of ['room', 'inv', 'pos', 'live']) if (x[f] !== y[f]) d.push(`${id}.${f}: ${x[f]} → ${y[f]}`);
+      }
+      for (const f of new Set([...Object.keys(a.flags), ...Object.keys(b.flags)])) if (JSON.stringify(a.flags[f]) !== JSON.stringify(b.flags[f])) d.push(`${f}: ${JSON.stringify(a.flags[f])} → ${JSON.stringify(b.flags[f])}`);
+      return d;
+    };
+    /** Where the engine's answer comes from (read as RoomScene.resolveScript
+     *  and UIScene.onSlotClick do, without reading a default's getter): 'own'
+     *  (the hotspot's or item's), or 'default' with the default's key. */
+    T.sweepSource = (task) => {
+      const e = E(), { id, verb, item, with: other } = task;
+      if (id === '@item') {
+        const it = e.items[item];
+        // An item used at once (UIScene.onSlotClick: `useNow`) never gets to the second.
+        if (other && it.use && (it.useNow || !e.forgivingItems)) return { src: 'own' };
+        if (other) {
+          const o = e.items[other];
+          return it.combine?.[other] !== undefined || o.combine?.[item] !== undefined ? { src: 'own' } : { src: 'default', key: 'noCombine' };
+        }
+        if (verb === 'lookat') return it.lookAt !== undefined ? { src: 'own' } : { src: 'default', key: 'itemLook' };
+        return it.use !== undefined ? { src: 'own' } : { src: 'default', key: 'use' };
+      }
+      const h = e.roomScene.roomDef.hotspots.find((x) => x.id === id && shown(x));
+      if (item) {
+        const kind = verb === 'give' ? 'give' : 'use', alt = kind === 'give' ? 'use' : 'give', oi = h.onItem;
+        if (oi?.[kind]?.[item] !== undefined || (e.forgivingItems && oi?.[alt]?.[item] !== undefined)) return { src: 'own' };
+        return { src: 'default', key: kind === 'give' ? 'notWanted' : 'noEffect' };
+      }
+      const v = h.on?.[verb];
+      return v === undefined ? { src: 'default', key: verb } : { src: 'own', line: typeof v === 'string' ? v : null };
+    };
+    /** Where a click reaches hotspot `id` (`to`: the member an item is given
+     *  to — RoomScene.partyMemberAt decides then): a point the room's own hit
+     *  test gives it, and 3 px around it too; on screen and clear of the UI
+     *  drawn over the room (4 px around too) if possible, near its middle.
+     *  { x, y, sx, sy, onScreen } or null. */
+    T.sweepSpot = (id, to = null) => {
+      const e = E(), rs = e.roomScene, cam = rs.cameras.main, v = cam.worldView, z = cam.zoom;
+      const h = rs.roomDef.hotspots.find((x) => x.id === id && shown(x));
+      if (!h) return null;
+      let bx, mid;
+      const a = to ? rs.actors.get(to) : h.actor ? rs.actors.get(h.actor) : null;
+      if (a) {
+        const b = a.sprite.getBounds();
+        bx = { x: b.x - 6, y: b.y - 6, w: b.width + 12, h: b.height + 12 };
+        mid = { x: a.x, y: a.y - a.sprite.displayHeight * 0.55 };
+      } else if (h.rect) {
+        bx = { ...h.rect };
+        mid = { x: bx.x + bx.w / 2, y: bx.y + bx.h / 2 };
+      } else if (h.polygon) {
+        const xs = h.polygon.map((p) => p.x), ys = h.polygon.map((p) => p.y);
+        bx = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+        mid = { x: bx.x + bx.w / 2, y: bx.y + bx.h / 2 };
+      } else return null;
+      const hit = (x, y) => (to ? rs.partyMemberAt({ x, y })?.def.id === to : rs.hotspotAt({ x, y })?.id === id);
+      const around = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2], [2, -2], [-2, 2]];
+      // A grid of at most 24 × 24 points, nearest the middle first; the first one fit wins.
+      const nx = Math.max(1, Math.min(24, Math.floor(bx.w / 2))), ny = Math.max(1, Math.min(24, Math.floor(bx.h / 2)));
+      const pts = [];
+      for (let i = 0; i < nx; i++) {
+        for (let j = 0; j < ny; j++) {
+          const x = bx.x + ((i + 0.5) * bx.w) / nx, y = bx.y + ((j + 0.5) * bx.h) / ny;
+          pts.push({ x, y, d: Math.hypot(x - mid.x, y - mid.y) });
+        }
+      }
+      pts.sort((p, q) => p.d - q.d);
+      let off = null;
+      for (const { x, y } of pts) {
+        if (!hit(x, y) || !around.every(([dx, dy]) => hit(x + dx, y + dy))) continue;
+        const sx = (x - v.x) * z, sy = (y - v.y) * z;
+        if (clear(sx, sy) && [[4, 0], [-4, 0], [0, 4], [0, -4]].every(([dx, dy]) => clear(sx + dx, sy + dy))) return { x, y, sx, sy, onScreen: true };
+        off ??= { x, y, sx, sy, onScreen: false };
+      }
+      return off;
+    };
+    /** Skip the newest line (the engine's skipLine) once it has been drawn
+     *  for three frames (the recorder reads its speaker's place at two). */
+    const skipNew = () => {
+      const e = E(), L = window.__lines ?? [], last = L[L.length - 1];
+      if (!last || !(e.dialogMode || (e.busy && !e.interruptible))) return;
+      const fr = window.__frame?.() ?? 0;
+      if (fr - last.frame < 3) return;
+      if (S.skipped === last.i && fr - S.skipFrame < 30) return;
+      S.skipped = last.i;
+      S.skipFrame = fr;
+      e.events.emit('skipLine');
+    };
+    /** The camera where its follow puts it after the member's walk was finished at once. */
+    const catchUp = () => {
+      const e = E(), rs = e.roomScene, me = rs.actors.get(e.state.activeChar);
+      if (me && !rs.cameraReleased) rs.cameras.main.centerOn(me.x, me.y);
+    };
+    /** Play out what runs: the approach walk finished, lines skipped, a long
+     *  scene Esc'd, a dialog left by an ending choice (else its last). */
+    const playOut = async () => {
+      const e = E(), rs = e.roomScene;
+      const ends = new Set();
+      for (const d of Object.values(e.dialogs ?? {})) for (const n of Object.values(d.nodes ?? {})) for (const c of n.choices ?? []) if (c.end) ends.add(c.text);
+      const g0 = e.gameTime, s0 = S.says.length;
+      let picks = 0, still = 0, skipSince = null;
+      const hang = (why) => {
+        const me = rs.actors.get(e.state.activeChar);
+        const now = `busy ${e.busy}, interruptible ${e.interruptible}, dialog ${e.dialogMode}, choices ${!!e.choicesShowing}, skipping ${e.skipping}, clickMayAct ${e.clickMayAct}, fading ${T.fading()}, walking ${!!me?.path}`;
+        return Object.assign(new Error(`${why} (${now}; last lines: ${S.says.slice(-3).map((x) => `${x.who}: ${x.text}`).join(' | ')})`), { sweepHang: true });
+      };
+      for (let first = true; ; first = false) {
+        if (!first) await raf();
+        if (e.menuOpen) throw new Error('a menu opened');
+        // Esc fast-forwards a scene within frames: 15 s of game time skipping is a scene that cannot end.
+        skipSince = e.skipping ? skipSince ?? e.gameTime : null;
+        if (skipSince !== null && e.gameTime - skipSince > 15000) throw hang('Esc does not end what it started (15 s of game time skipping)');
+        if (e.choicesShowing) {
+          still = 0;
+          if (!e.clickMayAct) continue;
+          if (++picks > 12) throw new Error(`a dialog that never ends (12 choices picked; now: ${S.offered.join(' | ')})`);
+          await T.pick(S.offered.find((c) => ends.has(c)) ?? S.offered[S.offered.length - 1]);
+          continue;
+        }
+        if (e.busy && e.interruptible) {
+          const me = rs.actors.get(e.state.activeChar);
+          if (me?.path) {
+            me.finishWalk();
+            catchUp();
+          }
+        } else if (e.busy && !e.dialogMode && !e.skipping && (S.says.length - s0 > 3 || e.gameTime - g0 > 4000)) T.key('Escape');
+        else skipNew();
+        if (!e.busy && !e.dialogMode && e.clickMayAct && !T.fading()) {
+          if (++still >= 2) return;
+        } else still = 0;
+        if (e.gameTime - g0 > 180000) throw hang('what it started never ended (180 s of game time)');
+      }
+    };
+    /** Walk the active member towards a hotspot off screen (a scrolling room): floor clicks, each walk finished at once. */
+    const reveal = async (id, to) => {
+      const e = E(), rs = e.roomScene;
+      for (let n = 0; n < 8; n++) {
+        const p = T.sweepSpot(id, to);
+        if (!p || p.onScreen) return p;
+        const c = rs.cameras.main, me = rs.actors.get(e.state.activeChar);
+        const f = T.floorNear(p.x > c.scrollX + 480 ? c.scrollX + 900 : c.scrollX + 60, me.y);
+        if (!f) return p;
+        const seq = rs.interactionSeq;
+        T.tap(f.sx, f.sy);
+        if (!(await T.until(() => rs.interactionSeq !== seq, { ms: 1500 }))) return p;
+        await playOut();
+      }
+      return T.sweepSpot(id, to);
+    };
+    /** One interaction (`task` { id: hotspot id or '@item', verb, item?,
+     *  to? (the member given to), with? (the second item) }) through the real
+     *  UI, played out. Returns its record. */
+    T.sweepOne = async (task, k) => {
+      const e = E(), rs = e.roomScene;
+      const { id, verb, item = null, to = null, with: other = null } = task;
+      await T.must(() => T.settled() && !T.fading() && !e.menuOpen, `no moment for ${verb} ${item ?? ''} → ${id}`, { ms: 60000, skip: true });
+      hook();
+      const s = e.state, member = s.activeChar;
+      // A hotspot a scene hid for a moment (the kitchen's drop while it falls: 5 s) comes back by itself.
+      if (id !== '@item') await T.until(() => rs.roomDef.hotspots.some((x) => x.id === id && shown(x)), { ms: 8000 });
+      if (id !== '@item' && !rs.roomDef.hotspots.some((x) => x.id === id && shown(x))) return { k, ...task, member, gone: true };
+      if (item && !s.inventory.includes(item)) return { k, ...task, member, gone: true };
+      const before = T.sweepSnap();
+      const helper = S.c4 ? S.c4.helperFor(s, S.c4.c4Row(s), 'kit') : null;
+      const s0 = S.says.length, t0 = (window.__toasts ?? []).length, v0 = S.verbs.length, g0 = e.gameTime;
+      let how = 'click', src = null, name = item ? e.items[item]?.name ?? item : null;
+      S.k = k;
+      try {
+        if (id === '@item') {
+          src = T.sweepSource(task);
+          await T.verb(verb);
+          await T.slot(item);
+          if (verb === 'use' && e.pendingItem === item) {
+            if (other) await T.slot(other);
+            else {
+              await T.must(() => e.clickMayAct, 'clickMayAct', { ms: 3000 });
+              const sl = e.uiScene.invSlots.find((x) => x.itemId === item);
+              const b = sl.bg.getBounds();
+              T.tap(b.centerX, b.centerY);
+            }
+          } else if (other) how = 'at once';
+          await T.until(() => e.busy || e.dialogMode, { ms: 500 });
+        } else {
+          let p = await reveal(id, to);
+          src = T.sweepSource(task);
+          await T.verb(verb);
+          if (item) {
+            await T.slot(item);
+            if (e.pendingItem !== item) throw new Error(`${item}: not taken in hand for ${verb} → ${id}`);
+          }
+          p = T.sweepSpot(id, to);
+          const kind = item ? (verb === 'give' ? 'give' : 'use') : verb;
+          if (p?.onScreen) T.tap(p.sx, p.sy);
+          else {
+            how = p ? 'direct (off screen)' : 'direct (no point a click reaches)';
+            const h = rs.roomDef.hotspots.find((x) => x.id === id && shown(x));
+            e.playerActs++;
+            void rs.performVerb(h, kind, item ?? undefined);
+          }
+          if (!(await T.until(() => S.verbs.length > v0, { ms: 1500 }))) throw new Error(`the click for ${verb} ${item ?? ''} → ${id} reached nothing (${how})`);
+          const got = S.verbs[v0];
+          if (got.id !== id || got.verb !== kind || (got.item ?? null) !== item) throw new Error(`the click for ${kind} ${item ?? ''} → ${id} reached ${got.verb} ${got.item ?? ''} → ${got.id}`);
+        }
+        await playOut();
+      } finally {
+        S.kLast = k;
+        S.k = null;
+      }
+      const after = T.sweepSnap();
+      return {
+        k, ...task, member, room: s.currentRoom, c4: !!s.getFlag('c4Started'), how, src: src?.src ?? null, key: src?.key ?? null, line: src?.line ?? null, name, helper,
+        says: S.says.slice(s0).filter((x) => x.k === k).length, toasts: (window.__toasts ?? []).slice(t0).map((x) => ({ text: x.text, noDe: x.noGerman, k })),
+        diff: T.sweepDiff(before, after), ms: Math.round(e.gameTime - g0),
+      };
+    };
+    T.sweepSave = async () => {
+      const when = () => E().listSaves()[0]?.when ?? null;
+      await T.must(() => T.settled() && !T.fading() && E().canSaveOrLoadNow, 'F5: never a moment', { ms: 60000, skip: true });
+      const w0 = when();
+      T.key('F5');
+      await T.must(() => when() !== w0, 'F5 saved nothing', { ms: 5000 });
+      return T.sweepSnap();
+    };
+    T.sweepRestore = async (base) => {
+      await T.must(() => T.settled() && !T.fading() && E().canSaveOrLoadNow, 'F9: never a moment', { ms: 60000, skip: true });
+      const pre = E().state;
+      T.key('F9');
+      await T.must(() => E().state !== pre && E().roomScene.roomDef?.id === E().state.currentRoom && !T.fading(), 'F9 loaded nothing', { ms: 30000 });
+      await T.quiet(600);
+      return T.sweepDiff(base, T.sweepSnap());
+    };
+    /** The tasks for the active member (hotspots left to right). */
+    T.sweepTasks = () => {
+      const e = E(), s = e.state, rs = e.roomScene, me = s.activeChar;
+      const cx = (h) => (h.actor ? rs.actors.get(h.actor)?.x ?? 0 : h.rect ? h.rect.x + h.rect.w / 2 : h.polygon ? h.polygon.reduce((a, p) => a + p.x, 0) / h.polygon.length : 0);
+      const hs = rs.roomDef.hotspots.filter(shown).sort((a, b) => cx(a) - cx(b)).map((h) => h.id);
+      const mates = s.party.filter((id) => id !== me && s.chars[id]?.room === s.currentRoom);
+      const inv = [...s.inventory];
+      const tasks = [];
+      for (const id of hs) for (const verb of T.SWEEP_VERBS) tasks.push({ id, verb });
+      for (const item of inv) for (const m of mates) tasks.push({ id: T.MEMBER_SPOT[m], verb: 'give', item, to: m });
+      for (const item of inv) tasks.push({ id: '@item', verb: 'lookat', item }, { id: '@item', verb: 'use', item });
+      for (const a of inv) for (const b of inv) if (a !== b) tasks.push({ id: '@item', verb: 'use', item: a, with: b });
+      return { hotspots: hs, mates, inv, tasks };
+    };
+    T.SWEEP_VERBS = ['give', 'pickup', 'use', 'open', 'lookat', 'push', 'close', 'talkto', 'pull'];
+    /** Sweep the active member: F5, every task (from task `skip` on), F9
+     *  after each that changed the state. An interaction that never ends
+     *  ends the sweep here (`hung`): the page has to be loaded again. */
+    T.sweepMember = async (skip = 0) => {
+      const e = E();
+      S.c4 ??= await T.c4();
+      const base = await T.sweepSave();
+      const plan = T.sweepTasks();
+      const w0 = performance.now();
+      const out = { member: e.state.activeChar, room: e.state.currentRoom, hotspots: plan.hotspots, mates: plan.mates, inv: plan.inv, tasks: plan.tasks.length, skipped: skip, recs: [], gone: [], restores: 0, hung: null };
+      for (const [i, task] of plan.tasks.entries()) {
+        if (i < skip) continue;
+        const k = (S.kn = (S.kn ?? 0) + 1);
+        const what = `${task.verb}${task.item ? ' ' + task.item : ''}${task.with ? ' + ' + task.with : ''} → ${task.id}`;
+        let r;
+        try {
+          r = await T.sweepOne(task, k);
+        } catch (err) {
+          if (err.sweepHang) {
+            out.hung = { task: i, k, ...task, member: out.member, room: out.room, what, msg: err.message };
+            break;
+          }
+          err.message = `${out.member}: ${what}: ${err.message}`;
+          throw err;
+        }
+        if (r.gone) {
+          out.gone.push(`${task.verb}${task.item ? ' ' + task.item : ''}${task.with ? ' + ' + task.with : ''} → ${task.id}`);
+          continue;
+        }
+        out.recs.push(r);
+        if (r.diff.length) {
+          out.restores++;
+          const d = await T.sweepRestore(base);
+          if (d.length) throw new Error(`the quick load did not give the scene back after ${task.verb} ${task.item ?? ''} → ${task.id} (${r.diff.join('; ')}): ${d.join('; ')}`);
+        }
+      }
+      out.wall = Math.round(performance.now() - w0);
+      return out;
+    };
+    /** Jump to dev scene `id` (its rests played: `quiet` ms), then sweep every member in the active member's room. */
+    T.sweepScene = async (id, quiet, from = null) => {
+      const e = E();
+      const s0 = S.says.length, e0 = S.errs.length, t0 = (window.__toasts ?? []).length;
+      // Resumed after a hang in a page loaded again (`from`: { member, task, kn }): the interaction numbers go on.
+      if (from) S.kn = Math.max(S.kn ?? 0, from.kn);
+      await T.jump(id, { quiet });
+      const s = e.state, lead = s.activeChar;
+      const here = [lead, ...s.party.filter((m) => m !== lead && s.chars[m]?.room === s.currentRoom)];
+      const res = { id, room: s.currentRoom, here, members: [], misses: [], hung: null };
+      let fresh = true;
+      for (const [i, m] of here.entries()) {
+        if (from && i < from.member) continue;
+        // Every member from the scene's own staging: the one before ends
+        // where its last walk took it, maybe in front of a hotspot.
+        if (!fresh) await T.jump(id, { quiet });
+        fresh = false;
+        if (e.state.activeChar !== m) await T.switchTo(m, { by: 'key', quiet: 1500 });
+        const r = await T.sweepMember(from && i === from.member ? from.task : 0);
+        res.members.push(r);
+        if (r.hung) {
+          res.hung = { ...r.hung, memberIndex: i, kn: S.kn };
+          break;
+        }
+      }
+      res.says = S.says.slice(s0);
+      res.errs = S.errs.slice(e0);
+      res.toasts = (window.__toasts ?? []).slice(t0).map((x) => ({ text: x.text, noDe: x.noGerman }));
+      res.misses = [...(e.glossMisses ?? [])];
+      return res;
+    };
+    /** Item 9: one interaction for a default (see sweepOne) and what the active member said first. */
+    T.sweepDefault = async (task) => {
+      const k = (S.kn = (S.kn ?? 0) + 1);
+      const s0 = S.says.length;
+      const r = await T.sweepOne(task, k);
+      const me = r.member;
+      const first = S.says.slice(s0).find((x) => x.k === k && (x.who === me || (me === 'peanut' && x.who === 'peanutonkit')));
+      return { ...r, first: first?.text ?? null };
+    };
+    /** Item 9: hotspots the engine has no own answer for, per verb (and with `item`: Use and Give). */
+    T.sweepDefaultSpots = (item = null) => {
+      const e = E(), rs = e.roomScene, s = e.state;
+      const mine = Object.values(T.MEMBER_SPOT);
+      const out = {};
+      for (const h of rs.roomDef.hotspots.filter(shown)) {
+        if (mine.includes(h.id) || !T.sweepSpot(h.id)?.onScreen) continue;
+        for (const verb of item ? ['use', 'give'] : T.SWEEP_VERBS) {
+          const src = T.sweepSource({ id: h.id, verb, item });
+          if (src.src === 'default' && !out[verb]) out[verb] = h.id;
+        }
+      }
+      return { room: s.currentRoom, active: s.activeChar, spots: out };
+    };
+  };
+  install();
+}
+PAGE_EXT.push(sweepLib);
+
+/** Run a job's scenes and judge them (item 7; and item 9 from the defaults met on the way). */
+/** A job's body raced against its tab's crash: a page the machine's memory
+ *  killed may leave Playwright's pending calls waiting, and the job would
+ *  only end at its time limit (the harness reports the crash then). */
+async function sweepGuarded(tab, body) {
+  let onCrash = null;
+  const crash = new Promise((_, reject) => tab.page.on('crash', (onCrash = () => reject(new Error('the browser tab crashed (out of memory?)')))));
+  try {
+    return await Promise.race([body(), crash]);
+  } finally {
+    tab.page.off('crash', onCrash);
+  }
+}
+
+/** tab.start, again when a step of the page's boot timed out (under a heavy
+ *  load the canvas can take longer than Playwright's 30 s for its bounding box). */
+async function sweepStart(tab, target) {
+  for (let n = 1; ; n++) {
+    try {
+      return await tab.start(target);
+    } catch (err) {
+      if (tab.crashed || n >= 3 || !/Timeout \d+ms exceeded/.test(err.message)) throw err;
+      console.log(`  (note: [${tab.name}] the start timed out (${err.message.split('\n')[0]}): once more)`);
+    }
+  }
+}
+
+/** Start the tab in dev scene `id` with the German help on (key G); true
+ *  once it is on. The help is a preference the page keeps: a page loaded
+ *  again has it on already, and G would switch it off. */
+async function sweepBoot(tab, id) {
+  await sweepStart(tab, id);
+  for (let n = 0; n < 3; n++) {
+    if (await tab.ev(() => window.__engine.glossOn)) return true;
+    await tab.inPage(() => window.__t.key('G'));
+    if (await tab.until(() => tab.ev(() => window.__engine.glossOn), 5000)) return true;
+  }
+  return false;
+}
+
+/** One scene's parts (the page loaded again after a hang) as one record: each member's interactions together. */
+function sweepMerge(parts) {
+  const sc = { ...parts[0], members: [], says: [], errs: [], toasts: [], misses: [], hung: null };
+  parts.forEach((p, page) => {
+    for (const m of p.members) {
+      const recs = m.recs.map((r) => ({ ...r, page }));
+      const have = sc.members.find((x) => x.member === m.member);
+      if (!have) sc.members.push({ ...m, recs, gone: [...m.gone], hungs: m.hung ? [m.hung] : [] });
+      else {
+        have.recs.push(...recs);
+        have.gone.push(...m.gone);
+        if (m.hung) have.hungs.push(m.hung);
+        have.restores += m.restores;
+        have.wall += m.wall;
+      }
+    }
+    sc.says.push(...p.says);
+    sc.errs.push(...p.errs);
+    sc.toasts.push(...p.toasts);
+    sc.misses.push(...p.misses);
+  });
+  return sc;
+}
+
+async function sweepScenes(tab, ids) {
+  sweepSourcesOk(tab);
+  tab.ok('the German help is on (key G: engine.glossMisses counts)', await sweepBoot(tab, ids[0]));
+  const scenes = [];
+  let hangs = 0;
+  for (const id of ids) {
+    const w0 = Date.now();
+    const parts = [];
+    // An interaction that never ends (a game bug) leaves the page busy for
+    // good: it is noted, the page loaded again, and the sweep goes on after it.
+    for (let from = null; ; ) {
+      const part = await tab.inPage(({ id, quiet, from }) => window.__t.sweepScene(id, quiet, from), { id, quiet: TURN_MS + 2000, from });
+      parts.push(part);
+      if (!part.hung) break;
+      console.log(`  [${tab.name}] ${id}: ${SWEEP_NAMES[part.hung.member]}: ${part.hung.what} never ended — the page is loaded again, the sweep goes on after it`);
+      if (++hangs > 5) throw new Error(`more than 5 interactions never ended (the last: ${id}, ${part.hung.what})`);
+      if (!(await sweepBoot(tab, id))) throw new Error('the German help is off in the page loaded again');
+      from = { member: part.hung.memberIndex, task: part.hung.task + 1, kn: part.hung.kn };
+    }
+    const sc = sweepMerge(parts);
+    sc.wall = Date.now() - w0;
+    scenes.push(sc);
+    const n = sc.members.reduce((a, m) => a + m.recs.length, 0);
+    const extra = (m) => [m.recs.some((r) => r.how.startsWith('direct')) && `${m.recs.filter((r) => r.how.startsWith('direct')).length} direct`, m.hungs.length && `${m.hungs.length} never ended`].filter(Boolean).map((x) => `, ${x}`).join('');
+    console.log(`  [${tab.name}] ${id} (${sc.room}): ${n} interactions — ${sc.members.map((m) => `${SWEEP_NAMES[m.member]} ${m.recs.length} (${m.hotspots.length} hotspots, ${m.restores} restores${extra(m)})`).join(', ')}; ${Math.round(sc.wall / 1000)} s`);
+    const full = sc.members.every((m) => m.recs.length + m.gone.length + m.hungs.length === m.tasks && m.recs.length > 0);
+    tab.ok(
+      `${id}: every member in the ${sc.room} swept (${sc.here.map((m) => SWEEP_NAMES[m]).join(', ')}): every verb on each visible hotspot, each item given to each other member and used (${n} interactions)`,
+      full && sc.members.map((m) => m.member).join() === sc.here.join() && sc.members.every((m) => !m.gone.length),
+      sc.members.map((m) => `${m.member}: ${m.recs.length}/${m.tasks}${m.gone.length ? ` (gone: ${m.gone.slice(0, 4).join(', ')})` : ''}${m.hungs.length ? ` (never ended: ${m.hungs.map((h) => h.what).join(', ')})` : ''}`).join('; ')
+    );
+  }
+  sweepJudge(tab, scenes);
+}
+
+/** The checks of item 7 (and item 9 from the defaults met) over a job's scenes. */
+function sweepJudge(tab, scenes) {
+  const recs = scenes.flatMap((sc) => sc.members.flatMap((m) => m.recs.map((r) => ({ ...r, scene: sc.id }))));
+  const hung = scenes.flatMap((sc) => sc.members.flatMap((m) => m.hungs.map((h) => ({ ...h, scene: sc.id }))));
+  const byK = new Map([...recs, ...hung].map((r) => [r.k, r]));
+  const says = scenes.flatMap((sc) => sc.says.map((x) => ({ ...x, scene: sc.id })));
+  const what = (x) => {
+    if (x.who === 'glossMisses') return `[${x.scene}] engine.glossMisses at the end of the scene`;
+    const r = byK.get(x.k ?? x.after);
+    if (!r || r.scene !== x.scene) return `[${x.scene}] the jump (or what the scene starts by itself)`;
+    const t = `${SWEEP_NAMES[r.member] ?? r.member}: ${r.verb}${r.item ? ' ' + r.item : ''}${r.with ? ' + ' + r.with : ''} → ${r.id}`;
+    return `[${x.scene}] ${x.k === null ? `after ${t} (a quick load, a switch or what the room starts)` : t}`;
+  };
+  const report = (label, bad, fmt, extra = '') => {
+    const keys = new Map();
+    for (const x of bad) {
+      const key = fmt(x);
+      keys.set(key, [...(keys.get(key) ?? []), x]);
+    }
+    for (const [key, xs] of [...keys].slice(0, 25)) console.log(`    ${key}  ×${xs.length}  e.g. ${what(xs[0])}`);
+    tab.ok(label, bad.length === 0, bad.length ? `${bad.length} (${keys.size} different)${extra}` : extra);
+  };
+  const lines = says.filter((x) => x.text !== '▼');
+  const c4lines = lines.filter((x) => x.c4);
+
+  // No chapter-1–3 line (nor a line of no source) while c4Started.
+  const ch13 = c4lines
+    .map((x) => ({ ...x, cls: sweepKind(x.text) }))
+    .filter((x) => {
+      if (x.cls.kind !== 'ch13' && x.cls.kind !== 'unknown') return false;
+      const r = byK.get(x.k);
+      // §1.6.7 R1.2: Kit's Look falls back to the hotspot's chapter-1–3 Look string — that very string.
+      return !(r && r.member === 'player' && r.verb === 'lookat' && !r.item && r.src === 'own' && r.line === x.text && x.who === 'player');
+    });
+  report(`§9.10.7 no chapter-1–3 line in chapter 4 (${c4lines.length} lines; a text of chapters 1–3's code, not the spec's (chN) reuses, nor Kit's own Look string of R1.2)`, ch13.filter((x) => x.cls.kind === 'ch13'), (x) => `${x.who}: "${x.text}" (${x.cls.where})`);
+  report('§9.10.7 every line said in chapter 4 is found in the sources (else it cannot be judged)', ch13.filter((x) => x.cls.kind === 'unknown'), (x) => `${x.who}: "${x.text}"`);
+  const toasts = scenes.flatMap((sc) => sc.members.flatMap((m) => m.recs.flatMap((r) => (r.c4 ? r.toasts : []).map((t) => ({ ...t, scene: sc.id, cls: sweepKind(t.text) })))));
+  const allToasts = scenes.flatMap((sc) => sc.toasts.map((t) => ({ ...t, scene: sc.id, k: null, after: null })));
+  report(`§9.10.7 no chapter-1–3 toast in chapter 4 (${toasts.length} toasts of the interactions)`, toasts.filter((x) => x.cls.kind === 'ch13' || x.cls.kind === 'unknown'), (x) => `toast "${x.text}" (${x.cls.where ?? 'no source'})`);
+
+  // No Kit line said by an animal.
+  const animal = lines.filter((x) => ANIMALS.includes(x.who) || (x.c4 && ANIMALS_C4.includes(x.who)));
+  report(`§9.10.7 no Kit line said by an animal: every line of ${[...ANIMALS, ...ANIMALS_C4].join('/')} is an animal line (§1.6.5; ${animal.length} lines, the fast-forwarded ones too)`, animal.filter((x) => animalProblem(x.text)), (x) => `${x.who}: "${x.text}" — ${animalProblem(x.text)}`);
+
+  // No Kit line while an animal is active beyond the spec's: in what an
+  // animal's click starts (the scenes a jump or a load starts are the dev
+  // scene's own staging, the play and party jobs' business).
+  const kitLines = c4lines.filter((x) => x.k !== null && (x.who === 'player' || x.who === 'kitvoice') && x.active !== 'player');
+  const helpers = new Set(recs.map((r) => r.helper).filter(Boolean));
+  const kitBad = kitLines.filter((x) => !SWEEP_KIT_FOR_ANIMALS.has(x.text) && byK.get(x.k)?.helper !== x.text);
+  report(`§9.10.7 Kit speaks while an animal is active only where the spec gives her the line: the helper line of §1.6.9 (${kitLines.filter((x) => helpers.has(x.text)).length}), the give table and the water gag (${kitLines.filter((x) => SWEEP_KIT_FOR_ANIMALS.has(x.text)).length})`, kitBad, (x) => `${x.who} (${x.active} active): "${x.text}"`);
+
+  // German.
+  const misses = scenes.flatMap((sc) => sc.misses.map((m) => ({ scene: sc.id, text: m })));
+  for (const m of misses) console.log(`    [${m.scene}] engine.glossMisses: "${m.text}"`);
+  report(`§9.10.7 German: every line (${lines.length}) and toast (${allToasts.length}) has its German; engine.glossMisses empty (German help on)`, [...lines.filter((x) => x.noDe), ...allToasts.filter((x) => x.noDe), ...misses.map((m) => ({ ...m, k: null, after: null, who: 'glossMisses' }))], (x) => `${x.who ?? 'toast'}: "${x.text}"`);
+
+  // Every interaction ends (a soft lock: busy for good, Esc included; the page was loaded again).
+  report('§9.10.7 every interaction ends: none leaves the game busy for good, Esc included', hung.map((h) => ({ ...h, after: null })), (x) => `${SWEEP_NAMES[x.member]}: ${x.what}: ${x.msg}`);
+
+  // No exception, no console error.
+  const errs = scenes.flatMap((sc) => sc.errs.map((x) => ({ ...x, scene: sc.id })));
+  report('§9.10.7 no exception and no console error in any interaction', errs, (x) => x.msg.split('\n').slice(0, 2).join(' '));
+
+  // Clicks that reached no point: warned.
+  const direct = recs.filter((r) => r.how.startsWith('direct'));
+  if (direct.length) tab.warn(`${direct.length} interactions acted on directly (RoomScene.performVerb): no click reaches them`, [...new Set(direct.map((r) => `${r.scene} ${SWEEP_NAMES[r.member]} ${r.id} (${r.how})`))].join(', '));
+
+  // Item 9 from the sweep: the defaults met.
+  const defs = recs.filter((r) => r.src === 'default');
+  const said = new Map();
+  for (const x of lines) if (x.k !== null && !said.has(x.k) && (x.who === x.active || (x.active === 'peanut' && x.who === 'peanutonkit'))) said.set(x.k, x.text);
+  const wrong = defs.filter((r) => {
+    const want = SWEEP_DEFAULTS[r.member]?.[r.key];
+    const got = said.get(r.k);
+    if (!want) return true;
+    if (Array.isArray(want)) return !want.includes(got);
+    return (typeof want === 'function' ? want(r.name) : want) !== got;
+  });
+  report(`§9.10.9 every answer the engine took from the defaults (${defs.length}) is the active member's own (§1.6.6)`, wrong.map((r) => ({ ...r, who: r.member, text: said.get(r.k) ?? '(nothing)', after: null })), (x) => `${x.member} ${x.key}: "${x.text}" (want "${[SWEEP_DEFAULTS[x.member]?.[x.key]].flat().map((w) => (typeof w === 'function' ? w(x.name) : w)).join('" or "')}")`);
+  const alt = [];
+  for (const sc of scenes) {
+    for (const m of sc.members) {
+      // (A page loaded again after a hang starts the count afresh.)
+      const looks = m.recs.filter((r) => r.src === 'default' && r.key === 'lookat' && m.member !== 'player').map((r) => ({ text: said.get(r.k), page: r.page }));
+      for (let i = 1; i < looks.length; i++) if (looks[i].text === looks[i - 1].text && looks[i].page === looks[i - 1].page) alt.push({ scene: sc.id, k: null, after: null, who: m.member, text: looks[i].text });
+    }
+  }
+  report(`§9.10.9 an animal's default Look alternates its two lines (${defs.filter((r) => r.key === 'lookat' && r.member !== 'player').length} met)`, alt, (x) => `${x.who}: "${x.text}" twice in a row`);
+}
+
+/** Item 9: each verb's default per member through the real UI, then Kit's again outside chapter 4. */
+async function sweepDefaults(tab) {
+  await sweepStart(tab, 'c4-gate');
+  await tab.quiet(TURN_MS + 2000);
+  const got = [];
+  const one = (task) => tab.inPage((task) => window.__t.sweepDefault(task), task);
+  const spots = (item) => tab.inPage((item) => window.__t.sweepDefaultSpots(item), item);
+  const want = (m, key, name) => [SWEEP_DEFAULTS[m][key]].flat().map((w) => (typeof w === 'function' ? w(name) : w));
+  /** Every default of the active member: through a click where the room
+   *  has a hotspot without an own answer, else read from the engine. */
+  const member = async (m, { item = null, combine = null, extra = [], reach = 'no blocked walk in chapter 4' } = {}) => {
+    const sp = await spots(null);
+    if (sp.active !== m) throw new Error(`${m} is not active (${sp.active})`);
+    for (const verb of SWEEP_VERBS) {
+      if (sp.spots[verb]) {
+        const r = await one({ id: sp.spots[verb], verb });
+        got.push({ m, key: verb, how: `${verb} → ${r.id}`, text: r.first, want: want(m, verb) });
+      } else got.push({ m, key: verb, how: 'read (no hotspot here without its own answer)', text: await tab.ev((v) => window.__engine.strings.defaultResponses[v], verb), want: want(m, verb) });
+    }
+    if (item) {
+      const isp = await spots(item);
+      for (const [verb, key] of [['use', 'noEffect'], ['give', 'notWanted']]) {
+        if (isp.spots[verb]) {
+          const r = await one({ id: isp.spots[verb], verb, item });
+          got.push({ m, key, how: `${verb} ${item} → ${r.id}`, text: r.first, want: want(m, key) });
+        } else got.push({ m, key, how: 'read', text: await tab.ev((k) => window.__engine.strings[k], key), want: want(m, key) });
+      }
+    }
+    if (combine) {
+      const r = await one({ id: '@item', verb: 'use', item: combine[0], with: combine[1] });
+      got.push({ m, key: 'noCombine', how: `use ${combine[0]} + ${combine[1]}${r.src === 'own' ? ' (an own answer!)' : ''}`, text: r.first, want: want(m, 'noCombine') });
+    } else got.push({ m, key: 'noCombine', how: 'read (no two items without a combination)', text: await tab.ev(() => window.__engine.strings.noCombine), want: want(m, 'noCombine') });
+    got.push({ m, key: 'cantReach', how: `read (${reach})`, text: await tab.ev(() => window.__engine.strings.cantReach), want: want(m, 'cantReach') });
+    got.push({ m, key: 'itemLook', how: 'read (every item it holds has its own look)', text: await tab.ev(() => window.__engine.strings.itemLook('marble')), want: want(m, 'itemLook', 'marble') });
+    for (const x of extra) got.push(x);
+  };
+
+  // Seven in Mouse Town (a fresh page: nothing has read the animals' Look yet): Look at the stairs three times.
+  const looks = [];
+  const sp7 = await spots(null);
+  for (let i = 0; i < 3 && sp7.spots.lookat; i++) looks.push((await one({ id: sp7.spots.lookat, verb: 'lookat' })).first);
+  const L7 = SWEEP_DEFAULTS.numberseven.lookat;
+  tab.ok(`§9.10.9 Seven's default Look, the 1st, 2nd and 3rd time in a fresh page (Look at ${sp7.spots.lookat ?? '—'}): "${L7[0]}", "${L7[1]}", "${L7[0]}"`, looks.join('|') === [L7[0], L7[1], L7[0]].join('|'), looks.join(' | '));
+  await member('numberseven');
+  await tab.jump('c4-handover', { quiet: TURN_MS + 2000 });
+  await member('numberseven', { item: 'xxl' });
+
+  // Peanut under the bed with the phone and the marble: his Look read twice (no hotspot leaves it to the default).
+  await tab.jump('c4-phone', { quiet: TURN_MS + 2000 });
+  const pl = await tab.ev(() => [window.__engine.strings.defaultResponses.lookat, window.__engine.strings.defaultResponses.lookat]);
+  const LP = SWEEP_DEFAULTS.peanut.lookat;
+  tab.ok(`§9.10.9 Peanut's default Look alternates its two lines (read twice in a row: no hotspot leaves his Look to the default)`, pl[0] !== pl[1] && pl.every((x) => LP.includes(x)), pl.join(' | '));
+  await member('peanut', { item: 'marble', combine: ['marble', 'phone'] });
+
+  // Kit at the parcel (phone, peanut, peanuts).
+  await tab.jump('c4-parcel', { quiet: TURN_MS + 2000 });
+  await member('player', { item: 'peanuts', combine: ['peanuts', 'phone'] });
+
+  // Back outside chapter 4 in the same tab: a chapter-4 scene with Peanut active, then the chapter-3 roof.
+  await tab.jump('c4-dark', { quiet: TURN_MS + 2000 });
+  const dark = await tab.ev(() => ({ active: window.__engine.state.activeChar, use: window.__engine.strings.defaultResponses.use }));
+  tab.ok('c4-dark: Peanut active, his default Use in place', dark.active === 'peanut' && dark.use === SWEEP_DEFAULTS.peanut.use, JSON.stringify(dark));
+  await tab.jump('c4-seam', { quiet: TURN_MS + 2000 });
+  const seam = await tab.ev(() => ({ c4: !!window.__engine.state.getFlag('c4Started'), active: window.__engine.state.activeChar, room: window.__engine.state.currentRoom }));
+  tab.ok('c4-seam after c4-dark: chapter 3 (c4Started off), Kit on the roof', !seam.c4 && seam.active === 'player' && seam.room === 'roof', JSON.stringify(seam));
+  const n0 = got.length;
+  await member('player', { item: 'peanuts', combine: ['peanuts', 'phone'], reach: 'the sweep does not block a walk' });
+  for (const g of got.slice(n0)) g.label = 'Kit (chapter 3, after chapter 4)';
+
+  for (const g of got) {
+    tab.ok(`§9.10.9 ${g.label ?? SWEEP_NAMES[g.m]}: ${g.key} — ${g.how}: "${g.want.join('" or "')}"`, g.want.includes(g.text), g.want.includes(g.text) ? '' : `said "${g.text}"`);
+  }
+}
+
+/** The scene groups: [job, what it covers, dev scenes]. Each job runs
+ *  under ~7 minutes alone (a member's sweep takes ~1 minute: ~250–320
+ *  interactions, a fifth of them leaving the room and loaded back). */
+const SWEEP_GROUPS = [
+  ['sweep-bedroom-a', 'the seam (chapter 3, the roof) and the bedroom with Kit and Peanut', ['c4-seam', 'c4-parcel', 'c4-lost', 'c4-plan']],
+  ['sweep-bedroom-b', 'the bedroom with all three: the shadow', ['c4-shadow']],
+  ['sweep-bedroom-c', 'the bedroom with all three: the handover', ['c4-handover']],
+  ['sweep-underbed', 'under the bed', ['c4-dark', 'c4-light', 'c4-phone', 'c4-referee', 'c4-marble']],
+  ['sweep-attic', 'the attic and the gate of Mouse Town', ['c4-tin', 'c4-call', 'c4-arrive', 'c4-gate']],
+  ['sweep-town', 'Mouse Town and Grandma in the kitchen', ['c4-scrum', 'c4-final', 'c4-prize', 'c4-grandma']],
+  ['sweep-kitchen-a', 'the kitchen with all three: the jobs', ['c4-jobs']],
+  ['sweep-kitchen-b', 'the kitchen with all three: Grandpa bald, the end', ['c4-bald', 'c4-end']],
+  ['sweep-kitchen-c', 'the kitchen with all three: the drop, the present', ['c4-drop', 'c4-present']],
+];
+const SWEEP_JOBS = [
+  ...SWEEP_GROUPS.map(([name, , ids]) => ({ name, run: (tab) => sweepGuarded(tab, () => sweepScenes(tab, ids)) })),
+  { name: 'sweep-defaults', run: (tab) => sweepGuarded(tab, () => sweepDefaults(tab)) },
+];
 // ======== END REGION sweep ========
 
 // ---- between the regions sweep and hints (keep this line) ----
