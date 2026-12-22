@@ -31,11 +31,15 @@ import {
   holds,
   kitSay,
   memberHere,
+  moveMate,
+  parkSpot,
   peanutSay4,
   phoneToKit,
+  poseExists,
   say4,
   setArrival,
   sevenSay4,
+  voiceAt,
   withC4,
   withC4Actors,
   withC4Casts,
@@ -56,6 +60,7 @@ import {
   MARBLE_BOX,
   OLDPEANUT_BOX,
   PHONE4_BOX,
+  PHONEUP_BOX,
   PUPIL_BOX,
   UB,
   UBDUST_BOX,
@@ -74,7 +79,7 @@ import {
   marbleGo,
   oldPeanut,
   phone4,
-  phoneGlow4,
+  phoneUp4,
   underBack,
 } from '../art/underbed';
 
@@ -106,6 +111,8 @@ const on4 = (s: GameState, k: string): boolean => !!s.getFlag(k);
 const lit = (s: GameState): boolean => on4(s, 'c4Lamp');
 /** Grandpa sits behind the teddy (lost, not found). */
 const lost = (s: GameState): boolean => on4(s, 'c4GrandpaLost') && !on4(s, 'c4GrandpaFound');
+/** Grandpa has just called a taxi "to Kit": found, and Kit hasn't got his plan yet (S8 to come). */
+const taxiWaits = (s: GameState): boolean => on4(s, 'c4GrandpaFound') && !on4(s, 'c4PlanKnown');
 /** Kit lies on the bedroom floor and peeks in. */
 const eyeShown = (s: GameState): boolean => c4(s) && s.chars[KIT]?.room === 'bedroom';
 /** The marble lies on the floor (spec §2.3). */
@@ -126,13 +133,6 @@ function darkName(h: HotspotDef, dark: string): HotspotDef {
 function liveVerb(h: HotspotDef, verb: (s: GameState) => HotspotDef['defaultVerb']): HotspotDef {
   Object.defineProperty(h, 'defaultVerb', { enumerable: true, configurable: true, get: () => (engine.state ? verb(engine.state) : undefined) });
   return h;
-}
-
-/** Does `id`'s set have `pose`? */
-function hasPose(ctx: ScriptContext, id: string, pose: string): boolean {
-  if (!hasActor(ctx, id)) return false;
-  const set = ctx.actor(id).def.textureSet;
-  return ctx.scene.anims.exists(`${set}-${pose}-front`) || ctx.scene.anims.exists(`${set}-${pose}-side`);
 }
 
 /** A layer's live object, or null where the room has none (staging only). */
@@ -199,7 +199,7 @@ const L = {
   D2_BEHIND: t('Toot! (BEHIND the teddy!)', 'Töröö! (HINTER den Teddy!)'),
   D2_LATER: t('Toot. (Later.)', 'Töröö. (Später.)'),
   WHEEE_OUCH: t('Toot! (Wheee! … Ouch.)', 'Töröö! (Juhuuu! … Autsch.)'),
-  NOT_ON: t("I'm not ON something. I'm BEHIND something!", 'Ich bin nicht AUF etwas. Ich bin HINTER etwas!'),
+  NOT_ON: t('Not ON him! BEHIND him!', 'Nicht AUF ihn! HINTER ihn!'),
   SQUEAKS: t('Toot?! (It SQUEAKS! A MOUSE?!)', 'Töröö?! (Er PIEPT! Eine MAUS?!)'),
   NOT_UNDER: t('Not UNDER him! BEHIND him!', 'Nicht UNTER ihn! HINTER ihn!'),
   HELLO_ALL: t('Toot. (Hello, everybody!)', 'Töröö. (Hallo, alle zusammen!)'),
@@ -233,6 +233,7 @@ const L = {
   P_PEN: t('Toot. (A blue pen. Blue. Not soft.)', 'Töröö. (Ein blauer Stift. Blau. Nicht weich.)'),
   PEN_NO: t('Blue, yes! But soft? No!', 'Blau, ja! Aber weich? Nein!'),
   // the Lego brick, the dust, the gold paper, the peanut, the homework, the mat, the hole and its sign
+  P_LEGO_DARK: t('Toot. (Grey. Square. BAD.)', 'Töröö. (Grau. Eckig. BÖSE.)'),
   P_LEGO: t('Toot. (Yellow. Square. BAD.)', 'Töröö. (Gelb. Eckig. BÖSE.)'),
   LEGO_OUCH: t('TOOOOOOOOT! (OUCH! My FOOT!)', 'TÖRÖÖÖÖÖÖÖ! (AUA! Mein FUSS!)'),
   LEGO_GO: t('Toot! (Go away, brick!)', 'Töröö! (Weg mit dir, Stein!)'),
@@ -241,7 +242,7 @@ const L = {
   SNEEZE: t('A-a-a-TOOT! (Dust!)', 'Ha-ha-ha-TÖRÖÖ! (Staub!)'),
   BLESS: t('Bless you!', 'Gesundheit!'),
   S_DUST: t('Squeak! (Dust! Good for a bed!)', 'Piep! (Staub! Gut für ein Bett!)'),
-  P_WRAPPER: t('Toot. (Chocolate paper! … Empty. Sad.)', 'Töröö. (Schokopapier! … Leer. Traurig.)'),
+  P_WRAPPER: t('Toot. (Chocolate? … Only paper. Sad.)', 'Töröö. (Schokolade? … Nur Papier. Traurig.)'),
   P_WRAPPER_TAKE: t('Toot. (No chocolate. No, thank you.)', 'Töröö. (Keine Schokolade. Nein, danke.)'),
   S_WRAPPER: t('Squeak! (Gold paper! Mice love chocolate!)', 'Piep! (Goldpapier! Mäuse lieben Schokolade!)'),
   P_OLDPEANUT: t('Toot!! (A PEANUT!)', 'Töröö!! (Eine ERDNUSS!)'),
@@ -255,7 +256,7 @@ const L = {
   S_NO_HOMEWORK: t("Squeak! (No. Wanda says: don't eat homework!)", 'Piep! (Nein. Wanda sagt: Hausaufgaben frisst man nicht!)'),
   P_MAT: t('Toot. (A mat. For tiny feet.)', 'Töröö. (Eine Matte. Für winzige Füße.)'),
   MAT_MARBLE: t('Toot. (Welcome, marble. … Nothing happens.)', 'Töröö. (Willkommen, Murmel. … Nichts passiert.)'),
-  S_MAT: t('Squeak. (WELCOME! … To mice.)', 'Piep. (WILLKOMMEN! … Für Mäuse.)'),
+  S_MAT: t('Squeak. (WELCOME! … Mice only.)', 'Piep. (WILLKOMMEN! … Nur für Mäuse.)'),
   P_HOLE: t('Toot?! (A mouse hole! MICE live there!)', 'Töröö?! (Ein Mauseloch! Da wohnen MÄUSE!)'),
   S_HOLE: t('Squeak! (Mouse Town! This way!)', 'Piep! (Mäusestadt! Hier lang!)'),
   SIGN_TOAST: t('"MOUSE TOWN → MICE ONLY!" (No cats. No elephants.)', '„MÄUSESTADT → NUR FÜR MÄUSE!“ (Keine Katzen. Keine Elefanten.)'),
@@ -279,7 +280,7 @@ const L = {
   GIANT: t('Squeak! (A GIANT MOUSE! … I am NOT afraid!)', 'Piep! (Eine RIESENMAUS! … Ich hab KEINE Angst!)'),
   BIT_AFRAID: t('Squeak! (… I am a BIT afraid.)', 'Piep! (… Ich hab ein BISSCHEN Angst.)'),
   THATS_ME_S: t("Squeak! (… Oh. That's me.)", 'Piep! (… Ach. Das bin ich.)'),
-  NEVER_AFRAID: t("Toot. (… I'm not afraid. Never.)", 'Töröö. (… Ich hab keine Angst. Nie.)'),
+  NEVER_AFRAID: t('Toot. (… Afraid? ME? Never.)', 'Töröö. (… Angst? ICH? Nie.)'),
 };
 
 // ---- module state (staging only) ---------------------------------------------------------
@@ -288,17 +289,6 @@ const L = {
 let t2Due = false;
 /** D2's last choice, acted on after the dialog. */
 let d2Pick: 'behind' | null = null;
-
-/** A voice says `line` with its feet at `at`, then goes away. */
-async function voiceSay(ctx: ScriptContext, voice: string, at: Vec2, line: string): Promise<void> {
-  if (!hasActor(ctx, voice)) return;
-  ctx.place(voice, at.x, at.y);
-  try {
-    await say4(ctx, voice, line);
-  } finally {
-    if (hasActor(ctx, voice)) ctx.place(voice, OFF, 400);
-  }
-}
 
 // ---- the exits (spec §2.3) ----------------------------------------------------------------
 
@@ -358,7 +348,7 @@ const c4Teddy: DialogDef = {
             const a = ctx.actor(PEANUT);
             const from = P(a.x, a.y);
             const sp = a.sprite;
-            if (hasPose(ctx, PEANUT, 'slide')) await ctx.animate(PEANUT, 'slide');
+            if (poseExists(ctx, PEANUT, 'slide')) await ctx.animate(PEANUT, 'slide');
             await ctx.tween(sp, { x: 596, y: 318, ease: 'Sine.easeOut' }, 600);
             await ctx.tween(sp, { x: 650, y: 348, ease: 'Quad.easeIn' }, 500);
             await ctx.tween(sp, { x: from.x, y: from.y, ease: 'Sine.easeInOut' }, 400);
@@ -392,6 +382,13 @@ const c4Teddy: DialogDef = {
           },
         },
         {
+          text: L.D2_BEHIND,
+          end: true,
+          script: async () => {
+            d2Pick = 'behind';
+          },
+        },
+        {
           text: L.D2_FRONT,
           script: async (ctx) => {
             // A bow to the dust balls, as if they were an audience.
@@ -404,13 +401,6 @@ const c4Teddy: DialogDef = {
             await peanutSay4(ctx, L.HELLO_ALL);
             ctx.face(PEANUT, 'up');
             await grandpaSay(ctx, L.OTHER_SIDE);
-          },
-        },
-        {
-          text: L.D2_BEHIND,
-          end: true,
-          script: async () => {
-            d2Pick = 'behind';
           },
         },
         { text: L.D2_LATER, end: true },
@@ -439,8 +429,8 @@ async function grandpaFound(ctx: ScriptContext): Promise<void> {
     // Peanut peeks behind the teddy; Grandpa looks up from his book.
     await ctx.walkTo(PEANUT, PEEK.x, PEEK.y);
     ctx.face(PEANUT, 'left');
-    if (hasPose(ctx, PEANUT, 'sniff')) void ctx.animate(PEANUT, 'sniff', 900);
-    if (hasPose(ctx, 'tinygrandpa', 'look')) await ctx.animate('tinygrandpa', 'look');
+    if (poseExists(ctx, PEANUT, 'sniff')) void ctx.animate(PEANUT, 'sniff', 900);
+    if (poseExists(ctx, 'tinygrandpa', 'look')) await ctx.animate('tinygrandpa', 'look');
     await ctx.wait(900);
     await say4(ctx, 'tinygrandpa', L.GOOD_BOY);
     await say4(ctx, 'tinygrandpa', L.PRESENT_SAFE);
@@ -477,42 +467,74 @@ async function mumCalls(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c4PhoneFound');
   engine.events.emit('party');
   await ctx.cutscene(async () => {
-    // He lifts it with his trunk; it rings and lights up.
-    const glow = layer(ctx, 'phoneglow');
-    if (hasPose(ctx, PEANUT, 'sniff')) void ctx.animate(PEANUT, 'sniff', 700);
-    for (let k = 0; k < 2; k++) {
-      glow?.setAlpha(1);
-      ctx.sfx('zap');
-      await ctx.wait(260);
-      glow?.setAlpha(0.2);
-      await ctx.wait(220);
-    }
-    glow?.setAlpha(0);
+    // He lifts it with his trunk; it rings and lights up, and he holds it
+    // for the whole call (his trunk stays down: no `toot` pose here).
+    const up = layer(ctx, 'phoneup');
+    const ring = layer(ctx, 'phonering');
+    ctx.face(PEANUT, 'left');
+    if (poseExists(ctx, PEANUT, 'sniff')) await ctx.animate(PEANUT, 'sniff', 500);
     await ctx.repaint();
-    await peanutSay4(ctx, L.RINGING);
-    const mum = () => {
-      const p = ctx.actor(PEANUT);
-      return P(Math.min(W - 80, p.x + 110), p.y + 2);
-    };
-    await voiceSay(ctx, 'mumvoice', mum(), L.MUM_HELLO);
-    await peanutSay4(ctx, C4_LINES.TOOT, 'toot');
-    await voiceSay(ctx, 'mumvoice', mum(), L.MUM_ELEPHANT);
-    await peanutSay4(ctx, L.I_AM);
-    await voiceSay(ctx, 'mumvoice', mum(), L.MUM_TEA);
+    try {
+      const tip = trunkTip(ctx);
+      up?.setPosition(tip.x, tip.y + 24).setAlpha(1);
+      ring?.setPosition(tip.x, tip.y).setAlpha(0);
+      if (up) await ctx.tween(up, { y: tip.y, ease: 'Sine.easeOut' }, 200);
+      for (let k = 0; k < 2; k++) {
+        ring?.setAlpha(1);
+        ctx.sfx('zap');
+        await ctx.wait(260);
+        ring?.setAlpha(0);
+        await ctx.wait(220);
+      }
+      ring?.setAlpha(1);
+      await peanutSay4(ctx, L.RINGING);
+      const mum = () => {
+        const p = ctx.actor(PEANUT);
+        return P(Math.min(W - 80, p.x + 110), p.y + 2);
+      };
+      await voiceAt(ctx, 'mumvoice', mum(), L.MUM_HELLO);
+      await peanutSay4(ctx, C4_LINES.TOOT);
+      await voiceAt(ctx, 'mumvoice', mum(), L.MUM_ELEPHANT);
+      await peanutSay4(ctx, L.I_AM);
+      await voiceAt(ctx, 'mumvoice', mum(), L.MUM_TEA);
+      ring?.setAlpha(0);
+      if (up) await ctx.tween(up, { alpha: 0, y: tip.y + 12, ease: 'Sine.easeIn' }, 250);
+    } finally {
+      up?.setAlpha(0);
+      ring?.setAlpha(0);
+    }
     await ctx.once('c4GiveTip', async () => c4Toast(ctx, TUTOR.T3));
   });
 }
 
-/** S9b under the bed: Kit's hand reaches in under the eye and takes the phone. */
+/** Where the phone layers go while Peanut holds the phone: their middle at the tip of his trunk. */
+function trunkTip(ctx: ScriptContext): Vec2 {
+  const p = ctx.actor(PEANUT);
+  return P(p.x + (p.facing === 'right' ? 56 : -56) - PHONEUP_BOX.w / 2, p.y - 38 - PHONEUP_BOX.h / 2);
+}
+
+/** S9b under the bed: Kit's hand reaches up below her nose and takes the phone out of his trunk. */
 async function handStage(ctx: ScriptContext): Promise<void> {
-  const hand = layer(ctx, 'kithand');
-  if (!hand) return;
-  hand.setAlpha(1).setX(KITHAND_BOX.x - KITHAND_BOX.w);
-  await ctx.tween(hand, { x: KITHAND_BOX.x, ease: 'Sine.easeOut' }, 450);
-  ctx.sfx('pickup');
-  await ctx.wait(100);
-  await ctx.tween(hand, { x: KITHAND_BOX.x - KITHAND_BOX.w, ease: 'Sine.easeIn' }, 450);
-  hand.setX(KITHAND_BOX.x).setAlpha(0);
+  const open = layer(ctx, 'kithand');
+  const full = layer(ctx, 'kithandphone');
+  const up = layer(ctx, 'phoneup');
+  if (!open || !full) return;
+  const below = KITHAND_BOX.y + KITHAND_BOX.h;
+  try {
+    const tip = trunkTip(ctx);
+    up?.setPosition(tip.x, tip.y).setAlpha(1);
+    open.setY(below).setAlpha(1);
+    await ctx.tween(open, { y: KITHAND_BOX.y, ease: 'Sine.easeOut' }, 450);
+    ctx.sfx('pickup');
+    up?.setAlpha(0);
+    open.setAlpha(0);
+    full.setY(KITHAND_BOX.y).setAlpha(1);
+    await ctx.wait(250);
+    await ctx.tween(full, { y: below, ease: 'Sine.easeIn' }, 450);
+  } finally {
+    up?.setAlpha(0);
+    for (const o of [open, full]) o.setAlpha(0).setY(KITHAND_BOX.y);
+  }
 }
 
 async function phoneToEye(ctx: ScriptContext): Promise<void> {
@@ -539,11 +561,11 @@ async function legoAway(ctx: ScriptContext): Promise<void> {
 /** Dust up the trunk: a sneeze, dusty for 2 s; the first time Grandpa rides, "Bless you!". */
 async function sneeze(ctx: ScriptContext): Promise<void> {
   await ctx.cutscene(async () => {
-    const posed = hasPose(ctx, PEANUT, 'sneeze');
+    const posed = poseExists(ctx, PEANUT, 'sneeze');
     if (posed) await ctx.animate(PEANUT, 'sneeze');
     await peanutSay4(ctx, L.SNEEZE);
     ctx.sfx('toot');
-    if (hasPose(ctx, PEANUT, 'dusty')) await ctx.animate(PEANUT, 'dusty', 2000);
+    if (poseExists(ctx, PEANUT, 'dusty')) await ctx.animate(PEANUT, 'dusty', 2000);
     else if (posed) await ctx.animate(PEANUT, null);
     if (grandpaRides(ctx.state)) await ctx.once('c4Dust', async () => void (await grandpaSay(ctx, L.BLESS)));
   });
@@ -589,7 +611,7 @@ async function takeMarble(ctx: ScriptContext): Promise<void> {
 async function marbleOnMat(ctx: ScriptContext): Promise<void> {
   await ctx.cutscene(async () => {
     const o = layer(ctx, 'marblego');
-    o?.setPosition(853, 280).setAlpha(1);
+    o?.setPosition(853, 292).setAlpha(1);
     ctx.sfx('step');
     await peanutSay4(ctx, L.MAT_MARBLE);
     o?.setAlpha(0);
@@ -605,10 +627,13 @@ async function clueToot(ctx: ScriptContext): Promise<void> {
   c4Stage.clueThisVisit = true;
   await ctx.cutscene(async () => {
     await peanutSay4(ctx, L.HELLO_MICE_P);
-    await voiceSay(ctx, 'micevoice', MICE_AT, L.GOAL_NO_YES);
+    await voiceAt(ctx, 'micevoice', MICE_AT, L.GOAL_NO_YES);
     await peanutSay4(ctx, L.FOOTBALL_WALL);
   });
 }
+
+/** After S18 and S21 Seven is next: Peanut leaves the hole free for him (§4.5; his picture would cover it). */
+const backFromHole = (ctx: ScriptContext): Promise<void> => moveMate(ctx, PEANUT, parkSpot('underbed', PEANUT) ?? BY_HOLE, 'right');
 
 /** S18 — the referee: Peanut toots IN (`c4Whistle`). */
 async function refereeToot(ctx: ScriptContext): Promise<void> {
@@ -616,7 +641,7 @@ async function refereeToot(ctx: ScriptContext): Promise<void> {
   await ctx.cutscene(async () => {
     await peanutSay4(ctx, L.NOT_GOING_IN);
     await peanutSay4(ctx, L.TOOT_IN);
-    if (hasPose(ctx, PEANUT, 'toot')) await ctx.animate(PEANUT, 'toot', 1000);
+    if (poseExists(ctx, PEANUT, 'toot')) await ctx.animate(PEANUT, 'toot', 1000);
     else await ctx.wait(1000);
     ctx.sfx('toot');
     const puff = layer(ctx, 'holedust');
@@ -629,9 +654,10 @@ async function refereeToot(ctx: ScriptContext): Promise<void> {
     })();
     await peanutSay4(ctx, C4_LINES.TOOOOT, 'toot');
     await big;
-    await voiceSay(ctx, 'micevoice', MICE_AT, L.REFEREE);
-    await voiceSay(ctx, 'micevoice', MICE_AT, L.SORRY_REF);
+    await voiceAt(ctx, 'micevoice', MICE_AT, L.REFEREE);
+    await voiceAt(ctx, 'micevoice', MICE_AT, L.SORRY_REF);
     await peanutSay4(ctx, L.IM_REF);
+    await backFromHole(ctx);
   });
 }
 
@@ -645,7 +671,8 @@ async function marbleIn(ctx: ScriptContext): Promise<void> {
   await ctx.cutscene(async () => {
     const p = ctx.actor(PEANUT);
     const o = layer(ctx, 'marblego');
-    const x0 = p.x - 10;
+    // In front of his trunk (he stands facing the hole).
+    const x0 = p.x + 40;
     const y0 = p.y - 10;
     o?.setOrigin(0.5).setPosition(x0, y0).setAlpha(1).setAngle(0);
     ctx.sfx('step');
@@ -659,7 +686,8 @@ async function marbleIn(ctx: ScriptContext): Promise<void> {
       await ctx.tween(o, { alpha: 0 }, 200);
       o.setOrigin(0).setAngle(0);
     }
-    await voiceSay(ctx, 'micevoice', MICE_AT, L.BLUE_BALL);
+    await voiceAt(ctx, 'micevoice', MICE_AT, L.BLUE_BALL);
+    await backFromHole(ctx);
   });
 }
 
@@ -700,7 +728,7 @@ async function giantShadow(ctx: ScriptContext): Promise<void> {
   await sevenSay4(ctx, L.BIT_AFRAID);
   // He waves; the shadow waves.
   if (wave) wave.setOrigin(0.5, 1).setPosition(SHADOW_X + SHADOW4_BOX.w / 2, foot);
-  if (hasPose(ctx, SEVEN, 'wave')) void ctx.animate(SEVEN, 'wave', 1200);
+  if (poseExists(ctx, SEVEN, 'wave')) void ctx.animate(SEVEN, 'wave', 1200);
   for (let k = 0; k < 2; k++) {
     sh?.setAlpha(0);
     wave?.setAlpha(0.8);
@@ -749,7 +777,7 @@ async function behindIt(ctx: ScriptContext, grandpa: string): Promise<void> {
     await peanutSay4(ctx, L.P_BOB_GREY);
     return wrongEasy4(ctx, 3);
   }
-  if (hasPose(ctx, PEANUT, 'sniff')) await ctx.animate(PEANUT, 'sniff', 800);
+  if (poseExists(ctx, PEANUT, 'sniff')) await ctx.animate(PEANUT, 'sniff', 800);
   if (!lost(ctx.state)) return peanutSay4(ctx, C4_LINES.TOOT_Q);
   // §4.2 step 4's wrong try: Grandpa names colour and property.
   await grandpaSay(ctx, grandpa);
@@ -772,6 +800,13 @@ const TABLE: C4Table = {
       lookat: L.P_EYE,
       push: L.P_EYE_PUSH,
       talkto: eyeHelper,
+      // "TAXI! To Kit, please!": out to her (S8), like the exit.
+      get use() {
+        return taxiWaits(engine.state) ? goOut : undefined;
+      },
+      get open() {
+        return taxiWaits(engine.state) ? goOut : undefined;
+      },
       onItem: { give: { phone: phoneToEye }, use: { phone: phoneToEye } },
     },
     numberseven: { lookat: L.S_EYE, talkto: eyeHelper },
@@ -789,13 +824,16 @@ const TABLE: C4Table = {
       lookat: async (ctx) => {
         const s = ctx.state;
         await peanutSay4(ctx, on4(s, 'c4GrandpaFound') ? L.P_BOB_FOUND : lit(s) ? L.P_BOB : L.P_BOB_DARK);
+        // "Look BEHIND it!" (the easy hint): a look leads on to D2, too.
+        if (lit(s) && lost(s)) await teddy(ctx);
       },
       push: teddy,
       pull: teddy,
       use: teddy,
       open: teddy,
       pickup: teddy,
-      talkto: L.P_BOB_TALK,
+      // Grandpa sits there in the light: talking to him is no talk to the teddy.
+      talkto: (ctx) => (lit(ctx.state) && lost(ctx.state) ? teddy(ctx) : peanutSay4(ctx, L.P_BOB_TALK)),
     },
     numberseven: { lookat: L.S_BOB },
   },
@@ -841,7 +879,7 @@ const TABLE: C4Table = {
     },
   },
   lego: {
-    peanut: { lookat: L.P_LEGO, push: legoAway },
+    peanut: { lookat: (ctx) => peanutSay4(ctx, lit(ctx.state) ? L.P_LEGO : L.P_LEGO_DARK), push: legoAway },
     numberseven: { lookat: L.S_LEGO },
   },
   dust: {
@@ -890,10 +928,11 @@ const legoAway_ = (s: GameState | undefined): boolean => !!s && on4(s, 'c4LegoAw
 
 const HOTSPOTS: HotspotDef[] = [
   at('slats', t('bed', 'Bett'), R(0, 0, 960, 120), P(480, 320), 'up'),
-  at('out', t('out', 'raus'), R(200, 432, 760, 18), P(480, 428), 'down', { defaultVerb: 'use' }),
-  { id: 'kiteye', name: t('Kit', 'Kit'), rect: R(0, 220, 190, 230), walkTo: P(250, 415), facing: 'left', visible: eyeShown },
+  at('out', t("Kit's room", 'Kits Zimmer'), R(200, 432, 760, 18), P(480, 428), 'down', { defaultVerb: 'use' }),
+  // While Grandpa waits for his taxi, a plain click on her leads out to her.
+  liveVerb(at('kiteye', t('Kit', 'Kit'), R(0, 190, 180, 260), P(250, 415), 'left', { visible: eyeShown }), (s) => (s.activeChar === PEANUT && taxiWaits(s) ? 'use' : undefined)),
   darkName(at('slipper', t('red slipper', 'roter Hausschuh'), R(230, 350, 100, 55), P(350, 380), 'left'), DARK_SOFT),
-  at('wrapper', t('gold paper', 'Goldpapier'), R(330, 290, 40, 20), P(350, 330), 'up'),
+  darkName(at('wrapper', t('gold paper', 'Goldpapier'), R(330, 290, 40, 20), P(350, 330), 'up'), DARK_THING),
   darkName(at('sock', t('green sock', 'grüne Socke'), R(380, 300, 80, 30), P(420, 345), 'up'), DARK_SOFT),
   at('homework', t('paper', 'Blatt Papier'), R(470, 270, 80, 30), P(510, 330), 'up'),
   // In the light, a plain click opens D2 ("or a walk to it").
@@ -905,8 +944,21 @@ const HOTSPOTS: HotspotDef[] = [
   at('dust2', t('dust', 'Staub'), R(700, 310, 40, 24), P(720, 340), 'up'),
   darkName(at('pen', t('felt tip', 'Filzstift'), R(690, 352, 80, 16), P(720, 376), 'up'), DARK_THING),
   at('oldpeanut', t('peanut', 'Erdnuss'), R(600, 410, 30, 20), P(660, 415), 'left', { visible: (s) => !on4(s, 'c4OldPeanut') }),
-  darkName(at('marble', t('marble', 'Murmel'), R(745, 380, 30, 30), P(800, 400), 'left', { visible: marbleHere }), DARK_ROUND),
-  at('mat', t('WELCOME mat', 'WELCOME-Matte'), R(840, 292, 50, 14), P(800, 322), 'right'),
+  darkName(
+    {
+      id: 'marble',
+      name: t('marble', 'Murmel'),
+      rect: R(745, 380, 30, 30),
+      // Seven further off: his picture is wide and would cover the marble for Peanut.
+      get walkTo() {
+        return engine.state?.activeChar === SEVEN ? P(870, 400) : P(800, 400);
+      },
+      facing: 'left',
+      visible: marbleHere,
+    },
+    DARK_ROUND
+  ),
+  at('mat', t('WELCOME mat', 'WELCOME-Matte'), R(828, 302, 74, 21), P(800, 330), 'right'),
   // Beside the hole, not in front of it: the hole stays in the picture.
   at('hole', t('mouse hole', 'Mauseloch'), R(820, 200, 90, 92), BY_HOLE, 'right', { defaultVerb: 'use' }),
   at('holesign', t('sign', 'Schild'), R(778, 128, 76, 52), P(770, 322), 'up'),
@@ -943,7 +995,6 @@ const LAYERS: LayerDef[] = [
   { id: 'sevenshadow', depth: Layer.BEHIND, x: SHADOW_X, y: SHADOW_Y, w: SHADOW4_BOX.w, h: SHADOW4_BOX.h, svg: sevenShadow4(false), alpha: 0 },
   { id: 'sevenshadoww', depth: Layer.BEHIND, x: SHADOW_X, y: SHADOW_Y, w: SHADOW4_BOX.w, h: SHADOW4_BOX.h, svg: sevenShadow4(true), alpha: 0 },
   { id: 'phone4', depth: Layer.BEHIND, ...PHONE4_BOX, svg: (s) => phone4(lit(s)), visible: (s) => !on4(s, 'c4PhoneFound') },
-  { id: 'phoneglow', depth: Layer.BEHIND, ...PHONE4_BOX, svg: phoneGlow4(), alpha: 0 },
   { id: 'lego', depth: Layer.BEHIND, ...LEGO_BOX, svg: (s) => lego(lit(s), on4(s, 'c4LegoAway')) },
   { id: 'oldpeanut', depth: Layer.BEHIND, ...OLDPEANUT_BOX, svg: (s) => oldPeanut(lit(s)), visible: (s) => !on4(s, 'c4OldPeanut') },
   { id: 'marble', depth: Layer.BEHIND, ...MARBLE_BOX, svg: (s) => marble(lit(s)), visible: marbleHere },
@@ -951,18 +1002,22 @@ const LAYERS: LayerDef[] = [
   { id: 'grain', depth: Layer.BEHIND, w: W, h: H, svg: grainArt() },
   // Grandpa's humming (while he is lost), over his head.
   { id: 'hum', depth: 300, ...HUM_BOX, svg: hum(), alpha: 0, visible: lost },
-  // The teddy: his arm hides tiny Grandpa's feet.
+  // The teddy: his leg hides the foot of tiny Grandpa's matchbox.
   { id: 'bob', depth: 348, ...BOB_BOX, svg: (s) => bob(lit(s)) },
   // S18 and S21 at the hole (shown by the scenes only).
   { id: 'holedust', depth: 330, ...UBDUST_BOX, svg: holeDust(), alpha: 0 },
   { id: 'marblego', depth: 440, ...MARBLEGO_BOX, svg: marbleGo(), alpha: 0 },
   // The light: dark blue-grey before the lamp, the warm cone after (on the actors too).
   { id: 'tint', depth: Layer.FRONT, w: W, h: H, svg: (s) => (lit(s) ? lampLight() : darkShade()) },
-  // Kit's eye at the front edge (lit by the bedroom: over the tint).
-  { id: 'kiteye', depth: Layer.FRONT, ...KITEYE_BOX, svg: kitEye(), visible: eyeShown },
+  // Kit's face at the front edge (over the tint, with a shade of its own).
+  { id: 'kiteye', depth: Layer.FRONT, ...KITEYE_BOX, svg: (s) => kitEye(lit(s)), visible: eyeShown },
   { id: 'kitpupil', depth: Layer.FRONT, ...PUPIL_BOX, svg: kitPupil(), visible: eyeShown },
-  { id: 'kitlid', depth: Layer.FRONT, ...LID_BOX, svg: kitLid(), alpha: 0, visible: eyeShown },
-  { id: 'kithand', depth: Layer.FRONT, ...KITHAND_BOX, svg: kitHand(), alpha: 0 },
+  { id: 'kitlid', depth: Layer.FRONT, ...LID_BOX, svg: (s) => kitLid(lit(s)), alpha: 0, visible: eyeShown },
+  // S9, S9b: the phone in Peanut's trunk, then in Kit's hand (shown by the scenes only).
+  { id: 'phoneup', depth: Layer.FRONT, ...PHONEUP_BOX, svg: phoneUp4(false), alpha: 0 },
+  { id: 'phonering', depth: Layer.FRONT, ...PHONEUP_BOX, svg: phoneUp4(true), alpha: 0 },
+  { id: 'kithand', depth: Layer.FRONT, ...KITHAND_BOX, svg: kitHand(false), alpha: 0 },
+  { id: 'kithandphone', depth: Layer.FRONT, ...KITHAND_BOX, svg: kitHand(true), alpha: 0 },
   { id: 'arrow', depth: Layer.FRONT, ...arrow4Box(35), svg: arrow4(35), visible: arrowWanted },
 ];
 
@@ -1049,11 +1104,11 @@ const AMBIENTS: AmbientDef[] = [...C4_AMBIENTS, starter, eyeFollow, eyeBlink, ar
 c4Hooks.enter.underbed = async (ctx: ScriptContext, arr: C4Arrival | null) => {
   t2Due = false;
   d2Pick = null;
-  for (const id of ['phoneglow', 'holedust', 'marblego', 'kithand', 'kitlid', 'sevenshadow', 'sevenshadoww', 'hum']) layer(ctx, id)?.setAlpha(0);
+  for (const id of ['phoneup', 'phonering', 'holedust', 'marblego', 'kithand', 'kithandphone', 'kitlid', 'sevenshadow', 'sevenshadoww', 'hum']) layer(ctx, id)?.setAlpha(0);
   layer(ctx, 'arrow')?.setVisible(false);
   layer(ctx, 'kitpupil')?.setPosition(PUPIL_BOX.x + 10, PUPIL_BOX.y);
   const s = ctx.state;
-  if (lost(s) && hasActor(ctx, 'tinygrandpa') && ctx.actor('tinygrandpa').x > -100 && hasPose(ctx, 'tinygrandpa', 'read')) await ctx.animate('tinygrandpa', 'read');
+  if (lost(s) && hasActor(ctx, 'tinygrandpa') && ctx.actor('tinygrandpa').x > -100 && poseExists(ctx, 'tinygrandpa', 'read')) await ctx.animate('tinygrandpa', 'read');
   if (arr && arr.char === s.activeChar && arr.via === 'gap' && hasActor(ctx, arr.char)) {
     // Out of the bedroom's gap, onto the floor in front of us.
     const sp = ctx.actor(arr.char).sprite;
