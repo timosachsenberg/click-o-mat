@@ -356,7 +356,8 @@ export const parkSpot = (room: string, id: string): Vec2 | null => C4_PARK[room]
  * Where Kit, once she is not the active member, hides a hotspot another
  * member needs, by the x of her feet (she is about 85 px wide, and taller
  * than the strip of floor is deep): their click would land on her and switch
- * back to her. `stepAside` sends her to her parking spot from there.
+ * back to her. `stepAside` sends her to her parking spot from there. Keep the
+ * ranges in step with the rooms: an animal's new or moved hotspot belongs here.
  */
 const KIT_IN_THE_WAY: Record<string, Array<[from: number, to: number]>> = {
   /** The gap under the bed and the mouse hole; the ladder and the door. */
@@ -2331,10 +2332,11 @@ async function hello(ctx: ScriptContext, h: { id: string; prev: string; newRoom:
 
 /**
  * `c4Hello` (spec §1.6.3), every 200 ms in every chapter-4 room: compares the
- * active member with the last one seen; on a switch it greets once nothing
- * runs (T1, the switch back T2, T4, the switch-in gag, the "next" toast
- * after a fade); a parked Peanut in the picture says `Zzz…` after 45 s; the
- * queued toasts follow each other. A load or a developer jump greets nobody.
+ * active member with the last one seen; on a switch, once nothing runs, it
+ * sends Kit out of the animals' way (`stepAside`) and greets (T1, the switch
+ * back T2, T4, the switch-in gag, the "next" toast after a fade); a parked
+ * Peanut in the picture says `Zzz…` after 45 s; the queued toasts follow each
+ * other. A load or a developer jump does neither.
  */
 const c4Hello: AmbientDef = {
   every: [200, 200],
