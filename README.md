@@ -621,7 +621,7 @@ Seven come for the party).
    dance), and Grandpa makes a code: "ONE toot: YES. TWO toots: NO." Answer
    her five questions **no, yes, no, yes, yes** (*Is it about Kit? … about
    Grandpa? … Is Grandpa in India? … Is he HERE? … Is he ON you?*):
-   "GRANDPA?! You're TINY!" After a click she goes to the table: "Then first:
+   "GRANDPA?! You're TINY!" After a click she goes to the table: "But first:
    a party! Grandpa is HOME!"
 2. Once the capsule is won, Grandma gives three jobs, each for one character
    in the kitchen, in any order: Kit **picks up the plates** (or uses the

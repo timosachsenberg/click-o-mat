@@ -1046,6 +1046,14 @@ function tadaPose(view: View, f: number, C: Pal, X: Ink): GPose {
   return p;
 }
 
+/** Ta-da, held: the hat in his hand, the bald head shining, laughing. */
+function baldPose(view: View, f: number, C: Pal, X: Ink): GPose {
+  const p = tadaPose(view, 1, C, X);
+  p.breath = f ? 1.6 : 0.8;
+  p.face = { ...p.face, mst: f ? 'laugh' : 'smile' };
+  return p;
+}
+
 /** The hat back on: held over his head in both hands (0), on and patted (1). */
 function hatPose(view: View, f: number): GPose {
   const p = base(view);
@@ -1265,6 +1273,8 @@ function poseFor(view: View, pose: string, f: number, C: Pal, X: Ink): GPose {
       return talkPose(view, f);
     case 'tada':
       return tadaPose(view, f, C, X);
+    case 'bald':
+      return baldPose(view, f, C, X);
     case 'hat':
       return hatPose(view, f);
     case 'present':
@@ -1302,6 +1312,7 @@ export const GRANDPA_POSES = {
   walk: { frames: 8, frameRate: 8 },
   talk: { frames: 4, frameRate: 8 },
   tada: { frames: 2, frameRate: 4 },
+  bald: { frames: 2, frameRate: 4 },
   hat: { frames: 2, frameRate: 4 },
   present: { frames: 2, frameRate: 3 },
   sit: { frames: 8, frameRate: 4 },

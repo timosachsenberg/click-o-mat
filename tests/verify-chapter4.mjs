@@ -1453,6 +1453,8 @@ const PLAY_SPOT = {
   townAttic: [1380, 420, 'left'],
   /** §2.6, §6.27, §9.5: Peanut's kitchen parking spot. */
   peanutKitchen: [440, 436],
+  /** §2.6, §6.27: Kit's kitchen parking spot, facing right (she goes back there once the table is laid, clear of the finale's picture). */
+  kitKitchen: [525, 425, 'right'],
   /** §2.6: LEAF_FOOT, Seven's kitchen spot, facing right (every climb ends there). */
   leafFoot: [645, 440, 'right'],
   /** §2.6, §9.5: UNDER, Peanut under the leaf. */
@@ -2124,7 +2126,7 @@ const PLAY_MAIN = [
       { do: 'isOpen', key: 'c4JobsCall' }, { do: 'snap', name: 'S30' }, { do: 'turn', key: 'c4JobsCall', target: 'clock', until: 'c4Jobs' }, playToast('jobs'),
     ],
     expect: {
-      said: ['Wheee! … Again! AGAIN!', 'Look! The plant! In the KITCHEN!', 'Oh no! Grandma and her BIG watering can!', 'Toot! (Grandma! Grandpa is here!)', 'Toot? … You want TEA! Of course, dear!', 'No, Peanut! A CODE!', 'ONE toot: YES. TWO toots: NO.', 'Is it about Kit?', 'Is it about… Grandpa?', 'Is Grandpa in India?', 'Is he… HERE?', 'Is he… ON you?!', "GRANDPA?! You're TINY!", "Hello, love! I'm your present, too!", 'We need ONE drop. From that leaf!', 'Then first: a party! Grandpa is HOME!', 'Kit, the table, please!', "Peanut, blow the dust off Grandpa's chair!", 'Seven, the napkins… not the CHEESE, Seven!'],
+      said: ['Wheee! … Again! AGAIN!', 'Look! The plant! In the KITCHEN!', 'Oh no! Grandma and her BIG watering can!', 'Toot! (Grandma! Grandpa is here!)', 'Toot? … You want TEA! Of course, dear!', 'No, Peanut! A CODE!', 'ONE toot: YES. TWO toots: NO.', 'Is it about Kit?', 'Is it about… Grandpa?', 'Is Grandpa in India?', 'Is he… HERE?', 'Is he… ON you?!', "GRANDPA?! You're TINY!", "Hello, love! I'm your present, too!", 'We need ONE drop. From that leaf!', 'But first: a party! Grandpa is HOME!', 'Kit, the table, please!', "Peanut, blow the dust off Grandpa's chair!", 'Seven, the napkins… not the CHEESE, Seven!'],
       turns: { c4Reunion: true, c4JobsCall: true },
       snaps: { S29: { flags: { c4CodeOn: true, c4GrandmaSaw: true }, row: ['R25', 'R25'] }, S30: { flags: { c4GrandmaKnows: true, c4Jobs: false }, row: ['R26', 'R26'] } },
       room: 'kitchen', active: 'peanut', flags: { c4Jobs: true }, row: ['R28', 'R27 R28 R29'],
@@ -2140,8 +2142,8 @@ const PLAY_MAIN = [
     expect: {
       said: ['A-a-a-TOOT! (Dust!)', 'ACHOO!', 'Plates. Cups. And a VERY small cup!', 'Squeak! (Napkins… napkins… CHEESE!)', 'Everybody is here! Now: the drop!', 'Peanut, UNDER the leaf! Seven, ON the leaf!'],
       snaps: { J2: { flags: { c4Chair: true }, row: ['R27', 'R27 R29'] }, J1: { flags: { c4Table: true }, row: ['R29', 'R29'] } },
-      // J4 parks Peanut and Seven (§6.27: Peanut at his kitchen spot, Seven at LEAF_FOOT); Kit stays at the table. Once they all stand still: R30.
-      room: 'kitchen', active: 'numberseven', rooms: { player: 'kitchen', peanut: 'kitchen', numberseven: 'kitchen' }, flags: { c4Napkins: true, c4UnderLeaf: false }, at: { peanut: playAtSpot('peanutKitchen'), numberseven: playAtSpot('leafFoot') }, row: ['R30', 'R30'],
+      // J4 parks Peanut and Seven (§6.27: Peanut at his kitchen spot, Seven at LEAF_FOOT); Kit is back at her own spot since J1. Once they all stand still: R30.
+      room: 'kitchen', active: 'numberseven', rooms: { player: 'kitchen', peanut: 'kitchen', numberseven: 'kitchen' }, flags: { c4Napkins: true, c4UnderLeaf: false }, at: { player: playAtSpot('kitKitchen'), peanut: playAtSpot('peanutKitchen'), numberseven: playAtSpot('leafFoot') }, row: ['R30', 'R30'],
       check: (r, ok, ctx, warn) => {
         // G1: J4 hands control back while Peanut still walks from Grandpa's chair to his spot, past UNDER, and
         // underLeafPoll mirrors c4UnderLeaf from his live place (§4.4 allows that): the row is R31 for a moment.
@@ -2164,7 +2166,7 @@ const PLAY_MAIN = [
       { do: 'turnWait', key: 'c4Hook', until: 'chapter4Done' },
     ],
     expect: {
-      said: ['Now we need… somebody ON the leaf!', 'Toot?! (A MOUSE! On the leaf!)', 'ONE drop! Perfect!', 'Ta-daaa! Grandpa. Normal size!', 'Welcome home, dear!', 'First: my taxi money!', 'And now: your present, Kit!', 'English for… ELEPHANTS?', "It's for Peanut!", 'Toot! (I can READ! At ONE WEEK old!)', 'NO MORE WATER!', 'And a THOUSAND drops?', 'TO BE CONTINUED…'],
+      said: ['Now we need… somebody ON the leaf!', 'Toot?! (A MOUSE! On the leaf!)', 'ONE drop! Perfect!', 'Ta-daaa! Grandpa. Normal size!', 'Welcome home, dear!', 'First: YOUR taxi money, Peanut!', 'And now: your present, Kit!', 'English for… ELEPHANTS?', "It's for Peanut!", 'Toot! (I can READ! At ONE WEEK old!)', 'NO MORE WATER!', 'And a THOUSAND drops?', 'TO BE CONTINUED…'],
       turns: { c4PresentCall: true, c4Book: true, c4Hook: true },
       signs: ['page7'],
       snaps: {
@@ -2613,7 +2615,7 @@ const PLAY_JOBS = [
             { do: 'goto', room: 'bedroom' }, { do: 'control', ms: 2000 },
           ],
           expect: {
-            said: ['Wheee! … Again! AGAIN!', 'TOOOOOT! (GRANDMA! LOOK!)', 'Is it about Kit?', "GRANDPA?! You're TINY!", 'Then first: a party! Grandpa is HOME!', 'Toot, toot, toot… (Seventeen stairs! Phew!)'],
+            said: ['Wheee! … Again! AGAIN!', 'TOOOOOT! (GRANDMA! LOOK!)', 'Is it about Kit?', "GRANDPA?! You're TINY!", 'But first: a party! Grandpa is HOME!', 'Toot, toot, toot… (Seventeen stairs! Phew!)'],
             notSaid: ['Kit, the table, please!', "Peanut, blow the dust off Grandpa's chair!", 'Seven, the napkins… not the CHEESE, Seven!'],
             noToasts: [PLAY_TOASTS.jobs],
             turns: { c4Reunion: true, c4JobsCall: true },
@@ -2668,7 +2670,7 @@ const PLAY_JOBS = [
             { do: 'isOpen', key: 'c4JobsCall' }, { do: 'snap', name: 'S30' }, { do: 'turn', key: 'c4JobsCall', target: 'clock', until: 'c4Jobs' }, playToast('jobs'),
           ],
           expect: {
-            said: ['Wheee! … Again! AGAIN!', 'Toot toot! (Look! On my back!)', "GRANDPA?! You're TINY!", 'Then first: a party! Grandpa is HOME!', 'Kit, the table, please!'],
+            said: ['Wheee! … Again! AGAIN!', 'Toot toot! (Look! On my back!)', "GRANDPA?! You're TINY!", 'But first: a party! Grandpa is HOME!', 'Kit, the table, please!'],
             turns: { c4Reunion: true, c4JobsCall: true },
             snaps: { S29: { flags: { c4CodeOn: true, c4GrandmaSaw: true, c4GrandmaKnows: false } }, S30: { flags: { c4GrandmaKnows: true, c4Jobs: false }, row: ['R26', 'R22 R26'] } },
             room: 'kitchen', active: 'peanut', flags: { c4Jobs: true }, inv: { numberseven: ['xxl'] }, row: ['R28', 'R22 R27 R28 R29'],
@@ -3393,7 +3395,7 @@ const TIMING_JOBS = [
     await timingRow(tab, 'D9 Q5 wrong', at, { from: 'click', proof: { line: 'Not ON you. UNDER you? … No. BEHIND you? … No.', lines: ['Peanut! The OTHER one!'] } });
     at = await tab.inPage(() => window.__t.timedPick('Toot! (Yes.)'));
     const s = await timingRow(tab, 'S29', at, { from: 'click', proof: { flag: 'c4GrandmaSaw', line: 'Toot?! (A MOUSE?! Where?!)' } });
-    await timingRow(tab, 'S30', s.end, { from: 'scene', proof: { flag: 'c4GrandmaKnows', line: 'Then first: a party! Grandpa is HOME!' } });
+    await timingRow(tab, 'S30', s.end, { from: 'scene', proof: { flag: 'c4GrandmaKnows', line: 'But first: a party! Grandpa is HOME!' } });
   }),
 
   // The jobs and the finale: J1–J4, UL, F1, F2a, F2b, F3.
@@ -3435,7 +3437,7 @@ const TIMING_JOBS = [
     await timingKitchenEnds(tab, 'c4-jobs', [{ id: 'S31', first: 'Kit, the table, please!', proof: { flag: 'c4Jobs', line: 'Seven, the napkins… not the CHEESE, Seven!' } }]);
     await timingKitchenEnds(tab, { id: 'timing-bald', from: 'c4-bald', flags: [{ 'once:wordBald': true }] }, [{ id: 'S32', first: 'Kit! Is your grandpa bald big?', proof: { flag: 'once:wordBald', line: 'Oh. Sorry, Grandpa!' } }], { poke: 'once:wordBald' });
     await timingKitchenEnds(tab, 'c4-present', [
-      { id: 'F2a', first: 'First: my taxi money!', proof: TIMING_PROOF.F2a },
+      { id: 'F2a', first: 'First: YOUR taxi money, Peanut!', proof: TIMING_PROOF.F2a },
       { id: 'F2b', first: "It's for Peanut!", proof: TIMING_PROOF.F2b },
       { id: 'F3', first: 'And now: the poor plant! So thirsty!', proof: TIMING_PROOF.F3 },
     ]);
@@ -3449,7 +3451,7 @@ const TIMING_JOBS = [
     await timingStart(tab, 'c4-end');
     const kitHere = { id: 'player', room: 'kitchen', pos: { x: 525, y: 425 }, facing: 'down', items: ['phone', 'peanuts'] };
     await timingKitchenEnds(tab, { id: 'timing-reunion', from: 'c4-grandma', flags: [{ c4CodeOn: true, c4GrandmaSaw: true }] }, [
-      { id: 'S30', first: 'We need ONE drop. From that leaf!', proof: { flag: 'c4GrandmaKnows', line: 'Then first: a party! Grandpa is HOME!' } },
+      { id: 'S30', first: 'We need ONE drop. From that leaf!', proof: { flag: 'c4GrandmaKnows', line: 'But first: a party! Grandpa is HOME!' } },
     ]);
     await timingKitchenEnds(
       tab,
@@ -6482,6 +6484,10 @@ const HINT_JOBS = [
 //                        leaves
 //   party-items          item 10: c4Items mends what is with nobody; the
 //                        capsule never reaches the leaf with Seven
+//   party-finale-picture the finale is seen: from c4-jobs through the real
+//                        UI (Kit's job first, then last, then Kit left at
+//                        the table), who stands where at the lines that
+//                        carry the picture
 // Wherever a job plays a scene or a staged arrival (saves-turns, deadends,
 // arrival), the members who are not active and that it moved are judged
 // where it left them (P.liveCheck, §4.5); every room hook notes
@@ -7799,7 +7805,7 @@ async function partyArrival(tab) {
     {
       label: 'Seven down the Green Lift (c4-handover; Kit holds the capsule)',
       def: { id: 'arrival: the Green Lift', from: 'c4-handover', active: 'numberseven', put: { numberseven: { room: 'mousetown', pos: { x: 940, y: 410 }, items: [] }, player: { items: ['phone', 'peanuts', 'xxl'] } } },
-      mover: 'numberseven', exit: 'lift', via: 'lift', line: /^Oh! The plant waters MY watering can! How sweet!$/, high: 200,
+      mover: 'numberseven', exit: 'lift', via: 'lift', line: /^Oh! The plant is watering MY watering can! How sweet!$/, high: 200,
     },
     {
       label: 'Peanut down the banister (c4-handover; once:c4Slide fresh)',
@@ -8148,6 +8154,121 @@ async function partyItems(tab) {
   tab.ok('§9.10.10 the control: c4-drop as it is (Peanut has the capsule), Use the pipe → Seven climbs (y < 200) and F1 grows Grandpa', ok.minY < 200 && ok.grown, `highest y ${ok.minY}, c4Grown ${ok.grown}${ok.err ? `; ${ok.err}` : ''}`);
 }
 
+/**
+ * The finale is SEEN (F1, F2a, F2b), played from c4-jobs through the real UI
+ * in three runs: the jobs in the row order, Kit's job last, and the present
+ * with Kit left standing at the table (nothing keeps a player from it). At
+ * the moments that carry the picture: Kit's sprite clear of Grandpa's and of
+ * Peanut's under the leaf, Peanut's trunk away from the table's chair, the
+ * hat off Grandpa's head until "Welcome home, dear!", the present's cover to
+ * the front, and page seven's toast off the open book. While Kit carries the
+ * plates, the table is drawn without them.
+ */
+async function partyFinalePicture(tab) {
+  await partyOpen(tab, 'c4-jobs');
+  /** In the page: the picture as the line `line` comes up (the lines before it skipped). */
+  const at = (line, since) =>
+    partyIn(
+      tab,
+      async ({ line, since }) => {
+        const T = window.__t, e = window.__engine;
+        await T.must(() => T.lines(since).some((l) => l.text === line), `"${line}" was never said`, { ms: 120000, skip: true });
+        const rs = e.roomScene, out = { line, who: {} };
+        for (const id of ['player', 'peanut', 'grandpa', 'grandma']) {
+          const a = rs.actors.get(id);
+          if (!a || a.x < -100) continue;
+          const b = a.sprite.getBounds();
+          out.who[id] = { x: Math.round(a.x), y: Math.round(a.y), facing: a.facing, key: a.sprite.anims.currentAnim?.key ?? '', l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom) };
+        }
+        return out;
+      },
+      { line, since }
+    );
+  const cross = (a, b) => !!a && !!b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+  const show = (a) => (a ? `${a.x},${a.y} ${a.facing} ${a.key} [${a.l}..${a.r}]` : 'not there');
+  /** The layer `table`'s markup now. */
+  const tableNow = () => partyIn(tab, () => window.__engine.roomScene.roomDef.layers.find((l) => l.id === 'table').svg(window.__engine.state));
+
+  const jobs = {
+    async player(first) {
+      if (!first) await tab.switchTo('player');
+      const before = await tableNow();
+      await partyIn(tab, () => window.__t.act('pickup', null, 'plates4', { wait: false }));
+      const carried = await partyIn(tab, async () => {
+        const T = window.__t, e = window.__engine;
+        await T.must(() => e.roomScene.layerObj('carry4').alpha === 1, 'Kit never carried the plates', { ms: 60000, skip: true });
+        return { flag: !!e.state.getFlag('c4Table'), svg: e.roomScene.roomDef.layers.find((l) => l.id === 'table').svg(e.state) };
+      });
+      await partyIn(tab, () => window.__t.must(() => window.__engine.state.getFlag('c4Table') && window.__t.settled(), 'J1 never ended', { ms: 120000, skip: true }));
+      const after = await tableNow();
+      tab.ok('J1: the plates are in one place at a time — on Kit\'s head while she walks (the table drawn without them, c4Table set), on the table when she has laid it', carried.flag && carried.svg === before && after !== before, `c4Table ${carried.flag}; carrying ${carried.svg === before ? 'an empty table' : 'the plates twice'}; laid ${after !== before}`);
+    },
+    async peanut() {
+      await tab.switchTo('peanut');
+      await partyIn(tab, () => window.__t.act('use', null, 'gchair'));
+    },
+    async numberseven() {
+      await tab.switchTo('numberseven');
+      await partyIn(tab, () => window.__t.act('pickup', null, 'partybox'));
+    },
+  };
+
+  const present = async (run, since) => {
+    const p = await at('English for… ELEPHANTS?', since);
+    const { player: kit, grandpa } = p.who;
+    tab.ok(`F2a (${run}): at "English for… ELEPHANTS?" Grandpa shows the cover to the front (grandpa-present-front) and Kit's sprite does not cross his`, grandpa?.key === 'grandpa-present-front' && !!kit && !cross(kit, grandpa), `Grandpa ${show(grandpa)}; Kit ${show(kit)}`);
+  };
+
+  for (const [run, order] of [['the jobs in row order', ['player', 'peanut', 'numberseven']], ["Kit's job last", ['numberseven', 'peanut', 'player']]]) {
+    await partyIn(tab, () => window.__t.party.jump('c4-jobs', { quiet: 1500 }));
+    await partyIn(tab, () => window.__t.must(() => window.__engine.state.getFlag('c4Jobs') && window.__t.settled(), 'S31 never came', { ms: 60000, skip: true }));
+    for (const id of order) await jobs[id](id === order[0] && (await partyIn(tab, () => window.__t.active())) === 'player');
+    await partyIn(tab, () => window.__t.quiet(1500));
+    const kit0 = await partyIn(tab, () => ({ room: window.__engine.state.chars.player.room, ...window.__engine.state.chars.player.pos }));
+    tab.ok(`J4 (${run}): Kit stands at her own spot (525, 425) again, clear of the leaf and the table`, near(kit0, { x: 525, y: 425 }, 2) && kit0.room === 'kitchen', `${kit0.x},${kit0.y} in the ${kit0.room}`);
+    if ((await partyIn(tab, () => window.__t.active())) !== 'peanut') await tab.switchTo('peanut');
+    await partyIn(tab, () => window.__t.hotspot('dropshine'));
+    await partyIn(tab, () => window.__t.must(() => window.__engine.state.getFlag('c4UnderLeaf') && window.__t.settled(), 'Peanut never stood under the leaf', { ms: 60000, skip: true }));
+    await tab.switchTo('numberseven');
+    const since = (await tab.mark()).lines;
+    await partyIn(tab, () => window.__t.act('use', null, 'pipe4', { wait: false }));
+
+    let p = await at('Toot?! (A MOUSE! On the leaf!)', since);
+    tab.ok(`F1 (${run}): Peanut stands under the leaf facing left (his trunk clear of the table's chair), Kit's sprite does not cross his`, p.who.peanut?.facing === 'left' && near(p.who.peanut, { x: 690, y: 372 }, 40) && !!p.who.player && !cross(p.who.player, p.who.peanut), `Peanut ${show(p.who.peanut)}; Kit ${show(p.who.player)}`);
+    const big = [];
+    for (const line of ['Ta-daaa! Grandpa. Normal size!', '… OK. A LITTLE bald. Ha ha!', 'Welcome home, dear!']) big.push(await at(line, since));
+    tab.ok(
+      `F1 (${run}): Grandpa's hat is off his bald head from "Ta-daaa!" to "Welcome home, dear!" (the poses tada, then bald, while he talks, too), Kit's sprite does not cross his`,
+      big.every((q, k) => q.who.grandpa?.key === `grandpa-${k ? 'bald' : 'tada'}-side` && !cross(q.who.player, q.who.grandpa)),
+      big.map((q) => `"${q.line}": Grandpa ${show(q.who.grandpa)}, Kit ${show(q.who.player)}`).join('; ')
+    );
+    const home = big[2].who;
+    tab.ok(`F1 (${run}): at "Welcome home, dear!" Grandpa and Grandma look at each other`, !!home.grandpa && !!home.grandma && home.grandpa.x < home.grandma.x && home.grandpa.facing === 'right' && home.grandma.facing === 'left', `Grandpa ${show(home.grandpa)}; Grandma ${show(home.grandma)}`);
+    await present(run, since);
+
+    // Page seven: the toast and the open book, both on the screen, apart.
+    const page = await partyIn(tab, async (since) => {
+      const T = window.__t, e = window.__engine, n = T.toasts().length;
+      await T.must(() => T.toasts(n).some((x) => /^Page seven: TOOT\./.test(x.text ?? x)), 'the toast of page seven never came', { ms: 120000, skip: true });
+      await T.wait(300);
+      const cam = e.roomScene.cameras.main, v = cam.worldView, b = e.roomScene.layerObj('book4').getBounds(), t = e.uiScene.toastText.getBounds();
+      const box = (l, t, r, b) => ({ l: Math.round(l), t: Math.round(t), r: Math.round(r), b: Math.round(b) });
+      const bb = box((b.left - v.x) * cam.zoom, (b.top - v.y) * cam.zoom, (b.right - v.x) * cam.zoom, (b.bottom - v.y) * cam.zoom);
+      return { zoom: cam.zoom, book: bb, toast: box(t.left, t.top, t.right, t.bottom) };
+    });
+    tab.ok(`F2b (${run}): in the close-up page seven lies inside the picture and its toast covers nothing of it`, page.zoom === 2 && page.book.l >= 0 && page.book.r <= 960 && page.book.t >= 0 && page.book.b <= 450 && !cross(page.book, page.toast), JSON.stringify(page));
+    await partyIn(tab, () => window.__t.must(() => window.__engine.state.getFlag('c4BookShown') && window.__t.settled(), 'F2b never ended', { ms: 120000, skip: true }));
+  }
+
+  // The net: Kit left at the table (or on her way over the floor before it) when the present begins.
+  for (const pos of [{ x: 740, y: 430 }, { x: 860, y: 432 }]) {
+    const since = (await tab.mark()).lines;
+    await partyIn(tab, (pos) => window.__t.party.jump({ id: `finale: Kit at ${pos.x}`, from: 'c4-present', put: { player: { pos } } }, { quiet: 0 }), pos);
+    await present(`Kit at (${pos.x}, ${pos.y}) as it begins`, since);
+    await partyIn(tab, () => window.__t.must(() => window.__engine.state.getFlag('c4Present') && window.__t.settled(), 'F2a never ended', { ms: 120000, skip: true }));
+  }
+}
+
 const PARTY_DEAD_1 = ['c4-parcel', 'c4-lost', 'c4-dark', 'c4-light', 'c4-plan', 'c4-phone', 'c4-tin', 'c4-call', 'c4-arrive'];
 const PARTY_DEAD_2 = ['c4-gate', 'c4-shadow', 'c4-scrum', 'c4-referee', 'c4-marble', 'c4-final'];
 const PARTY_DEAD_3 = ['c4-prize', 'c4-handover', 'c4-grandma', 'c4-jobs', 'c4-bald', 'c4-drop', 'c4-present', 'c4-end'];
@@ -8164,6 +8285,7 @@ const PARTY_JOBS = [
   { name: 'party-deadends-2', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_2)) },
   { name: 'party-deadends-3', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_3)) },
   { name: 'party-items', run: partyJob(partyItems) },
+  { name: 'party-finale-picture', run: partyJob(partyFinalePicture) },
 ];
 // ======== END REGION party ========
 
