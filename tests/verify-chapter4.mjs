@@ -45,6 +45,8 @@ import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
 // Environment: BASE_URL (the dev server; the suite adds ?game=english&dev
 // itself), SHOT_DIR (failure screenshots, default tests/screenshots),
 // C4_JOBS=<substring,…> (only the jobs whose name contains one of them),
+// C4_SHARD=<k>/<n> (of those with a tab, every n-th from the k-th on: the
+// CI runs the suite in parts side by side; the static jobs run in each),
 // C4_PARALLEL=<n> (at most n tabs at once; by default as many as the
 // memory holds, and one fewer than the machine has CPUs), C4_JOB_MS=<ms> (a
 // job's time limit, default 30 minutes).
@@ -8242,7 +8244,12 @@ const only = process.env.C4_JOBS?.split(',').map((x) => x.trim()).filter(Boolean
 const chosen = JOBS.filter((j) => !only?.length || only.some((s) => j.name.includes(s)));
 if (only?.length) console.log(`  (C4_JOBS: ${chosen.map((j) => j.name).join(', ') || 'no job'})`);
 for (const job of chosen.filter((j) => j.browser === false)) await runJob(job);
-const tabJobs = chosen.filter((j) => j.browser !== false);
+// C4_SHARD=<k>/<n>: of the jobs with a tab, every n-th from the k-th on (the
+// long jobs stand side by side in the list, so the parts take about as long).
+const [, shard, shards] = (/^([1-9]\d*)\/([1-9]\d*)$/.exec(process.env.C4_SHARD ?? '1/1') ?? []).map(Number);
+check('C4_SHARD is <k>/<n> with k from 1 to n', shard <= shards, process.env.C4_SHARD ?? 'not set: all jobs');
+const tabJobs = chosen.filter((j) => j.browser !== false).filter((_, i) => i % shards === shard - 1);
+if (process.env.C4_SHARD) console.log(`  (C4_SHARD ${process.env.C4_SHARD}: ${tabJobs.map((j) => j.name).join(', ') || 'no job'})`);
 if (tabJobs.length) {
   await liveBrowser();
   // A tab of this game keeps about one CPU busy: more tabs than CPUs (one

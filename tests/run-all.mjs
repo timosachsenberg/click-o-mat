@@ -5,6 +5,7 @@
  *
  * Usage:  npm test          (all suites)
  *         node tests/run-all.mjs verify-ink playthrough   (a subset)
+ *         node tests/run-all.mjs '!verify-chapter'        (all but those)
  *
  * Requires: `npm i` (playwright is a devDependency) and a one-time
  * `npx playwright install chromium`.
@@ -54,12 +55,16 @@ const ALL_SUITES = [
   'verify-chapter4.mjs',
 ];
 
-const filter = process.argv.slice(2);
-const suites = filter.length
-  ? ALL_SUITES.filter((s) => filter.some((f) => s.includes(f)))
-  : ALL_SUITES;
+// Name parts: the suites that contain one of them (all without any), less
+// those that contain one given with a leading '!'.
+const args = process.argv.slice(2);
+const without = args.filter((f) => f.startsWith('!')).map((f) => f.slice(1));
+const only = args.filter((f) => !f.startsWith('!'));
+const suites = ALL_SUITES.filter(
+  (s) => (only.length === 0 || only.some((f) => s.includes(f))) && !without.some((f) => s.includes(f))
+);
 if (suites.length === 0) {
-  console.error(`no suites match: ${filter.join(', ')}`);
+  console.error(`no suites match: ${args.join(', ')}`);
   process.exit(1);
 }
 

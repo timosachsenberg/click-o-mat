@@ -1969,11 +1969,13 @@ Peanut and Seven only toot and squeak, every speaker in the picture, every
 hotspot with every character, the hint for every member in every dev scene,
 the default answers, no dead ends, a save and a load at every turn, the German
 help, the present tense, the parking spots, switches between every two rooms,
-and that a switch, a load or a jump stages no arrival). The jobs of the
+and that a switch, a load or a jump stages no arrival; about 80 minutes on four
+CPUs, three tabs at a time, by far the slowest suite). The jobs of the
 three chapter suites run side by side in as many tabs as the free memory holds
 (`tabLimit` in `tests/helpers.mjs`); `C2_PARALLEL=<n>`, `C3_PARALLEL=<n>` and
 `C4_PARALLEL=<n>` set the number, `C2_JOBS=<names>`, `C3_JOBS=<names>` and
-`C4_JOBS=<names>` run only some jobs.
+`C4_JOBS=<names>` run only some jobs, and `C4_SHARD=<k>/<n>` runs the `k`-th of
+`n` parts of `verify-chapter4` (what the CI does).
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
@@ -2009,14 +2011,17 @@ them, and the long stretches take about one and a half times as long.
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~42 min)
+npm test                               # all suites (~2 hours)
 node tests/run-all.mjs ink title       # just the suites matching those names
+node tests/run-all.mjs '!verify-chapter'  # all but the suites matching that name
 ```
 
 The runner starts its own Vite dev server (suites need the dev-only
 `window.__engine` debug hook) and writes failure screenshots to
-`tests/screenshots/` (git-ignored). The same suite runs in CI on every push
-(`.github/workflows/test.yml`). The suites drive the demo, so their URL
+`tests/screenshots/` (git-ignored). The same suites run in CI on every push to
+main (`.github/workflows/test.yml`), in five parts side by side (about half an
+hour): the engine and the adventure, chapters 1 to 3 of the English game, and
+its chapter 4 in three parts. The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
 `verify-english`, `verify-chapter2`, `verify-chapter3` and `verify-chapter4` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
