@@ -1867,7 +1867,8 @@ PAGE_EXT.push(function playPageExt() {
       }
       R.end = await snap(step.flags);
       const since = T.since(R.m0);
-      R.lines = since.lines.filter((l) => l.text !== '▼').map((l) => ({ who: l.who, text: l.text, room: l.room }));
+      // x, y: the speaker's feet in the view when the line had been drawn (the recorder's).
+      R.lines = since.lines.filter((l) => l.text !== '▼').map((l) => ({ who: l.who, text: l.text, room: l.room, x: l.x, y: l.y }));
       R.toasts = since.toasts.map((x) => ({ text: x.text, de: x.de, noGerman: x.noGerman }));
       R.flagNotes = since.notes.filter((n) => n.k === 'flag').map((n) => ({ f: n.f, v: n.v }));
       delete R.m0;
@@ -1916,10 +1917,26 @@ const playSign = (name) => ({ do: 'sign', name, text: PLAY_SIGNS[name][0] });
 const playToast = (name) => ({ do: 'sign', name, text: PLAY_TOASTS[name] });
 const playAtSpot = (name) => PLAY_SPOT[name];
 
-/** S4 (§1.6.4 step 3, §6.4 row 3): Peanut hops down to (kit.x − 38, 404), Kit's place at D1. */
+/**
+ * S4 (§1.6.4 step 3, §6.4 rows 3 and 8): Peanut hops down to (kit.x − 38,
+ * 404), Kit's place at D1 — where he says row 4 (the bedroom does not
+ * scroll: the line's feet in the view are his feet in the room) — and at the
+ * end stands on his parking spot (330, 436) facing down, stored so (§2.2,
+ * §4.5: the landing spot covers the gap's centre).
+ */
 const playCheckHop = (r, ok) => {
-  const k = playAt(r.snaps.D1, 'player'), p = playAt(r.snaps.join, 'peanut');
-  ok("S4: Peanut lands beside Kit's place at D1, at (kit.x − 38, 404) as §1.6.4/§6.4 say (±2 px)", !!k && !!p && Math.abs(p.x - (k.x - 38)) <= 2 && Math.abs(p.y - 404) <= 2, `Kit at D1 ${JSON.stringify(k)}, Peanut ${JSON.stringify(p)} (the spec's x: ${k ? k.x - 38 : '?'})`);
+  const k = playAt(r.snaps.D1, 'player'), hello = r.lines.find((l) => l.who === 'peanut' && l.text === 'Toot! (Hello! Now you can understand me!)');
+  ok(
+    "S4: Peanut lands beside Kit's place at D1, at (kit.x − 38, 404) as §1.6.4/§6.4 say: there for row 4 (±2 px)",
+    !!k && !!hello && Number.isFinite(hello.x) && Math.abs(hello.x - (k.x - 38)) <= 2 && Math.abs(hello.y - 404) <= 2,
+    `Kit at D1 ${JSON.stringify(k)}, Peanut's feet at row 4 ${hello ? `${hello.x},${hello.y}` : 'no line'} (the spec's x: ${k ? k.x - 38 : '?'})`
+  );
+  const live = r.snaps.join.party.chars.peanut?.live, stored = r.snaps.join.party.chars.peanut;
+  ok(
+    'S4 row 8: at the turn c4Switch Peanut stands on his parking spot (330, 436) facing down, and is stored so (±2 px)',
+    !!live && !!stored?.pos && Math.abs(live.x - 330) <= 2 && Math.abs(live.y - 436) <= 2 && live.facing === 'down' && Math.abs(stored.pos.x - 330) <= 2 && Math.abs(stored.pos.y - 436) <= 2 && stored.facing === 'down',
+    `live ${JSON.stringify(live)}, stored ${JSON.stringify(stored && { pos: stored.pos, facing: stored.facing })}`
+  );
 };
 
 const PLAY_MAIN = [
@@ -2713,10 +2730,11 @@ const PLAY_JOBS = [
 //
 // The table: id → { s (§6.32's seconds), job (the timing job that measures
 // it), setup (the dev scene and the steps before), start (the click), end }.
-// Copied from chapter4-spec.md §6.32 as of 2026-12-21 (the spec the
-// c4-base integration at bfa589e was built against), except the rows of
-// TIMING_SPEC_WAS, where §6.32 disagrees with its own scene section (the
-// static job warns about each until the spec is fixed).
+// Copied from chapter4-spec.md §6.32 as of 2026-12-22 (amended that day:
+// S0+S1 and S28 to their own scene sections, J3 to the cheese's way back;
+// see the spec's amendment notes). A row where §6.32 disagrees with its own
+// scene section goes into TIMING_SPEC_WAS (the static job warns about each
+// until the spec is fixed).
 // The scenes the dev scenes start (S8 in c4-plan, S13 in c4-arrive, S31 in
 // c4-jobs, S32 in c4-bald, S33 in c4-shadow, F2a in c4-present) are played
 // there too, each with its speakers checked line by line; in the kitchen
@@ -2727,7 +2745,7 @@ const PLAY_JOBS = [
 // or before an ambient's scene). Those extra stretches are timed against
 // their row and printed with a suffix.
 const TIMING = {
-  // §6.1: "Total: about 37 s" (measured 37.5–37.8 s); §6.32 still has the first plan, 30.2 s.
+  // §6.1: "Total: about 37 s" (measured 37.5–37.8 s); §6.32 has 37.6 s since 2026-12-22 (the first plan was 30.2 s).
   'S0+S1': { s: 37.6, job: 'timing-1', setup: 'c4-seam', start: 'Kit: Use the round window', end: 'turn c4Open (control)' },
   'D3 Grandpa, parcel': { s: 17.1, job: 'timing-1', setup: 'c4-parcel (once keys fresh): Use the phone', start: 'the contact "Grandpa"', end: 'control' },
   'D3 Mum, first': { s: 20.3, job: 'timing-1', setup: 'as above: Use the phone', start: 'the contact "Mum"', end: 'control' },
@@ -2774,7 +2792,7 @@ const TIMING = {
   S26: { s: 34.5, job: 'timing-6', setup: 'Kit holds the capsule', start: 'Kit: Give the capsule to Peanut', end: 'control' },
   S33: { s: 33.1, job: 'timing-6', setup: 'c4-scrum with once:c4Shadow off: Seven in Mouse Town, Peanut in the bedroom', start: 'Seven: Use the tunnel (a bedroom arrival, from the verb run; also under the bed, and as c4-shadow starts it)', end: 'control (after his step to (500, 436))' },
   S27: { s: 28.4, job: 'timing-7', setup: 'c4-grandma with once:c4Slide off, Peanut (riding) and Kit in the bedroom', start: 'Peanut: Use the door (from the verb run: the way out, the fade, the slide)', end: 'control' },
-  // §6.24 times the longest pair, the tea pair (6.7 + 7.7 s); §6.32's 37.1 s is the dance pair's (5.1 + 6.7 s): 37.1 + 2.6.
+  // §6.24 times the longest pair, the tea pair (6.7 + 7.7 s): the dance pair's 37.1 s (its table) + 2.6 = 39.7 s, §6.24's and §6.32's total since 2026-12-22.
   S28: { s: 39.7, job: 'timing-7', setup: "Peanut: Talk to Grandma, D8's menu", start: '"Toot! (Grandma! Grandpa is here!)"', end: "D9's menu" },
   'D9 Q4 wrong': { s: 23.4, job: 'timing-7', setup: 'D9: No, Yes, No', start: '"Toot toot! (No.)" at question 4', end: "D9's menu" },
   'D9 Q5 wrong': { s: 21.0, job: 'timing-7', setup: 'D9: Yes at question 4', start: '"Toot toot! (No.)" at question 5', end: "D9's menu" },
@@ -2782,7 +2800,8 @@ const TIMING = {
   S30: { s: 25.2, job: 'timing-7', setup: 'after S29, no click', start: 'the rest of c4Reunion', end: 'turn c4JobsCall' },
   J1: { s: 14.0, job: 'timing-8', setup: 'c4-jobs with c4Jobs (no S31)', start: 'Kit: Pick up the plates', end: 'control' },
   J2: { s: 23.2, job: 'timing-8', setup: 'key 2', start: "Peanut: Use Grandpa's chair", end: 'control' },
-  J3: { s: 29.8, job: 'timing-8', setup: 'key 3', start: 'Seven: Pick up the party box', end: "J4's first line (J4 follows: the chain J3+J4)" },
+  // §6.27 row 6 (amended 2026-12-22): the cheese rolls back (0.5 s), the napkins lie on the table at once, and Seven walks back to the leaf while J4 is said — 28.3 s, so J3+J4 is planned at 44.7 s.
+  J3: { s: 28.3, job: 'timing-8', setup: 'key 3', start: 'Seven: Pick up the party box', end: "J4's first line (J4 follows: the chain J3+J4)" },
   J4: { s: 16.4, job: 'timing-8', setup: "Seven's job the third", start: 'its first line', end: 'control' },
   UL: { s: 6.9, job: 'timing-8', setup: 'key 2: Peanut (riding, with the capsule) clicks the shiny spot', start: 'the ambient underLeafPoll', end: 'control' },
   F1: { s: 42.9, job: 'timing-8', setup: 'key 3: the set-up complete', start: 'Seven: Use the pipe', end: 'turn c4PresentCall' },
@@ -2803,7 +2822,7 @@ const TIMING_IDS = [
 /** The rows where TIMING differs from §6.32 as the spec has it now: id →
  *  the spec's seconds (the reason is at the row). The static job warns
  *  about each: fix the spec, then drop the entry. */
-const TIMING_SPEC_WAS = { 'S0+S1': 30.2, S28: 37.1 };
+const TIMING_SPEC_WAS = {};
 /**
  * The stretches without a click that run through more than one row (§6.0:
  * a total runs to the next moment the player can click): J4 is appended to
@@ -3645,14 +3664,14 @@ const SWEEP_KIT_LOOKS = [
   ['The door. The stairs go down to the kitchen.', 'bedroom', ['door', 'doorleaf'], '§2.2 door: "Look ch1"', null],
   ['My elephant carpet.', 'bedroom', ['carpet'], "§2.2: Kit's unlisted Look is the chapter-1 string", null],
   ['The hatch is open. Up we go!', 'bedroom', ['hatch'], "§2.2: Kit's unlisted Look (the hatch is chapter 2's: its chapter-2 Look)", null],
-  ['An empty glass. Good.', 'bedroom', ['glass'], "§2.2: Kit's unlisted Look is the chapter-1 string", "chapter 2's Look (rooms/bedroom.ts:1024): §2.2 names the chapter-1 string, which is not true any more"],
+  ['An empty glass. Good.', 'bedroom', ['glass'], "§2.2 (amended 2026-12-22): Kit's unlisted Look is the chapter-1 string, chapter 2's where chapter 2 replaced it (the glass)", null],
   ['The hatch. My room is down there.', 'attic', ['hatch'], "§2.4: Kit's unlisted Look is the chapter-2 string", null],
-  ['A little round window. I can see London… and the canal!', 'attic', ['window'], "§2.4: Kit's unlisted Look is the chapter-2 string", "a branch of chapter 2's script Look: §2.4 says `Grandpa's old things.` where it is a script"],
-  ['An old mirror. Dusty me.', 'attic', ['mirror'], "§2.4: Kit's unlisted Look is the chapter-2 string", "a branch of chapter 2's script Look: §2.4 says `Grandpa's old things.` where it is a script"],
-  ['The fairy lights are in it. Pretty!', 'attic', ['socket'], "§2.4: Kit's unlisted Look is the chapter-2 string", "a branch of chapter 2's script Look: §2.4 says `Grandpa's old things.` where it is a script"],
-  ['The old Christmas tree. Very bald.', 'attic', ['tree'], "§2.4: Kit's unlisted Look is the chapter-2 string", "a branch of chapter 2's script Look: §2.4 says `Grandpa's old things.` where it is a script"],
-  ['The bucket is a flower pot now. With a TREE in it.', 'attic', ['bucket'], "§2.4: Kit's unlisted Look is the chapter-2 string", "chapter 3's script Look: §2.4 says `Grandpa's old things.` where it is no chapter-2 string"],
-  ['Only the fur. Dad has got his helmet now.', 'attic', ['viking'], "§2.4: Kit's unlisted Look is the chapter-2 string", "a branch of chapter 3's script Look: §2.4 says `Grandpa's old things.` where it is no chapter-2 string"],
+  ['A little round window. I can see London… and the canal!', 'attic', ['window'], "§2.4 (amended 2026-12-22): a script Look of chapter 2 or 3, the branch §2.4 names", null],
+  ['An old mirror. Dusty me.', 'attic', ['mirror'], "§2.4 (amended 2026-12-22): a script Look of chapter 2 or 3, the branch §2.4 names", null],
+  ['The fairy lights are in it. Pretty!', 'attic', ['socket'], "§2.4 (amended 2026-12-22): a script Look of chapter 2 or 3, the branch §2.4 names", null],
+  ['The old Christmas tree. Very bald.', 'attic', ['tree'], "§2.4 (amended 2026-12-22): a script Look of chapter 2 or 3, the branch §2.4 names", null],
+  ['The bucket is a flower pot now. With a TREE in it.', 'attic', ['bucket'], "§2.4 (amended 2026-12-22): a script Look of chapter 2 or 3, the branch §2.4 names", null],
+  ['Only the fur. Dad has got his helmet now.', 'attic', ['viking'], "§2.4 (amended 2026-12-22): a script Look of chapter 2 or 3, the branch §2.4 names", null],
   ['This is my family. Mum, Dad, Grandma, Grandpa and me.', 'kitchen', ['photos'], "§2.6: Kit's unlisted Look is the chapter-1 string", null],
   ["Our oven. It's very old.", 'kitchen', ['oven'], "§2.6: Kit's unlisted Look is the chapter-1 string", null],
   ["Grandpa's Turbo-Toaster. It's from India.", 'kitchen', ['toaster'], "§2.6: Kit's unlisted Look is the chapter-1 string", null],
@@ -6897,7 +6916,7 @@ PAGE_EXT.push(function partyLib() {
       }
       return [];
     },
-    /** Wanda in the kitchen: her live place against wandaSpot4 (§1.6.8: (360, 414), always). */
+    /** Wanda in the kitchen: her live place against wandaSpot4 (§1.6.8: (390, 414), always). */
     async wandaKitchen() {
       const e = E(), rs = e.roomScene, s = e.state, c4 = await window.__t.c4();
       if (rs.roomDef.id !== 'kitchen') return null;
@@ -7592,7 +7611,7 @@ async function partyPark(tab, rooms) {
     );
     const wOff = wanda.filter((w) => w.off);
     tab.ok(
-      `§1.6.8 Wanda in the kitchen stands on her spot (wandaSpot4, (360, 414)) in all ${wanda.length} states she is there (read from her actor, ±2 px)`,
+      `§1.6.8 Wanda in the kitchen stands on her spot (wandaSpot4, (390, 414)) in all ${wanda.length} states she is there (read from her actor, ±2 px)`,
       wOff.length === 0 && wanda.length >= 3,
       wOff.map((w) => `${w.scene}: ${w.off}`).join('; ')
     );
