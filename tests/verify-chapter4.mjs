@@ -2362,7 +2362,87 @@ async function playStart(tab, dev, flags = [], more = {}) {
 
 // ---- the jobs ------------------------------------------------------------------------------------
 
+// ---- the parcel's close-up (§6.2, §6.3) ----
+/** Open the parcel, Look at `target` in the turn c4Jump, then S3: what the
+ *  picture shows meanwhile, read every frame. */
+const playCloseup = (tab, target, help) =>
+  tab.inPage(
+    async ({ target, help }) => {
+      const T = window.__t, e = window.__engine;
+      await T.jump({ id: `closeup-${target}`, from: 'c4-parcel', flags: ['C4_FRESH'] });
+      if (e.glossOn !== help) T.key('G');
+      const cam = () => e.roomScene.cameras.main;
+      const who = (id) => e.roomScene.actors.get(id);
+      const r = (n) => Math.round(n);
+      /** Feet and hat of `id` against the picture. */
+      const seen = (id) => {
+        const a = who(id), v = cam().worldView, top = a.sprite.getBounds().top;
+        return { x: r(a.x), y: r(a.y), view: [r(v.x), r(v.y), r(v.right), r(v.bottom)], zoom: cam().zoom, inX: a.x > v.x && a.x < v.right, feetInY: a.y > v.y && a.y < v.bottom, headInY: top + 10 > v.y && top + 10 < v.bottom };
+      };
+      const res = { help: e.glossOn, out: null, kitX: [], wheee: null, leap: null, arm: null, text: null };
+      const m = T.mark();
+      let on = true;
+      const watch = (async () => {
+        let turn = false;
+        while (on) {
+          await T.frame();
+          const lost = !!e.state.getFlag('c4GrandpaLost');
+          const g = who('tinygrandpa');
+          // His first line with its German row against his hat (a text's box ends 2 px of outline below its letters).
+          if (!res.text && g?.speech && T.said("SURPRISE! I'm your present!", m.lines)) {
+            const low = [g.speech, g.speechGloss].filter((o) => o?.visible !== false && o).map((o) => o.getBounds().bottom);
+            res.text = { rows: low.length, bottom: r(Math.max(...low) - 2), hat: r(g.sprite.getBounds().top), waves: g.sprite.anims.currentAnim?.key ?? null };
+          }
+          if (!lost) {
+            turn ||= !!e.state.getFlag('c4ParcelOpen') && T.settled();
+            if (!turn) continue;
+            const k = seen('player');
+            res.kitX.push(k.x);
+            if (!k.inX || !k.headInY || k.zoom !== 2.5) res.out ??= k;
+          } else {
+            if (!res.wheee && T.said('And now… the BED! Wheee!', m.lines)) res.wheee = seen('tinygrandpa');
+            if (!res.leap && res.wheee && g.x > 0 && Math.hypot(g.x - res.wheee.x, g.y - res.wheee.y) > 3) res.leap = seen('tinygrandpa');
+            if (!res.arm && T.said('My arm is too short…', m.lines)) res.arm = { x: r(who('player').x), y: r(who('player').y), pose: who('player').sprite.anims.currentAnim?.key ?? null };
+          }
+        }
+      })();
+      try {
+        await T.act('open', null, 'parcel');
+        await T.act('lookat', null, target);
+        await T.must(() => T.said('My arm is too short…', m.lines), 'S3 never came to "My arm is too short…"', { ms: 90000, skip: true });
+        await T.must(() => T.settled(), 'S3 never ended', { ms: 60000, skip: true });
+      } finally {
+        on = false;
+        await watch;
+        if (e.glossOn) T.key('G');
+      }
+      const c = cam();
+      return { ...res, kitX: [Math.min(...res.kitX), Math.max(...res.kitX)], end: { zoom: c.zoom, scroll: [r(c.scrollX), r(c.scrollY)], pose: who('player').sprite.anims.currentAnim?.key ?? null } };
+    },
+    { target, help }
+  );
+
 const PLAY_JOBS = [
+  {
+    // §6.2, §6.3: the close-up on the parcel holds through the turn c4Jump
+    // whatever is clicked in it (the shelf and the mouse hole lie beyond its
+    // edges), Grandpa is in it when he says "Wheee!", and the view is open
+    // before he leaps.
+    name: 'play-closeup',
+    run: async (tab) => {
+      await playTabStart(tab, 'c4-parcel');
+      for (const [target, help] of [['shelf', false], ['mousehole', true]]) {
+        const r = await playCloseup(tab, target, help);
+        const what = `(Look at the ${target}, German help ${help ? 'on' : 'off'})`;
+        tab.ok(`S2: Grandpa's line${help ? ' and its German row end' : ' ends'} above his hat ${what}`, r.help === help && r.text?.rows === (help ? 2 : 1) && r.text.bottom <= r.text.hat, JSON.stringify(r.text));
+        tab.ok(`S2: he waves at his first line ${what}`, /-wave/.test(r.text?.waves ?? ''), r.text?.waves);
+        tab.ok(`the turn c4Jump: Kit walks, and she and the close-up stay in place ${what}`, !r.out && r.kitX[1] - r.kitX[0] > 50, `${JSON.stringify(r.out)}, Kit x ${r.kitX.join('–')}`);
+        tab.ok(`S3: Grandpa is in the picture at "And now… the BED! Wheee!" ${what}`, !!r.wheee && r.wheee.inX && r.wheee.feetInY && r.wheee.headInY && r.wheee.zoom === 2.5, JSON.stringify(r.wheee));
+        tab.ok(`S3: the whole room shows when he leaps ${what}`, r.leap?.zoom === 1 && r.leap.inX && r.leap.feetInY, JSON.stringify(r.leap));
+        tab.ok(`S3: Kit kneels at the gap for "My arm is too short…", then stands up ${what}`, !!r.arm && Math.hypot(r.arm.x - 150, r.arm.y - 420) < 4 && /-crouch/.test(r.arm.pose ?? '') && !/-crouch/.test(r.end.pose ?? '') && r.end.zoom === 1, `${JSON.stringify(r.arm)}, ${JSON.stringify(r.end)}`);
+      }
+    },
+  },
   {
     // §9.10.1: the seam from chapter 3's roof (the dev scene c4-seam is §9.5's
     // chapter-3 end state: chapter3Done, Kit alone on the roof), a chapter-3
@@ -2751,7 +2831,8 @@ const TIMING = {
   'S0+S1': { s: 37.6, job: 'timing-1', setup: 'c4-seam', start: 'Kit: Use the round window', end: 'turn c4Open (control)' },
   'D3 Grandpa, parcel': { s: 17.1, job: 'timing-1', setup: 'c4-parcel (once keys fresh): Use the phone', start: 'the contact "Grandpa"', end: 'control' },
   'D3 Mum, first': { s: 20.3, job: 'timing-1', setup: 'as above: Use the phone', start: 'the contact "Mum"', end: 'control' },
-  S2: { s: 39.8, job: 'timing-1', setup: 'c4-parcel (once keys fresh)', start: 'Kit: Open the parcel', end: 'turn c4Jump' },
+  // §6.32 has 39.8 s: Grandpa waves for a moment before he speaks.
+  S2: { s: 40.6, job: 'timing-1', setup: 'c4-parcel (once keys fresh)', start: 'Kit: Open the parcel', end: 'turn c4Jump' },
   S3: { s: 31.5, job: 'timing-1', setup: 'after S2, no click', start: 'the rest of c4Jump', end: 'control' },
   'D1 open': { s: 13.0, job: 'timing-1', setup: 'after S3', start: 'Kit: Use Peanut with the bed', end: "D1's menu" },
   'D1 ON': { s: 17.0, job: 'timing-1', setup: "D1's menu", start: '"Peanut, go ON the bed!"', end: "D1's menu" },
@@ -2792,7 +2873,8 @@ const TIMING = {
   'D10 football': { s: 28.3, job: 'timing-6', setup: "Seven gives Kit the capsule; key 1; Kit: Talk to Wanda, D10's menu", start: '"Seven is a football star!"', end: "D10's menu" },
   'D11 OK': { s: 15.8, job: 'timing-6', setup: "Kit: Talk to Peanut (Grandpa riding), D11's menu", start: '"Are you OK?"', end: "D11's menu" },
   S26: { s: 34.5, job: 'timing-6', setup: 'Kit holds the capsule', start: 'Kit: Give the capsule to Peanut', end: 'control' },
-  S33: { s: 33.1, job: 'timing-6', setup: 'c4-scrum with once:c4Shadow off: Seven in Mouse Town, Peanut in the bedroom', start: 'Seven: Use the tunnel (a bedroom arrival, from the verb run; also under the bed, and as c4-shadow starts it)', end: 'control (after his step to (500, 436))' },
+  // §6.32 has 33.1 s: Seven walks on into the lamp's cone, and back.
+  S33: { s: 35.7, job: 'timing-6', setup: 'c4-scrum with once:c4Shadow off: Seven in Mouse Town, Peanut in the bedroom', start: 'Seven: Use the tunnel (a bedroom arrival, from the verb run; also under the bed, and as c4-shadow starts it)', end: 'control (after his step to (500, 436))' },
   S27: { s: 28.4, job: 'timing-7', setup: 'c4-grandma with once:c4Slide off, Peanut (riding) and Kit in the bedroom', start: 'Peanut: Use the door (from the verb run: the way out, the fade, the slide)', end: 'control' },
   // §6.24 times the longest pair, the tea pair (6.7 + 7.7 s): the dance pair's 37.1 s (its table) + 2.6 = 39.7 s, §6.24's and §6.32's total since 2026-12-22.
   S28: { s: 39.7, job: 'timing-7', setup: "Peanut: Talk to Grandma, D8's menu", start: '"Toot! (Grandma! Grandpa is here!)"', end: "D9's menu" },
@@ -2824,7 +2906,7 @@ const TIMING_IDS = [
 /** The rows where TIMING differs from §6.32 as the spec has it now: id →
  *  the spec's seconds (the reason is at the row). The static job warns
  *  about each: fix the spec, then drop the entry. */
-const TIMING_SPEC_WAS = {};
+const TIMING_SPEC_WAS = { S2: 39.8, S33: 33.1 };
 /**
  * The stretches without a click that run through more than one row (§6.0:
  * a total runs to the next moment the player can click): J4 is appended to
@@ -2849,7 +2931,7 @@ const TIMING_PROOF = {
   F2a: { flag: 'c4Present', line: 'English for… ELEPHANTS?' },
   F2b: { flag: 'c4BookShown', line: '… Very good, Peanut.' },
   F3: { flag: 'chapter4Done', line: '… All part of my plan?' },
-  S33: { flag: 'once:c4Shadow', line: "Squeak! (… Oh. That's me.)", lines: ["Toot. (… I'm not afraid. Never.)"] },
+  S33: { flag: 'once:c4Shadow', line: "Squeak! (… Oh. That's me.)", lines: ['Toot. (… Afraid? ME? Never.)'] },
 };
 /** The stretches each timing job measured: job → [{ id, label, game, wall, expect }]. */
 const TIMING_RESULTS = new Map();
@@ -6480,6 +6562,8 @@ const HINT_JOBS = [
 //                        in, walks to its row's hotspot (which must be
 //                        shown, and the walk must end on its walkTo) and
 //                        leaves
+//   party-holefree-bedroom item 14: after S18 and S21 at the bedroom's
+//                        mouse hole the hole is Seven's again
 //   party-items          item 10: c4Items mends what is with nobody; the
 //                        capsule never reaches the leaf with Seven
 // Wherever a job plays a scene or a staged arrival (saves-turns, deadends,
@@ -8060,6 +8144,46 @@ async function partyDeadEnds(tab, ids) {
   partyLiveReport(tab, 0);
 }
 
+/** The mouse hole is Seven's way to Mouse Town: after S18 and S21 (Peanut or
+ *  Kit at the hole, §6.17, §6.19) the member is back on its parking spot, and
+ *  Seven's click on the middle of the hole goes in, not to that member. */
+async function partyHolefreeBedroom(tab) {
+  await partyOpen(tab, 'c4-referee');
+  const kit = { room: 'bedroom', pos: { x: 600, y: 440 }, facing: 'left' };
+  const peanut = { room: 'bedroom', pos: { x: 330, y: 436 }, facing: 'right' };
+  const numberseven = { room: 'bedroom', pos: { x: 500, y: 436 }, facing: 'left' };
+  const runs = [
+    { label: 'S18, Peanut toots', flag: 'c4Whistle', act: ['talkto', null], def: { id: 'holefree: S18, Peanut', from: 'c4-referee', active: 'peanut', put: { player: kit, peanut, numberseven } } },
+    { label: 'S21, Peanut rolls the marble', flag: 'c4MarbleIn', act: ['use', 'marble'], def: { id: 'holefree: S21, Peanut', from: 'c4-marble', active: 'peanut', put: { player: kit, peanut: { ...peanut, items: ['marble'] }, numberseven } } },
+    { label: 'S21, Kit rolls the marble', flag: 'c4MarbleIn', act: ['use', 'marble'], def: { id: 'holefree: S21, Kit', from: 'c4-marble', active: 'player', put: { player: { ...kit, items: ['phone', 'peanuts', 'marble'] }, peanut: { ...peanut, items: [] }, numberseven } } },
+  ];
+  for (const run of runs) {
+    const r = await partyIn(
+      tab,
+      async ({ act: [verb, item], def }) => {
+        const T = window.__t, P = T.party, e = window.__engine;
+        await P.jump(def);
+        const who = e.state.activeChar;
+        await T.act(verb, item, 'mousehole');
+        const c4 = await import('/src/english/c4.ts');
+        const park = c4.parkSpot('bedroom', who), a = e.roomScene.actors.get(who);
+        const at = { x: Math.round(a.x), y: Math.round(a.y) };
+        await P.switchTo('numberseven');
+        const rs = e.roomScene, box = rs.roomDef.hotspots.find((h) => h.id === 'mousehole').rect;
+        const mid = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+        const mate = rs.partyMemberAt(mid)?.def.id ?? null, spot = rs.hotspotAt(mid)?.id ?? null;
+        await T.must(() => T.settled() && !T.fading(), 'no moment for the click', { ms: 60000, skip: true });
+        T.tap(mid.x - rs.cameras.main.scrollX, mid.y - rs.cameras.main.scrollY);
+        await T.must(() => e.state.activeChar !== 'numberseven' || (e.state.currentRoom === 'mousetown' && !T.fading()), 'the click on the hole led nowhere', { ms: 30000 });
+        return { who, park, at, mate, spot, flags: { ...e.state.flags }, active: e.state.activeChar, room: e.state.currentRoom };
+      },
+      { act: run.act, def: run.def }
+    );
+    tab.ok(`§9.10.14 bedroom, ${run.label}: then ${MEMBER_NAME[r.who]} is back on the parking spot ${partyAt(r.park)}`, !!r.flags[run.flag] && Math.hypot(r.at.x - r.park.x, r.at.y - r.park.y) < 4, `at ${partyAt(r.at)}, ${run.flag} ${r.flags[run.flag]}`);
+    tab.ok(`§9.10.14 bedroom, ${run.label}: the middle of the mouse hole is the hole, and Seven's click there goes to Mouse Town`, r.mate === null && r.spot === 'mousehole' && r.active === 'numberseven' && r.room === 'mousetown', `member ${r.mate}, hotspot ${r.spot}; then ${r.active} in ${r.room}`);
+  }
+}
+
 /** c4Items mends what a member should not hold (§3.1); the capsule never
  *  reaches the leaf with Seven (§6.31 row 1; Mouse Town's lift). */
 async function partyItems(tab) {
@@ -8163,6 +8287,7 @@ const PARTY_JOBS = [
   { name: 'party-deadends-1', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_1)) },
   { name: 'party-deadends-2', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_2)) },
   { name: 'party-deadends-3', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_3)) },
+  { name: 'party-holefree-bedroom', run: partyJob(partyHolefreeBedroom) },
   { name: 'party-items', run: partyJob(partyItems) },
 ];
 // ======== END REGION party ========
