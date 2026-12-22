@@ -509,8 +509,9 @@ function lineBottom(ctx: ScriptContext, id: string): number {
   return a.y - (a.sprite.displayHeight - headroom * a.sprite.scaleY);
 }
 
-/** A voice says `line` at `at` (its feet), on screen, and goes back to `AWAY`. */
-async function voiceAt(ctx: ScriptContext, voice: string, at: Vec2, line: string): Promise<void> {
+/** A voice says `line` at `at` (its feet), on screen, and goes back to `AWAY`
+ *  (a voice missing in the room says nothing; a dev build warns, as `say4`). */
+export async function voiceAt(ctx: ScriptContext, voice: string, at: Vec2, line: string): Promise<void> {
   if (!hasActor(ctx, voice)) {
     if (import.meta.env.DEV) console.warn(`voiceAt: "${voice}" is not in ${ctx.state.currentRoom}: ${line}`);
     return;
@@ -568,11 +569,16 @@ function checkAnimal(who: string, line: string): void {
   }
 }
 
+/** Is actor `id` in this room, and does its set have `pose` (from the front or the side)? */
+export function poseExists(ctx: ScriptContext, id: string, pose: string): boolean {
+  if (!hasActor(ctx, id)) return false;
+  const set = ctx.actor(id).def.textureSet;
+  return ctx.scene.anims.exists(`${set}-${pose}-front`) || ctx.scene.anims.exists(`${set}-${pose}-side`);
+}
+
 /** Play a pose on an actor for a line, if its set has it (a missing pose keeps normal posing). */
 async function poseIf(ctx: ScriptContext, id: string, pose: string | undefined): Promise<boolean> {
-  if (!pose || !hasActor(ctx, id)) return false;
-  const set = ctx.actor(id).def.textureSet;
-  if (!ctx.scene.anims.exists(`${set}-${pose}-front`) && !ctx.scene.anims.exists(`${set}-${pose}-side`)) return false;
+  if (!pose || !poseExists(ctx, id, pose)) return false;
   await ctx.animate(id, pose);
   return true;
 }
@@ -2208,10 +2214,7 @@ const c4Turns: AmbientDef = {
 
 /** Play a pose for `ms` if the actor's set has it (staging). */
 async function posePlay(ctx: ScriptContext, id: string, pose: string, ms: number): Promise<void> {
-  if (!hasActor(ctx, id)) return;
-  const set = ctx.actor(id).def.textureSet;
-  if (!ctx.scene.anims.exists(`${set}-${pose}-front`) && !ctx.scene.anims.exists(`${set}-${pose}-side`)) return;
-  await ctx.animate(id, pose, ms);
+  if (poseExists(ctx, id, pose)) await ctx.animate(id, pose, ms);
 }
 
 /** A switch to `h.id` seen by `c4Hello`: the tutorial's hello, else the switch-in line; then the "next" toast after a fade. */
