@@ -6208,18 +6208,32 @@ const HINT_JOBS = [
       await tab.jump({ id: 'hints-peanut-asked-r5', from: 'c4-dark', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
       r = await hintsTalkTo(tab, 'c4peanut');
       hintsCheckTalk(tab, 'C4_FREE, Peanut beside Kit (R5, Kit\'s own): "Peanut, what now?" — Peanut has no thought in R5, so YOU_CAN_KIT (c4.ts mateAnswer, the foundation\'s answer to Kit about her own row)', r, ['kit: Peanut, what now?', 'peanut: Toot! (YOU can do it, Kit!)']);
-      // §2.0: Kit talks to Seven with Wanda out of view — the kitchen's right end (the camera at its
-      // right stop, Wanda's spot at x 360 outside it): "Seven, what now?", and his answer.
-      await tab.jump({
+      // §1.6.8 (amended 2026-12-22): Wanda's kitchen spot (390, 414) is in every view, the
+      // kitchen's right end too (the camera at its right stop): Kit's talk to Seven there is the
+      // translation (§2.0 "Wanda in view"): Seven's thought, then Wanda's helper line.
+      const sevenAsked = {
         id: 'hints-seven-asked', from: 'c4-gate', active: 'player',
         put: { player: { room: 'kitchen', entry: 'frontdoor', pos: { x: 1180, y: 425 }, facing: 'left' }, numberseven: { room: 'kitchen', entry: 'frontdoor', pos: { x: 1080, y: 430 }, facing: 'right' } },
+      };
+      const kitchenView = () =>
+        tab.ev(() => {
+          const e = window.__engine, w = e.roomScene.actors.get('wanda');
+          return { scrollX: Math.round(e.roomScene.cameras.main.scrollX), wanda: w ? Math.round(w.x) : null };
+        });
+      await tab.jump(sevenAsked);
+      r = await hintsTalkTo(tab, 'c4seven');
+      let view = await kitchenView();
+      hintsCheckTalk(tab, `C4_SEVEN, Kit and Seven at the kitchen's right end, Wanda in view on her spot (camera at x ${view.scrollX}, Wanda at ${view.wanda ?? 'none'}): Seven thinks R14, Wanda says the helper line (§1.6.8, §2.0)`, r, [`seven: ${HINTS_R.R14.S}`, `wanda: ${HINTS_R.R14.helper}`]);
+      // §2.0's other branch, Wanda out of the picture: no state of play reaches it any more (her spot
+      // is in every view of Kit's rooms), so her actor is taken out of the room by hand (AWAY, as in a
+      // room she is not in; only a room entry places her again): "Seven, what now?", and his answer.
+      await tab.jump({ ...sevenAsked, id: 'hints-seven-asked-alone' });
+      await tab.ev(() => {
+        window.__engine.roomScene.actors.get('wanda')?.setPosition(-300, 430);
       });
       r = await hintsTalkTo(tab, 'c4seven');
-      const view = await tab.ev(() => {
-        const e = window.__engine, w = e.roomScene.actors.get('wanda');
-        return { scrollX: Math.round(e.roomScene.cameras.main.scrollX), wanda: w ? Math.round(w.x) : null };
-      });
-      hintsCheckTalk(tab, `C4_SEVEN, Kit and Seven at the kitchen's right end, Wanda out of view (camera at x ${view.scrollX}, Wanda at ${view.wanda ?? 'none'}): Kit asks "Seven, what now?", Seven thinks R14 (§2.0)`, r, ['kit: Seven, what now?', `seven: ${HINTS_R.R14.S}`]);
+      view = await kitchenView();
+      hintsCheckTalk(tab, `C4_SEVEN, Kit and Seven at the kitchen's right end, Wanda taken out of the room (camera at x ${view.scrollX}, Wanda at ${view.wanda ?? 'none'}): Kit asks "Seven, what now?", Seven thinks R14 (§2.0)`, r, ['kit: Seven, what now?', `seven: ${HINTS_R.R14.S}`]);
 
       // Big Grandpa in the kitchen (D11 on `grandpa`, from F1): R32 in his variant (the talk is the
       // click of the turn c4PresentCall: F2a follows it); after the end his own line (§5.5).
