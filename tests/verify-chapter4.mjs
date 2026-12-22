@@ -6485,9 +6485,10 @@ const HINT_JOBS = [
 //   party-items          item 10: c4Items mends what is with nobody; the
 //                        capsule never reaches the leaf with Seven
 //   party-finale-picture the finale is seen: from c4-jobs through the real
-//                        UI (Kit's job first, then last, then Kit left at
-//                        the table), who stands where at the lines that
-//                        carry the picture
+//                        UI (Kit's job first, then last, then Kit or Peanut
+//                        left at the table), who stands where at the lines
+//                        that carry the picture; before it Peanut tries the
+//                        party box, and its middle is still Seven's
 // Wherever a job plays a scene or a staged arrival (saves-turns, deadends,
 // arrival), the members who are not active and that it moved are judged
 // where it left them (P.liveCheck, §4.5); every room hook notes
@@ -8174,7 +8175,7 @@ async function partyFinalePicture(tab) {
         const T = window.__t, e = window.__engine;
         await T.must(() => T.lines(since).some((l) => l.text === line), `"${line}" was never said`, { ms: 120000, skip: true });
         const rs = e.roomScene, out = { line, who: {} };
-        for (const id of ['player', 'peanut', 'grandpa', 'grandma']) {
+        for (const id of ['player', 'peanut', 'numberseven', 'grandpa', 'grandma']) {
           const a = rs.actors.get(id);
           if (!a || a.x < -100) continue;
           const b = a.sprite.getBounds();
@@ -8208,15 +8209,48 @@ async function partyFinalePicture(tab) {
       await partyIn(tab, () => window.__t.act('use', null, 'gchair'));
     },
     async numberseven() {
+      // Peanut's wrong try before it (if it is his turn): he must not stay in front of the box.
+      const tried = (await partyIn(tab, () => window.__t.active())) === 'peanut';
+      if (tried) await partyIn(tab, () => window.__t.act('pickup', null, 'partybox'));
       await tab.switchTo('numberseven');
-      await partyIn(tab, () => window.__t.act('pickup', null, 'partybox'));
+      const r = await partyIn(tab, async () => {
+        const T = window.__t, e = window.__engine, rs = e.roomScene;
+        await T.reveal('partybox');
+        await T.verb('pickup');
+        const box = rs.roomDef.hotspots.find((h) => h.id === 'partybox').rect, cam = rs.cameras.main, p = rs.actors.get('peanut'), n = T.mark().lines;
+        T.tap(box.x + box.w / 2 - cam.scrollX, box.y + box.h / 2 - cam.scrollY);
+        await T.wait(300);
+        await T.must(() => T.settled(true) && !T.fading(), 'J3 never ended', { ms: 120000, skip: true });
+        return { done: !!e.state.getFlag('c4Napkins'), peanut: `${Math.round(p.x)},${Math.round(p.y)}`, first: T.lines(n)[0]?.text };
+      });
+      tab.ok(`J3${tried ? ", after Peanut's own try" : ''}: Seven's Pick up on the middle of the party box is his job`, r.done, `Peanut at ${r.peanut}; "${r.first}"`);
     },
   };
 
   const present = async (run, since) => {
-    const p = await at('English for… ELEPHANTS?', since);
+    const p = await at('English for… ELEPHANTS?', since.lines);
     const { player: kit, grandpa } = p.who;
     tab.ok(`F2a (${run}): at "English for… ELEPHANTS?" Grandpa shows the cover to the front (grandpa-present-front) and Kit's sprite does not cross his`, grandpa?.key === 'grandpa-present-front' && !!kit && !cross(kit, grandpa), `Grandpa ${show(grandpa)}; Kit ${show(kit)}`);
+  };
+
+  /** Page seven: the toast and the open book, both on the screen, apart; Peanut behind his book, nobody in front of him, away from the table. */
+  const pageSeven = async (run, since) => {
+    const page = await partyIn(
+      tab,
+      async (since) => {
+        const T = window.__t, e = window.__engine;
+        await T.must(() => T.toasts(since).some((x) => /^Page seven: TOOT\./.test(x.text ?? x)), 'the toast of page seven never came', { ms: 120000, skip: true });
+        await T.wait(300);
+        const cam = e.roomScene.cameras.main, v = cam.worldView, b = e.roomScene.layerObj('book4').getBounds(), t = e.uiScene.toastText.getBounds();
+        const box = (l, t, r, b) => ({ l: Math.round(l), t: Math.round(t), r: Math.round(r), b: Math.round(b) });
+        const bb = box((b.left - v.x) * cam.zoom, (b.top - v.y) * cam.zoom, (b.right - v.x) * cam.zoom, (b.bottom - v.y) * cam.zoom);
+        return { zoom: cam.zoom, book: bb, toast: box(t.left, t.top, t.right, t.bottom) };
+      },
+      since.toasts
+    );
+    tab.ok(`F2b (${run}): in the close-up page seven lies inside the picture and its toast covers nothing of it`, page.zoom === 2 && page.book.l >= 0 && page.book.r <= 960 && page.book.t >= 0 && page.book.b <= 450 && !cross(page.book, page.toast), JSON.stringify(page));
+    const { peanut, player: kit, numberseven: seven } = (await at('TOOOOOOOOT!', since.lines)).who;
+    tab.ok(`F2b (${run}): at "TOOOOOOOOT!" Peanut stands behind his book, clear of the table, and neither Kit's sprite nor Seven's crosses his`, near(peanut, { x: 440, y: 380 }, 2) && !!kit && !cross(kit, peanut) && !cross(seven, peanut), `Peanut ${show(peanut)}; Kit ${show(kit)}; Seven ${show(seven)}`);
   };
 
   for (const [run, order] of [['the jobs in row order', ['player', 'peanut', 'numberseven']], ["Kit's job last", ['numberseven', 'peanut', 'player']]]) {
@@ -8230,13 +8264,13 @@ async function partyFinalePicture(tab) {
     await partyIn(tab, () => window.__t.hotspot('dropshine'));
     await partyIn(tab, () => window.__t.must(() => window.__engine.state.getFlag('c4UnderLeaf') && window.__t.settled(), 'Peanut never stood under the leaf', { ms: 60000, skip: true }));
     await tab.switchTo('numberseven');
-    const since = (await tab.mark()).lines;
+    const since = await tab.mark();
     await partyIn(tab, () => window.__t.act('use', null, 'pipe4', { wait: false }));
 
-    let p = await at('Toot?! (A MOUSE! On the leaf!)', since);
+    const p = await at('Toot?! (A MOUSE! On the leaf!)', since.lines);
     tab.ok(`F1 (${run}): Peanut stands under the leaf facing left (his trunk clear of the table's chair), Kit's sprite does not cross his`, p.who.peanut?.facing === 'left' && near(p.who.peanut, { x: 690, y: 372 }, 40) && !!p.who.player && !cross(p.who.player, p.who.peanut), `Peanut ${show(p.who.peanut)}; Kit ${show(p.who.player)}`);
     const big = [];
-    for (const line of ['Ta-daaa! Grandpa. Normal size!', '… OK. A LITTLE bald. Ha ha!', 'Welcome home, dear!']) big.push(await at(line, since));
+    for (const line of ['Ta-daaa! Grandpa. Normal size!', '… OK. A LITTLE bald. Ha ha!', 'Welcome home, dear!']) big.push(await at(line, since.lines));
     tab.ok(
       `F1 (${run}): Grandpa's hat is off his bald head from "Ta-daaa!" to "Welcome home, dear!" (the poses tada, then bald, while he talks, too), Kit's sprite does not cross his`,
       big.every((q, k) => q.who.grandpa?.key === `grandpa-${k ? 'bald' : 'tada'}-side` && !cross(q.who.player, q.who.grandpa)),
@@ -8245,28 +8279,22 @@ async function partyFinalePicture(tab) {
     const home = big[2].who;
     tab.ok(`F1 (${run}): at "Welcome home, dear!" Grandpa and Grandma look at each other`, !!home.grandpa && !!home.grandma && home.grandpa.x < home.grandma.x && home.grandpa.facing === 'right' && home.grandma.facing === 'left', `Grandpa ${show(home.grandpa)}; Grandma ${show(home.grandma)}`);
     await present(run, since);
-
-    // Page seven: the toast and the open book, both on the screen, apart.
-    const page = await partyIn(tab, async (since) => {
-      const T = window.__t, e = window.__engine, n = T.toasts().length;
-      await T.must(() => T.toasts(n).some((x) => /^Page seven: TOOT\./.test(x.text ?? x)), 'the toast of page seven never came', { ms: 120000, skip: true });
-      await T.wait(300);
-      const cam = e.roomScene.cameras.main, v = cam.worldView, b = e.roomScene.layerObj('book4').getBounds(), t = e.uiScene.toastText.getBounds();
-      const box = (l, t, r, b) => ({ l: Math.round(l), t: Math.round(t), r: Math.round(r), b: Math.round(b) });
-      const bb = box((b.left - v.x) * cam.zoom, (b.top - v.y) * cam.zoom, (b.right - v.x) * cam.zoom, (b.bottom - v.y) * cam.zoom);
-      return { zoom: cam.zoom, book: bb, toast: box(t.left, t.top, t.right, t.bottom) };
-    });
-    tab.ok(`F2b (${run}): in the close-up page seven lies inside the picture and its toast covers nothing of it`, page.zoom === 2 && page.book.l >= 0 && page.book.r <= 960 && page.book.t >= 0 && page.book.b <= 450 && !cross(page.book, page.toast), JSON.stringify(page));
+    await pageSeven(run, since);
     await partyIn(tab, () => window.__t.must(() => window.__engine.state.getFlag('c4BookShown') && window.__t.settled(), 'F2b never ended', { ms: 120000, skip: true }));
   }
 
   // The net: Kit left at the table (or on her way over the floor before it) when the present begins.
   for (const pos of [{ x: 740, y: 430 }, { x: 860, y: 432 }]) {
-    const since = (await tab.mark()).lines;
+    const since = await tab.mark();
     await partyIn(tab, (pos) => window.__t.party.jump({ id: `finale: Kit at ${pos.x}`, from: 'c4-present', put: { player: { pos } } }, { quiet: 0 }), pos);
     await present(`Kit at (${pos.x}, ${pos.y}) as it begins`, since);
     await partyIn(tab, () => window.__t.must(() => window.__engine.state.getFlag('c4Present') && window.__t.settled(), 'F2a never ended', { ms: 120000, skip: true }));
   }
+  // … and Peanut at the table, Kit in front of his spot, when page seven begins.
+  const since = await tab.mark();
+  const put = { player: { pos: { x: 440, y: 432 } }, peanut: { pos: { x: 850, y: 430 } } };
+  await partyIn(tab, (put) => window.__t.party.jump({ id: 'finale: Peanut at the table', from: 'c4-present', active: 'peanut', flags: [{ c4Present: true }], put }, { quiet: 0 }), put);
+  await pageSeven('Peanut at the table, Kit in front of his spot as it begins', since);
 }
 
 const PARTY_DEAD_1 = ['c4-parcel', 'c4-lost', 'c4-dark', 'c4-light', 'c4-plan', 'c4-phone', 'c4-tin', 'c4-call', 'c4-arrive'];

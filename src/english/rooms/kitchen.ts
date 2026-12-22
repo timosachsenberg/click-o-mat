@@ -2776,6 +2776,8 @@ const GRANDPA_SEAT = P(965, 370);
 const PUFF_AT = P(690, 374);
 const CHAIR_SPOT = P(960, 372);
 const BOX_SPOT = P(600, 410);
+/** Peanut at the box: beside it, so that it stays free for Seven, whose job it is (and not under the leaf). */
+const BOX_SPOT_PEANUT = P(680, 412);
 /** Kit lays the table from its front. */
 const TABLE_LAY = P(726, 432);
 /** The banister slide (S27): Peanut's feet at the handrail's top, at the newel, and down on the floor. */
@@ -3551,7 +3553,7 @@ function stageKitchen(ctx: ScriptContext, speakers: string[]): Promise<void> {
 }
 
 /** Kit walks to her parking spot. */
-const kitHome = (ctx: ScriptContext): Promise<void> => moveMate(ctx, KIT, parkSpot('kitchen', KIT) ?? P(525, 425), 'right');
+const kitHome = (ctx: ScriptContext, facing: Facing = 'right'): Promise<void> => moveMate(ctx, KIT, parkSpot('kitchen', KIT) ?? P(525, 425), facing);
 
 /**
  * The finale's picture (F1–F3): Kit stands in front of the leaf, the table,
@@ -3563,7 +3565,7 @@ function kitAside(ctx: ScriptContext): Promise<void> {
   return k && k.x > 620 && k.x <= 940 ? kitHome(ctx) : Promise.resolve();
 }
 
-/** The staging of F2a, F2b and F3: Kit and Peanut in the picture (`stageKitchen`), Kit not in front of it. */
+/** The staging of F2a and F3: Kit and Peanut in the picture (`stageKitchen`), Kit not in front of it. */
 const stageFinale = (ctx: ScriptContext): Promise<unknown> => Promise.all([stageKitchen(ctx, [KIT, PEANUT]), kitAside(ctx)]);
 
 /** S31 (§6.26): Grandma's jobs — the rest of `c4JobsCall` with `c4MatchWon`. */
@@ -3745,23 +3747,23 @@ async function thePresent(ctx: ScriptContext): Promise<void> {
 const CLOSE_ZOOM = 2;
 /** The open book on the floor at Peanut's feet: squashed to lie flat (its height, of `BOOK_BOX`). */
 const BOOK_FLAT = 0.5;
-/** The lowest the open book's bottom edge may lie: at `CLOSE_ZOOM` its picture stays clear of the bottom edge (two lines of toast fit under it). */
+/** The open book's bottom edge: at `CLOSE_ZOOM` its picture stays clear of the bottom edge (two lines of toast fit under it). */
 const BOOK_BOTTOM = 421;
+/** Where Peanut reads: free of the table, right behind the open book. */
+const PAGE_SPOT = P(440, BOOK_BOTTOM - BOOK_BOX.h * BOOK_FLAT - 4);
 
 /**
- * The camera's scroll at `zoom` for a view whose bottom sits just under `at`
- * (Peanut's feet, the book at them) and is centred on `at.x`, inside the room:
- * Peanut, the book and the line above his head all in the picture. The
- * scroll is the camera's (unzoomed) one: its world view is it plus half of
- * what the zoom takes away.
+ * The camera's scroll at `zoom` for a view on the floor at `PAGE_SPOT`,
+ * inside the room: Peanut, the book and the line above his head all in the
+ * picture. The scroll is the camera's (unzoomed) one: its world view is it
+ * plus half of what the zoom takes away.
  */
-function closeUpScroll(ctx: ScriptContext, at: Vec2, zoom: number): Vec2 {
+function closeUpScroll(ctx: ScriptContext, zoom: number): Vec2 {
   const cam = ctx.scene.cameras.main;
   const vw = cam.width / zoom;
   const vh = cam.height / zoom;
-  const vx = Math.max(0, Math.min(KI.w - vw, at.x - vw / 2));
-  const vy = Math.max(0, Math.min(KI.h - vh, at.y + 14 - vh));
-  return P(vx - (cam.width - vw) / 2, vy - (cam.height - vh) / 2);
+  const vx = Math.max(0, Math.min(KI.w - vw, PAGE_SPOT.x - vw / 2));
+  return P(vx - (cam.width - vw) / 2, KI.h - vh - (cam.height - vh) / 2);
 }
 
 /**
@@ -3770,16 +3772,16 @@ function closeUpScroll(ctx: ScriptContext, at: Vec2, zoom: number): Vec2 {
  * room — a pan computed at zoom 1 can't go down at all. The camera is taken
  * off the player first (a pan to where it is); the scene's end gives it back.
  */
-async function closeUp(ctx: ScriptContext, at: Vec2): Promise<void> {
+async function closeUp(ctx: ScriptContext): Promise<void> {
   const cam = ctx.scene.cameras.main;
   await ctx.panCamera(cam.midPoint.x, cam.midPoint.y, 1);
-  const to = closeUpScroll(ctx, at, CLOSE_ZOOM);
+  const to = closeUpScroll(ctx, CLOSE_ZOOM);
   await ctx.tween(cam, { zoom: CLOSE_ZOOM, scrollX: to.x, scrollY: to.y, ease: 'Sine.easeInOut' }, 900);
 }
 
 /** Back out of the close-up to 1:1, over the same spot (inside the room). */
-async function closeUpEnd(ctx: ScriptContext, at: Vec2): Promise<void> {
-  const to = closeUpScroll(ctx, at, 1);
+async function closeUpEnd(ctx: ScriptContext): Promise<void> {
+  const to = closeUpScroll(ctx, 1);
   await ctx.tween(ctx.scene.cameras.main, { zoom: 1, scrollX: to.x, scrollY: to.y, ease: 'Sine.easeInOut' }, 900);
 }
 
@@ -3787,7 +3789,13 @@ async function closeUpEnd(ctx: ScriptContext, at: Vec2): Promise<void> {
 async function pageSeven(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
   ctx.setFlag('c4BookShown');
-  const staged = stageFinale(ctx);
+  // One picture, wherever the player has left them: Peanut on his spot, with
+  // neither the table nor Kit or Seven in front of him and the book.
+  const staged = Promise.all([
+    moveMate(ctx, PEANUT, PAGE_SPOT, 'right'),
+    kitHome(ctx, 'left'),
+    moveMate(ctx, SEVEN, parkSpot('kitchen', SEVEN) ?? P(645, 440), 'left'),
+  ]);
   holdPresent(ctx);
   await grandpaSay(ctx, t("It's for Peanut!", 'Es ist für Peanut!'));
   await grandpaSay(ctx, t('Peanut! Open your book at page seven!', 'Peanut! Öffne dein Buch auf Seite sieben!'));
@@ -3797,20 +3805,13 @@ async function pageSeven(ctx: ScriptContext): Promise<void> {
   }
   // The close-up is on Peanut's feet: he must stand on his spot first (§9.10.6).
   await staged;
-  const p = memberHere(s, PEANUT) && hasActor(ctx, PEANUT) ? ctx.actor(PEANUT) : null;
-  const feet = p ? P(p.x, p.y) : P(440, 436);
-  // The book opens flat on the floor right in front of his feet: he steps back
-  // first if there is no room for it above `BOOK_BOTTOM`.
-  const bookH = BOOK_BOX.h * BOOK_FLAT;
-  const at = P(feet.x, feet.y - Math.max(0, feet.y + 4 + bookH - BOOK_BOTTOM));
+  const p = memberHere(s, PEANUT) && hasActor(ctx, PEANUT);
   const book = ctx.layerObj('book4');
   try {
     // 4. The book at Peanut's feet; he turns the giant pages with his trunk. The camera on the book.
-    book.setOrigin(0.5, 1).setPosition(at.x, at.y + 4 + bookH).setScale(0.85, 0.1).setAlpha(0);
-    const zoom = closeUp(ctx, feet);
-    if (p && at.y !== feet.y) await moveMate(ctx, PEANUT, at, 'down', { ms: 300 });
     if (p) ctx.face(PEANUT, 'down');
-    book.setAlpha(1);
+    const zoom = closeUp(ctx);
+    book.setOrigin(0.5, 1).setPosition(PAGE_SPOT.x, BOOK_BOTTOM).setScale(0.85, 0.1).setAlpha(1);
     void ctx.tween(book, { scaleY: BOOK_FLAT, ease: 'Back.easeOut' }, 400);
     if (p && poseExists(ctx, PEANUT, 'sniff')) void ctx.animate(PEANUT, 'sniff', 1800);
     await zoom;
@@ -3829,7 +3830,7 @@ async function pageSeven(ctx: ScriptContext): Promise<void> {
     const hats = stage4(ctx, 'hatsfly4', KI.table.cx - HATSFLY_BOX.w / 2, KI.table.cy - 40);
     await ctx.repaint();
     void ctx.tween(hats, { y: hats.y - 120, x: hats.x + 60, angle: 25, alpha: 0, ease: 'Quad.easeOut' }, 1300, { skippable: false });
-    await closeUpEnd(ctx, at);
+    await closeUpEnd(ctx);
     await ctx.followPlayer(400);
   } finally {
     book.setAlpha(0);
@@ -3946,6 +3947,7 @@ async function frontDoor4(ctx: ScriptContext): Promise<void> {
 // ---- the hotspots and their table (§2.6) ---------------------------------------------------------
 
 const asSeven = () => engine.state?.activeChar === SEVEN;
+const asPeanut = () => engine.state?.activeChar === PEANUT;
 
 const LEAF4: HotspotDef = {
   id: 'leaf4',
@@ -3994,7 +3996,17 @@ const PLATES4: HotspotDef = {
 };
 /** Hidden from `chapter4Done` on: Grandpa sits in it then, and his own hotspot covers it. */
 const GCHAIR: HotspotDef = { id: 'gchair', name: t("Grandpa's chair", 'Opas Sessel'), rect: R(920, 270, 90, 95), walkTo: CHAIR_SPOT, facing: 'up', visible: (s) => !f4(s, 'chapter4Done') };
-const PARTYBOX: HotspotDef = { id: 'partybox', name: t('party box', 'Partykiste'), rect: R(570, 360, 70, 45), walkTo: BOX_SPOT, facing: 'up' };
+const PARTYBOX: HotspotDef = {
+  id: 'partybox',
+  name: t('party box', 'Partykiste'),
+  rect: R(570, 360, 70, 45),
+  get walkTo() {
+    return asPeanut() ? BOX_SPOT_PEANUT : BOX_SPOT;
+  },
+  get facing(): Facing {
+    return asPeanut() ? 'left' : 'up';
+  },
+};
 const DROPSHINE: HotspotDef = {
   id: 'dropshine',
   name: t('shiny spot', 'glänzender Fleck'),
