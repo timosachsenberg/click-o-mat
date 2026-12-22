@@ -95,9 +95,10 @@ export interface GameContent {
    *  square root the time for the line's translation (the player's own
    *  language, read faster) and the floor for very short lines (so "Hi!"
    *  isn't up for ages); the text speed slider still applies on top
-   *  (Engine.lineTime). Toasts stay up `readingPace` times as long, timed
-   *  title cards at least as long as their text takes to read; the
-   *  speaker's mouth keeps the engine's own timing. A game for beginners in
+   *  (Engine.lineTime). Toasts stay up `readingPace` times as long (above 1 a
+   *  long one as long as a line of its length, up to 12 s:
+   *  Engine.toastTime), timed title cards at least as long as their text
+   *  takes to read; the speaker's mouth keeps the engine's own timing. A game for beginners in
    *  a foreign language (the English game: 3) sets it above 1. */
   readingPace?: number;
 }
@@ -144,6 +145,8 @@ const CLICK_SKIP_GRACE_MS = 300;
  *  burst (a player hammering through the lines, a double-click) and refused
  *  too (Engine.clickHeldBack). A deliberate second click comes later. */
 const CLICK_BURST_MS = 200;
+/** The longest a toast stays up (Engine.toastTime). */
+const TOAST_MAX_MS = 12000;
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
 const GLOSS_KEY = 'pnc-gloss-';
@@ -373,7 +376,10 @@ export class Engine {
   }
 
   /** Switch player control to another party member. If they're in a different
-   *  room, fades there; if co-located, just re-points control + camera. */
+   *  room, fades there; if co-located, just re-points control + camera.
+   *  Input is held during the room change, as in a load: a second switch (or
+   *  F9) under the fade would build the room for the wrong member and store
+   *  it as theirs — a member stuck in a room they can't be in. */
   async switchTo(id: string): Promise<void> {
     if (id === this.state.activeChar || !this.state.party.includes(id)) return;
     if (this.busy) return;
@@ -391,7 +397,12 @@ export class Engine {
     this.state.activeChar = id;
     this.clearSelection();
     if (targetRoom && targetRoom !== fromRoom) {
-      await this.roomScene.transitionTo(targetRoom);
+      this.beginBusy();
+      try {
+        await this.roomScene.transitionTo(targetRoom);
+      } finally {
+        this.endBusy();
+      }
     } else {
       this.roomScene.retargetPlayer();
     }
@@ -447,10 +458,24 @@ export class Engine {
    *  this game's texts stay up to be read (1 = unchanged). */
   readingPace = 1;
 
-  /** A fixed time a text is shown to be read (a toast), stretched for this
-   *  game's readers (GameContent.readingPace). */
+  /** A fixed time a text is shown to be read, stretched for this game's
+   *  readers (GameContent.readingPace). */
   readingTime(ms: number): number {
     return ms * this.readingPace;
+  }
+
+  /** The shortest time a toast stays up (toastTime). */
+  get toastMin(): number {
+    return this.readingTime(1800);
+  }
+
+  /** How long a toast stays up before it fades (UIScene.toast): toastMin, and
+   *  in a game for slow readers (GameContent.readingPace above 1) as long as
+   *  a line of its length (lineTime, its translation counted), at most
+   *  TOAST_MAX_MS, so that it doesn't hang over the next scene. */
+  toastTime(text: string, gloss: string | null): number {
+    const long = this.readingPace > 1 ? Math.min(TOAST_MAX_MS, this.lineTime(text, gloss)) : 0;
+    return Math.max(this.toastMin, long);
   }
 
   /** How long a speech line (or a title card) stays up to be read: by its
@@ -650,13 +675,19 @@ export class Engine {
 
   /** Jump to a scene of the picker. Refused (false) while a scene or a
    *  dialog runs — the same rule as loading a save — and for a scene
-   *  devSceneOk refuses. Once the room is in, the portrait strip redraws
-   *  (the `party` event): the party, or its pictures, may be others now. */
+   *  devSceneOk refuses. Input is held until the room is in, as in a switch
+   *  (switchTo). Then the portrait strip redraws (the `party` event): the
+   *  party, or its pictures, may be others now. */
   async devJump(scene: DevScene): Promise<boolean> {
     if (!this.devMode || !this.canSaveOrLoadNow || !this.devSceneOk(scene)) return false;
     const { room, entry } = this.applyDevScene(scene);
     this.clearSelection();
-    await this.roomScene.transitionTo(room, entry);
+    this.beginBusy();
+    try {
+      await this.roomScene.transitionTo(room, entry);
+    } finally {
+      this.endBusy();
+    }
     this.events.emit('party');
     this.events.emit('ui');
     return true;

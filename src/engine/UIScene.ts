@@ -15,6 +15,12 @@ const GLOSS_COLOR = '#f2e3a6';
 const SLIDER_X = 440;
 /** Where a toast shows while the options panel is open: under the panel. */
 const MENU_TOAST_Y = 556;
+/** The party's portrait strip (a party of two or more), top left in the room
+ *  picture: a box per member. */
+const PORTRAIT = { x: 12, y: 10, size: 46, gap: 6 };
+/** A toast beside the strip stands on a panel like the portraits' (the text
+ *  alone gets lost on a yellow wall): its colour and its padding. */
+const STRIP_TOAST = { fill: 'rgba(26, 22, 38, 0.85)', padX: 8, padY: 3 };
 
 /**
  * Persistent overlay scene: sentence line, verb grid, inventory grid,
@@ -201,38 +207,57 @@ export class UIScene extends Phaser.Scene {
 
   private partyBar!: Phaser.GameObjects.Container;
   private portraitFrames: Array<{ id: string; frame: Phaser.GameObjects.Rectangle }> = [];
+  /** What the strip shows now (portraitPictures, as JSON). */
+  private partyBarBuilt = '';
 
   private buildPartyBar(): void {
     this.partyBar = this.add.container(0, 0).setDepth(10000);
+    this.partyBarBuilt = '';
     engine.events.on('party', () => this.rebuildPartyBar());
     engine.events.on('ui', () => this.updatePartyHighlight());
     const NUM = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX'];
     NUM.forEach((key, i) => {
       this.input.keyboard?.on(`keydown-${key}`, () => {
-        if (engine.busy || engine.dialogMode || engine.menuOpen) return;
+        if (engine.canSkipLine || engine.menuOpen) return;
         const id = engine.state.party[i];
         if (id && id !== engine.state.activeChar) {
           engine.playerActs++;
-          void engine.switchTo(id);
+          void engine.roomScene.switchToMate(id);
         }
       });
     });
     this.rebuildPartyBar();
   }
 
+  /** The strip's pictures: per member the texture shown — the actor's own
+   *  portrait (`ActorDef.portrait`), else the front idle frame of the whole
+   *  figure, else null (its initial). */
+  private portraitPictures(): Array<{ id: string; key: string | null; own: boolean }> {
+    return engine.state.party.map((id) => {
+      const def = engine.actors[id];
+      if (def?.portrait && this.textures.exists(def.portrait)) return { id, key: def.portrait, own: true };
+      const frame = `${def?.textureSet}-front-idle-0`;
+      return { id, key: this.textures.exists(frame) ? frame : null, own: false };
+    });
+  }
+
   private rebuildPartyBar(): void {
+    const pictures = this.portraitPictures();
+    // The same members and pictures (a switch): only the frame round the
+    // active one moves. A strip built anew would take no click in its first
+    // frame — the click would go through it and walk the player off.
+    const built = JSON.stringify(pictures);
+    if (built === this.partyBarBuilt) return this.updatePartyHighlight();
+    this.partyBarBuilt = built;
     this.partyBar.removeAll(true);
     this.portraitFrames = [];
-    if (engine.state.party.length < 2) {
+    if (pictures.length < 2) {
       this.partyBar.setVisible(false);
       return;
     }
     this.partyBar.setVisible(true);
-    const size = 46;
-    const gap = 6;
-    const x0 = 12;
-    const y0 = 10;
-    engine.state.party.forEach((id, i) => {
+    const { x: x0, y: y0, size, gap } = PORTRAIT;
+    pictures.forEach(({ id, key, own }, i) => {
       const x = x0 + i * (size + gap);
       const frame = this.add
         .rectangle(x, y0, size, size, 0x1a1626, 0.85)
@@ -240,29 +265,32 @@ export class UIScene extends Phaser.Scene {
         .setStrokeStyle(2, 0x4a4370)
         .setInteractive({ useHandCursor: true });
       // In the room's corner: during a scene or a dialog a click on it skips
-      // the showing line, like one on the room around it.
+      // the showing line, and while the player walks it ends the walk and
+      // acts, like one on the room around it.
       frame.on('pointerdown', () => {
         if (engine.menuOpen) return;
-        if (engine.busy || engine.dialogMode) return this.skipLine();
+        if (engine.canSkipLine) return this.skipLine();
         if (!engine.clickMayAct) return;
         // The active character's own portrait: the game's hook
         // (GameContent.onPortraitClick), run like an item look.
         if (id === engine.state.activeChar) {
           const hook = engine.portraitClick;
-          if (hook) void engine.runScript((ctx) => hook(ctx, id), '');
+          if (hook) void engine.roomScene.endWalk().then(() => engine.runScript((ctx) => hook(ctx, id), ''));
           return;
         }
         engine.playerActs++;
-        void engine.switchTo(id);
+        void engine.roomScene.switchToMate(id);
       });
       this.partyBar.add(frame);
 
-      const texKey = `${engine.actors[id]?.textureSet}-front-idle-0`;
-      if (this.textures.exists(texKey)) {
-        const icon = this.add.image(x + size / 2, y0 + size - 3, texKey).setOrigin(0.5, 1);
-        // Fit the figure in the box by both sides: a tall one by its height,
-        // a wide one (a mouse) by its width.
-        icon.setScale(Math.min((size - 8) / icon.height, (size - 8) / icon.width));
+      if (key) {
+        // A portrait fills the box; a figure stands in it. Fitted by both
+        // sides: a tall one by its height, a wide one (a mouse) by its width.
+        const icon = own
+          ? this.add.image(x + size / 2, y0 + size / 2, key)
+          : this.add.image(x + size / 2, y0 + size - 3, key).setOrigin(0.5, 1);
+        const room = size - (own ? 4 : 8);
+        icon.setScale(Math.min(room / icon.height, room / icon.width));
         this.partyBar.add(icon);
       } else {
         this.partyBar.add(
@@ -281,7 +309,9 @@ export class UIScene extends Phaser.Scene {
           .text(x + 3, y0 + 1, String(i + 1), {
             fontFamily: engine.theme.font,
             fontSize: '11px',
-            color: '#8f7fd4',
+            color: '#c9f0ff',
+            stroke: '#1a1626', // readable on a portrait too
+            strokeThickness: 3,
           })
           .setOrigin(0)
       );
@@ -1295,21 +1325,36 @@ export class UIScene extends Phaser.Scene {
     this.sentenceGloss.setX(left + this.sentenceText.width + gap);
   }
 
-  /** A toast shows above the UI band — or, while the options panel is open
-   *  (which would hide it), just under the panel, over it. */
+  /** A toast shows above the UI band; with the portrait strip up (a party of
+   *  two or more) at the top of the picture, between the strip and the
+   *  buttons in the other corner: near the portraits it often talks about, and
+   *  clear of small members, who stand where it shows else; and while the
+   *  options panel is open (which would hide it) just under the panel, over
+   *  it. */
   private placeToast(): void {
-    if (engine.menuOpen) this.toastText.setY(MENU_TOAST_Y).setDepth(30001);
-    else this.toastText.setY(ROOM_H - 24).setDepth(0);
+    const t = this.toastText;
+    const strip = engine.isMultiChar && !engine.menuOpen;
+    const { fill, padX, padY } = STRIP_TOAST;
+    t.setBackgroundColor(strip ? fill : '').setPadding(strip ? padX : 0, strip ? padY : 0);
+    t.setOrigin(0.5, strip ? 0 : 0.5).setDepth(engine.menuOpen ? 30001 : 0);
+    if (strip) {
+      const { x, y, size, gap } = PORTRAIT;
+      const left = x + engine.state.party.length * (size + gap);
+      const buttons = [this.devButton, this.glossButton, this.optionsButton].filter((b) => !!b);
+      const right = Math.min(...buttons.map((b) => b.getBounds().x)) - gap;
+      t.setPosition((left + right) / 2, y).setWordWrapWidth(right - left - 2 * padX);
+    } else t.setPosition(GAME_W / 2, engine.menuOpen ? MENU_TOAST_Y : ROOM_H - 24).setWordWrapWidth(GAME_W - 40);
   }
 
-  /** A short notice above the UI band; it stays up 1.8 s (longer in a game
-   *  for slow readers, GameContent.readingPace), then fades. */
+  /** A short notice; it stays up 1.8 s, in a game for slow readers as long as
+   *  it takes to read (engine.toastTime), then fades. */
   toast(message: string): void {
     const gloss = engine.glossOf(message);
+    this.tweens.killTweensOf(this.toastText); // the one before, fading out
     this.toastText.setText(gloss ? `${message}\n${gloss}` : message).setAlpha(1);
     this.placeToast();
     this.toastTimer?.remove();
-    this.toastTimer = this.time.delayedCall(engine.readingTime(1800), () => {
+    this.toastTimer = this.time.delayedCall(engine.toastTime(message, gloss), () => {
       this.tweens.add({ targets: this.toastText, alpha: 0, duration: 400 });
     });
   }

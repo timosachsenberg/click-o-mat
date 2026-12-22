@@ -150,6 +150,48 @@ await settle();
 await page.waitForTimeout(500);
 check('… a click on it a moment later switches to her', (await S()).active === 'pia' && (await sceneRoom()) === 'mountain', `(scene=${await sceneRoom()})`);
 
+// --- keys faster than the fade: each member stays in their own room (a switch
+// into another room holds the input until that room is in)
+const where = () => page.evaluate(() => {
+  const e = window.__engine, at = (id) => { const c = e.state.chars[id]; return { room: c.room, x: Math.round(c.pos.x), y: Math.round(c.pos.y) }; };
+  return { norb: at('norb'), pia: at('pia'), scene: e.roomScene.roomDef.id, active: e.state.activeChar };
+});
+await page.keyboard.press('1');
+await settle();
+await page.waitForTimeout(500);
+const before = await where();
+await page.evaluate(async () => {
+  for (const key of ['2', '1', '2']) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, code: `Digit${key}`, keyCode: key.charCodeAt(0) }));
+    await new Promise((r) => setTimeout(r, 120));
+  }
+});
+await settle();
+await page.waitForTimeout(800);
+const after = await where();
+check('keys 2, 1, 2 within the fade: both still in their rooms, on their spots', JSON.stringify([after.norb, after.pia]) === JSON.stringify([before.norb, before.pia]) && after.scene === after[after.active].room,
+  JSON.stringify({ before, after }));
+
+// --- a switch while the active member walks to use something: at once, one
+// action; the walk ends there and what it was for is off
+if (after.active !== 'pia') { await page.keyboard.press('2'); await settle(); }
+await page.evaluate(() => window.__engine.roomScene.actors.get('pia').setPosition(492, 828));
+await parkCam(300, 812);
+await page.waitForTimeout(200);
+await clickWorld(132, 700, { button: 'right' }); // the front door: a walk, then the stairhall
+let walk = null;
+for (let i = 0; i < 60 && !walk; i++) {
+  await page.waitForTimeout(50);
+  walk = await page.evaluate(() => { const e = window.__engine, a = e.roomScene.actors.get('pia'); return e.busy && e.interruptible && a.x < 470 ? { x: a.x, acts: e.playerActs } : null; });
+}
+await click(portrait(0).x, portrait(0).y);
+await settle();
+await page.waitForTimeout(500);
+const w = await where();
+const acts = await page.evaluate(() => window.__engine.playerActs);
+check('a portrait clicked during a walk switches at once: Norb in the stairhall, Pia still on the mountain, short of the door',
+  !!walk && w.active === 'norb' && w.scene === 'stairhall' && w.pia.room === 'mountain' && w.pia.x < 470 && w.pia.x > 160 && acts === walk.acts + 1, JSON.stringify({ walk, acts, ...w }));
+
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');
 if (errors.length) process.exitCode = 1;
 await browser.close();
