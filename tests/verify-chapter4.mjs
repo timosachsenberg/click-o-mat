@@ -1375,6 +1375,37 @@ const HARNESS_JOBS = [
       tab.ok('c4Toast: a waiting toast comes 5.8 s after the one before', queue.gap >= 5790 && queue.gap < 6700, JSON.stringify(queue.all));
       tab.ok("… and after a switch the new member's toast comes at once, the old member's waiting one never", !!queue.now && queue.now.wait < 400 && queue.now.before < 5800 && queue.dropped, JSON.stringify(queue.now));
 
+      // Lines from high up, a toast beside the strip still up (German help on):
+      // Kit through Mouse Town's floorboards, the attic's cuckoo.
+      await tab.jump('c4-scrum');
+      const high = await tab.inPage(async () => {
+        const T = window.__t, e = window.__engine, ui = e.uiScene, c4 = await T.c4(), out = [];
+        const box = (o) => { const b = o.getBounds(); return { x: Math.round(b.x), y: Math.round(b.y), right: Math.round(b.right), bottom: Math.round(b.bottom) }; };
+        e.setGloss(true);
+        for (const [spot, voice, member] of [['cracks', 'kitvoice', 'numberseven'], ['cuckoo', 'cuckoo', 'player']]) {
+          if (e.state.activeChar !== member) await T.switchTo(member);
+          await T.quiet(500, { skip: true });
+          await T.verb('talkto');
+          await T.hotspot(spot);
+          const a = e.roomScene.actors.get(voice), up = () => a.speech && a.speechGloss;
+          await T.must(up, `${spot}: no line`, { ms: 20000 });
+          ui.toast(c4.NEXT_TOASTS.peanut.bedroom);
+          await T.wait(100);
+          const v = e.roomScene.cameras.main.worldView, s = T.strip().members.at(-1).box;
+          const line = [a.speech, a.speechGloss].map(box).map((b) => ({ ...b, x: b.x - v.x, right: b.right - v.x }));
+          out.push({ spot, line, toast: box(ui.toastText), strip: { x: 0, y: 0, right: s.x + s.w, bottom: s.y + s.h } });
+          await T.quiet(500, { skip: true });
+        }
+        e.setGloss(false);
+        return out;
+      });
+      const covers = (a, b) => a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom;
+      tab.ok(
+        "lines from high up (Kit through the floorboards, the attic's cuckoo) stand clear of the pictures and of a toast, the German too",
+        high.length === 2 && high.every((h) => h.line.every((l) => l.y >= 30 && !covers(l, h.toast) && !covers(l, h.strip))),
+        JSON.stringify(high)
+      );
+
       // c4-handover: all three in the bedroom, Seven active with the capsule:
       // Give + capsule + Kit, timed (a stamped click, `measure`).
       await tab.jump('c4-handover');
@@ -7839,6 +7870,7 @@ async function partyFastSwitch(tab) {
     if (r.shown !== r.after.room) probs.push(`the ${r.shown} is shown, ${MEMBER_NAME[r.after.active]} is in the ${r.after.room}`);
     for (const [id, p] of Object.entries(r.live ?? {})) if (!near(p, r.before.chars[id].pos)) probs.push(`${MEMBER_NAME[id]} stands ${partyAt(p)}`);
     if (r.busy) probs.push('input is still held');
+    if (r.auto === null) probs.push('no automatic save was written');
     for (const [id, room] of Object.entries(r.auto ?? {})) if (room !== r.before.chars[id]?.room) probs.push(`the automatic save has ${MEMBER_NAME[id]} in the ${room}`);
     return probs;
   };

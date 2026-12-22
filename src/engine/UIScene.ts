@@ -1346,6 +1346,18 @@ export class UIScene extends Phaser.Scene {
     } else t.setPosition(GAME_W / 2, engine.menuOpen ? MENU_TOAST_Y : ROOM_H - 24).setWordWrapWidth(GAME_W - 40);
   }
 
+  /** How far down the portrait strip, or a toast beside it, reaches into the
+   *  room picture between x1 and x2 (screen px; 0: neither shows there). */
+  topTaken(x1: number, x2: number): number {
+    if (!engine.isMultiChar) return 0;
+    const { x, y, size, gap } = PORTRAIT;
+    const strip = x1 < x + engine.state.party.length * (size + gap) - gap ? y + size : 0;
+    const t = this.toastText;
+    const toast = t.getBounds();
+    const over = t.alpha > 0 && t.y === y && x1 < toast.right && x2 > toast.x;
+    return over ? Math.max(strip, toast.bottom) : strip;
+  }
+
   /** A short notice; it stays up 1.8 s, in a game for slow readers as long as
    *  it takes to read (engine.toastTime), then fades. */
   toast(message: string): void {
