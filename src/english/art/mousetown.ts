@@ -220,8 +220,8 @@ function wallShaft(): string {
   s.push(ellipse(40, 394, 40, 44, { fill: 'url(#mtTunnel)' }));
   s.push(path('M-10 392a50 54 0 0 1 100 0', { stroke: INK, sw: 2.4 }));
   s.push(path('M4 360q20 -18 44 -6', { stroke: '#fffbe6', sw: 2, opacity: 0.6 }));
-  // Its sign: "→ KIT'S ROOM", a scrap of a school timetable.
-  s.push(group([inked(wobble([[6, 302], [86, 300], [88, 326], [8, 328]], { seed: 31, wobble: 0.8 }), '#f6efd8', 1.4), marker(47, 320, "→ KIT'S ROOM", 11.5, '#2a3a8a', 72)]));
+  // Its sign right above it: "↓ KIT'S ROOM", a scrap of a school timetable.
+  s.push(group([inked(wobble([[6, 302], [86, 300], [88, 326], [8, 328]], { seed: 31, wobble: 0.8 }), '#f6efd8', 1.4), path('M14.5 308v11M10.5 315.4l4 4.4l4 -4.4', { stroke: '#2a3a8a', sw: 2.4 }), marker(53, 320, "KIT'S ROOM", 11.5, '#2a3a8a', 61)]));
   s.push(circle(46, 303, 2, { fill: '#d8342a', stroke: INK, sw: 0.6 }));
   // The DON'T RUN! sign: a stamp on a pin.
   s.push(group([inked(wobble([[246, 294], [296, 292], [298, 328], [248, 330]], { seed: 33, wobble: 0.6 }), '#fff6e0', 1.4), rect(250, 297, 44, 29, { fill: 'none', stroke: '#c8402e', sw: 1, extra: 'stroke-dasharray="2 2"' }), marker(272, 310, "DON'T", 11, '#c8402e', 36), marker(272, 323, 'RUN!', 11, '#c8402e', 30)]));
@@ -894,6 +894,24 @@ export function pcSandwich(): string {
 /** The coach peeking in at the right edge. */
 export function pcCoach(): string {
   return figure(MOUSE_COACH, 'front', 'talk', 1, PC_COACH.x, PC_COACH.y, 2.2, true);
+}
+/** The open mouths of the close-up (the game shows them by turns with the
+ *  drawn smiles while a line is up): where each big face's mouth is, its size
+ *  and how its head lies. */
+const mouthAt = (x: number, y: number, r: number, deg = 0) => ({ x, y, r, deg, box: B(x - 24, y - 24, 48, 48) });
+export const PC_MOUTHS = {
+  pckeeper: mouthAt(500, 287, 7),
+  pcdive2: mouthAt(292, 296, 7, -94),
+  pccoach: mouthAt(PC_COACH.x, 408, 10),
+};
+export function pcMouth(of: keyof typeof PC_MOUTHS): string {
+  const { x, y, r, deg, box } = PC_MOUTHS[of];
+  return boxed(box, group([
+    ellipse(0, r * 0.7, r, r * 1.1, { fill: '#5a1f2a', stroke: INK, sw: 2.6 }),
+    ellipse(0, r * 1.35, r * 0.55, r * 0.32, { fill: '#e8687e' }),
+    path(`M${n1(-r * 0.5)} ${n1(-r * 0.2)}h${n1(r)}v${n1(r * 0.75)}h${n1(-r)}Z`, { fill: '#fffdf4', stroke: INK, sw: 1.2 }),
+    path(`M0 ${n1(-r * 0.2)}v${n1(r * 0.75)}`, { stroke: INK, sw: 1 }),
+  ], `translate(${x} ${y}) rotate(${deg})`));
 }
 /** Seven from behind: ready, and kicking. */
 export function pcSeven(kick: boolean): string {

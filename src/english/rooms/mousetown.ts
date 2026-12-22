@@ -28,6 +28,7 @@ import {
   say4,
   setArrival,
   sevenSay4,
+  voiceAt,
   withC4,
   withC4Actors,
   withC4Casts,
@@ -117,10 +118,10 @@ const L = {
   NOT_NOW: t('Not now, Number Seven! The final!', 'Nicht jetzt, Nummer Sieben! Das Finale!'),
   SCORE_77: t('"MICE UNITED 7 : 7 MICE CITY"', '„MICE UNITED 7 : 7 MICE CITY“'),
   SCORE_87: t('"MICE UNITED 8 : 7 MICE CITY"', '„MICE UNITED 8 : 7 MICE CITY“'),
-  SCORE: t('Squeak. (Seven to seven. MY number!)', 'Piep. (Sieben zu sieben. MEINE Zahl!)'),
+  SCORE: t('Squeak. (Seven and seven. MY number!)', 'Piep. (Sieben und sieben. MEINE Zahl!)'),
   SCORE_8: t('Squeak! (Eight! Thanks to ME!)', 'Piep! (Acht! Dank MIR!)'),
   FANS: t('Squeak. (Fans. They shout. A lot.)', 'Piep. (Fans. Sie schreien. Viel.)'),
-  FANS_SING: t('Squeak! (They sing: SEV-EN! … For ME?)', 'Piep! (Sie singen: SIE-BEN! … Für MICH?)'),
+  FANS_SING: t("Squeak! (They're singing: SEV-EN! … ME?)", 'Piep! (Sie singen: SIE-BEN! … Für MICH?)'),
   SEVEN_CHANT: t('SEV-EN! SEV-EN!', 'SIE-BEN! SIE-BEN!'),
   SCRUM: t('Squeak! (A ball of mice! And the purple capsule!)', 'Piep! (Ein Knäuel Mäuse! Und die lila Kapsel!)'),
   SCRUM_STOP: t('Squeak?! (STOP! … Nobody hears me.)', 'Piep?! (STOPP! … Keiner hört mich.)'),
@@ -226,17 +227,8 @@ function xInView(ctx: ScriptContext, x: number, margin = 40): boolean {
 /** Where a bodiless voice (120 px blank frame) stands so its text ends at `bottom`. */
 const voiceFeet = (at: Vec2): Vec2 => P(at.x, at.y + 124);
 
-/** A voice says `line` with its text ending at `at`; it goes back to `AWAY` after. */
-async function voice(ctx: ScriptContext, id: string, at: Vec2, line: string, feetAt = false): Promise<void> {
-  if (!hasActor(ctx, id)) return;
-  const f = feetAt ? at : voiceFeet(at);
-  ctx.place(id, f.x, f.y);
-  try {
-    await say4(ctx, id, line);
-  } finally {
-    if (hasActor(ctx, id)) ctx.place(id, AWAY.x, AWAY.y);
-  }
-}
+/** A voice says `line` with its text ending at `at` (`voiceAt` wants its feet). */
+const voice = (ctx: ScriptContext, id: string, at: Vec2, line: string): Promise<void> => voiceAt(ctx, id, voiceFeet(at), line);
 const fans = (ctx: ScriptContext, line: string) => voice(ctx, 'micevoice', FANS_LINE, line);
 const coachSays = (ctx: ScriptContext, line: string) => say4(ctx, 'coach', line);
 /** The coach turns to Seven. */
@@ -245,7 +237,6 @@ function coachTurns(ctx: ScriptContext): void {
   ctx.face('coach', ctx.actor(SEVEN).x < ctx.actor('coach').x ? 'left' : 'right');
 }
 const guardSays = (ctx: ScriptContext, line: string) => say4(ctx, 'guard', line);
-const keeperSays = (ctx: ScriptContext, line: string) => say4(ctx, 'keeper', line);
 
 /** A quick hop of an actor (surprise): up and down, `ms` in all. */
 async function hopActor(ctx: ScriptContext, id: string, h = 10, ms = 260): Promise<void> {
@@ -281,7 +272,7 @@ const anim = (id: string, depth: number, b: A.Box, key: string, extra: Partial<L
 const cam = (id: string, b: A.Box, markup: string): LayerDef => layer({ id, depth: Layer.FRONT, x: b.x, y: b.y, w: b.w, h: b.h, svg: markup, parallax: 0, alpha: 0 });
 
 const FULL_SCREEN = A.PC_BOX;
-const PC_LAYERS = ['pcback', 'pccoach', 'pckeeper', 'pccrouch', 'pcdive1', 'pcdive2', 'pcsandwich', 'pcseven', 'pcsevenkick', 'pcmarble'];
+const PC_LAYERS = ['pcback', 'pccoach', 'pccoachmouth', 'pckeeper', 'pckeepermouth', 'pccrouch', 'pcdive1', 'pcdive2', 'pcdive2mouth', 'pcsandwich', 'pcseven', 'pcsevenkick', 'pcmarble'];
 
 /** Where the marble lies, by state (null: not here). */
 function marbleWhere(s: GameState): 'feet' | 'spot' | 'net' | null {
@@ -314,10 +305,13 @@ const LAYERS: LayerDef[] = [
   svg('runners', 401, A.RUNNERS_BOX, A.runners(), { alpha: 0 }),
   cam('pcback', FULL_SCREEN, A.pcBack()),
   cam('pccoach', FULL_SCREEN, A.pcCoach()),
+  cam('pccoachmouth', A.PC_MOUTHS.pccoach.box, A.pcMouth('pccoach')),
   cam('pckeeper', FULL_SCREEN, A.pcKeeper('idle')),
+  cam('pckeepermouth', A.PC_MOUTHS.pckeeper.box, A.pcMouth('pckeeper')),
   cam('pccrouch', FULL_SCREEN, A.pcKeeper('crouch')),
   cam('pcdive1', FULL_SCREEN, A.pcKeeper('dive1')),
   cam('pcdive2', FULL_SCREEN, A.pcKeeper('dive2')),
+  cam('pcdive2mouth', A.PC_MOUTHS.pcdive2.box, A.pcMouth('pcdive2')),
   cam('pcsandwich', FULL_SCREEN, A.pcSandwich()),
   cam('pcmarble', A.PC_MARBLE_BOX, A.pcMarble()),
   cam('pcseven', FULL_SCREEN, A.pcSeven(false)),
@@ -677,6 +671,29 @@ async function closeCam(ctx: ScriptContext, ms = 500): Promise<void> {
 }
 
 /**
+ * A line in the close-up: the big face that says it opens and shuts its mouth
+ * (about six times a second). The open mouth is a layer of its own over the
+ * still picture `of`; it shows only while that picture is there, at its place
+ * (Brian hops while he talks, D4).
+ */
+async function camSays(ctx: ScriptContext, id: 'keeper' | 'coach', of: keyof typeof A.PC_MOUTHS, line: string): Promise<void> {
+  const face = ctx.layerObj(of);
+  const mouth = ctx.layerObj(`${of}mouth`);
+  const flap = () => {
+    const there = face.alpha === 1 && face.x === HOME[of].x && face.y === HOME[of].y;
+    mouth.setAlpha(there && Math.floor(ctx.gameTime / 160) % 2 === 0 ? 1 : 0);
+  };
+  const { events } = ctx.scene;
+  events.on('update', flap);
+  try {
+    await say4(ctx, id, line);
+  } finally {
+    events.off('update', flap);
+    mouth.setAlpha(0);
+  }
+}
+
+/**
  * Big Brian hops to the screen's left to show it, and back (about 1 s), with
  * his `jumpleft` frames: a crouch, the leap (in the air, arms up), the
  * landing crouch over there, then a hop home on his feet.
@@ -732,8 +749,8 @@ async function kickLeft(ctx: ScriptContext): Promise<void> {
   await marbleTo(ctx, A.PC_LEFT, 600, 0.9);
   ctx.sfx('pickup');
   await ctx.wait(300);
-  await keeperSays(ctx, L.LEFT_ALWAYS);
-  await coachSays(ctx, L.THINK);
+  await camSays(ctx, 'keeper', 'pcdive2', L.LEFT_ALWAYS);
+  await camSays(ctx, 'coach', 'pccoach', L.THINK);
   camReady(ctx);
 }
 
@@ -750,7 +767,7 @@ async function kickMiddle(ctx: ScriptContext): Promise<void> {
   };
   await Promise.all([bite(), marbleTo(ctx, { x: A.PC_KEEPER.x + 18, y: A.PC_KEEPER.y - 6 }, 1500, 0.9)]);
   ctx.sfx('step');
-  await keeperSays(ctx, L.TOO_SLOW);
+  await camSays(ctx, 'keeper', 'pckeeper', L.TOO_SLOW);
   camReady(ctx);
 }
 
@@ -760,7 +777,7 @@ async function eatBall(ctx: ScriptContext): Promise<void> {
   await ctx.tween(s7, { y: HOME.pcseven.y + 16 }, 220);
   ctx.sfx('zap');
   await ctx.tween(s7, { y: HOME.pcseven.y }, 280);
-  await coachSays(ctx, L.GLASS);
+  await camSays(ctx, 'coach', 'pccoach', L.GLASS);
 }
 
 const c4Penalty: DialogDef = {
@@ -786,7 +803,7 @@ async function penalty(ctx: ScriptContext, talk: boolean): Promise<void> {
   ctx.face(SEVEN, 'right');
   await openCam(ctx, true);
   if (!talk) {
-    await keeperSays(ctx, L.YOUR_LEFT);
+    await camSays(ctx, 'keeper', 'pckeeper', L.YOUR_LEFT);
     await keeperHop(ctx);
   }
   stage.kickRight = false;
@@ -891,11 +908,13 @@ async function s23(ctx: ScriptContext): Promise<void> {
   if (hasActor(ctx, 'keeper')) ctx.face('keeper', 'right');
   await fans(ctx, L.GOAAAL);
   // The cuckoo clock upstairs, through the floorboards.
-  await voice(ctx, 'cuckoo', CUCKOO_AT, L.CUCKOO_GOAL, true);
+  await voiceAt(ctx, 'cuckoo', CUCKOO_AT, L.CUCKOO_GOAL);
   // The scoreboard flips to 8 : 7 as the players carry Seven.
   await Promise.all([flipBoard(ctx), carrySeven(ctx)]);
   await sevenSay4(ctx, L.RIGHT_IS_RIGHT);
+  // Seven stands on the penalty spot, right of the coach: they face each other.
   coachTurns(ctx);
+  ctx.face(SEVEN, 'left');
   await coachSays(ctx, L.WHAT_DO_YOU_WANT);
   await prize(ctx);
 }
@@ -1002,7 +1021,7 @@ async function coachTalk(ctx: ScriptContext): Promise<void> {
 /** Talk to Big Brian: the close-up; he tells where he jumps (and hops to show it). */
 async function keeperTalk(ctx: ScriptContext): Promise<void> {
   await openCam(ctx, false);
-  await Promise.all([keeperSays(ctx, L.YOUR_LEFT_TELL), ctx.wait(1200).then(() => keeperHop(ctx))]);
+  await Promise.all([camSays(ctx, 'keeper', 'pckeeper', L.YOUR_LEFT_TELL), ctx.wait(1200).then(() => keeperHop(ctx))]);
   await closeCam(ctx);
 }
 
@@ -1100,7 +1119,7 @@ const HOTSPOTS: HotspotDef[] = [
   },
   {
     id: 'gate',
-    name: t('gate', 'Tor'),
+    name: t('gate', 'Stadiontor'),
     // Closed: the drawer behind the guard. Open: the drawer slid aside, and the
     // gap right of the guard (he stays on top in between, listed after it).
     get rect() {

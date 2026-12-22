@@ -82,6 +82,9 @@ interface Pal {
   matchbox: string;
 }
 
+/** Kit's phone is pink (as in the inventory and in her hand). */
+const PHONE_PINK = '#f27aa8';
+
 const LIGHT: Pal = {
   wall: '#2f6c69',
   wallDot: '#c2a63a',
@@ -115,7 +118,7 @@ const LIGHT: Pal = {
   lego: '#f6c632',
   legoShade: '#cf9a1c',
   shell: '#d9a868',
-  phone: '#232733',
+  phone: PHONE_PINK,
   shadow: '#3a1e0a',
   shadowOpacity: 0.35,
   matchbox: '#d8433a',
@@ -230,7 +233,7 @@ function starPath(cx: number, cy: number, r: number): string {
   return poly(pts);
 }
 
-/** The mouse hole (820–910 × 200–300), its sign on a matchstick and the WELCOME mat. */
+/** The mouse hole (820–910 × 200–300) and its sign on a matchstick. */
 function mouseHole(p: Pal, lit: boolean): string {
   const s: string[] = [];
   const arch = 'M820 300V246Q820 200 865 200Q910 200 910 246V300Z';
@@ -249,10 +252,18 @@ function mouseHole(p: Pal, lit: boolean): string {
     group([body, circle(cx, 168, 7, { stroke: p.red, sw: 1.6 }), line([cx - 5, 163], [cx + 5, 173], p.red, 1.6)]);
   s.push(noSign(800, path('M796 171l1 -6l2 2h2l2 -2l1 6q-4 3 -8 0z', { fill: p.signInk })));
   s.push(noSign(830, path('M825 171q0 -6 5 -6q5 0 5 4l2 3h-2l-1 -2v3h-2v-2h-3v2h-2z', { fill: p.signInk })));
-  // The doormat (840, 292, 50, 14).
-  s.push(inked('M842 293h46l2 12h-50z', p.mat, 1.4));
-  s.push(text(865, 303, 'WELCOME', { size: 7, fill: lit ? '#f4e7c4' : '#666c78' }));
   return s.join('');
+}
+
+/** The doormat on the planks in front of the hole (828, 303, 74, 20), seen from above its front edge. */
+function doormat(p: Pal, lit: boolean): string {
+  const hem = lit ? '#f4e7c4' : '#666c78';
+  return [
+    castShadow(p, lit, 865, 322, 36),
+    inked('M835 304h60l7 18h-74z', p.mat, 1.6),
+    path('M838 306.5h54l5 13h-64z', { stroke: hem, sw: 1, opacity: 0.7 }),
+    group(text(0, 0, 'WELCOME', { size: 9.4, fill: hem }), 'translate(865 316.6)'),
+  ].join('');
 }
 
 /** The planks in perspective, dust, and the carpet strip at the front. */
@@ -316,13 +327,13 @@ function lostThings(p: Pal, lit: boolean): string {
 /** The whole backdrop under the bed. */
 export function underBack(lit: boolean): string {
   const p = pal(lit);
-  return [ceiling(p), wall(p, lit), mouseHole(p, lit), floor(p), lostThings(p, lit)].join('');
+  return [ceiling(p), wall(p, lit), mouseHole(p, lit), floor(p), doormat(p, lit), lostThings(p, lit)].join('');
 }
 
 // ---- small layers -----------------------------------------------------------------------
 
-/** Bob, the blue teddy, slumped against the wall (an occluder: his arm hides
- *  tiny Grandpa's feet on the matchbox). */
+/** Bob, the blue teddy, slumped against the wall (an occluder: his leg hides
+ *  the foot of the matchbox tiny Grandpa sits on). */
 export const BOB_BOX = { x: 548, y: 200, w: 156, h: 150 };
 export function bob(lit: boolean): string {
   const p = pal(lit);
@@ -344,14 +355,18 @@ export function bob(lit: boolean): string {
   // The button eye.
   s.push(circle(606, 231, 5, { fill: lit ? '#d8a040' : '#5a5e68', stroke: INK, sw: 1.4 }));
   s.push(path('M604 229l4 4M608 229l-4 4', { stroke: INK, sw: 1 }));
-  // Left arm in his lap; the right arm flopped on the floor towards the matchbox.
+  // The arms in his lap; the other leg stretched out past the matchbox, its paw towards us.
   s.push(inked(blob([[566, 270], [582, 290], [586, 306], [574, 310], [560, 296]]), p.teddyShade, 2));
-  s.push(inked(blob([[620, 290], [646, 314], [672, 322], [692, 326], [694, 338], [670, 340], [640, 334], [618, 316]]), p.teddy, 2.4));
-  s.push(path('M630 300q12 12 30 22', { stroke: p.teddyShade, sw: 3, opacity: 0.8 }));
+  s.push(inked(blob([[626, 270], [610, 290], [606, 306], [618, 310], [632, 296]]), p.teddyShade, 2));
+  s.push(inked(blob([[606, 316], [630, 312], [656, 317], [676, 318], [684, 342], [658, 344], [628, 342], [606, 334]]), p.teddy, 2.4));
+  s.push(path('M618 336q24 6 48 3', { stroke: p.teddyShade, sw: 3, opacity: 0.8 }));
+  s.push(inked(blob([[680, 306], [692, 312], [697, 328], [690, 344], [676, 346], [667, 334], [668, 316]]), p.teddy, 2.4));
+  s.push(ellipse(682, 332, 8, 8, { fill: p.teddyMuzzle, stroke: INK, sw: 1.2 }));
+  for (const [x, y] of [[674, 319], [682, 316], [690, 320]] as Pt[]) s.push(circle(x, y, 2.6, { fill: p.teddyMuzzle, stroke: INK, sw: 0.9 }));
   return box(BOB_BOX.x, BOB_BOX.y, s.join(''));
 }
 
-/** Kit's phone on the floor (270, 405, 60, 20); `glow`: its screen lit (S9). */
+/** Kit's phone on the floor (270, 405, 60, 20). */
 export const PHONE4_BOX = { x: 262, y: 396, w: 76, h: 36 };
 export function phone4(lit: boolean): string {
   const p = pal(lit);
@@ -362,13 +377,27 @@ export function phone4(lit: boolean): string {
   s.push(path('M284 414l10 -1', { stroke: '#ffffff', sw: 1.2, opacity: 0.25 }));
   return box(PHONE4_BOX.x, PHONE4_BOX.y, s.join(''));
 }
-export function phoneGlow4(): string {
+/** S9, S9b: Kit's phone upright in Peanut's trunk (transient; the middle of
+ *  its box is the tip of his trunk); `ring`: its screen lit, "MUM" calling. */
+export const PHONEUP_BOX = { x: 0, y: 0, w: 76, h: 76 };
+export function phoneUp4(ring: boolean): string {
   const s: string[] = [];
-  s.push(defs(radial('ubPhoneGlow', 300, 416, 40, [[0, '#bfe6ff', 0.75], [0.5, '#7fc4ff', 0.3], [1, '#7fc4ff', 0]], 22)));
-  s.push(ellipse(300, 416, 38, 20, { fill: 'url(#ubPhoneGlow)' }));
-  s.push(path('M280 413l38 -3l1 9l-38 3z', { fill: '#cfeeff' }));
-  s.push(path('M262 404q-4 8 0 16M256 400q-6 12 0 24M338 404q4 8 0 16M344 400q6 12 0 24', { stroke: '#cfeeff', sw: 2 }));
-  return box(PHONE4_BOX.x, PHONE4_BOX.y, s.join(''));
+  if (ring) {
+    s.push(defs(radial('ubRing', 38, 36, 36, [[0, '#bfe6ff', 0.8], [0.45, '#7fc4ff', 0.35], [1, '#7fc4ff', 0]])));
+    s.push(circle(38, 36, 36, { fill: 'url(#ubRing)' }));
+    s.push(path('M19 22q-6 13 0 26M12 17q-9 18 0 36M57 22q6 13 0 26M64 17q9 18 0 36', { stroke: '#e6f6ff', sw: 2.2 }));
+  }
+  s.push(group(phoneBody(38, 36, ring), 'rotate(-8 38 36)'));
+  return s.join('');
+}
+/** The phone from the front, 24×40, its middle at x y. */
+function phoneBody(x: number, y: number, ring: boolean): string {
+  return [
+    rect(x - 12, y - 20, 24, 40, { fill: PHONE_PINK, stroke: INK, sw: 2 }, 4),
+    rect(x - 9, y - 16, 18, 29, { fill: ring ? '#cfeeff' : '#4a6a9a', stroke: INK, sw: 1.2 }, 1.5),
+    ring ? text(x, y + 1, 'MUM', { size: 7.6, fill: '#1c2748' }) : path(`M${x - 6} ${y - 6}l8 -8M${x - 6} ${y}l13 -13`, { stroke: '#ffffff', sw: 1.4, opacity: 0.3 }),
+    circle(x, y + 16.4, 1.7, { fill: '#fbd0e0', stroke: INK, sw: 0.8 }),
+  ].join('');
 }
 
 /** The yellow Lego brick: across the walk line (400, 396, 40, 26), or pushed to the front (`away`). */
@@ -448,68 +477,123 @@ export function hum(): string {
   ].join(''));
 }
 
-// ---- Kit's eye ---------------------------------------------------------------------------
+// ---- Kit's face at the gap ----------------------------------------------------------------
 
-const SKIN = '#f6cba2';
-const SKIN_SHADE = '#d99a72';
-const HAIR = '#f08a2c';
-const HAIR_DARK = '#c45f14';
+/** Kit's own colours (art/cast/kit.ts). */
+const KIT_SKIN = '#f6cba2';
+const KIT_SKIN_SHADE = '#d99a72';
+const KIT_BROW = '#9a440c';
 
-/** Kit's giant eye at the front edge (x 0–190, y 220–450): the white, the brow, the nose tip, a strand of hair. */
-export const KITEYE_BOX = { x: 0, y: 220, w: 190, h: 230 };
+/** A row of curls: bumps from point to point, bulging away from `from`. */
+function curls(pts: Pt[], from: Pt, bulge: number): string {
+  let d = '';
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]];
+    const m: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const out = Math.hypot(m[0] - from[0], m[1] - from[1]) || 1;
+    const h = Math.hypot(b[0] - a[0], b[1] - a[1]) * bulge;
+    d += `Q${n1(m[0] + ((m[0] - from[0]) / out) * h)} ${n1(m[1] + ((m[1] - from[1]) / out) * h)} ${b[0]} ${b[1]}`;
+  }
+  return d;
+}
+
+/**
+ * Kit's giant face at the front edge (x 0–190, y 176–450), looking in from
+ * the left: her cloud of orange curls, a brow, one huge eye, the button nose
+ * with its freckles and the end of her grin. The bedroom lights it from the
+ * front; under the bed's edge it lies in the room's shade.
+ */
+export const KITEYE_BOX = { x: 0, y: 176, w: 200, h: 274 };
 export const EYE = { cx: 92, cy: 330, rx: 42, ry: 30 };
-export function kitEye(): string {
-  const s: string[] = [];
-  // Her face beyond the edge: cheek and brow, lit by the bedroom.
-  s.push(defs(radial('ubFace', 60, 340, 190, [[0, SKIN], [0.7, SKIN], [1, SKIN_SHADE]])));
-  s.push(inked('M0 236Q70 226 132 262Q176 300 170 362Q168 404 140 440L136 450H0Z', 'url(#ubFace)', 2.6));
-  // The eyebrow.
-  s.push(path('M44 286Q92 262 140 290', { stroke: HAIR_DARK, sw: 9 }));
-  s.push(path('M50 284Q92 266 132 286', { stroke: HAIR, sw: 4 }));
-  // The eye white and the lashes.
+const FACE_D = 'M-10 236H132Q150 262 149 300Q148 322 144 340L143 380Q152 402 145 424Q140 442 128 456H-10Z';
+const NOSE_D = 'M144 341Q160 338 168 351Q175 368 161 377Q150 381 142 374';
+const HAIR_OUT: Pt[] = [[-14, 226], [6, 202], [40, 188], [80, 186], [118, 195], [149, 214], [170, 242], [175, 272], [166, 298], [150, 306]];
+const HAIR_IN: Pt[] = [[150, 306], [146, 286], [124, 270], [93, 262], [60, 263], [28, 273], [-2, 292], [-20, 306]];
+/** The room's shade over her: the bedroom's light from below left, dark up under the bed. */
+const kitShade = (id: string, lit: boolean): string =>
+  linear(id, 30, 450, 150, 190, lit ? [[0, '#4a1c0c', 0], [0.45, '#4a1c0c', 0.08], [1, '#2a0f08', 0.4]] : [[0, '#0b1226', 0.08], [0.4, '#0b1226', 0.32], [1, '#060a18', 0.68]]);
+const clip = (id: string, ...d: string[]): string => `<clipPath id="${id}">${d.map((x) => `<path d="${x}"/>`).join('')}</clipPath>`;
+export function kitEye(lit: boolean): string {
+  const hair = `M-14 226${curls(HAIR_OUT, [70, 300], 0.42)}${curls(HAIR_IN, [80, 190], 0.4)}Z`;
+  const s: string[] = [defs(kitShade('ubShade', lit), clip('ubHair', hair), clip('ubKit', FACE_D, NOSE_D, hair))];
+  // Her face, a rosy cheek and a splash of freckles.
+  s.push(inked(FACE_D, KIT_SKIN, 3.4));
+  s.push(ellipse(44, 398, 32, 18, { fill: '#ef7676', opacity: 0.42 }));
+  for (const [x, y] of [[36, 376], [56, 388], [30, 398], [72, 374], [84, 392], [104, 378], [120, 366], [60, 406]] as Pt[]) s.push(circle(x, y, 3.6, { fill: '#c26a36' }));
+  // The grin, cut off by the front edge.
+  s.push(inked('M72 418Q108 428 138 412Q138 446 122 460H92Q74 446 72 418Z', '#6a1e2a', 3));
+  s.push(path('M77 421Q108 430 135 415L133 430Q110 441 82 434Z', { fill: '#ffffff' }));
+  s.push(path('M62 410Q64 422 76 421', { stroke: INK, sw: 2.6 }));
+  // The button nose, a little upturned.
+  s.push(path(`${NOSE_D}L130 368L130 348Z`, { fill: KIT_SKIN }));
+  s.push(path('M167 358Q170 370 158 375Q150 377 145 373Q159 373 163 357Z', { fill: KIT_SKIN_SHADE, opacity: 0.7 }));
+  s.push(path(NOSE_D, { stroke: INK, sw: 3.4 }));
+  s.push(ellipse(156, 350, 4.4, 2.8, { fill: '#ffffff', opacity: 0.75 }));
+  // The eye white, the lashes and the brow.
   s.push(inked(`M${EYE.cx - EYE.rx} ${EYE.cy}Q${EYE.cx} ${EYE.cy - EYE.ry * 1.7} ${EYE.cx + EYE.rx} ${EYE.cy}Q${EYE.cx} ${EYE.cy + EYE.ry * 1.5} ${EYE.cx - EYE.rx} ${EYE.cy}Z`, '#ffffff', 2.6));
-  s.push(path(`M${EYE.cx - EYE.rx} ${EYE.cy}Q${EYE.cx} ${EYE.cy - EYE.ry * 1.7} ${EYE.cx + EYE.rx} ${EYE.cy}`, { stroke: INK, sw: 4 }));
-  s.push(path('M58 312l-8 -8M76 302l-4 -10M98 298l1 -11M120 304l5 -9', { stroke: INK, sw: 2.4 }));
-  // The tip of her nose, and freckles.
-  s.push(inked('M58 412Q92 392 122 412Q128 432 112 450H66Q50 430 58 412Z', SKIN, 2.4));
-  s.push(path('M76 430q6 6 10 0M98 430q6 6 10 0', { stroke: SKIN_SHADE, sw: 2.4 }));
-  for (const [x, y] of [[140, 360], [150, 372], [132, 378], [30, 380], [44, 390]] as Pt[]) s.push(circle(x, y, 2.2, { fill: '#c26a36', opacity: 0.8 }));
-  // A strand of orange hair across the planks.
-  s.push(path('M150 252Q200 300 176 360Q160 410 188 448', { stroke: HAIR_DARK, sw: 7 }));
-  s.push(path('M150 252Q198 300 174 360Q158 410 186 448', { stroke: HAIR, sw: 3.4 }));
+  s.push(path(`M${EYE.cx - EYE.rx} ${EYE.cy}Q${EYE.cx} ${EYE.cy - EYE.ry * 1.7} ${EYE.cx + EYE.rx} ${EYE.cy}`, { stroke: INK, sw: 5 }));
+  s.push(path('M62 310l-8 -8M114 306l6 -9M126 314l9 -7', { stroke: INK, sw: 3 }));
+  s.push(path('M50 291Q88 274 128 290', { stroke: KIT_BROW, sw: 8.5 }));
+  // Her curls: a cloud above, tumbling over her forehead and down the far side.
+  s.push(path(hair, { fill: '#c45f14' }));
+  s.push(group(group(path(hair, { fill: '#f08a2c' }), 'translate(-9 -9)'), undefined, 'clip-path="url(#ubHair)"'));
+  s.push(path('M18 226a13 13 0 1 1 18 8M66 218a14 14 0 1 1 20 7M112 226a13 13 0 1 1 18 10M144 262a11 11 0 1 1 14 9M42 250a10 10 0 1 1 14 6M94 248a11 11 0 1 1 15 8', { stroke: '#c45f14', sw: 3 }));
+  s.push(path('M16 212Q36 199 68 198', { stroke: '#ffb565', sw: 5.5 }));
+  s.push(path(hair, { stroke: INK, sw: 3.6 }));
+  // The shade over all of it.
+  s.push(group(rect(-10, 170, 220, 290, { fill: 'url(#ubShade)' }), undefined, 'clip-path="url(#ubKit)"'));
   return box(KITEYE_BOX.x, KITEYE_BOX.y, s.join(''));
 }
 
-/** The pupil (moved by an ambient towards the active member). */
+/** Her pupil, brown like hers everywhere (moved by an ambient towards the active member). */
 export const PUPIL_BOX = { x: EYE.cx - 16, y: EYE.cy - 16, w: 32, h: 32 };
 export function kitPupil(): string {
   return box(PUPIL_BOX.x, PUPIL_BOX.y, [
-    circle(EYE.cx, EYE.cy, 14, { fill: '#3a8a5a', stroke: INK, sw: 1.6 }),
-    circle(EYE.cx, EYE.cy, 7, { fill: INK }),
-    circle(EYE.cx - 5, EYE.cy - 5, 3, { fill: '#ffffff' }),
+    circle(EYE.cx, EYE.cy, 14.5, { fill: '#4a2a18' }),
+    circle(EYE.cx, EYE.cy, 11, { fill: '#6b3d20' }),
+    circle(EYE.cx, EYE.cy, 7.4, { fill: INK }),
+    circle(EYE.cx + 5, EYE.cy - 6, 4.4, { fill: '#ffffff' }),
+    circle(EYE.cx - 5, EYE.cy + 6, 2, { fill: '#ffffff' }),
   ].join(''));
 }
 
 /** The eyelid, shut (a blink shows it for a moment). */
 export const LID_BOX = { x: EYE.cx - EYE.rx - 4, y: EYE.cy - EYE.ry - 22, w: EYE.rx * 2 + 8, h: EYE.ry * 2 + 34 };
-export function kitLid(): string {
+export function kitLid(lit: boolean): string {
+  const lid = `M${EYE.cx - EYE.rx - 2} ${EYE.cy}Q${EYE.cx} ${EYE.cy - EYE.ry * 1.8} ${EYE.cx + EYE.rx + 2} ${EYE.cy}Q${EYE.cx} ${EYE.cy + EYE.ry * 1.6} ${EYE.cx - EYE.rx - 2} ${EYE.cy}Z`;
   return box(LID_BOX.x, LID_BOX.y, [
-    inked(`M${EYE.cx - EYE.rx - 2} ${EYE.cy}Q${EYE.cx} ${EYE.cy - EYE.ry * 1.8} ${EYE.cx + EYE.rx + 2} ${EYE.cy}Q${EYE.cx} ${EYE.cy + EYE.ry * 1.6} ${EYE.cx - EYE.rx - 2} ${EYE.cy}Z`, SKIN, 2),
+    defs(kitShade('ubLid', lit)),
+    inked(lid, KIT_SKIN, 2),
+    path(lid, { fill: 'url(#ubLid)' }),
     path(`M${EYE.cx - EYE.rx} ${EYE.cy + 2}Q${EYE.cx} ${EYE.cy + 16} ${EYE.cx + EYE.rx} ${EYE.cy + 2}`, { stroke: INK, sw: 3.4 }),
     path(`M${EYE.cx - 26} ${EYE.cy + 12}l-4 8M${EYE.cx} ${EYE.cy + 15}v9M${EYE.cx + 26} ${EYE.cy + 12}l4 8`, { stroke: INK, sw: 2 }),
   ].join(''));
 }
 
-/** S9b: Kit's hand reaching in under the eye (transient; slides in from the left). */
-export const KITHAND_BOX = { x: 0, y: 380, w: 300, h: 60 };
-export function kitHand(): string {
-  return box(KITHAND_BOX.x, KITHAND_BOX.y, [
-    // Her blazer sleeve, the shirt cuff, the hand.
-    inked('M0 396H178Q190 398 190 412Q190 426 178 428H0Z', '#2b3a67', 2.4),
-    inked('M172 398h16q8 2 8 14q0 12 -8 14h-16z', '#f7f4ec', 2),
-    inked('M194 400Q228 392 252 400Q276 404 280 412Q276 420 258 418Q262 426 244 428Q220 432 196 424Z', SKIN, 2.2),
-    path('M258 418q-14 -2 -24 2M244 428q-10 -2 -18 0', { stroke: SKIN_SHADE, sw: 1.8 }),
-  ].join(''));
+/** S9b: Kit's hand reaching up from the front edge, below her nose
+ *  (transient): open for the phone, or closed round it (`phone`) on the way
+ *  back. */
+export const KITHAND_BOX = { x: 140, y: 356, w: 110, h: 94 };
+export function kitHand(phone: boolean): string {
+  const s: string[] = [
+    // Her blazer sleeve and the shirt cuff.
+    inked('M146 462L168 424L204 438L194 462Z', '#2b3a67', 2.6),
+    path('M190 440L182 462', { stroke: '#1c2748', sw: 4, opacity: 0.6 }),
+    inked('M166 428L174 414L211 428L205 442Z', '#f7f4ec', 2.2),
+  ];
+  const finger = (d: string) => path(d, { stroke: INK, sw: 13 }) + path(d, { stroke: KIT_SKIN, sw: 8.6 });
+  if (phone) {
+    s.push(inked('M176 418Q174 402 188 394Q206 386 220 396Q226 410 210 430Z', KIT_SKIN, 2.4));
+    s.push(group(phoneBody(203, 385, false), 'rotate(10 203 385)'));
+    // The thumb and the fingertips round it.
+    s.push(finger('M183 408Q186 396 196 397'));
+    s.push(finger('M218 404L212 403M216 414L210 412'));
+  } else {
+    s.push(finger('M182 410Q178 398 183 389'));
+    s.push(inked('M176 418Q176 404 190 400Q212 394 232 398Q242 401 240 406Q236 411 224 411Q218 424 210 430Z', KIT_SKIN, 2.4));
+    s.push(path('M226 411q-10 0 -18 -3M196 414q4 6 12 6', { stroke: KIT_SKIN_SHADE, sw: 2 }));
+  }
+  return box(KITHAND_BOX.x, KITHAND_BOX.y, s.join(''));
 }
 
 // ---- tints over everything ---------------------------------------------------------------
