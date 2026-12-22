@@ -571,12 +571,13 @@ function desk(): string {
 }
 
 /** On the desk: the empty glass, the torn box, the postcard, the homework
- *  (drawn for the old desk height, moved down onto the lower top). */
-function deskThings(): string {
-  return group(deskThingsAt(), `translate(0 ${DESK_DY})`);
+ *  (drawn for the old desk height, moved down onto the lower top). `lastDrop`
+ *  false: not one drop in the glass (chapter 4 looks for one). */
+function deskThings(lastDrop: boolean): string {
+  return group(deskThingsAt(lastDrop), `translate(0 ${DESK_DY})`);
 }
 
-function deskThingsAt(): string {
+function deskThingsAt(lastDrop: boolean): string {
   const s: string[] = [];
   // The empty glass — and one last drop at the bottom.
   s.push(ellipse(432, 289, 9, 2.4, { fill: '#2a1a18', opacity: 0.25 }));
@@ -584,7 +585,7 @@ function deskThingsAt(): string {
   s.push(path('M424 262h16l-2 26h-12z', { stroke: INK, sw: 1.8 }));
   s.push(ellipse(432, 262, 8, 2, { fill: '#f4fbff', stroke: INK, sw: 1.4 }));
   s.push(path('M427 266l1.5 18', { stroke: '#ffffff', sw: 2, opacity: 0.85 }));
-  s.push(ellipse(432, 286, 4, 1.2, { fill: '#7ac8f0', opacity: 0.8 }));
+  if (lastDrop) s.push(ellipse(432, 286, 4, 1.2, { fill: '#7ac8f0', opacity: 0.8 }));
   // The torn GROW-A-PET box: flaps ripped open, a cartoon elephant, the drop.
   s.push(ellipse(474, 291, 30, 3, { fill: '#2a1a18', opacity: 0.25 }));
   s.push(inked('M448 256h50v34h-50z', '#e0a868', 2));
@@ -812,7 +813,7 @@ function sunPatch(): string {
 // ---- the backdrop -----------------------------------------------------------------------
 
 /** The room. `sunny` false (chapter 4, a rainy afternoon): no sun patch on
- *  the carpet, and a cooler, darker vignette. */
+ *  the carpet, no drop left in the glass, and a cooler, darker vignette. */
 export function bedroomBg(sunny = true): string {
   const { cx, cy, glass } = BR.win;
   return [
@@ -843,7 +844,7 @@ export function bedroomBg(sunny = true): string {
     overBed(),
     photo(),
     desk(),
-    deskThings(),
+    deskThings(sunny),
     shelf(),
     cupboard(),
     group([sunny ? vignette('brVig', BR.w, BR.h, 0.4, '#1a0e24') : vignette('brVigRain', BR.w, BR.h, 0.58, '#0c1426'), grainOverlay(BR.w, BR.h, 0.32, 0.24)], undefined, 'clip-path="url(#brOpaque)"'),
@@ -2016,13 +2017,28 @@ export function arrow4(cx: number): string {
   return box(b.x, b.y, [path(d, { fill: '#1e1424', opacity: 0.3, extra: 'transform="translate(2 2)"' }), inked(d, '#ffd23a', 2.6), path(`M${cx - 3} 92V76M${cx - 2} 70l-6 6`, { stroke: '#fff4b0', sw: 1.6 })].join(''));
 }
 
-/** D1 "IN the bed": Peanut under the duvet, a lump that rises and falls (transient). */
+/** D1 "IN the bed": Peanut under the patchwork quilt, a lump that rises and falls (transient). */
 export const DUVET_BOX = { x: 10, y: 290, w: 104, h: 42 };
 export function duvetLump4(): string {
   const s: string[] = [];
-  s.push(inked(puff(64, 318, 38, 12, 6, 41, 0.12), QUILT[1], 2));
-  s.push(path('M44 316q14 -10 28 -2M60 324q14 -8 26 -1', { stroke: '#c89a20', sw: 1.6, opacity: 0.7 }));
-  s.push(path('M50 310q10 -6 22 -4', { stroke: '#fff4b0', sw: 1.8, opacity: 0.9 }));
+  const lump = puff(64, 318, 38, 12, 6, 41, 0.12);
+  s.push(defs(`<clipPath id="brLump4"><path d="${lump}"/></clipPath>`));
+  // The quilt's patches bulge over his back; pale stitches between them.
+  const p: string[] = [];
+  const rows = [300, 312, 322, 336];
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      const x = 12 + col * 22 + (row % 2) * 8;
+      p.push(path(`M${x} ${rows[row] + 3}q11 -6 22 0V${rows[row + 1] + 3}q-11 -6 -22 0Z`, { fill: QUILT[(col + row * 2 + 1) % 6] }));
+    }
+    if (row) p.push(path(`M12 ${rows[row] + 3}q52 -10 104 0`, { stroke: '#fff4dc', sw: 1, opacity: 0.8, extra: 'stroke-dasharray="3 2"' }));
+  }
+  // Folds, pulled in at the bottom; light on top.
+  p.push(path('M34 332q2 -10 12 -14M62 334q-1 -9 4 -13M92 332q0 -9 -9 -13', { stroke: '#2a1a40', sw: 2.4, opacity: 0.35 }));
+  p.push(path('M26 330q38 10 78 -1', { stroke: '#2a1a40', sw: 6, opacity: 0.25 }));
+  p.push(path('M48 310q12 -6 28 -3', { stroke: '#ffffff', sw: 2.4, opacity: 0.45 }));
+  s.push(group(p, undefined, 'clip-path="url(#brLump4)"'));
+  s.push(path(lump, { stroke: INK, sw: 2 }));
   // The tip of a grey trunk, peeking out at the pillow end.
   s.push(inked('M28 318q-8 -2 -9 -8q-2 -3 -4 0q0 9 11 11z', PEANUT, 1.2));
   return box(DUVET_BOX.x, DUVET_BOX.y, s.join(''));
