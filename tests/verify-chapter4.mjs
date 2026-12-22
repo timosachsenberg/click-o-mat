@@ -1341,7 +1341,1315 @@ const HARNESS_JOBS = [
 // the allowed orders), 3 (the party after each join, the strip's pictures,
 // every portrait in its box) and the sign toasts of 12 (every sign a t()
 // toast). Job names start with `play-`.
-const PLAY_JOBS = [];
+//
+// The playthrough is a table of steps (PLAY_MAIN): each step names the spec's
+// step (§4.2), who acts, the clicks (actions the page runs through the real
+// UI: verbs, slots, hotspots, the floor, dialog choices, portraits and number
+// keys) and what must hold afterwards (and at named moments inside it). A
+// step runs in the page in one go (window.__t.play.run), so a turn a scene
+// hands over is taken by the step's next click at once, on the game clock.
+// The allowed orders (§4.1) are their own short tables that join the main
+// one: each runs some of PLAY_MAIN's steps after its own.
+//
+// Every snapshot (a step's end, its named moments) is also checked against
+// two models written from the spec, whatever the order: §4.3's rows (the row
+// for the active member, and every open row) and §5.3's set getters (each
+// portrait's picture), with every portrait inside its 46 px box.
+//
+// Switches alternate between a click on the portrait and the number key, job
+// by job (the page counts them; a job's switches are checked at its end).
+//
+// Turns (§6.33): a turn a step takes by a click is timed from the notes —
+// its rest must start within PLAY_TAKEN_MS of the click's own action being
+// over (the engine's TURN_AFTER_MS; a rest that waits for TURN_MS of control
+// came by the clock, not by the click). Each job also lets one turn run out
+// without a click (`turnWait`) and checks that its rest, or none, comes
+// after TURN_MS of control, as §6.33 says.
+//
+// The main order runs as two jobs (play-main-a: §4.2 steps 1–12 from
+// c4-parcel; play-main-b: steps 13–16 to chapter4Done from PLAY_B_START,
+// the state play-main-a ends in — play-main-a checks that it does).
+//
+// The game's modules are read through the URL the game itself loaded them
+// from (playLive), never a bare `/src/english/…` import: after an edit Vite
+// serves the importers a `?t=` URL, and a bare import is a second instance
+// whose turn is always none.
+
+/** §4.4's flags read into every snapshot (and §4.3's once key for R4). */
+const PLAY_FLAGS = [
+  'c4Started', 'c4ParcelOpen', 'c4GrandpaLost', 'c4PeanutFree', 'c4Lamp', 'c4PhoneFound', 'c4GrandpaFound', 'c4PlanKnown',
+  'c4SlotEmpty', 'c4SignRead', 'c4WandaCalled', 'c4SevenFree', 'c4GateOpen', 'c4RefNeeded', 'c4Whistle', 'c4BallWanted',
+  'c4MarbleIn', 'c4FinalPlayed', 'c4Goal', 'c4MatchWon', 'c4CodeOn', 'c4GrandmaSaw', 'c4GrandmaKnows', 'c4Jobs', 'c4Table',
+  'c4Chair', 'c4Napkins', 'c4UnderLeaf', 'c4Grown', 'c4Present', 'c4BookShown', 'chapter4Done', 'c4LegoAway', 'once:c4Under',
+];
+
+/** The signs of §9.10.12 that are toasts: English and German, as the spec
+ *  writes them (§2.3, §2.4, §2.5, §6.30 F2b). `dontrun` is marked (ch1) in
+ *  §2.5: its German is chapter 1's (`DON'T RUN!` // `NICHT RENNEN!`). */
+const PLAY_SIGNS = {
+  homework: ['"Kit Plum, 5b. My favourite animal: ELEPHANTS!"', '„Kit Plum, 5b. Mein Lieblingstier: ELEFANTEN!“'],
+  holesign: ['"MOUSE TOWN → MICE ONLY!" (No cats. No elephants.)', '„MÄUSESTADT → NUR FÜR MÄUSE!“ (Keine Katzen. Keine Elefanten.)'],
+  dontrun: ["DON'T RUN!", 'NICHT RENNEN!'],
+  page7: ['Page seven: TOOT.', 'Seite sieben: TÖRÖÖ.'],
+  card: ['GROW-A-PET XXL. ONE drop: BIG. TWO drops: VERY BIG. THREE drops: OH NO.', 'GROW-A-PET XXL. EIN Tropfen: GROSS. ZWEI Tropfen: SEHR GROSS. DREI Tropfen: OH NEIN.'],
+  mice: ['"WE\'RE AT THE CUP FINAL! With our NEW BALL. Password: squeak squeak squeak."', '„WIR SIND BEIM POKALFINALE! Mit unserem NEUEN BALL. Passwort: piep piep piep.“'],
+  lift: ['"GREEN LIFT ↓ KITCHEN. HOLD ON TIGHT! (Down only.)"', '„GRÜNER LIFT ↓ KÜCHE. GUT FESTHALTEN! (Nur nach unten.)“'],
+  bus: ['"BUS 13 → STADIUM"', '„BUS 13 → STADION“'],
+  score77: ['"MICE UNITED 7 : 7 MICE CITY"', '„MICE UNITED 7 : 7 MICE CITY“'],
+  score87: ['"MICE UNITED 8 : 7 MICE CITY"', '„MICE UNITED 8 : 7 MICE CITY“'],
+};
+
+/** Tutorial and story toasts the playthrough waits for (§1.6.3, §6). */
+const PLAY_TOASTS = {
+  T0: "Click on Peanut's picture (top left): now YOU are Peanut!",
+  T1: 'You are Peanut now.',
+  T2: "Click on Kit's picture. Kit can help!",
+  T2_BACK: 'You are Kit again.',
+  T3: 'Kit needs her phone. Click "Give", the phone, then Kit!',
+  T4: 'Number Seven is in your team! Here he is number THREE: press 3, or click on his picture.',
+  T4_HELLO: 'You are Number Seven now.',
+  jobs: "Grandma's jobs: Kit – the table. Peanut – the chair. Seven – the napkins.",
+};
+/** T0a (§1.6.3, §6.4): the rest of `c4Switch` while Kit is still active. */
+const PLAY_T0A = 'Toot? (Hello? … MY picture! Up there!)';
+/** The roof's nudge (§1.3): once per visit, 25 s without a click, while chapter 3 is done and chapter 4 not begun. */
+const PLAY_ROOF_NUDGE = 'Brrr. Rain. … In, Kit. The window!';
+
+/** Named places of the spec the checks use (x, y, facing). */
+const PLAY_SPOT = {
+  /** §2.2, §6.4 row 8, §6.6 row 5, §9.5: Kit's bedroom parking spot, facing left. */
+  kitBedroom: [600, 440, 'left'],
+  /** §2.3: the underbed's `front` entry (S5's arrival). */
+  underFront: [480, 410],
+  /** §1.6.8: Wanda's spot in the attic, facing right (S13 row 6 puts Seven at wanda + (30, 4), facing left). */
+  wandaAttic: [640, 410, 'right'],
+  /** §2.5: Mouse Town's `attic` entry, facing left (the arrival is staged, §9.7: checked within PLAY_ENTRY_NEAR). */
+  townAttic: [1380, 420, 'left'],
+  /** §2.6, §6.27, §9.5: Peanut's kitchen parking spot. */
+  peanutKitchen: [440, 436],
+  /** §2.6: LEAF_FOOT, Seven's kitchen spot, facing right (every climb ends there). */
+  leafFoot: [645, 440, 'right'],
+  /** §2.6, §9.5: UNDER, Peanut under the leaf. */
+  under: [690, 372],
+};
+const PLAY_ENTRY_NEAR = 50;
+/** A rest the click took starts this soon after the click's own action is
+ *  over (c2.ts: TURN_AFTER_MS 300 + the ambient's 200 ms poll, with room to
+ *  spare; a rest by the clock comes TURN_MS later). */
+const PLAY_TAKEN_MS = 2000;
+/** The start of play-main-b: the state play-main-a ends in (§4.2 after step
+ *  12: the match won, Seven in Mouse Town with the capsule, Kit in the attic,
+ *  Peanut under the bed at the hole). The once keys as the main order leaves
+ *  them: C4_FRESH + C4_WON, plus the Lego brick (step 5), minus T0a (the
+ *  main order switches before c4Switch runs out). play-main-a checks its end
+ *  against this. */
+const PLAY_B_START = {
+  id: 'play-main-b',
+  from: 'c4-prize',
+  flags: ['C4_FRESH', 'C4_WON', { 'once:c4Lego': true, 'once:c4SwitchNudge': false }],
+  put: { player: { room: 'attic', entry: 'hatch' }, numberseven: { items: ['xxl'] } },
+};
+
+/** §4.3 as a model: [id, WHO, open(flags, has, party)]. WHO: K, P, S, '*'
+ *  (the active one) or a function of the state. */
+const PLAY_ROWS = (() => {
+  const jobsDone = (f) => f.c4Table && f.c4Chair && f.c4Napkins;
+  return [
+    ['R1', 'K', (f) => !f.c4ParcelOpen],
+    ['R2', 'K', (f) => f.c4ParcelOpen && !f.c4GrandpaLost],
+    ['R3', 'K', (f) => f.c4GrandpaLost && !f.c4PeanutFree],
+    ['R4', 'P', (f) => f.c4PeanutFree && !f['once:c4Under']],
+    ['R5', 'K', (f) => f.c4GrandpaLost && !f.c4Lamp],
+    ['R6', 'P', (f) => f.c4PeanutFree && f.c4Lamp && !f.c4GrandpaFound],
+    ['R7', (f, has, p) => (p.chars.peanut?.room === 'underbed' ? 'P' : 'K'), (f) => f.c4GrandpaFound && !f.c4PlanKnown],
+    ['R8', 'P', (f) => f.c4PeanutFree && f.c4Lamp && !f.c4PhoneFound],
+    ['R9', 'P', (f, has) => has('phone', 'peanut')],
+    ['R10', 'K', (f) => f.c4PlanKnown && !f.c4SlotEmpty],
+    ['R11', 'K', (f) => f.c4SlotEmpty && !f.c4SignRead],
+    ['R12', 'K', (f, has) => f.c4SignRead && !f.c4WandaCalled && has('phone', 'player')],
+    ['R13', 'K', (f) => f.c4WandaCalled && !f.c4SevenFree],
+    ['R14', 'S', (f) => f.c4SevenFree && !f.c4GateOpen],
+    ['R15', 'S', (f) => f.c4GateOpen && !f.c4RefNeeded],
+    ['R16', 'P', (f) => f.c4RefNeeded && !f.c4Whistle],
+    ['R17', 'S', (f) => f.c4Whistle && !f.c4BallWanted],
+    ['R18', (f, has) => (has('marble', 'player') ? 'K' : 'P'), (f) => f.c4BallWanted && !f.c4MarbleIn],
+    ['R19', 'S', (f) => f.c4MarbleIn && !f.c4FinalPlayed],
+    ['R20', 'S', (f) => f.c4FinalPlayed && !f.c4Goal],
+    ['R21', 'S', (f) => f.c4Goal && !f.c4MatchWon],
+    ['R22', 'S', (f, has) => has('xxl', 'numberseven')],
+    ['R23', 'K', (f, has) => has('xxl', 'player')],
+    ['R24', 'P', (f) => f.c4GrandpaFound && !f.c4GrandmaSaw],
+    ['R25', 'P', (f) => f.c4GrandmaSaw && !f.c4GrandmaKnows],
+    ['R26', '*', (f) => f.c4GrandmaKnows && f.c4MatchWon && !f.c4Jobs],
+    ['R27', 'K', (f) => f.c4Jobs && !f.c4Table],
+    ['R28', 'P', (f) => f.c4Jobs && !f.c4Chair],
+    ['R29', 'S', (f) => f.c4Jobs && !f.c4Napkins],
+    ['R30', 'P', (f, has) => jobsDone(f) && has('xxl', 'peanut') && !f.c4UnderLeaf],
+    ['R31', 'S', (f, has) => jobsDone(f) && has('xxl', 'peanut') && f.c4UnderLeaf && !f.c4Grown],
+    ['R32', '*', (f) => f.c4Grown && !f.c4BookShown],
+    ['R33', '*', (f) => f.c4BookShown && !f.chapter4Done],
+  ];
+})();
+const PLAY_WHO = { K: 'player', P: 'peanut', S: 'numberseven' };
+
+/** The row §4.3 expects in a snapshot: rule 1 (the first open row whose WHO
+ *  is the active member), else rule 2 (the first open row), else ALL. */
+function playModelRow(sn) {
+  const f = sn.flags, p = sn.party, has = (item, id) => !!p.chars[id]?.inventory.includes(item);
+  const who = (r) => {
+    const w = typeof r[1] === 'function' ? r[1](f, has, p) : r[1];
+    return w === '*' ? p.active : PLAY_WHO[w];
+  };
+  const open = PLAY_ROWS.filter((r) => r[2](f, has, p));
+  const r = open.find((x) => who(x) === p.active) ?? open[0] ?? null;
+  return { id: r ? r[0] : 'ALL', who: r ? who(r) : null, open: open.map((x) => x[0]) };
+}
+
+/** §5.3's set getters: a member's picture in the strip, read in the current room. */
+function playModelSet(id, sn) {
+  const f = sn.flags, room = sn.room, inv = sn.party.chars[id]?.inventory ?? [];
+  if (id === 'player') return 'kit-tie-scarf';
+  if (id === 'peanut') {
+    const rider = !!f.c4GrandpaFound && !f.c4Grown;
+    return `peanut${room === 'underbed' ? '-big' : ''}${rider ? '-rider' : ''}${rider && inv.includes('xxl') ? '-cap' : ''}`;
+  }
+  if (id === 'numberseven') return room === 'mousetown' || room === 'underbed' ? 'seven-big' : 'seven';
+  return null;
+}
+
+/** A member's place in a snapshot: where the actor stands in the room shown,
+ *  else the stored place. */
+const playAt = (sn, id) => {
+  const c = sn.party.chars[id];
+  return c ? c.live ?? (c.pos ? { ...c.pos, facing: c.facing } : null) : null;
+};
+const playSorted = (a) => [...(a ?? [])].sort().join(',');
+
+/** Page side: window.__t.play.run(step) — the step's actions through the
+ *  real UI, then { snaps, end, turns, signs, switches, lines, toasts }. */
+PAGE_EXT.push(function playPageExt() {
+  const T = window.__t;
+  const E = () => window.__engine;
+  const TURN_KEYS = ['c4Open', 'c4Jump', 'c4Switch', 'c4Light', 'c4Arrive', 'c4Kind', 'c4Ball', 'c4Reunion', 'c4JobsCall', 'c4PresentCall', 'c4Book', 'c4Hook'];
+  // Every module the page loads stays in the resource list (playLive reads it; the default keeps 250).
+  try {
+    performance.setResourceTimingBufferSize(20000);
+  } catch {
+    /* an old browser: playLive falls back to the bare URL */
+  }
+  /** The game's own instance of src/english/<file>: the URL the game loaded
+   *  it from (after an edit Vite serves the importers `<file>?t=<stamp>`; a
+   *  bare import would be a second instance with module state of its own). */
+  const live = {};
+  T.playLive = async (file) => {
+    const path = `/src/english/${file}`;
+    let best = null, bestT = -1;
+    for (const e of performance.getEntriesByType('resource')) {
+      let u;
+      try {
+        u = new URL(e.name);
+      } catch {
+        continue;
+      }
+      if (u.pathname !== path || u.origin !== location.origin) continue;
+      const stamp = Number(u.searchParams.get('t') ?? 0);
+      if (stamp > bestT) (best = u.pathname + u.search), (bestT = stamp);
+    }
+    const url = best ?? path;
+    return (live[url] ??= await import(url));
+  };
+  /** Whether the turn `key` is open (c2.ts turnOpen of the game's own c2). */
+  T.playTurnOpen = async (key) => (await T.playLive('c2.ts')).turnOpen(E().makeContext(), key);
+  /** The "What now?" row as T.row, from the game's own c4. */
+  T.playRow = async () => {
+    const c4 = await T.playLive('c4.ts'), s = E().state, r = c4.c4Row(s);
+    return { id: r.id, who: c4.rowWho(s, r), open: c4.C4_ROWS.filter((x) => x.open(s)).map((x) => x.id) };
+  };
+  /** The way to a room for the active member: { to: { from: [hotspot, next room] } }. */
+  const ROUTES = {
+    kitchen: { bedroom: ['door', 'kitchen'], attic: ['hatch', 'bedroom'], underbed: ['out', 'bedroom'], mousetown: ['tunnel', 'bedroom'] },
+    bedroom: { kitchen: ['stairs', 'bedroom'], attic: ['hatch', 'bedroom'], underbed: ['out', 'bedroom'], mousetown: ['tunnel', 'bedroom'] },
+  };
+  window.__playSwitches = window.__playSwitches ?? [];
+  /** What the toast showed (the German help adds its line): our own wrap,
+   *  outside the recorder's. */
+  const wrapToast = () => {
+    const ui = E()?.uiScene;
+    if (!ui || ui.__playWrapped) return;
+    ui.__playWrapped = true;
+    const inner = ui.toast;
+    window.__playShown = window.__playShown ?? [];
+    ui.toast = function (message) {
+      const out = inner.call(this, message);
+      try {
+        window.__playShown.push({ text: message, shown: this.toastText?.text ?? null, t: T.now() });
+      } catch {
+        /* never stop a toast */
+      }
+      return out;
+    };
+  };
+  const arrived = (room) => E().roomScene.roomDef?.id === room && E().state.currentRoom === room && !T.fading();
+  const arrive = async (room, ms = 1200) => {
+    await T.must(() => arrived(room), `the ${room} never came up (in the ${E().state.currentRoom})`, { ms: 60000, skip: true });
+    if (ms) await T.quiet(ms);
+  };
+  /** What the game is doing now (the evidence of a stalled exit). */
+  const state = () => {
+    const e = E(), rs = e.roomScene, me = rs.actors.get(e.state.activeChar);
+    return {
+      room: e.state.currentRoom, built: rs.roomDef?.id ?? null, active: e.state.activeChar, busy: !!e.busy, interruptible: !!e.interruptible, dialog: !!e.dialogMode,
+      sel: `${e.selectedVerb ?? ''}|${e.pendingItem ?? ''}`, seq: rs.interactionSeq, acts: e.playerActs, at: me ? `${Math.round(me.x)},${Math.round(me.y)} ${me.facing}` : null,
+      walking: !!me?.walkResolve, path: me?.path?.length ?? null, t: Math.round(T.now()),
+    };
+  };
+  /** Until the click's exit has brought `room` up: null; or, if the player
+   *  has had control for 10 s of game time in the old room, the evidence of
+   *  the lost click (the walk's place over time, the last lines and notes).
+   *  Throws (with the evidence) if something runs for 60 s without leading there. */
+  const arriveOrStall = async (room) => {
+    const trace = [];
+    let since = null, busySince = null, lastAt = null;
+    const t0 = T.now();
+    const ok = await T.until(
+      () => {
+        if (arrived(room)) return true;
+        const s = state();
+        if (s.at !== lastAt || trace.length === 0) trace.push(`${Math.round(T.now() - t0)} ms: ${s.at}${s.busy ? ' busy' : ''}${s.walking ? ' walking' : ''}`), (lastAt = s.at);
+        if (T.settled() && !T.fading() && !E().choicesShowing) {
+          busySince = null;
+          if (since === null) since = T.now();
+          return T.now() - since >= 10000;
+        }
+        since = null;
+        if (busySince === null) busySince = T.now();
+        if (T.now() - busySince >= 60000) return true;
+        T.skip();
+        return false;
+      },
+      { ms: 120000 }
+    );
+    if (arrived(room)) return null;
+    const evidence = { ...state(), trace: trace.slice(-12), lines: T.lines().slice(-4).map((l) => `${l.who}: ${l.text}`), notes: T.notes().slice(-14).map((n) => `${Math.round(n.t)} ${n.k}${n.f ? ' ' + n.f + '=' + n.v : ''}${n.text ? ' "' + n.text + '"' : ''}${n.room ? ' ' + n.room : ''}${n.v !== undefined && !n.f ? ' ' + n.v : ''}`) };
+    if (!ok || !T.settled()) throw new Error(`the ${room} never came up, the game busy for 60 s: ${JSON.stringify(evidence)}`);
+    return evidence;
+  };
+  const untilFlag = (flag) => T.must(() => !!E().state.getFlag(flag) && T.settled(), `${flag} never came`, { ms: 180000, skip: true });
+  const snap = async (flags, walkTo = []) => {
+    const e = E(), s = e.state, rs = e.roomScene, w = rs.actors.get('wanda');
+    const turns = [];
+    for (const k of TURN_KEYS) if (await T.playTurnOpen(k)) turns.push(k);
+    const shown = (h) => !h.visible || h.visible(s);
+    return {
+      room: s.currentRoom, active: s.activeChar, party: T.partyState(), strip: T.strip(), row: await T.playRow(), turns,
+      flags: Object.fromEntries(flags.map((k) => [k, s.getFlag(k) ?? null])), gloss: !!e.glossOn,
+      wanda: w && s.chars.player?.room === rs.roomDef?.id ? { x: Math.round(w.x), y: Math.round(w.y), facing: w.facing, visible: !!w.sprite.visible } : null,
+      walkTo: Object.fromEntries(walkTo.map((id) => [id, rs.roomDef.hotspots.find((h) => h.id === id && shown(h))?.walkTo ?? null])),
+    };
+  };
+  /** The time line of a turn from the notes since index `from`: `clicked` —
+   *  the stamped click, its own action (busy … idle) and the rest's start
+   *  (the next busy or line); else (no click) — the control before the
+   *  rest (the last idle before its start) and the rest's start, if any. */
+  const turnTimes = (from, clicked) => {
+    const n = T.notes(from), out = { clicked };
+    const rest = (i) => n.findIndex((x, k) => k > i && (x.k === 'busy' || x.k === 'text' || x.k === 'toast'));
+    if (clicked) {
+      const ic = n.findIndex((x) => x.k === 'click');
+      const ib = n.findIndex((x, k) => k > ic && x.k === 'busy');
+      const ie = n.findIndex((x, k) => k > ib && x.k === 'idle');
+      const ir = ie >= 0 ? rest(ie) : -1;
+      if (ic < 0 || ib < 0 || ie < 0) return { ...out, error: `no click, action or end in the notes (${ic}, ${ib}, ${ie})` };
+      out.action = Math.round(n[ie].t - n[ic].t);
+      out.after = ir >= 0 ? Math.round(n[ir].t - n[ie].t) : null;
+      out.rest = ir >= 0 ? `${n[ir].k}${n[ir].text ? ' "' + n[ir].text + '"' : ''}` : null;
+    } else {
+      // The control the clock ran on began at the last idle before the rest (an idle note before `from` if none after it).
+      const all = T.notes(0), base = all.length - n.length;
+      const ir = n.findIndex((x) => x.k === 'busy' || x.k === 'text' || x.k === 'toast');
+      const end = ir >= 0 ? base + ir : all.length;
+      let ii = -1;
+      for (let k = end - 1; k >= 0 && ii < 0; k--) if (all[k].k === 'idle') ii = k;
+      if (ii < 0) return { ...out, error: 'no idle note before the rest' };
+      out.control = ir >= 0 ? Math.round(all[end].t - all[ii].t) : Math.round(T.now() - all[ii].t);
+      out.rest = ir >= 0 ? `${n[ir].k}${n[ir].text ? ' "' + n[ir].text + '"' : ''}` : null;
+    }
+    return out;
+  };
+  const A = {
+    /** A verb (with an item) on a hotspot; `go`: it leads to that room (a
+     *  click whose exit never comes is noted as lost, with its evidence, and
+     *  tried once more); `unless`: skipped while the active member holds that item. */
+    async verb(a, R) {
+      if (a.unless && E().state.inventory.includes(a.unless)) return;
+      await T.act(a.verb, a.item ?? null, a.target, { wait: !a.go });
+      if (a.go) {
+        const lost = await arriveOrStall(a.go);
+        if (lost) {
+          R.lost.push({ what: `${a.verb}${a.item ? ' ' + a.item : ''} → ${a.target} (to the ${a.go})`, ...lost });
+          await T.act(a.verb, a.item ?? null, a.target, { wait: false });
+        }
+        await arrive(a.go, a.quiet);
+      } else if (a.quiet) await T.quiet(a.quiet);
+    },
+    /** A plain click on a hotspot (no verb: its default, or a walk). */
+    async click(a) {
+      await T.must(() => T.settled() && !T.fading(), `no moment to click ${a.target}`, { ms: 120000, skip: true });
+      await T.hotspot(a.target);
+      await T.must(() => T.settled(true) && !T.fading(), `the click on ${a.target}: what it started never ended`, { ms: 120000, skip: true });
+      await T.quiet(a.quiet ?? 800);
+    },
+    async give(a) {
+      await T.act('give', a.item, T.MEMBER_SPOT[a.to] ?? a.to);
+      await T.quiet(a.quiet ?? 800);
+    },
+    /** Use + the phone's slot: the phone book (the phone acts at once). */
+    async phone() {
+      await T.verb('use');
+      await T.slot('phone');
+      await T.must(() => E().choicesShowing, 'the phone book never opened', { ms: 60000, skip: true });
+    },
+    async pick(a) {
+      await T.must(() => E().choicesShowing, `no choices for "${a.text}"`, { ms: 120000, skip: true });
+      await T.pick(a.text);
+      await T.must(() => (E().choicesShowing && E().clickMayAct) || T.settled(), `after "${a.text}": nothing ended`, { ms: 180000, skip: true });
+      if (!E().choicesShowing) await T.quiet(a.quiet ?? 800);
+    },
+    /** Switch to `id`: by its portrait or its number key, in turn (the page counts). `ifNeeded`: not if active already. */
+    async switch(a, R) {
+      if (a.ifNeeded && E().state.activeChar === a.id) return;
+      const by = window.__playSwitches.length % 2 ? 'key' : 'portrait';
+      await T.switchTo(a.id, { by, quiet: a.quiet ?? 700 });
+      window.__playSwitches.push({ id: a.id, by });
+      R.switches.push({ id: a.id, by });
+    },
+    /** The open turn `key` taken by a click (`verb`, Look by default, on
+     *  `target`; the click stamped): its own action and the rest played out
+     *  (lines skipped) until the flag `until` is set (or the line
+     *  `untilText` said) and nothing runs. Notes the turn's time line
+     *  (R.times) and where the members stood when the click's action was
+     *  over (R.turnAt). */
+    async turn(a, R) {
+      await T.must(() => T.settled(), `the turn ${a.key}: the scene before never ended`, { ms: 120000, skip: true });
+      R.turns[a.key] = await T.playTurnOpen(a.key);
+      const m = T.mark();
+      await T.act(a.verb ?? 'lookat', null, a.target, { stamp: true, wait: false });
+      let busy = false;
+      const done = () => (a.until ? !!E().state.getFlag(a.until) : T.said(a.untilText, m.lines));
+      await T.must(
+        () => {
+          const e = E();
+          if (e.busy) busy = true;
+          else if (busy && !e.dialogMode && !R.turnAt[a.key]) R.turnAt[a.key] = T.partyState();
+          return done() && T.settled();
+        },
+        `the turn ${a.key}: its rest (${a.until ?? a.untilText}) never came`,
+        { ms: 180000, skip: true }
+      );
+      R.times[a.key] = turnTimes(m.notes, true);
+      await T.quiet(a.quiet ?? 1000);
+    },
+    /** The open turn `key` left to run out: no click. Waits until its rest
+     *  has come and played out (the flag `until`, the line `untilText`, the
+     *  toast `untilToast`), or, without them, `ms` of control. Notes the time
+     *  line (R.times) and whether the turn is still open then (R.turnsAfter). */
+    async turnWait(a, R) {
+      await T.must(() => T.settled(), `the turn ${a.key}: the scene before never ended`, { ms: 120000, skip: true });
+      R.turns[a.key] = await T.playTurnOpen(a.key);
+      const m = T.mark();
+      if (a.until || a.untilText || a.untilToast) {
+        const done = () => (a.until ? !!E().state.getFlag(a.until) : a.untilText ? T.said(a.untilText, m.lines) : T.toasts(m.toasts).some((x) => x.text === a.untilToast));
+        await T.must(() => done() && T.settled(), `the turn ${a.key} left alone: its rest (${a.until ?? a.untilText ?? a.untilToast}) never came`, { ms: 60000, skip: true });
+      } else await T.control(a.ms);
+      R.times[a.key] = turnTimes(m.notes, false);
+      R.turnsAfter[a.key] = await T.playTurnOpen(a.key);
+      await T.quiet(a.quiet ?? 1000);
+    },
+    /** Whether turn `key` is open now. */
+    async isOpen(a, R) {
+      await T.must(() => T.settled(), `the scene before ${a.key} never ended`, { ms: 120000, skip: true });
+      R.turns[a.key] = await T.playTurnOpen(a.key);
+    },
+    until: (a) => untilFlag(a.flag),
+    /** Until `text` has been said in this step (lines skipped), then quiet. */
+    async line(a, R) {
+      await T.must(() => T.said(a.text, R.m0.lines), `"${a.text}" was never said`, { ms: 120000, skip: true });
+      await T.quiet(a.quiet ?? 1000);
+    },
+    quiet: (a) => T.quiet(a.ms),
+    /** Until every member in the room has stood still for 400 ms of game time (a staging walk a scene left running is over), nothing running. */
+    async still() {
+      let last = null, since = null;
+      await T.must(() => {
+        const e = E(), rs = e.roomScene;
+        const now = e.state.party.filter((id) => e.state.chars[id]?.room === rs.roomDef?.id && rs.actors.get(id)).map((id) => `${Math.round(rs.actors.get(id).x)},${Math.round(rs.actors.get(id).y)}`).join(' ');
+        if (now !== last || !T.settled()) {
+          last = now;
+          since = null;
+          return false;
+        }
+        if (since === null) since = T.now();
+        return T.now() - since >= 400;
+      }, 'the members never stood still', { ms: 60000, skip: true });
+    },
+    /** Control for `ms` of game time without a click (a turn's rest may come). */
+    async control(a) {
+      await T.control(a.ms);
+      await T.quiet(1000);
+    },
+    /** A snapshot `name` (`walkTo`: hotspots whose approach point to note). */
+    async snap(a, R, flags) {
+      R.snaps[a.name] = await snap(flags, a.walkTo);
+    },
+    /** Until the toast `text` has shown in this step (≤ 25 s of game time): what it showed. */
+    async sign(a, R) {
+      let hit = null;
+      await T.must(() => !!(hit = (window.__playShown ?? []).slice(R.shown0).find((x) => x.text === a.text)), `the toast "${a.text}" never came`, { ms: a.ms ?? 25000 });
+      const rec = T.toasts(R.m0.toasts).find((x) => x.text === a.text);
+      R.signs.push({ name: a.name ?? a.text, text: a.text, de: rec?.de ?? null, noGerman: rec?.noGerman ?? null, shown: hit.shown });
+    },
+    /** To `room` by its doors (ROUTES), hop by hop (each hop as `verb` with `go`). */
+    async goto(a, R) {
+      for (let n = 0; n < 4 && E().state.currentRoom !== a.room; n++) {
+        const hop = ROUTES[a.room]?.[E().state.currentRoom];
+        if (!hop) throw new Error(`no way from the ${E().state.currentRoom} to the ${a.room}`);
+        await A.verb({ verb: 'use', target: hop[0], go: hop[1], quiet: a.quiet }, R);
+      }
+      if (E().state.currentRoom !== a.room) throw new Error(`never got to the ${a.room}`);
+    },
+    /** A developer scene (T.jump), what it starts played out. */
+    async jump(a) {
+      await T.jump(a.def, { quiet: 1500 });
+      if (a.until) await untilFlag(a.until);
+    },
+    /** A key (G: the German help). */
+    async key(a) {
+      await T.must(() => T.settled() && !E().menuOpen, `no moment for the key ${a.key}`, { ms: 60000, skip: true });
+      T.key(a.key);
+      await T.wait(300);
+    },
+  };
+  T.play = {
+    async run(step) {
+      wrapToast();
+      const R = { m0: T.mark(), shown0: (window.__playShown ?? []).length, snaps: {}, turns: {}, times: {}, turnAt: {}, turnsAfter: {}, signs: [], switches: [], lost: [] };
+      for (const a of step.actions) {
+        const f = A[a.do];
+        if (!f) throw new Error(`${step.id}: no action "${a.do}"`);
+        try {
+          await f(a, R, step.flags);
+        } catch (err) {
+          throw new Error(`${step.id}, ${a.do} ${a.target ?? a.text ?? a.id ?? a.key ?? a.room ?? a.flag ?? a.name ?? ''}: ${err.message} (in the ${E().state.currentRoom} as ${E().state.activeChar})`);
+        }
+      }
+      R.end = await snap(step.flags);
+      const since = T.since(R.m0);
+      R.lines = since.lines.filter((l) => l.text !== '▼').map((l) => ({ who: l.who, text: l.text, room: l.room }));
+      R.toasts = since.toasts.map((x) => ({ text: x.text, de: x.de, noGerman: x.noGerman }));
+      R.flagNotes = since.notes.filter((n) => n.k === 'flag').map((n) => ({ f: n.f, v: n.v }));
+      delete R.m0;
+      return R;
+    },
+    /** The state now against the dev scene `def` (T.scene): every
+     *  chapter-4 flag and once key, the party, the active member, each
+     *  member's room and things. Returns the differences ([] when none). */
+    async seam(def) {
+      const sc = await T.scene(def), s = E().state, out = [];
+      const re = /^(c4|chapter4Done$|once:c4|once:word)/;
+      for (const k of [...new Set([...Object.keys(sc.flags), ...Object.keys(s.flags)])].filter((k) => re.test(k)).sort()) {
+        if (!!sc.flags[k] !== !!s.getFlag(k)) out.push(`${k}: ${s.getFlag(k) ?? null} here, ${sc.flags[k] ?? null} in the scene`);
+      }
+      const ids = sc.party.members.map((m) => m.id);
+      if (ids.join() !== s.party.join()) out.push(`party [${s.party}] here, [${ids}] in the scene`);
+      if ((sc.party.active ?? ids[0]) !== s.activeChar) out.push(`active ${s.activeChar} here, ${sc.party.active} in the scene`);
+      for (const m of sc.party.members) {
+        const c = s.chars[m.id];
+        if (c?.room !== m.room) out.push(`${m.id} in the ${c?.room} here, the ${m.room} in the scene`);
+        if ([...(c?.inventory ?? [])].sort().join() !== [...(m.items ?? [])].sort().join()) out.push(`${m.id} holds [${c?.inventory}] here, [${m.items ?? []}] in the scene`);
+      }
+      return out;
+    },
+  };
+});
+
+// ---- the main table (§4.1/§4.2 in the main order) ----------------------------------------------
+// Actions: verb (verb, target, item?, go?, unless?), click, give (item, to),
+// phone, pick (text), switch (id, ifNeeded?), turn (key, target, verb?,
+// until | untilText: taken by a stamped click), turnWait (key, until |
+// untilText | untilToast | ms: no click), isOpen (key), until (flag), quiet
+// (ms), control (ms), still, snap (name, walkTo?), sign (text, name), goto
+// (room), jump (def), key (key).
+// Expectations (at the end, and per snapshot under `snaps`): row [id, 'open
+// rows'], flags, inv, rooms, at [x, y, facing?] (±2 px; PLAY_SPOT's places),
+// party, active, room, strip {member: set}; per step: said (in order;
+// 'who|text' checks the speaker), notSaid, turns {key: open when the step
+// came to it}, restless [turns left alone whose rest must not come], signs
+// [names of PLAY_SIGNS], noToasts [texts that must not show], check (r, ok,
+// ctx, warn) for the rest. Every turn the step takes or leaves alone is
+// timed from the notes (playTurnChecks).
+const playV = (verb, target, more = {}) => ({ do: 'verb', verb, target, ...more });
+const PLAY_D9 = ['Toot toot! (No.)', 'Toot! (Yes.)', 'Toot toot! (No.)', 'Toot! (Yes.)', 'Toot! (Yes.)'].map((text) => ({ do: 'pick', text }));
+const playSign = (name) => ({ do: 'sign', name, text: PLAY_SIGNS[name][0] });
+const playToast = (name) => ({ do: 'sign', name, text: PLAY_TOASTS[name] });
+const playAtSpot = (name) => PLAY_SPOT[name];
+
+/** S4 (§1.6.4 step 3, §6.4 row 3): Peanut hops down to (kit.x − 38, 404), Kit's place at D1. */
+const playCheckHop = (r, ok) => {
+  const k = playAt(r.snaps.D1, 'player'), p = playAt(r.snaps.join, 'peanut');
+  ok("S4: Peanut lands beside Kit's place at D1, at (kit.x − 38, 404) as §1.6.4/§6.4 say (±2 px)", !!k && !!p && Math.abs(p.x - (k.x - 38)) <= 2 && Math.abs(p.y - 404) <= 2, `Kit at D1 ${JSON.stringify(k)}, Peanut ${JSON.stringify(p)} (the spec's x: ${k ? k.x - 38 : '?'})`);
+};
+
+const PLAY_MAIN = [
+  {
+    id: 'M1', step: 1, who: 'K',
+    do: [playV('open', 'parcel'), { do: 'isOpen', key: 'c4Jump' }, { do: 'snap', name: 'S2' }, { do: 'turn', key: 'c4Jump', target: 'parcel', until: 'c4GrandpaLost' }],
+    expect: {
+      said: ["SURPRISE! I'm your present!", '… Grandpa?!', 'My new capsule: FLY-SMALL!', 'Small people fly for FREE!', 'And now… the BED! Wheee!', "I'm OK! … All part of my plan!", "My PHONE! … It's under the bed too.", "Kit! I'm at the BACK! It's DARK!", 'My arm is too short…'],
+      turns: { c4Jump: true },
+      snaps: { S2: { row: ['R2', 'R2'], flags: { c4ParcelOpen: true, c4GrandpaLost: false } } },
+      party: ['player'], flags: { c4GrandpaLost: true }, inv: { player: ['peanut', 'peanuts'] }, row: ['R3', 'R3 R5'],
+    },
+  },
+  {
+    id: 'M2', step: 2, who: 'K→P',
+    do: [playV('use', 'bed', { item: 'peanut' }), { do: 'snap', name: 'D1' }, { do: 'pick', text: 'Peanut, go UNDER the bed! Please?' }, { do: 'isOpen', key: 'c4Switch' }, { do: 'snap', name: 'join' }, playToast('T0'), { do: 'switch', id: 'peanut' }, playToast('T1')],
+    expect: {
+      said: ['Peanut, go UNDER the bed! Please?', 'Toot! (Hello! Now you can understand me!)', 'Toot to you too, Peanut.', "peanut|Toot. (SHE can't.)", 'peanut|Toot! (Psst! Up there! Click on MY picture!)'],
+      // The switch takes c4Switch with Kit no longer active: no T0a (§6.33).
+      notSaid: [PLAY_T0A],
+      turns: { c4Switch: true },
+      snaps: {
+        // The first join (§9.10.3): the party, the active member, each one's room, place and things.
+        join: { party: ['player', 'peanut'], active: 'player', rooms: { player: 'bedroom', peanut: 'bedroom' }, at: { player: playAtSpot('kitBedroom') }, inv: { player: ['peanuts'], peanut: [] }, flags: { c4PeanutFree: true }, strip: { player: 'kit-tie-scarf', peanut: 'peanut' }, row: ['R5', 'R4 R5'] },
+      },
+      active: 'peanut', row: ['R4', 'R4 R5'],
+      check: playCheckHop,
+    },
+  },
+  {
+    id: 'M3', step: 3, who: 'P→K',
+    do: [playV('use', 'underbed', { go: 'underbed' }), { do: 'isOpen', key: 'c4Light' }, { do: 'snap', name: 'S5' }, { do: 'switch', id: 'player' }, playV('pickup', 'lamp'), playV('use', 'bed', { item: 'lamp' }), playToast('T2_BACK')],
+    expect: {
+      said: ['Toot?! (DARK!)', "Peanut? I'm BEHIND something BLUE and SOFT!", 'Toot? (Blue? Everything is GREY!)', 'Then we need LIGHT. Kit has got a lamp!', 'My elephant lamp. Light for an elephant!', 'Light under the bed! Peanut, can you see?', 'Colours! Thank you, Kit!'],
+      turns: { c4Light: true },
+      // The switch to Kit ends c4Light with Peanut no longer active: no T2 (§6.33).
+      noToasts: [PLAY_TOASTS.T2],
+      snaps: { S5: { room: 'underbed', active: 'peanut', at: { peanut: playAtSpot('underFront') }, flags: { 'once:c4Under': true }, strip: { peanut: 'peanut-big' }, row: ['R5', 'R5'] } },
+      active: 'player', flags: { c4Lamp: true }, at: { player: playAtSpot('kitBedroom') }, rooms: { peanut: 'underbed' }, inv: { player: ['peanuts'] }, row: ['R6', 'R6 R8'],
+    },
+  },
+  {
+    id: 'M4', step: 4, who: 'P',
+    // Two signs under the bed first (§2.3, §9.10.12): Peanut can't read, the toast reads for him.
+    do: [
+      { do: 'switch', id: 'peanut' }, playV('lookat', 'homework'), playV('lookat', 'holesign'), playSign('homework'), playSign('holesign'),
+      playV('use', 'bob'), { do: 'pick', text: 'Toot! (BEHIND the teddy!)' }, { do: 'snap', name: 'S7' }, playV('use', 'out', { go: 'bedroom' }), { do: 'until', flag: 'c4PlanKnown' },
+    ],
+    expect: {
+      said: ["peanut|Toot? (Letters. I can't read. Can YOU?)", "peanut|Toot! (That's ME!)", "peanut|Toot! (No elephants?! RUDE!)", 'Toot! (BEHIND the teddy!)', 'Peanut! Good boy!', "Toot. (That's ONE peanut, please.)", 'Grandpa! Are you OK?', 'My plan? … Er… YES! The XXL capsule! In the attic!', 'And ONE drop of water. ONE! Not two!', 'OK! The attic!'],
+      signs: ['homework', 'holesign'],
+      snaps: { S7: { room: 'underbed', flags: { c4GrandpaFound: true }, strip: { peanut: 'peanut-big-rider' }, row: ['R7', 'R7 R8 R24'] } },
+      room: 'bedroom', active: 'peanut', flags: { c4PlanKnown: true }, at: { player: playAtSpot('kitBedroom') }, strip: { peanut: 'peanut-rider' }, row: ['R8', 'R8 R10 R24'],
+    },
+  },
+  {
+    id: 'M5', step: 5, who: 'P→K',
+    // The first walk left under the bed steps on the Lego brick (§2.3): the
+    // region's scene stops the walk, so the phone takes a second click.
+    do: [playV('use', 'underbed', { go: 'underbed' }), playV('pickup', 'phone4'), playV('pickup', 'phone4', { unless: 'phone' }), { do: 'snap', name: 'S9' }, playToast('T3'), playV('use', 'out', { go: 'bedroom' }), { do: 'give', item: 'phone', to: 'player' }],
+    expect: {
+      said: ['peanut|TOOOOOOOOT! (OUCH! My FOOT!)', "Toot? (It's ringing!)", "Kit? Hello? It's Mum!", 'Kit? You sound like an ELEPHANT!', 'Toot! (I AM an elephant!)', 'Drink some tea, love. Bye!', 'player|My phone! Thank you, Peanut!'],
+      snaps: { S9: { room: 'underbed', flags: { c4PhoneFound: true }, inv: { peanut: ['phone'] }, row: ['R9', 'R9 R10 R24'] } },
+      room: 'bedroom', active: 'peanut', inv: { player: ['peanuts', 'phone'], peanut: [] }, row: ['R24', 'R10 R24'],
+      check: (r, ok) => ok('the Lego brick: one toot of pain on the first walk left (once:c4Lego)', r.lines.filter((l) => l.text === 'TOOOOOOOOT! (OUCH! My FOOT!)').length === 1, `${r.lines.filter((l) => l.text === 'TOOOOOOOOT! (OUCH! My FOOT!)').length} times`),
+    },
+  },
+  {
+    id: 'M6', step: 6, who: 'K',
+    do: [{ do: 'switch', id: 'player' }, playV('use', 'ladder', { go: 'attic' }), playV('lookat', 'tray'), playSign('card'), playV('lookat', 'micesign')],
+    expect: {
+      said: ["Grandpa's tin. And the XXL capsule is… GONE!", '"THREE drops: OH NO"? … What\'s "OH NO"?!', 'And look: tiny footprints. The MICE!', 'Mice and capsules. AGAIN!', '"WE\'RE AT THE CUP FINAL! With our NEW BALL."', '"Password: squeak squeak squeak." … On the SIGN?!', "Their new ball is Grandpa's CAPSULE!", "I'm too big. I need a mouse… NUMBER SEVEN!"],
+      signs: ['card'],
+      room: 'attic', active: 'player', flags: { c4SlotEmpty: true, c4SignRead: true }, row: ['R12', 'R12 R24'],
+    },
+  },
+  {
+    id: 'M7', step: 7, who: 'K',
+    do: [{ do: 'phone' }, { do: 'pick', text: 'Wanda' }, { do: 'pick', text: 'Wanda, I need a mouse!' }, { do: 'isOpen', key: 'c4Arrive' }, { do: 'snap', name: 'S12' }, { do: 'turn', key: 'c4Arrive', target: 'micesign', until: 'c4SevenFree' }, playToast('T4')],
+    expect: {
+      said: ["Hello, Wanda! It's Kit.", 'Wanda, I need a mouse!', 'A mouse? Kit, I\'ve got a RAT for you!', 'A RAT?! No, thank you!', 'Oh! "Rat" is German. It means a TIP!', 'My tip: Number Seven! We\'re coming!', 'Ten minutes later…', "wanda|Sorry, I'm late!", "That's OK.", 'Seven! Go and help Kit!', 'numberseven|Squeak! (Hello, Kit!)', 'Seven understands English. Watch. Seven: SIT!', 'numberseven|Squeak. (No.)', '… A little.'],
+      turns: { c4Arrive: true },
+      snaps: { S12: { flags: { c4WandaCalled: true, c4SevenFree: false }, row: ['R13', 'R13 R24'] } },
+      // The second join (§9.10.3): the party, the active member, each one's room, place and things.
+      party: ['player', 'peanut', 'numberseven'], active: 'player', rooms: { player: 'attic', peanut: 'bedroom', numberseven: 'attic' },
+      // S13 row 6: Seven at Wanda's attic spot (§1.6.8) + (30, 4), facing left.
+      at: { numberseven: [PLAY_SPOT.wandaAttic[0] + 30, PLAY_SPOT.wandaAttic[1] + 4, 'left'] },
+      inv: { player: ['peanuts', 'phone'], peanut: [], numberseven: [] }, strip: { player: 'kit-tie-scarf', peanut: 'peanut-rider', numberseven: 'seven' }, row: ['R14', 'R14 R24'],
+      check: (r, ok, ctx) => {
+        const w = r.end.wanda, s = playAt(r.end, 'numberseven'), [wx, wy, wf] = PLAY_SPOT.wandaAttic;
+        ok(`Wanda at her attic spot (${wx}, ${wy}) facing ${wf} (§1.6.8, ±2 px)`, !!w && w.visible && Math.abs(w.x - wx) <= 2 && Math.abs(w.y - wy) <= 2 && w.facing === wf, JSON.stringify(w));
+        ok('S13: Seven hops down beside Wanda (wanda.x + 30, wanda.y + 4) facing left (±2 px)', !!w && !!s && Math.abs(s.x - (w.x + 30)) <= 2 && Math.abs(s.y - (w.y + 4)) <= 2 && s.facing === 'left', `Wanda ${JSON.stringify(w)}, Seven ${JSON.stringify(s)}`);
+        // Kit: where the click that took c4Arrive left her (S13 moves her not); Peanut: where he stood at the end of M6.
+        const k0 = r.turnAt.c4Arrive?.chars.player.live, k1 = playAt(r.end, 'player');
+        ok("S13: Kit where she stood when the turn's click was over (±2 px)", near(k0, k1), JSON.stringify({ then: k0, now: k1 }));
+        const p0 = ctx.prev && playAt(ctx.prev.end, 'peanut'), p1 = playAt(r.end, 'peanut');
+        ok('S13: Peanut in the bedroom where he stood at the end of step 6 (±2 px)', near(p0, p1), JSON.stringify({ before: p0, after: p1 }));
+      },
+    },
+  },
+  {
+    id: 'M8', step: 8, who: 'S',
+    do: [{ do: 'switch', id: 'numberseven' }, playToast('T4_HELLO'), playV('lookat', 'micesign'), playSign('mice'), playV('use', 'mousetown', { go: 'mousetown' }), { do: 'snap', name: 'town' }, playV('lookat', 'score'), playSign('score77'), playV('talkto', 'guard'), { do: 'pick', text: 'Squeak squeak squeak.' }, { do: 'pick', text: "Squeak! (I'm Number Seven.)" }],
+    expect: {
+      said: ["numberseven|Squeak? (A sign. I can't read. Can YOU?)", 'numberseven|Squeak. (Seven to seven. MY number!)', "guard|STOP! Mice only! What's the password?", "Correct! … And what's your name?", 'NUMBER SEVEN?! THE Number Seven?!', 'In you go, Number Seven!'],
+      signs: ['mice', 'score77'],
+      snaps: { town: { room: 'mousetown', strip: { peanut: 'peanut-rider', numberseven: 'seven-big' }, row: ['R14', 'R14 R24'] } },
+      room: 'mousetown', active: 'numberseven', flags: { c4GateOpen: true }, row: ['R15', 'R15 R24'],
+      check: (r, ok) => {
+        // §2.5: Seven comes in at the `attic` entry (1380, 420) facing left; the arrival is staged (§9.7), so: near it.
+        const s = playAt(r.snaps.town, 'numberseven'), [x, y, f] = PLAY_SPOT.townAttic;
+        ok(`Mouse Town: Seven arrives by the attic entry (${x}, ${y}) facing ${f} (within ${PLAY_ENTRY_NEAR} px: a staged arrival)`, !!s && Math.hypot(s.x - x, s.y - y) <= PLAY_ENTRY_NEAR && s.facing === f, JSON.stringify(s));
+      },
+    },
+  },
+  {
+    id: 'M9', step: 9, who: 'S→P',
+    do: [playV('talkto', 'coach'), { do: 'snap', name: 'S16' }, { do: 'switch', id: 'peanut' }, playV('talkto', 'mousehole')],
+    expect: {
+      said: ["PFFF! … My whistle! It's broken!", 'Nobody stops! We need a REFEREE!', 'A BIG, LOUD referee!', 'numberseven|Squeak. (Big and loud… PEANUT!)', "Toot. (Mice in there. I'm not going IN.)", 'Toot! (But I can toot IN!)', 'peanut|TOOOOOOOOT!', 'The REFEREE!', 'Sorry, referee!'],
+      snaps: { S16: { flags: { c4RefNeeded: true }, row: ['R16', 'R16 R24'] } },
+      room: 'bedroom', active: 'peanut', flags: { c4Whistle: true }, row: ['R24', 'R17 R24'],
+    },
+  },
+  {
+    id: 'M10', step: 10, who: 'S',
+    // S20 sets once:c4BallTold first (§6.18): the turn's rest has played once it is set and nothing runs.
+    do: [{ do: 'switch', id: 'numberseven' }, playV('talkto', 'coach'), { do: 'pick', text: 'Squeak. (No. I want your purple ball.)' }, { do: 'isOpen', key: 'c4Ball' }, { do: 'snap', name: 'S19' }, { do: 'turn', key: 'c4Ball', target: 'score', until: 'once:c4BallTold' }],
+    expect: {
+      said: ['Number Seven! THE Number Seven! Do you want to play for Mice United?', 'Squeak. (No. I want your purple ball.)', 'The ball? After the final! The winners get a prize!', "Our ball? It rolls funny. It's a SAUSAGE!", 'We need a NEW ball. SMALL and ROUND.', 'And BLUE, please! Blue is our colour!', 'See? SAUSAGE.', 'Squeak! (OK!)'],
+      turns: { c4Ball: true },
+      snaps: { S19: { flags: { c4BallWanted: true }, row: ['R18', 'R18 R24'] } },
+      room: 'mousetown', active: 'numberseven', row: ['R18', 'R18 R24'],
+      check: (r, ok) => {
+        const i = r.lines.findIndex((l) => l.text === 'Squeak. (Seven to seven. MY number!)');
+        const j = r.lines.findIndex((l) => l.text === 'We need a NEW ball. SMALL and ROUND.');
+        ok("S20 is the turn's rest: it comes after the click's own line (the score)", i >= 0 && j > i, `score line at ${i}, S20 at ${j}`);
+      },
+    },
+  },
+  {
+    id: 'M11', step: 11, who: 'P',
+    do: [{ do: 'switch', id: 'peanut' }, playV('use', 'underbed', { go: 'underbed' }), { do: 'snap', name: 'under' }, playV('pickup', 'marble'), playV('use', 'hole', { item: 'marble' })],
+    expect: {
+      said: ['Toot! (In my trunk!)', 'Toot! (Quick! Before a mouse comes!)', 'A BLUE BALL!'],
+      snaps: { under: { room: 'underbed', strip: { peanut: 'peanut-big-rider', numberseven: 'seven-big' }, row: ['R18', 'R18 R24'] } },
+      room: 'underbed', active: 'peanut', flags: { c4MarbleIn: true }, inv: { peanut: [] }, row: ['R24', 'R19 R24'],
+    },
+  },
+  {
+    id: 'M12', step: 12, who: 'S',
+    // The signs of Mouse Town on Seven's way left (§2.5): the scoreboard, the bus stop, DON'T RUN!, the Green Lift.
+    do: [
+      { do: 'switch', id: 'numberseven' }, playV('talkto', 'coach'), { do: 'snap', name: 'D6' }, { do: 'pick', text: 'Squeak! (I kick RIGHT!)' }, { do: 'snap', name: 'D7' }, { do: 'pick', text: 'Squeak! (The purple sausage, please.)' },
+      playV('lookat', 'score'), playV('lookat', 'bus'), playV('lookat', 'dontrun'), playV('lookat', 'lift'), playSign('score87'), playSign('bus'), playSign('dontrun'), playSign('lift'),
+    ],
+    expect: {
+      said: ["A ROUND ball! A BLUE ball! Let's play!", 'PENALTY! Number Seven, YOU kick!', 'Squeak! (I kick RIGHT!)', 'GOAAAL!', 'Squeak! (RIGHT is right!)', 'Number Seven! The BEST! What do you want?', 'Squeak! (The purple sausage, please.)', 'The sausage? It rolls funny. Take it!', "Squeak! (Grandpa's capsule! For KIT!)", 'Squeak! (Eight! Thanks to ME!)', 'Squeak. (The bus is a matchbox. It never comes.)', 'Squeak. (And every mouse here runs.)', 'Squeak! (The plant! The mice ride on it!)'],
+      signs: ['score87', 'bus', 'dontrun', 'lift'],
+      snaps: { D6: { flags: { c4FinalPlayed: true, c4Goal: false }, row: ['R20', 'R20 R24'] }, D7: { flags: { c4Goal: true, c4MatchWon: false }, row: ['R21', 'R21 R24'] } },
+      room: 'mousetown', active: 'numberseven', flags: { c4MatchWon: true }, inv: { numberseven: ['xxl'] }, row: ['R22', 'R22 R24'],
+    },
+  },
+  {
+    id: 'M13', step: 13, who: 'S→K→P',
+    do: [
+      playV('use', 'atticstairs', { go: 'attic' }), { do: 'give', item: 'xxl', to: 'player' }, { do: 'snap', name: 'toKit' },
+      { do: 'switch', id: 'player' }, playV('use', 'hatch', { go: 'bedroom' }), { do: 'switch', id: 'peanut' }, playV('use', 'out', { go: 'bedroom' }),
+      { do: 'switch', id: 'player' }, { do: 'give', item: 'xxl', to: 'peanut' },
+    ],
+    expect: {
+      said: ["player|Thank you, Seven! You're the BEST.", 'Wanda, this is my grandpa.', 'Your grandpa is so small! Like a Kind!', "Yes. He's very kind.", 'No, a KIND! A child!', "A child? I'm EIGHTY!", 'My capsule! Thank you, Kit!', 'I hold it. ONE drop on it. And PING!', 'ONE drop… The kitchen! It drips there!', 'The kitchen! Yes! All part of my plan!', "Grandpa. You haven't GOT a plan."],
+      snaps: { toKit: { room: 'attic', inv: { player: ['peanuts', 'phone', 'xxl'], numberseven: [] }, strip: { numberseven: 'seven' }, row: ['R23', 'R23 R24'] } },
+      room: 'bedroom', active: 'player', inv: { player: ['peanuts', 'phone'], peanut: ['xxl'], numberseven: [] }, strip: { peanut: 'peanut-rider-cap' }, row: ['R24', 'R24'],
+    },
+  },
+  {
+    id: 'M14', step: 14, who: 'P',
+    // Both kitchen turns taken by a Look at the clock (no walk: its hotspot has no approach point).
+    do: [
+      { do: 'switch', id: 'peanut' }, playV('use', 'door', { go: 'kitchen' }), playV('talkto', 'grandma'), { do: 'pick', text: 'Toot! (Grandma! Grandpa is here!)' }, ...PLAY_D9,
+      { do: 'isOpen', key: 'c4Reunion' }, { do: 'snap', name: 'S29' }, { do: 'turn', key: 'c4Reunion', target: 'clock', until: 'c4GrandmaKnows' },
+      { do: 'isOpen', key: 'c4JobsCall' }, { do: 'snap', name: 'S30' }, { do: 'turn', key: 'c4JobsCall', target: 'clock', until: 'c4Jobs' }, playToast('jobs'),
+    ],
+    expect: {
+      said: ['Wheee! … Again! AGAIN!', 'Look! The plant! In the KITCHEN!', 'Oh no! Grandma and her BIG watering can!', 'Toot! (Grandma! Grandpa is here!)', 'Toot? … You want TEA! Of course, dear!', 'No, Peanut! A CODE!', 'ONE toot: YES. TWO toots: NO.', 'Is it about Kit?', 'Is it about… Grandpa?', 'Is Grandpa in India?', 'Is he… HERE?', 'Is he… ON you?!', "GRANDPA?! You're TINY!", "Hello, love! I'm your present, too!", 'We need ONE drop. From that leaf!', 'Then first: a party! Grandpa is HOME!', 'Kit, the table, please!', "Peanut, blow the dust off Grandpa's chair!", 'Seven, the napkins… not the CHEESE, Seven!'],
+      turns: { c4Reunion: true, c4JobsCall: true },
+      snaps: { S29: { flags: { c4CodeOn: true, c4GrandmaSaw: true }, row: ['R25', 'R25'] }, S30: { flags: { c4GrandmaKnows: true, c4Jobs: false }, row: ['R26', 'R26'] } },
+      room: 'kitchen', active: 'peanut', flags: { c4Jobs: true }, row: ['R28', 'R27 R28 R29'],
+    },
+  },
+  {
+    id: 'M15', step: 15, who: 'K+P+S',
+    do: [
+      { do: 'switch', id: 'peanut', ifNeeded: true }, playV('use', 'gchair'), { do: 'snap', name: 'J2' },
+      { do: 'switch', id: 'player' }, { do: 'goto', room: 'kitchen' }, playV('pickup', 'plates4'), { do: 'snap', name: 'J1' },
+      { do: 'switch', id: 'numberseven' }, { do: 'goto', room: 'kitchen' }, playV('pickup', 'partybox'), { do: 'still' },
+    ],
+    expect: {
+      said: ['A-a-a-TOOT! (Dust!)', 'ACHOO!', 'Plates. Cups. And a VERY small cup!', 'Squeak! (Napkins… napkins… CHEESE!)', 'Everybody is here! Now: the drop!', 'Peanut, UNDER the leaf! Seven, ON the leaf!'],
+      snaps: { J2: { flags: { c4Chair: true }, row: ['R27', 'R27 R29'] }, J1: { flags: { c4Table: true }, row: ['R29', 'R29'] } },
+      // J4 parks Peanut and Seven (§6.27: Peanut at his kitchen spot, Seven at LEAF_FOOT); Kit stays at the table. Once they all stand still: R30.
+      room: 'kitchen', active: 'numberseven', rooms: { player: 'kitchen', peanut: 'kitchen', numberseven: 'kitchen' }, flags: { c4Napkins: true, c4UnderLeaf: false }, at: { peanut: playAtSpot('peanutKitchen'), numberseven: playAtSpot('leafFoot') }, row: ['R30', 'R30'],
+      check: (r, ok, ctx, warn) => {
+        // G1: J4 hands control back while Peanut still walks from Grandpa's chair to his spot, past UNDER, and
+        // underLeafPoll mirrors c4UnderLeaf from his live place (§4.4 allows that): the row is R31 for a moment.
+        const flips = r.flagNotes.filter((n) => n.f === 'c4UnderLeaf');
+        if (flips.some((n) => n.v)) warn('J4 (G1): c4UnderLeaf was set on the way while Peanut walked past UNDER to his spot (the row R31 for a moment); §4.4 mirrors his live place, so it is noted, not failed', JSON.stringify(flips));
+        // J4 stages the team in the picture (stageKitchen: every member inside x 340–940).
+        const xs = ['player', 'peanut', 'numberseven'].map((id) => [id, playAt(r.end, id)]);
+        ok('J4: the whole team in the kitchen, inside x 340–940', xs.every(([, p]) => p && p.x >= 340 && p.x <= 940), JSON.stringify(xs));
+      },
+    },
+  },
+  {
+    id: 'M16', step: 16, who: 'P+S',
+    // c4PresentCall and c4Book taken by a Look at the clock; c4Hook left alone: F3 comes after TURN_MS of control (§6.33).
+    do: [
+      { do: 'switch', id: 'peanut' }, { do: 'click', target: 'dropshine' }, { do: 'snap', name: 'under' },
+      { do: 'switch', id: 'numberseven' }, playV('use', 'pipe4'), { do: 'isOpen', key: 'c4PresentCall' }, { do: 'snap', name: 'F1' },
+      { do: 'turn', key: 'c4PresentCall', target: 'clock', until: 'c4Present' }, { do: 'isOpen', key: 'c4Book' }, { do: 'snap', name: 'F2a' },
+      { do: 'turn', key: 'c4Book', target: 'clock', until: 'c4BookShown' }, playSign('page7'), { do: 'isOpen', key: 'c4Hook' }, { do: 'snap', name: 'F2b' },
+      { do: 'turnWait', key: 'c4Hook', until: 'chapter4Done' },
+    ],
+    expect: {
+      said: ['Now we need… somebody ON the leaf!', 'Toot?! (A MOUSE! On the leaf!)', 'ONE drop! Perfect!', 'Ta-daaa! Grandpa. Normal size!', 'Welcome home, dear!', 'First: my taxi money!', 'And now: your present, Kit!', 'English for… ELEPHANTS?', "It's for Peanut!", 'Toot! (I can READ! At ONE WEEK old!)', 'NO MORE WATER!', 'And a THOUSAND drops?', 'TO BE CONTINUED…'],
+      turns: { c4PresentCall: true, c4Book: true, c4Hook: true },
+      signs: ['page7'],
+      snaps: {
+        under: { flags: { c4UnderLeaf: true }, at: { peanut: playAtSpot('under') }, row: ['R31', 'R31'] },
+        // F1: Peanut gallops to his parking spot, Seven hops down to LEAF_FOOT; Grandpa no longer rides.
+        F1: { flags: { c4Grown: true }, at: { peanut: playAtSpot('peanutKitchen'), numberseven: playAtSpot('leafFoot').slice(0, 2) }, inv: { peanut: [] }, strip: { player: 'kit-tie-scarf', peanut: 'peanut', numberseven: 'seven' }, row: ['R32', 'R32'] },
+        F2a: { flags: { c4Present: true, c4BookShown: false }, row: ['R32', 'R32'] },
+        F2b: { flags: { c4BookShown: true, chapter4Done: false }, row: ['R33', 'R33'] },
+      },
+      room: 'kitchen', flags: { chapter4Done: true }, party: ['player', 'peanut', 'numberseven'], row: ['ALL', ''],
+    },
+  },
+];
+/** The main order's two jobs: §4.2 steps 1–12, and 13–16 from PLAY_B_START. */
+const PLAY_MAIN_A = PLAY_MAIN.slice(0, 12);
+const PLAY_MAIN_B = PLAY_MAIN.slice(12);
+const playMain = (id) => {
+  const s = PLAY_MAIN.find((x) => x.id === id);
+  if (!s) throw new Error(`no main step ${id}`);
+  return s;
+};
+/** A main step reused in another order: its literal rows dropped (the §4.3
+ *  model still checks every snapshot), and its own expectations kept. */
+const playReuse = (id) => {
+  const s = playMain(id);
+  const strip = (o) => {
+    const c = { ...o };
+    delete c.row;
+    return c;
+  };
+  return { ...s, expect: { ...strip(s.expect), snaps: Object.fromEntries(Object.entries(s.expect.snaps ?? {}).map(([k, v]) => [k, strip(v)])) } };
+};
+
+// ---- the runner and its checks -------------------------------------------------------------------
+
+/** Check one snapshot: the models (row, strip) and the step's expectations. */
+function playCheckSnap(tab, label, sn, want, ctx) {
+  if (!sn) return tab.ok(`${label}: a snapshot`, false, 'none taken');
+  const p = sn.party, bad = [];
+  // §4.3: the row for the active member, and every open row.
+  const m = playModelRow(sn);
+  tab.ok(`${label}: the row (§4.3 model) is ${m.id}${m.who ? ` (${m.who}'s)` : ''}, open [${m.open.join(' ')}]`, sn.row.id === m.id && sn.row.open.join(' ') === m.open.join(' ') && (!m.who || sn.row.who === m.who), `the game: ${sn.row.id} (${sn.row.who}), open [${sn.row.open.join(' ')}]`);
+  if (want.row) tab.ok(`${label}: the row is ${want.row[0]}, open [${want.row[1]}] (the table)`, sn.row.id === want.row[0] && sn.row.open.join(' ') === want.row[1], `the game: ${sn.row.id}, open [${sn.row.open.join(' ')}]`);
+  // §5.3 and E3: the strip — shown for two or more, in party order, the active one framed, every picture the getter's and inside its 46 px box.
+  const st = sn.strip, multi = p.party.length >= 2;
+  const stripBad = [];
+  if (st.visible !== multi) stripBad.push(`visible ${st.visible} with ${p.party.length} members`);
+  if (multi) {
+    if (st.members.map((x) => x.id).join() !== p.party.join()) stripBad.push(`order ${st.members.map((x) => x.id).join()}`);
+    for (const x of st.members) {
+      const want1 = `${(want.strip?.[x.id] ?? playModelSet(x.id, sn))}-front-idle-0`;
+      const model = `${playModelSet(x.id, sn)}-front-idle-0`;
+      if (x.texture !== model) stripBad.push(`${x.id}: ${x.texture}, the getter (§5.3) says ${model}`);
+      if (x.texture !== want1) stripBad.push(`${x.id}: ${x.texture}, the table says ${want1}`);
+      if (!x.fits || x.box.w !== 46 || x.box.h !== 46) stripBad.push(`${x.id}: picture ${JSON.stringify(x.icon)} in box ${JSON.stringify(x.box)}`);
+      if (x.highlighted !== (x.id === p.active)) stripBad.push(`${x.id}: framed ${x.highlighted}`);
+    }
+  }
+  if (multi || want.strip) {
+    tab.ok(`${label}: the strip — ${multi ? st.members.map((x) => `${x.id} ${x.texture}`).join(', ') + ', each inside its 46 px box, the active one framed' : 'not shown (a party of one)'}`, stripBad.length === 0, stripBad.join('; '));
+  } else if (st.visible) tab.ok(`${label}: no strip for a party of one`, false, JSON.stringify(st));
+  // The state the table names.
+  if (want.room && sn.room !== want.room) bad.push(`room ${sn.room}, not ${want.room}`);
+  if (want.active && p.active !== want.active) bad.push(`active ${p.active}, not ${want.active}`);
+  if (want.party && p.party.join() !== want.party.join()) bad.push(`party [${p.party}], not [${want.party}]`);
+  for (const [k, v] of Object.entries(want.flags ?? {})) if (!!sn.flags[k] !== v) bad.push(`${k} ${sn.flags[k]}`);
+  for (const [id, v] of Object.entries(want.rooms ?? {})) if (p.chars[id]?.room !== v) bad.push(`${id} in the ${p.chars[id]?.room}, not the ${v}`);
+  for (const [id, v] of Object.entries(want.inv ?? {})) if (playSorted(p.chars[id]?.inventory) !== playSorted(v)) bad.push(`${id} holds [${p.chars[id]?.inventory}], not [${v}]`);
+  for (const [id, [x, y, facing]] of Object.entries(want.at ?? {})) {
+    const a = playAt(sn, id);
+    if (!a || Math.abs(a.x - x) > 2 || Math.abs(a.y - y) > 2 || (facing && a.facing !== facing)) bad.push(`${id} at ${a ? `${a.x},${a.y} ${a.facing}` : 'nowhere'}, not ${x},${y}${facing ? ' ' + facing : ''}`);
+  }
+  const named = ['room', 'active', 'party', 'flags', 'rooms', 'inv', 'at'].filter((k) => want[k] && (typeof want[k] !== 'object' || Object.keys(want[k]).length));
+  if (named.length) tab.ok(`${label}: ${named.map((k) => (k === 'flags' ? Object.entries(want.flags).map(([f, v]) => (v ? f : `!${f}`)).join(' ') : k === 'room' ? `in the ${want.room}` : k === 'active' ? `${want.active} active` : k)).join(', ')}`, bad.length === 0, bad.join('; '));
+  if (ctx) ctx.snaps++;
+}
+
+/** The lines `want` (texts, or 'who|text') in this order among `lines`: null, or the first one missing. */
+function playMissing(lines, want) {
+  let i = 0;
+  for (const w of want) {
+    const bar = w.indexOf('|');
+    const who = bar > 0 && !w.startsWith('"') ? w.slice(0, bar) : null, text = who ? w.slice(bar + 1) : w;
+    const j = lines.findIndex((l, k) => k >= i && l.text === text && (!who || l.who === who));
+    if (j < 0) return w;
+    i = j + 1;
+  }
+  return null;
+}
+
+/** How a step came to the turn `key`: taken by a click ('turn'), left to run out ('turnWait'), or only looked at. */
+const playTurnKind = (step, key) => step.do.find((a) => a.key === key && (a.do === 'turn' || a.do === 'turnWait'))?.do ?? 'isOpen';
+
+/** §6.33 from the notes, for every turn a step took or left alone: taken by
+ *  a click — the click's own action over within TURN_MS (else it would get
+ *  a fresh turn) and the rest starting within PLAY_TAKEN_MS of it (once the
+ *  click has played out, not by the clock); left alone — the rest after
+ *  TURN_MS of control (the ambient's poll and TURN_AFTER_MS on top), or,
+ *  for a turn the step names `restless`, no rest at all and the turn closed. */
+function playTurnChecks(tab, L, step, r) {
+  const restless = step.expect?.restless ?? [];
+  for (const [k, t] of Object.entries(r.times)) {
+    if (t.error) {
+      tab.ok(`${L}: the turn ${k}: its time line in the notes`, false, t.error);
+      continue;
+    }
+    if (t.clicked) {
+      tab.ok(
+        `${L}: the turn ${k} taken by the click (§6.33): the click's own action over within TURN_MS (${TURN_MS} ms), the rest starting within ${PLAY_TAKEN_MS} ms after it`,
+        t.action <= TURN_MS && t.after !== null && t.after <= PLAY_TAKEN_MS,
+        `the click's action ${t.action} ms, the rest (${t.rest}) ${t.after} ms after it`
+      );
+    } else if (restless.includes(k)) {
+      tab.ok(`${L}: the turn ${k} left alone has no rest (§6.33): ${(t.control / 1000).toFixed(1)} s of control and nothing came, the turn closed`, t.rest === null && t.control >= TURN_MS && r.turnsAfter[k] === false, `rest ${t.rest}, control ${t.control} ms, still open ${r.turnsAfter[k]}`);
+    } else {
+      tab.ok(
+        `${L}: the turn ${k} left alone (§6.33): its rest after TURN_MS (${TURN_MS} ms) of control, within ${TURN_MS - 100}–${TURN_MS + PLAY_TAKEN_MS} ms`,
+        t.rest !== null && t.control >= TURN_MS - 100 && t.control <= TURN_MS + PLAY_TAKEN_MS && r.turnsAfter[k] === false,
+        `the rest (${t.rest}) after ${t.control} ms of control; the turn still open afterwards: ${r.turnsAfter[k]}`
+      );
+    }
+  }
+}
+
+/** Run steps in the page one by one and check each. */
+async function playSteps(tab, ctx, steps) {
+  for (const step of steps) {
+    const t0 = Date.now();
+    let r;
+    try {
+      r = await tab.inPage((s) => window.__t.play.run(s), { id: step.id, actions: step.do, flags: PLAY_FLAGS });
+    } catch (err) {
+      throw new Error(`${step.id} (step ${step.step}): ${String(err?.message ?? err).replace(/^page\.evaluate: (Error: )?/, '')}`);
+    }
+    const L = `${step.id} (§4.2 step ${step.step}, ${step.who})`;
+    const ex = step.expect ?? {};
+    // A click whose exit never came (the review's P5): the evidence, and the step clicked once more.
+    for (const x of r.lost) tab.warn(`${L}: a lost click — ${x.what}: 10 s of control in the ${x.room} and no exit; clicked again`, JSON.stringify(x));
+    if (ex.said) {
+      const miss = playMissing(r.lines, ex.said);
+      tab.ok(`${L}: ${ex.said.length} lines in order, "${ex.said[0].replace(/^\w+\|/, '')}" … "${ex.said[ex.said.length - 1].replace(/^\w+\|/, '')}"`, miss === null, miss ? `missing "${miss}"; heard: ${r.lines.map((l) => `${l.who}: ${l.text}`).join(' | ')}` : '');
+    }
+    for (const n of ex.notSaid ?? []) tab.ok(`${L}: not said "${n}"`, !r.lines.some((l) => l.text === n), r.lines.map((l) => l.text).join(' | '));
+    for (const n of ex.noToasts ?? []) tab.ok(`${L}: no toast "${n}"`, !r.toasts.some((x) => x.text === n), r.toasts.map((x) => x.text).join(' | '));
+    for (const [k, v] of Object.entries(ex.turns ?? {})) {
+      const kind = playTurnKind(step, k);
+      const how = kind === 'turn' ? 'when the click took it' : kind === 'turnWait' ? 'when it was left to run out' : 'when the step came to it';
+      tab.ok(`${L}: the turn ${k} ${v ? `open ${how}` : 'not given'}`, (r.turns[k] ?? null) === v, `turnOpen: ${r.turns[k]}`);
+    }
+    playTurnChecks(tab, L, step, r);
+    for (const name of ex.signs ?? []) {
+      const [en, de] = PLAY_SIGNS[name], s = r.signs.find((x) => x.name === name);
+      const shown = ctx.gloss ? `${en}\n${de}` : en;
+      tab.ok(`${L}: the sign "${en}" a toast with its German "${de}"${ctx.gloss ? ', both on screen (German help on)' : ''}`, !!s && s.text === en && s.de === de && s.shown === shown, s ? `German ${JSON.stringify(s.de)}, on screen ${JSON.stringify(s.shown)}` : 'no such toast');
+    }
+    for (const s of r.signs.filter((x) => PLAY_TOASTS[x.name])) {
+      tab.ok(`${L}: the toast "${s.text}" (${s.name}) with its German${ctx.gloss ? ' on screen' : ''}`, !!s.de && !s.noGerman && s.shown === (ctx.gloss ? `${s.text}\n${s.de}` : s.text), `German ${JSON.stringify(s.de)}, on screen ${JSON.stringify(s.shown)}`);
+    }
+    for (const [name, want] of Object.entries(ex.snaps ?? {})) playCheckSnap(tab, `${L} at ${name}`, r.snaps[name], want, ctx);
+    for (const [name, sn] of Object.entries(r.snaps)) if (!ex.snaps?.[name]) playCheckSnap(tab, `${L} at ${name}`, sn, {}, ctx);
+    playCheckSnap(tab, `${L}, after`, r.end, ex, ctx);
+    if (ex.check) ex.check(r, (label, good, extra) => tab.ok(`${L}: ${label}`, good, extra), ctx, (label, extra) => tab.warn(`${L}: ${label}`, extra));
+    ctx.switches.push(...r.switches);
+    ctx.prev = r;
+    ctx.steps.push(`${step.id} ${Math.round((Date.now() - t0) / 1000)} s`);
+  }
+}
+
+/** A job's context; its end checks the switches: alternating between the two ways (`both`: each way used). */
+const playCtx = (gloss = false) => ({ gloss, switches: [], steps: [], snaps: 0, prev: null });
+function playEnd(tab, ctx, { both = true } = {}) {
+  const by = ctx.switches.map((s) => s.by);
+  tab.ok(`${by.length} switches, by portrait and by number key in turn (${by.filter((b) => b === 'portrait').length} portrait clicks, ${by.filter((b) => b === 'key').length} keys)`, by.length >= (both ? 2 : 1) && by.every((b, i) => b === (i % 2 ? 'key' : 'portrait')), ctx.switches.map((s) => `${s.id} by ${s.by}`).join(', '));
+  console.log(`  (${tab.name}: ${ctx.steps.join(', ')}; ${ctx.snaps} snapshots checked)`);
+}
+
+/** tab.start (`target`: a dev scene, or null for New Game), once more if it
+ *  fails: on a loaded machine the page's test hooks can be later than the
+ *  harness waits (a warning, not a failure; a second failure fails the job). */
+async function playTabStart(tab, target = null) {
+  try {
+    await tab.start(target);
+  } catch (err) {
+    tab.warn(`the start ${target ? `at ${target}` : '(New Game)'} failed, tried once more`, String(err?.message ?? err));
+    await tab.start(target);
+  }
+}
+
+/** A fresh tab at `dev` with every chapter-4 once key switched back on (as
+ *  a playthrough has them there): `flags` on top. */
+async function playStart(tab, dev, flags = [], more = {}) {
+  await playTabStart(tab, dev);
+  await tab.jump({ id: `play-${dev}`, from: dev, flags: ['C4_FRESH', ...flags], ...more });
+}
+
+// ---- the jobs ------------------------------------------------------------------------------------
+
+const PLAY_JOBS = [
+  {
+    // §9.10.1: the seam from chapter 3's roof (the dev scene c4-seam is §9.5's
+    // chapter-3 end state: chapter3Done, Kit alone on the roof), a chapter-3
+    // save, New Game.
+    name: 'play-seam',
+    run: async (tab) => {
+      // c4-seam: chapter 3's end on the roof. A Look as before, then the engine's own quick save (F5).
+      await playTabStart(tab, 'c4-seam');
+      const r0 = await tab.inPage(async () => {
+        const T = window.__t, E = window.__engine;
+        const m = T.mark();
+        await T.act('lookat', null, 'plantroof');
+        const look = T.since(m).lines.map((l) => l.text);
+        const w0 = E.listSaves()[0]?.when ?? null;
+        T.key('F5');
+        await T.must(() => (E.listSaves()[0]?.when ?? null) !== w0, 'F5 saved nothing', { ms: 5000 });
+        return { look, save: E.listSaves()[0], party: T.partyState(), strip: T.strip(), c4: E.state.getFlag('c4Started') ?? null, ch3: E.state.getFlag('chapter3Done') ?? null };
+      });
+      tab.ok("c4-seam: chapter 3's end on the roof — Kit alone, no strip, chapter3Done, not c4Started", r0.party.room === 'roof' && r0.party.party.join() === 'player' && !r0.strip.visible && r0.ch3 === true && !r0.c4, JSON.stringify({ room: r0.party.room, party: r0.party.party, strip: r0.strip.visible, ch3: r0.ch3, c4: r0.c4 }));
+      tab.ok('F5 on the roof: the quick slot holds the chapter-3 state (the engine\'s own save)', r0.save?.slot === 0 && /roof/i.test(r0.save?.room ?? ''), JSON.stringify(r0.save));
+
+      // The seam (§6.1): Open + the round window through the UI. The opening plays, then the turn c4Open (§6.33).
+      const r1 = await tab.inPage(async () => {
+        const T = window.__t, E = window.__engine;
+        const c2 = await T.playLive('c2.ts');
+        const m = T.mark();
+        await T.act('open', null, 'roundwindow', { wait: false });
+        // The turn's life, frame by frame (busy, open, room, the player's actions): the failure's evidence.
+        const trace = [];
+        let last = '';
+        await T.must(() => {
+          const k = `${E.busy ? 'busy' : 'idle'} ${c2.turnOpen(E.makeContext(), 'c4Open') ? 'open' : 'none'} ${E.state.currentRoom} acts ${E.playerActs}`;
+          if (k !== last) trace.push(`${Math.round(T.now())} ${(last = k)}`);
+          return T.said('Toot?', m.lines) && T.settled();
+        }, 'the opening never ended', { ms: 180000, skip: true });
+        const turn = await T.playTurnOpen('c4Open');
+        const out = { turn, trace, lines: T.since(m).lines.map((l) => ({ who: l.who, text: l.text, room: l.room })), notes: T.since(m).notes.filter((n) => n.k === 'flag' || n.k === 'text' || n.k === 'room').map((n) => ({ k: n.k, f: n.f, text: n.text, room: n.room })), party: T.partyState(), strip: T.strip(), row: await T.playRow(), c4: !!E.state.getFlag('c4Started') };
+        // No rest: TURN_MS of control later nothing has started, the parcel still shut.
+        const m2 = T.mark();
+        await T.wait(7500);
+        out.after = { lines: T.since(m2).lines.map((l) => l.text), busy: E.busy, open: !!E.state.getFlag('c4ParcelOpen'), turn: await T.playTurnOpen('c4Open') };
+        return out;
+      });
+      const want1 = ['Shhh! … Chapter four? … OK. NOW!', 'JUST ADD WATER!\nChapter 4: A Very Small Grandpa', "Monday. Four o'clock.", 'player|A parcel! From India!', "player|From Grandpa! … And it's got HOLES!", 'peanutonkit|Toot?'];
+      const miss1 = playMissing(r1.lines, want1);
+      tab.ok('the round window opened (Open + the hotspot): the opening — the line, the title card, the time card, two lines of Kit, Peanut\'s "Toot?"', miss1 === null, miss1 ? `missing "${miss1}"; heard: ${r1.lines.map((l) => `${l.who}: ${l.text}`).join(' | ')}` : '');
+      const iFlag = r1.notes.findIndex((n) => n.k === 'flag' && n.f === 'c4Started'), iCard = r1.notes.findIndex((n) => n.k === 'text' && /^JUST ADD WATER/.test(n.text ?? ''));
+      tab.ok('c4Started is set first (before the title card)', iFlag >= 0 && iCard > iFlag, `flag note ${iFlag}, card note ${iCard}`);
+      const k1 = r1.party.chars.player;
+      tab.ok("after the opening: the bedroom, Kit alone at the desk (470,400) facing up with the phone, Peanut and the peanuts; no strip; row R1", r1.c4 && r1.party.room === 'bedroom' && r1.party.party.join() === 'player' && near(k1.live, { x: 470, y: 400 }) && k1.live.facing === 'up' && playSorted(k1.inventory) === playSorted(['phone', 'peanut', 'peanuts']) && !r1.strip.visible && r1.row.id === 'R1', JSON.stringify({ room: r1.party.room, party: r1.party.party, kit: k1, strip: r1.strip.visible, row: r1.row }));
+      tab.ok('the opening ends with the turn c4Open open', r1.turn === true, `turnOpen: ${r1.turn}; ${r1.trace.join(' / ')}`);
+      tab.ok('c4Open has no rest: 7.5 s of control later nothing has played, the parcel is shut', r1.after.lines.length === 0 && !r1.after.busy && !r1.after.open, JSON.stringify(r1.after));
+
+      // F9: the chapter-3 save loads on the roof and plays as before — the Look, and the seam's nudge (§1.3) after 25 s without a click.
+      const r2 = await tab.inPage(async (NUDGE) => {
+        const T = window.__t, E = window.__engine;
+        const pre = E.state;
+        T.key('F9');
+        await T.must(() => E.state !== pre && E.roomScene.roomDef?.id === E.state.currentRoom && !T.fading(), 'F9 loaded nothing', { ms: 30000 });
+        await T.quiet(1500);
+        const dev = await T.dev();
+        const c4 = dev.C4_FLAGS.filter((k) => E.state.getFlag(k));
+        const m = T.mark();
+        await T.act('lookat', null, 'plantroof');
+        const out = { party: T.partyState(), strip: T.strip(), c4, ch3: E.state.getFlag('chapter3Done') ?? null, look: T.since(m).lines.map((l) => l.text) };
+        // No click from here: the nudge comes once 25 s have gone by since the Look (the ambient polls every second).
+        const m2 = T.mark(), t0 = T.now();
+        const came = await T.until(() => T.said(NUDGE, m2.lines) && T.settled(), { ms: 40000 });
+        const since = T.since(m2);
+        const said = since.notes.find((n) => n.k === 'text' && n.text === NUDGE);
+        out.nudge = { came, after: said ? Math.round(said.t - t0) : null, lines: since.lines.filter((l) => l.text !== '▼').map((l) => `${l.who}: ${l.text}`), toasts: since.toasts.map((x) => x.text), acts: since.notes.filter((n) => n.k === 'act').length };
+        return out;
+      }, PLAY_ROOF_NUDGE);
+      const k2 = r2.party.chars.player;
+      tab.ok("F9 (the chapter-3 save) from chapter 4: back on chapter 3's roof — Kit alone where she stood, her chapter-3 things, no strip, no chapter-4 flag", r2.party.room === 'roof' && r2.party.party.join() === 'player' && !r2.strip.visible && r2.c4.length === 0 && r2.ch3 === true && near(k2.live, r0.party.chars.player.live) && playSorted(k2.inventory) === playSorted(r0.party.chars.player.inventory), JSON.stringify({ room: r2.party.room, party: r2.party.party, strip: r2.strip.visible, c4: r2.c4, kit: k2 }));
+      tab.ok('the loaded roof plays as before (the same Look at the plant)', r2.look.length > 0 && r2.look.join('|') === r0.look.join('|'), `${r0.look.join(' | ')} → ${r2.look.join(' | ')}`);
+      // Besides it only the sleeping sprout's snore (chapter 3's roof ambient after the concert).
+      const n2 = r2.nudge, other = n2.lines.filter((l) => l !== `player: ${PLAY_ROOF_NUDGE}` && !/^sprout: Zzz/.test(l));
+      tab.ok(`the loaded roof's nudge (§1.3): 25 s without a click, then Kit says "${PLAY_ROOF_NUDGE}" — her only line, no other line but the sprout's snore, no toast`, n2.came && n2.acts === 0 && n2.after !== null && n2.after >= 23500 && n2.after <= 27500 && n2.lines.filter((l) => l === `player: ${PLAY_ROOF_NUDGE}`).length === 1 && other.length === 0 && n2.toasts.length === 0, JSON.stringify(n2));
+      const r3 = await tab.inPage(async () => {
+        const T = window.__t, E = window.__engine;
+        const m = T.mark();
+        await T.act('use', null, 'roundwindow', { wait: false });
+        await T.must(() => E.state.currentRoom === 'bedroom' && T.said('Toot?', m.lines) && T.settled(), 'the opening never ended', { ms: 180000, skip: true });
+        return { c4: !!E.state.getFlag('c4Started'), room: E.state.currentRoom, turn: await T.playTurnOpen('c4Open') };
+      });
+      tab.ok('…and its round window (Use this time) starts chapter 4 again (the bedroom, the turn c4Open)', r3.c4 && r3.room === 'bedroom' && r3.turn === true, JSON.stringify(r3));
+
+      // New Game (the title's click, saves present): chapter 1, Kit alone, no strip; F9 there loads the roof, no strip.
+      await playTabStart(tab, null);
+      const r4 = await tab.inPage(async () => {
+        const T = window.__t, E = window.__engine, s = E.state;
+        const out = { room: s.currentRoom, party: [...s.party], strip: T.strip(), flags: ['chapterDone', 'c2Started', 'c3Started', 'c4Started'].filter((k) => s.getFlag(k)), saves: E.listSaves().filter(Boolean).length };
+        await T.quiet(1500);
+        const pre = E.state;
+        T.key('F9');
+        await T.must(() => E.state !== pre && E.roomScene.roomDef?.id === E.state.currentRoom && !T.fading(), 'F9 loaded nothing', { ms: 30000 });
+        await T.quiet(1000);
+        out.load = { room: E.state.currentRoom, party: [...E.state.party], strip: T.strip().visible, c4: !!E.state.getFlag('c4Started') };
+        return out;
+      });
+      tab.ok('New Game (with saves in the tab): chapter 1 — the bedroom, Kit alone, no later chapter begun, no portrait strip', r4.room === 'bedroom' && r4.party.join() === 'player' && r4.flags.length === 0 && !r4.strip.visible && r4.strip.members.length === 0 && r4.saves >= 1, JSON.stringify(r4));
+      tab.ok('…and F9 there: the chapter-3 roof, Kit alone, no strip', r4.load.room === 'roof' && r4.load.party.join() === 'player' && !r4.load.strip && !r4.load.c4, JSON.stringify(r4.load));
+    },
+  },
+  {
+    // §9.10.2/3: the main order through the real UI, part one — c4-parcel to the match won (§4.2 steps 1–12).
+    name: 'play-main-a',
+    run: async (tab) => {
+      const ctx = playCtx();
+      await playStart(tab, 'c4-parcel');
+      await playSteps(tab, ctx, PLAY_MAIN_A);
+      // Where play-main-b begins: the same chapter-4 flags and once keys, party, rooms and things.
+      const diff = await tab.inPage((def) => window.__t.play.seam(def), PLAY_B_START);
+      tab.ok("the end of step 12 is play-main-b's start (PLAY_B_START): every chapter-4 flag and once key, the party, the active member, each member's room and things", diff.length === 0, diff.join('; '));
+      playEnd(tab, ctx);
+    },
+  },
+  {
+    // §9.10.2/3: the main order, part two — from where play-main-a ends (PLAY_B_START) to chapter4Done (§4.2 steps 13–16).
+    name: 'play-main-b',
+    run: async (tab) => {
+      const ctx = playCtx();
+      await playTabStart(tab, PLAY_B_START.from);
+      await tab.jump(PLAY_B_START);
+      await playSteps(tab, ctx, PLAY_MAIN_B);
+      playEnd(tab, ctx);
+    },
+  },
+  {
+    // §4.1 "3 before 2": the lamp first; S5 then skips its dark lines. c4Switch
+    // left to run out while Kit is still active: T0a (§6.33). Joins the main
+    // table after its step 3 (Kit active, Peanut under the bed in the light)
+    // and plays M4–M5 from there: it stops at the state the main job checks
+    // after M5.
+    name: 'play-order-3before2',
+    run: async (tab) => {
+      const ctx = playCtx();
+      await playStart(tab, 'c4-lost');
+      await playSteps(tab, ctx, [
+        {
+          id: 'B3', step: 3, who: 'K',
+          do: [playV('pickup', 'lamp'), playV('use', 'bed', { item: 'lamp' })],
+          expect: { said: ['My elephant lamp. Light for an elephant!', 'Light under the bed! Now I can see… dust.', 'Colours! Thank you, Kit!'], party: ['player'], flags: { c4Lamp: true, c4PeanutFree: false }, at: { player: playAtSpot('kitBedroom') }, inv: { player: ['peanut', 'peanuts'] }, row: ['R3', 'R3'] },
+        },
+        {
+          id: 'B2', step: 2, who: 'K→P',
+          do: [
+            playV('use', 'bed', { item: 'peanut' }), { do: 'snap', name: 'D1' }, { do: 'pick', text: 'Peanut, go UNDER the bed! Please?' }, { do: 'snap', name: 'join' },
+            { do: 'turnWait', key: 'c4Switch', untilText: PLAY_T0A }, playToast('T0'), { do: 'switch', id: 'peanut' }, playToast('T1'),
+          ],
+          expect: {
+            said: ['Peanut, go UNDER the bed! Please?', 'Toot! (Hello! Now you can understand me!)', 'peanut|Toot! (Psst! Up there! Click on MY picture!)', PLAY_T0A],
+            turns: { c4Switch: true },
+            snaps: { join: { party: ['player', 'peanut'], active: 'player', rooms: { player: 'bedroom', peanut: 'bedroom' }, at: { player: playAtSpot('kitBedroom') }, inv: { player: ['peanuts'], peanut: [] }, strip: { player: 'kit-tie-scarf', peanut: 'peanut' }, row: ['R4', 'R4 R6 R8'] } },
+            active: 'peanut', row: ['R4', 'R4 R6 R8'],
+            check: playCheckHop,
+          },
+        },
+        {
+          id: 'B5', step: 3, who: 'P→K',
+          do: [playV('use', 'underbed', { go: 'underbed' }), { do: 'isOpen', key: 'c4Light' }, { do: 'snap', name: 'S5' }, { do: 'switch', id: 'player' }, playToast('T2_BACK')],
+          expect: {
+            said: ['Toot! (Under the bed! Grandpa?)', "Peanut? I'm BEHIND something BLUE and SOFT!"],
+            notSaid: ['Toot?! (DARK!)', 'Toot? (Blue? Everything is GREY!)', 'Then we need LIGHT. Kit has got a lamp!'],
+            turns: { c4Light: false },
+            snaps: { S5: { room: 'underbed', at: { peanut: playAtSpot('underFront') }, flags: { 'once:c4Under': true }, strip: { peanut: 'peanut-big' }, row: ['R6', 'R6 R8'] } },
+            // The main table's state after its step 3 (M3).
+            room: 'bedroom', active: 'player', flags: { c4Lamp: true, c4PeanutFree: true }, rooms: { peanut: 'underbed' }, at: { player: playAtSpot('kitBedroom') }, inv: { player: ['peanuts'], peanut: [] }, row: ['R6', 'R6 R8'],
+          },
+        },
+        playMain('M4'),
+        playMain('M5'),
+      ]);
+      playEnd(tab, ctx);
+    },
+  },
+  {
+    // §4.1 "5 any time after 2 (even in the dark)": the phone before the
+    // lamp, given back through Kit's eye under the bed (S9b). c4Light left
+    // to run out with Peanut active: T2 (§6.33). Joins the main table after
+    // its step 5 and plays M6 (the attic): it stops at the state the main
+    // job checks after M6.
+    name: 'play-order-5dark',
+    run: async (tab) => {
+      const ctx = playCtx();
+      await playTabStart(tab, 'c4-dark');
+      await playSteps(tab, ctx, [
+        {
+          id: 'D0', step: 3, who: 'P',
+          do: [{ do: 'jump', def: { id: 'play-5dark', from: 'c4-dark', flags: ['C4_FRESH', 'C4_FREE'] }, until: 'once:c4Under' }, { do: 'turnWait', key: 'c4Light', untilToast: PLAY_TOASTS.T2 }, playToast('T2')],
+          expect: { said: ['Toot?! (DARK!)', 'Then we need LIGHT. Kit has got a lamp!'], turns: { c4Light: true }, room: 'underbed', active: 'peanut', flags: { c4Lamp: false }, strip: { peanut: 'peanut-big' }, row: ['R5', 'R5'] },
+        },
+        {
+          id: 'D5', step: 5, who: 'P→K',
+          do: [playV('pickup', 'phone4'), playV('pickup', 'phone4', { unless: 'phone' }), { do: 'snap', name: 'S9' }, playToast('T3'), { do: 'give', item: 'phone', to: 'kiteye' }],
+          expect: {
+            said: ['peanut|TOOOOOOOOT! (OUCH! My FOOT!)', "Toot? (It's ringing!)", 'Kit? You sound like an ELEPHANT!', 'kitvoice|My phone! Thank you, Peanut!'],
+            snaps: { S9: { flags: { c4PhoneFound: true, c4Lamp: false }, inv: { peanut: ['phone'] }, row: ['R9', 'R5 R9'] } },
+            room: 'underbed', active: 'peanut', inv: { player: ['peanuts', 'phone'], peanut: [] }, rooms: { player: 'bedroom' }, row: ['R5', 'R5'],
+          },
+        },
+        {
+          id: 'D3', step: 3, who: 'K',
+          do: [{ do: 'switch', id: 'player' }, playV('pickup', 'lamp'), playV('use', 'bed', { item: 'lamp' })],
+          expect: { said: ['My elephant lamp. Light for an elephant!', 'Colours! Thank you, Kit!'], room: 'bedroom', active: 'player', flags: { c4Lamp: true }, at: { player: playAtSpot('kitBedroom') }, inv: { player: ['peanuts', 'phone'] }, row: ['R6', 'R6'] },
+        },
+        {
+          id: 'D4', step: 4, who: 'P',
+          do: playMain('M4').do,
+          expect: {
+            said: playMain('M4').expect.said,
+            signs: playMain('M4').expect.signs,
+            snaps: { S7: { room: 'underbed', flags: { c4GrandpaFound: true }, strip: { peanut: 'peanut-big-rider' }, row: ['R7', 'R7 R24'] } },
+            // The main table's state after its step 5 (M5): Kit has her phone, Peanut and Grandpa in her room.
+            room: 'bedroom', active: 'peanut', flags: { c4PlanKnown: true, c4PhoneFound: true }, inv: { player: ['peanuts', 'phone'], peanut: [] }, strip: { peanut: 'peanut-rider' }, row: ['R24', 'R10 R24'],
+          },
+        },
+        playMain('M6'),
+      ]);
+      playEnd(tab, ctx);
+    },
+  },
+  {
+    // §4.1 "14 any time after 4": the toot code right after the plan, before
+    // the phone; S30's turn c4JobsCall then has no rest (the capsule is not
+    // won): left to run out, nothing comes, and a click after it neither
+    // (the review's P2). Joins the main table at its step 5 (M5, M6 — their
+    // rows by the §4.3 model, since R24 is closed already): it stops at the
+    // state the main job checks after M6, with step 14 done.
+    name: 'play-order-14after4',
+    run: async (tab) => {
+      const ctx = playCtx();
+      await playTabStart(tab, 'c4-plan');
+      await playSteps(tab, ctx, [
+        {
+          id: 'F0', step: 4, who: 'P',
+          do: [{ do: 'jump', def: { id: 'play-14after4', from: 'c4-plan', flags: ['C4_FRESH', 'C4_LIGHT', { c4GrandpaFound: true, c4PhoneFound: false }], put: { peanut: { items: [] }, player: { items: ['peanuts'] } } }, until: 'c4PlanKnown' }],
+          expect: { said: ['Grandpa! Are you OK?', 'OK! The attic!'], room: 'bedroom', active: 'peanut', flags: { c4PlanKnown: true, c4PhoneFound: false }, inv: { player: ['peanuts'], peanut: [] }, row: ['R8', 'R8 R10 R24'] },
+        },
+        {
+          id: 'F14', step: 14, who: 'P',
+          do: [
+            playV('use', 'door', { go: 'kitchen' }), playV('talkto', 'grandma'), { do: 'pick', text: 'TOOOOOT! (GRANDMA! LOOK!)' }, ...PLAY_D9,
+            { do: 'turn', key: 'c4Reunion', target: 'clock', until: 'c4GrandmaKnows' }, { do: 'isOpen', key: 'c4JobsCall' }, { do: 'snap', name: 'S30' },
+            { do: 'turnWait', key: 'c4JobsCall', ms: 7500 }, { do: 'snap', name: 'noRest' },
+            playV('lookat', 'calendar'), { do: 'control', ms: 2000 }, { do: 'snap', name: 'noRest2' },
+            { do: 'goto', room: 'bedroom' }, { do: 'control', ms: 2000 },
+          ],
+          expect: {
+            said: ['Wheee! … Again! AGAIN!', 'TOOOOOT! (GRANDMA! LOOK!)', 'Is it about Kit?', "GRANDPA?! You're TINY!", 'Then first: a party! Grandpa is HOME!', 'Toot, toot, toot… (Seventeen stairs! Phew!)'],
+            notSaid: ['Kit, the table, please!', "Peanut, blow the dust off Grandpa's chair!", 'Seven, the napkins… not the CHEESE, Seven!'],
+            noToasts: [PLAY_TOASTS.jobs],
+            turns: { c4Reunion: true, c4JobsCall: true },
+            restless: ['c4JobsCall'],
+            snaps: {
+              S30: { room: 'kitchen', flags: { c4CodeOn: true, c4GrandmaSaw: true, c4GrandmaKnows: true, c4MatchWon: false }, row: ['R8', 'R8 R10'] },
+              noRest: { room: 'kitchen', flags: { c4Jobs: false }, row: ['R8', 'R8 R10'] },
+              noRest2: { room: 'kitchen', flags: { c4Jobs: false }, row: ['R8', 'R8 R10'] },
+            },
+            room: 'bedroom', active: 'peanut', flags: { c4Jobs: false, c4GrandmaKnows: true }, row: ['R8', 'R8 R10'],
+          },
+        },
+        playReuse('M5'),
+        playReuse('M6'),
+      ]);
+      playEnd(tab, ctx, { both: false });
+    },
+  },
+  {
+    // §4.1 step 13 "anywhere two of them meet": the capsule passed in the
+    // kitchen, after the toot code; the German help on (G), so every sign
+    // toast shows its German under it. From c4-handover (the capsule won) it
+    // takes Seven under the bed, through Mouse Town and back past the signs
+    // the main order reads with the help off (the hole's sign, DON'T RUN!,
+    // the scoreboard), lets c4Reunion run out (S30 by the clock, §6.33), then
+    // plays to chapter4Done with the main table's M15 and M16.
+    name: 'play-order-kitchenpass',
+    run: async (tab) => {
+      const ctx = playCtx(true);
+      await playTabStart(tab, 'c4-handover');
+      await playSteps(tab, ctx, [
+        {
+          id: 'K0', step: 12, who: 'S',
+          do: [
+            { do: 'key', key: 'g' }, { do: 'jump', def: { id: 'play-kitchenpass', from: 'c4-handover', flags: ['C4_FRESH', 'C4_WON', { 'once:wordKind': true }] } },
+            playV('use', 'underbed', { go: 'underbed' }), playV('lookat', 'holesign'), playSign('holesign'),
+            playV('use', 'hole', { go: 'mousetown' }), playV('lookat', 'dontrun'), playV('lookat', 'score'), playSign('dontrun'), playSign('score87'),
+            playV('use', 'tunnel', { go: 'bedroom' }),
+          ],
+          expect: {
+            said: ["numberseven|Squeak. (I can't read. But I know: Mouse Town!)", 'numberseven|Squeak. (And every mouse here runs.)', 'numberseven|Squeak! (Eight! Thanks to ME!)'],
+            signs: ['holesign', 'dontrun', 'score87'],
+            room: 'bedroom', active: 'numberseven', flags: { c4MatchWon: true }, inv: { numberseven: ['xxl'] }, row: ['R22', 'R22 R24'],
+            check: (r, ok) => ok('the German help is on (G)', r.end.gloss === true, `glossOn ${r.end.gloss}`),
+          },
+        },
+        {
+          id: 'K14', step: 14, who: 'P',
+          do: [
+            { do: 'switch', id: 'peanut' }, playV('use', 'door', { go: 'kitchen' }), playV('talkto', 'grandma'), { do: 'pick', text: 'Toot toot! (Look! On my back!)' }, ...PLAY_D9,
+            { do: 'snap', name: 'S29' }, { do: 'turnWait', key: 'c4Reunion', until: 'c4GrandmaKnows' },
+            { do: 'isOpen', key: 'c4JobsCall' }, { do: 'snap', name: 'S30' }, { do: 'turn', key: 'c4JobsCall', target: 'clock', until: 'c4Jobs' }, playToast('jobs'),
+          ],
+          expect: {
+            said: ['Wheee! … Again! AGAIN!', 'Toot toot! (Look! On my back!)', "GRANDPA?! You're TINY!", 'Then first: a party! Grandpa is HOME!', 'Kit, the table, please!'],
+            turns: { c4Reunion: true, c4JobsCall: true },
+            snaps: { S29: { flags: { c4CodeOn: true, c4GrandmaSaw: true, c4GrandmaKnows: false } }, S30: { flags: { c4GrandmaKnows: true, c4Jobs: false }, row: ['R26', 'R22 R26'] } },
+            room: 'kitchen', active: 'peanut', flags: { c4Jobs: true }, inv: { numberseven: ['xxl'] }, row: ['R28', 'R22 R27 R28 R29'],
+          },
+        },
+        {
+          id: 'K13', step: 13, who: 'S→K→P',
+          do: [
+            { do: 'switch', id: 'numberseven' }, { do: 'goto', room: 'kitchen' }, { do: 'switch', id: 'player' }, { do: 'goto', room: 'kitchen' },
+            { do: 'switch', id: 'numberseven' }, { do: 'give', item: 'xxl', to: 'player' }, { do: 'switch', id: 'player' }, { do: 'give', item: 'xxl', to: 'peanut' },
+          ],
+          expect: {
+            said: ['Seven! Wipe your feet! … All FOUR, please!', "player|Thank you, Seven! You're the BEST.", 'My capsule! Thank you, Kit!', 'ONE drop… The leaf!', "Grandpa. You haven't GOT a plan."],
+            room: 'kitchen', active: 'player', rooms: { player: 'kitchen', peanut: 'kitchen', numberseven: 'kitchen' }, inv: { player: ['peanuts', 'phone'], peanut: ['xxl'], numberseven: [] }, strip: { peanut: 'peanut-rider-cap' }, row: ['R27', 'R27 R28 R29'],
+          },
+        },
+        playMain('M15'),
+        playMain('M16'),
+      ]);
+      playEnd(tab, ctx);
+    },
+  },
+];
 // ======== END REGION play ========
 
 // ---- between the regions play and timing (keep this line) ----
