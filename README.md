@@ -339,11 +339,12 @@ plays **three characters**: **Kit** (only she speaks English, reads and
 phones), **Peanut** (he fits under the bed and can TOOT) and, from the middle
 of the chapter, **Number Seven**, Wanda's mouse (he goes through mouse holes
 and climbs). Their pictures are top left: **click a picture** or press **1**,
-**2** or **3** to play that character; the others wait where they are. A click
-on **your own picture** asks for a hint. The rooms are Kit's bedroom, the old
-attic and the kitchen again, and two new ones, **under the bed** and **Mouse
-Town**: five rooms (the roof is only the way in). Peanut toots and Seven
-squeaks, with what they mean in brackets: *"Toot! (BEHIND the teddy!)"*.
+**2** or **3** to play that character; the others wait where they are (only
+Kit steps aside if she stands in the animals' way). A click on **your own
+picture** asks for a hint. The rooms are Kit's bedroom, the old attic and the
+kitchen again, and two new ones, **under the bed** and **Mouse Town**: five
+rooms (the roof is only the way in). Peanut toots and Seven squeaks, with what
+they mean in brackets: *"Toot! (BEHIND the teddy!)"*.
 Once Wanda has come, *"What now, Wanda?"* gives the next step; *"What now,
 Grandpa?"* asks Grandpa on Peanut's back, and in the attic the cuckoo clock
 calls who acts next (*"CUCKOO! … MOUSE!"*).
@@ -357,14 +358,14 @@ calls who acts next (*"CUCKOO! … MOUSE!"*).
 - **Three characters** (chapter 4): a click on another picture top left, the
   keys **1** (Kit), **2** (Peanut) and **3** (Number Seven), or a click on a
   team member in the same room switches to them, into their room if they are
-  somewhere else. Each has their own things: **Give** an item to a team member
-  in the same room. A click on your own picture asks for a hint: the
-  character's own idea if it is their turn, else who can do it (*"Peanut can
-  do it! Press 2."*) and a toast **"Next: …"** that says who and where
-  (*Next: Seven, in Mouse Town*). A toast also comes with every switch into
-  another room (*Next: YOU!* if it is that character's turn), and after 40
-  seconds without a click (25 in easy mode) the character says the hint by
-  itself.
+  somewhere else, also while the character is still walking. Each has their
+  own things: **Give** an item to a team member in the same room. A click on
+  your own picture asks for a hint: the character's own idea if it is their
+  turn, else who can do it (*"Peanut can do it! Press 2."*) and a toast
+  **"Next: …"** that says who and where (*Next: Seven, in Mouse Town*). A
+  toast also comes with every switch into another room (*Next: YOU!* if it is
+  that character's turn), and after 40 seconds without a click (25 in easy
+  mode) the character says the hint by itself.
 - **Time to read:** lines stay up about three times as long as in the other
   games (about five letters a second at the default text speed, a bit over
   three and a half at the slowest; the German under a line gets less extra
@@ -572,8 +573,8 @@ acts is named first: Kit, Peanut or Seven.
    not blue, the marble blue but hard…). **Use the blue teddy** and choose
    **"Toot! (BEHIND the teddy!)"**: Grandpa climbs onto Peanut's back.
 2. **Pick up the phone** (in the dark: "something flat"): it rings, it's Mum.
-   **Give the phone to Kit** — to her eye at the edge of the bed, or to Kit in
-   her room.
+   **Give the phone to Kit** — to her big face at the edge of the bed, or to
+   Kit in her room.
 3. Back **out** to Kit: with Kit and Peanut in one room Grandpa tells his
    plan — the **XXL capsule** in the attic, and ONE drop of water. ONE!
 
@@ -1984,14 +1985,17 @@ where, with what) and the pictures in the strip, the time of every long scene
 Peanut and Seven only toot and squeak, every speaker in the picture, every
 hotspot with every character, the hint for every member in every dev scene,
 the default answers, no dead ends, a save and a load at every turn, the German
-help, the present tense, the parking spots, switches between every two rooms,
-and that a switch, a load or a jump stages no arrival; about 80 minutes on four
-CPUs, three tabs at a time, by far the slowest suite). The jobs of the
-three chapter suites run side by side in as many tabs as the free memory holds
-(`tabLimit` in `tests/helpers.mjs`); `C2_PARALLEL=<n>`, `C3_PARALLEL=<n>` and
-`C4_PARALLEL=<n>` set the number, `C2_JOBS=<names>`, `C3_JOBS=<names>` and
-`C4_JOBS=<names>` run only some jobs, and `C4_SHARD=<k>/<n>` runs the `k`-th of
-`n` parts of `verify-chapter4` (what the CI does).
+help, the present tense, the parking spots and that nobody is left standing in
+front of what another member needs, switches between every two rooms (also
+faster than the fade), that a switch, a load or a jump stages no arrival, and
+that the parcel's close-up and the finale's picture show what they should;
+about 80 minutes on four CPUs, three tabs at a time, by far the slowest
+suite). The jobs of the three chapter suites run side by side in as many tabs
+as the free memory holds (`tabLimit` in `tests/helpers.mjs`);
+`C2_PARALLEL=<n>`, `C3_PARALLEL=<n>` and `C4_PARALLEL=<n>` set the number,
+`C2_JOBS=<names>`, `C3_JOBS=<names>` and `C4_JOBS=<names>` run only some jobs,
+and `C4_SHARD=<k>/<n>` runs the `k`-th of `n` parts of `verify-chapter4` (what
+the CI does).
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
