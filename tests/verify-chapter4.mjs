@@ -1380,36 +1380,74 @@ const SWEEP_JOBS = [];
 // - hints-rows: no clicks. The game's C4_ROWS against §4.3's table
 //   (HINTS_SPEC: every helper, thought and easy line, the WHO), its switch
 //   lines and "next" toasts against §1.6.9; then, for every dev scene of
-//   §9.5 (HINT_ROWS) and for the steps of the main order between them
-//   (HINTS_STEPS, "the same check at each step of the playthrough"), a game
-//   state built as Engine.applyDevScene builds it, each member as the active
-//   one: the row c4Row chooses, the open rows exactly (so none before its
-//   step and none after it closed), every open row's step not after the
-//   state's (HINTS_STEP_OF), and the cuckoo's word. Every row R1–R33 and
-//   "all met" is chosen somewhere in the two tables.
-// - hints-portrait-early/-middle/-late: every pair (dev scene, member) of
-//   HINT_ROWS whose party shows the portrait strip (two or more members),
-//   through the real UI: a jump, the member switched in by its portrait or
-//   its key, alternating (a switch into another room: its "next" toast,
-//   §1.6.9), the row of that moment, a click on the member's own portrait
-//   (E2): the thought, or — Kit first thinking the helper line — the switch
-//   line and the "next" toast; the key the switch line names is the WHO's in
-//   the strip, and pressing it makes the WHO active.
+//   §9.5 (HINT_ROWS) and for hand-built states between them (HINTS_STEPS:
+//   a dev scene's flags and party with a few flags or things changed), a
+//   game state built as Engine.applyDevScene builds it, each member as the
+//   active one: the row c4Row chooses, the open rows exactly, every open
+//   row's step not after the state's (HINTS_STEP_OF: §9.10.8's "every open
+//   predicate is false in the dev scenes before that step's constant"), and
+//   the cuckoo's word. The game chooses every row R1–R33 and "all met"
+//   somewhere in the two tables.
+// - hints-steps-a … -f: "the same check at each step of the playthrough"
+//   (§9.10.8), live: the main order of §4.1 played through the real UI in
+//   six pieces (each from a dev scene with the once keys a playthrough has
+//   there, C4_FRESH plus the scene's state constant), and at each step
+//   (HINTS_LIVE's checks) the row of every member read from the live game
+//   state, the open rows exactly, and a click on the active member's own
+//   portrait (E2) — at a turn row (R13, R25, R26, R32, R33) the click is the
+//   turn's click, and its rest plays.
+// - hints-portrait-*: every pair (dev scene, member) of HINT_ROWS whose
+//   party shows the portrait strip (two or more members), through the real
+//   UI: a jump, the member switched in by its portrait or its key,
+//   alternating (a switch into another room: its "next" toast, §1.6.9), the
+//   row of that moment, a click on the member's own portrait (E2): the
+//   thought, or — Kit first thinking the helper line — the switch line and
+//   the "next" toast; the key the switch line names is the WHO's in the
+//   strip, and pressing it makes the WHO active. Six jobs of 8–12 pairs.
 // - hints-helpers: Wanda's helper line for each of the three (D10 for Kit),
-//   Grandpa's (D11, and from the dark while he is lost), Kit's for the
-//   animals (Talk to Kit, Kit's eye under the bed, the floorboards in Mouse
-//   Town) — Kit and Grandpa in their own variants, Kit her thought when she
-//   acts —, Wanda "translating" Seven, and the cuckoo's one word for every
-//   kind of WHO, asked by Kit and by Seven.
+//   Grandpa's (D11 on Peanut, and big in the kitchen — R32 in his variant,
+//   "Now? Tea! And no more water." after the end; from the dark while he is
+//   lost), Kit's for the animals (Talk to Kit, Kit's eye under the bed, the
+//   floorboards in Mouse Town) — Kit and Grandpa in their own variants, Kit
+//   her thought when she acts —, Wanda "translating" Seven, and Kit asking
+//   "Peanut, what now?" (he is not riding: c4-light, c4-dark — Kit's own row
+//   R5, so "YOU can do it, Kit!" —, after the end) and "Seven, what now?"
+//   (c4-gate's state, Kit and Seven at the kitchen's right end, Wanda out
+//   of the picture) (§2.0); the cuckoo's one word for every kind of WHO,
+//   asked by Kit and by Seven.
 // - hints-easy: easy mode switched on in the options: the easy line after
 //   the thought or the switch line (said by Kit, a toast while an animal is
 //   active, R5), after Wanda's, Grandpa's and Kit's helper line; nothing for
-//   a row without one.
-// - hints-idle: the idle nudge — c4-parcel in normal mode (40 s; Kit alone
-//   there and in c4-lost, a party of one has no portrait strip, so the nudge
-//   is the only hint the two scenes have), then easy mode (25 s: the
-//   thought and the easy line; once per row and room visit; an animal's
-//   switch line with the "next" and the easy toast).
+//   a row without one, nothing after the cuckoo's word (asked by Seven at
+//   c4-gate in easy mode); WARN, not FAIL, where §1.6.9's "(or the thought)"
+//   is read to cover Wanda's translation and "Peanut, what now?" too (the
+//   spec owner's call); then easy mode off again: no easy line after Kit's
+//   portrait click (c4-light) or Wanda's helper line (c4-handover).
+// - hints-easy-wrong: easy mode, wrong tries (§4.3 "Wrong tries end with the
+//   easy line … when the wrong try belongs to the current row's step"): Kit
+//   in steps 2 (bare hands under the bed), 6 (the mouse corner) and 15 (the
+//   party box, Seven's job), Peanut in step 4 (the red slipper: Grandpa's
+//   colour word, then the easy toast), Seven in step 9 (the scrum); a wrong
+//   try that already ends with the easy line (Kit and Grandpa's headphones,
+//   step 14) as the control; one outside its step (the mouse corner late in
+//   the chapter: no easy line).
+// - hints-idle: normal mode — c4-parcel (Kit alone: a party of one has no
+//   portrait strip, so the nudge is the only hint there): 40 s without a
+//   click; c4-lost: a click at Kit's own feet 30 s in (it starts nothing)
+//   restarts the 40 s; a verb picked from the grid 30 s in, measured (WARN
+//   if it does not restart them: §4.3 says "without a click", c4Idle counts
+//   Engine.playerActs); an animal's own nudge (c4-gate as Seven: its R14
+//   thought, no toast).
+// - hints-idle-easy: easy mode (25 s): the thought and the easy line; once
+//   per row and room visit (nothing more in the same visit, again after a
+//   new visit — c4-lost jumped to again —, again for a new row in the same
+//   room — after S4); an animal's switch line with the "next" and the easy
+//   toast (c4-dark as Peanut), and Kit's nudge after a switch into another
+//   room; no nudge while a dialog waits for its choice (the phone book, 30
+//   s) or the options menu is open (30 s), and the 25 s after it closes.
+//   c4Idle looks once a second, so a time is a window: `atMin`/`atMax`
+//   (see T.hintsIdle); a pass needs atMax ≥ the limit − 1.2 s and atMin ≤
+//   the limit + 2.5 s.
 //
 // HINT_ROWS was started from the hand-written table of the foundation's
 // scratch checks (state-checks.mjs) and checked entry by entry against §4.3
@@ -1598,10 +1636,12 @@ const HINT_ROWS = {
   'c4-end': { at: 'C4_END', open: [], K: 'ALL', P: 'ALL', S: 'ALL' },
 };
 
-/** The steps of the main order (and of the allowed orders, §4.1) between the
- *  dev scenes, as states built from a dev scene (`from`, plus `flags` and
- *  `put` as window.__t.scene takes them): the row per member and the open
- *  rows, as in HINT_ROWS. Together with it every row is chosen somewhere. */
+/** Hand-built states between the dev scenes (main order and the allowed
+ *  orders of §4.1), each a dev scene (`from`) with `flags` and `put` as
+ *  window.__t.scene takes them, evaluated without entering a room: the row
+ *  per member and the open rows, as in HINT_ROWS. They cover the rows no dev
+ *  scene names (R2, R4, R8, R11, R15, R17, R20, R23, R25, R27–R29, R33) and
+ *  orders the main order never plays; the live steps are HINTS_LIVE's. */
 const HINTS_STEPS = [
   { id: 'step 1: S2 played, the turn c4Jump', from: 'c4-parcel', flags: [{ c4ParcelOpen: true }], at: 'C4', open: ['R2'], K: 'R2' },
   {
@@ -1643,10 +1683,13 @@ const hintsSame = (a, b) => {
   const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])])) : x);
   return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 };
-/** Who says a line, by the actor that holds it: Kit's eye and the floorboards are Kit's voice, Grandpa has three. */
+/** Who says a line, by the actor that holds it: Kit's eye and the floorboards
+ *  are Kit's voice, Grandpa has three. Chapter 2's `seven` actor is not
+ *  Seven's: it stands at AWAY in chapter 4 (§2.0), so a hint line of it
+ *  shows as `seven-ch2` and matches nothing. */
 const HINTS_GROUP = {
   player: 'kit', kitvoice: 'kit', grandpavoice: 'grandpa', tinygrandpa: 'grandpa', grandpa: 'grandpa', wanda: 'wanda',
-  peanut: 'peanut', peanutonkit: 'peanut', numberseven: 'seven', seven: 'seven', cuckoo: 'cuckoo',
+  peanut: 'peanut', peanutonkit: 'peanut', numberseven: 'seven', seven: 'seven-ch2', cuckoo: 'cuckoo',
 };
 const HINTS_GROUP_OF = { player: 'kit', peanut: 'peanut', numberseven: 'seven' };
 /** The lines of a record as `group: text`. */
@@ -1694,22 +1737,32 @@ function hintsExpect(rowId, active, ps, { portrait = true, easy = false } = {}) 
 }
 /** The row a pair expects when played through the UI (HINT_ROWS `live`, else the scene's own). */
 const hintsLive = (scene, L) => HINT_ROWS[scene].live?.[L] ?? HINT_ROWS[scene][L];
-/** `want` in this order within `said`, and no other hint text in it. */
+/** `want` in this order within `said`, and no other hint text in it: every
+ *  line of `said` not matched by `want` (a repeat of a wanted line too) that
+ *  is a hint text is an extra. */
 function hintsHeard(said, want) {
+  const used = new Set();
   let i = 0;
-  for (const x of said) if (i < want.length && x === want[i]) i++;
-  const extra = said.filter((x) => HINTS_TEXTS.has(x.slice(x.indexOf(': ') + 2)) && !want.includes(x));
+  said.forEach((x, k) => {
+    if (i < want.length && x === want[i]) {
+      used.add(k);
+      i++;
+    }
+  });
+  const extra = said.filter((x, k) => !used.has(k) && HINTS_TEXTS.has(x.slice(x.indexOf(': ') + 2)));
   return { good: i === want.length && extra.length === 0, extra };
 }
 
 /**
- * Check one pair's result (window.__t.hintsPair): the switch's "next" toast,
- * the row, the portrait click's lines and toasts, the key.
+ * Check one pair's result (window.__t.hintsPair, or a live step's click):
+ * the switch's "next" toast, the row, the portrait click's lines and toasts,
+ * the key. `row`: the row expected (else HINT_ROWS's for the scene);
+ * `label`: what the checks are called (else the scene and the member).
  */
-function hintsCheckPair(tab, r, { easy = false } = {}) {
+function hintsCheckPair(tab, r, { easy = false, row = null, label: name = null } = {}) {
   const L = HINTS_LETTER[r.member];
-  const live = hintsLive(r.scene, L);
-  const label = `${r.scene} as ${r.member}${r.switched ? ` (switched in by ${r.switched.by}${r.switched.cross ? ' into another room' : ''})` : ''}${easy ? ', easy mode' : ''}`;
+  const live = row ?? hintsLive(r.scene, L);
+  const label = name ?? `${r.scene} as ${r.member}${r.switched ? ` (switched in by ${r.switched.by}${r.switched.cross ? ' into another room' : ''})` : ''}${easy ? ', easy mode' : ''}`;
   if (r.switched) {
     const next = r.switched.toasts.filter((x) => x.startsWith('Next: '));
     if (r.switched.cross) {
@@ -1727,11 +1780,14 @@ function hintsCheckPair(tab, r, { easy = false } = {}) {
   tab.ok(`${label}: and the toasts ${hintsShow(exp.toasts)}`, hintsSame(r.toasts, exp.toasts), `got ${hintsShow(r.toasts)} (every toast: ${hintsShow(r.allToasts)})`);
   if (exp.key) {
     const inStrip = r.strip.find((m) => m.id === exp.who)?.key ?? null;
-    tab.ok(
-      `${label}: the switch line's key ${exp.key} is ${exp.who}'s in the strip, and pressing it makes ${exp.who} active`,
-      inStrip === exp.key && r.pressed?.key === exp.key && r.pressed?.active === exp.who,
-      `strip key ${inStrip}; pressed ${JSON.stringify(r.pressed ?? null)}`
-    );
+    if (r.pressed === undefined) tab.ok(`${label}: the switch line's key ${exp.key} is ${exp.who}'s in the strip`, inStrip === exp.key, `strip key ${inStrip}`);
+    else {
+      tab.ok(
+        `${label}: the switch line's key ${exp.key} is ${exp.who}'s in the strip, and pressing it makes ${exp.who} active`,
+        inStrip === exp.key && r.pressed?.key === exp.key && r.pressed?.active === exp.who,
+        `strip key ${inStrip}; pressed ${JSON.stringify(r.pressed ?? null)}`
+      );
+    }
   }
   return exp;
 }
@@ -1741,6 +1797,176 @@ function hintsCheckTalk(tab, label, r, want, toasts = []) {
   const h = hintsHeard(said, want);
   tab.ok(`${label}: ${hintsShow(want)}`, h.good, `heard ${hintsShow(said)}${h.extra.length ? `; not wanted: ${hintsShow(h.extra)}` : ''}`);
   tab.ok(`${label}: the toasts ${hintsShow(toasts)}`, hintsSame(r.toasts, toasts), `got ${hintsShow(r.toasts)}`);
+}
+/** As hintsCheckTalk, but a WARN instead of a FAIL (a case the spec leaves open; the label says why). */
+function hintsWarnTalk(tab, label, r, want, toasts = []) {
+  const said = hintsSaid(r.lines);
+  const h = hintsHeard(said, want);
+  if (!h.good || !hintsSame(r.toasts, toasts)) tab.warn(`${label}: ${hintsShow(want)}, toasts ${hintsShow(toasts)}`, `heard ${hintsShow(said)}; toasts ${hintsShow(r.toasts)}`);
+  else console.log(`  (${tab.name}: as wanted — ${label})`);
+}
+
+// ---- the live steps (§9.10.8 "the same check at each step of the playthrough") ----
+// HINTS_LIVE: the main order of §4.1 in six pieces, each a list of segments;
+// a segment is one page call (window.__t.hintsDo), so a turn a scene hands
+// over is still open when the segment's next action comes. Actions: jump
+// (def), act (verb, item?, target, go?: the room it leads to, unless?: skipped
+// while the active member holds that item), click (target, no verb), give
+// (item, to), phone, pick (text), switch (id, by), until (flag), goto (room),
+// still, toastfree (until no toast can be queued: before a scene that hands
+// over a turn whose portrait click shows a toast, so the click need not wait
+// for one while the turn runs out), check (name; K, P, S: the row of each
+// member as the active one;
+// open: every open row; portrait: click the active member's own portrait —
+// 'turn' with `turn` and `until`: the click is that turn's, and its rest
+// plays until the flag). The click sequences are the play region's
+// (build-reports.md "Tested play sequence"), the expectations §4.3's.
+const hv = (verb, target, more = {}) => ({ do: 'act', verb, target, ...more });
+const hck = (name, K, P, S, open, more = {}) => ({ do: 'check', name, ...(K ? { K } : {}), ...(P ? { P } : {}), ...(S ? { S } : {}), open, ...more });
+const HINTS_D9 = ['Toot toot! (No.)', 'Toot! (Yes.)', 'Toot toot! (No.)', 'Toot! (Yes.)', 'Toot! (Yes.)'].map((text) => ({ do: 'pick', text }));
+const HINTS_LIVE = {
+  // Steps 1–5 (S2 … S9b), from the parcel.
+  a: {
+    start: 'c4-parcel',
+    segments: [
+      [{ do: 'jump', def: { id: 'hints-live-a', from: 'c4-parcel', flags: ['C4_FRESH', 'C4'] } }, hck('the start (c4-parcel)', 'R1', null, null, ['R1'])],
+      [hv('open', 'parcel'), hck('S2 played (the turn c4Jump)', 'R2', null, null, ['R2']), hv('lookat', 'parcel'), { do: 'until', flag: 'c4GrandpaLost' }, hck('S3: Grandpa lost', 'R3', null, null, ['R3', 'R5'])],
+      [
+        hv('use', 'bed', { item: 'peanut' }), { do: 'pick', text: 'Peanut, go UNDER the bed! Please?' }, { do: 'switch', id: 'peanut', by: 'portrait' },
+        hck('S4: Peanut free, switched in (step 2)', 'R5', 'R4', null, ['R4', 'R5'], { portrait: true }),
+      ],
+      [hv('use', 'underbed', { go: 'underbed' }), { do: 'switch', id: 'player', by: 'key' }, hck('S5: dark under the bed, Kit switched in (step 3)', 'R5', 'R5', null, ['R5'], { portrait: true })],
+      [hv('pickup', 'lamp'), hv('use', 'bed', { item: 'lamp' }), hck('S6: the lamp on', 'R6', 'R6', null, ['R6', 'R8'], { portrait: true })],
+      [
+        { do: 'switch', id: 'peanut', by: 'portrait' }, hv('use', 'bob'), { do: 'pick', text: 'Toot! (BEHIND the teddy!)' },
+        hck('S7: Grandpa found, still under the bed (step 4)', 'R7', 'R7', null, ['R7', 'R8', 'R24'], { portrait: true }),
+      ],
+      [hv('use', 'out', { go: 'bedroom' }), { do: 'until', flag: 'c4PlanKnown' }, hck('S8: the plan known, the phone still under the bed', 'R10', 'R8', null, ['R8', 'R10', 'R24'], { portrait: true })],
+      [
+        hv('use', 'underbed', { go: 'underbed' }), hv('pickup', 'phone4'), hv('pickup', 'phone4', { unless: 'phone' }),
+        hck('S9: Peanut has the phone (step 5)', 'R10', 'R9', null, ['R9', 'R10', 'R24'], { portrait: true }),
+      ],
+      [hv('use', 'out', { go: 'bedroom' }), { do: 'give', item: 'phone', to: 'player' }, hck('S9b: the phone back with Kit', 'R10', 'R24', null, ['R10', 'R24'], { portrait: true })],
+    ],
+  },
+  // Steps 6–8 (S10 … S15), from the attic.
+  b: {
+    start: 'c4-tin',
+    segments: [
+      [{ do: 'jump', def: { id: 'hints-live-b', from: 'c4-tin', flags: ['C4_FRESH', 'C4_PLAN'] } }, hck('the start (c4-tin)', 'R10', 'R24', null, ['R10', 'R24'])],
+      [hv('lookat', 'tray'), hck('S10: the tin empty (step 6)', 'R11', 'R24', null, ['R11', 'R24'], { portrait: true })],
+      [hv('lookat', 'micesign'), hck('S11: the sign read', 'R12', 'R24', null, ['R12', 'R24'], { portrait: true })],
+      [
+        { do: 'phone' }, { do: 'pick', text: 'Wanda' }, { do: 'pick', text: 'Wanda, I need a mouse!' },
+        hck('S12: Wanda is coming (the turn c4Arrive, step 7)', 'R13', 'R24', null, ['R13', 'R24'], { portrait: 'turn', turn: 'c4Arrive', until: 'c4SevenFree' }),
+      ],
+      [hck('S13: Seven joins', 'R14', 'R24', 'R14', ['R14', 'R24'], { portrait: true })],
+      [
+        { do: 'switch', id: 'numberseven', by: 'key' }, hv('lookat', 'micesign'), hv('use', 'mousetown', { go: 'mousetown' }),
+        hck('Seven in Mouse Town (step 8)', 'R14', 'R24', 'R14', ['R14', 'R24'], { portrait: true }),
+      ],
+      [hv('talkto', 'guard'), { do: 'pick', text: 'Squeak squeak squeak.' }, { do: 'pick', text: "Squeak! (I'm Number Seven.)" }, hck('S15: the gate open', 'R15', 'R24', 'R15', ['R15', 'R24'], { portrait: true })],
+    ],
+  },
+  // Steps 9–11 (S16 … S21), from the open gate.
+  c: {
+    start: 'c4-gate',
+    segments: [
+      [{ do: 'jump', def: { id: 'hints-live-c', from: 'c4-gate', flags: ['C4_FRESH', 'C4_GATE'] } }, hck('the start (c4-gate, the gate open)', 'R15', 'R24', 'R15', ['R15', 'R24'])],
+      [hv('talkto', 'coach'), hck('S16: no referee (step 9)', 'R16', 'R16', 'R16', ['R16', 'R24'], { portrait: true })],
+      [{ do: 'switch', id: 'peanut', by: 'portrait' }, hv('talkto', 'mousehole'), hck('S18: the referee', 'R17', 'R24', 'R17', ['R17', 'R24'], { portrait: true })],
+      [
+        { do: 'switch', id: 'numberseven', by: 'key' }, { do: 'toastfree' }, hv('talkto', 'coach'), { do: 'pick', text: 'Squeak. (No. I want your purple ball.)' },
+        hck('S19: the ball wanted (the turn c4Ball, step 10)', 'R18', 'R18', 'R18', ['R18', 'R24'], { portrait: 'turn', turn: 'c4Ball', until: 'once:c4BallTold' }),
+      ],
+      [{ do: 'switch', id: 'peanut', by: 'portrait' }, hv('use', 'underbed', { go: 'underbed' }), hck('Peanut under the bed with the marble (step 11)', 'R18', 'R18', 'R18', ['R18', 'R24'], { portrait: true })],
+      [hv('use', 'hole', { item: 'marble' }), hck('S21: the marble in', 'R19', 'R24', 'R19', ['R19', 'R24'], { portrait: true })],
+    ],
+  },
+  // Steps 12–13 (S22 … S26), from the final.
+  d: {
+    start: 'c4-final',
+    segments: [
+      [{ do: 'jump', def: { id: 'hints-live-d', from: 'c4-final', flags: ['C4_FRESH', 'C4_MARBLE'] } }, hck('the start (c4-final)', 'R19', 'R24', 'R19', ['R19', 'R24'])],
+      [
+        hv('talkto', 'coach'), hck('S22: the final played, D6 (step 12)', 'R20', 'R24', 'R20', ['R20', 'R24']), { do: 'pick', text: 'Squeak! (I kick RIGHT!)' },
+        hck('S23: the goal, D7', 'R21', 'R24', 'R21', ['R21', 'R24']), { do: 'pick', text: 'Squeak! (The purple sausage, please.)' },
+        hck('S24: Seven holds the capsule', 'R22', 'R24', 'R22', ['R22', 'R24'], { portrait: true }),
+      ],
+      [hv('use', 'tunnel', { go: 'bedroom' }), { do: 'give', item: 'xxl', to: 'player' }, hck('Kit holds the capsule (step 13)', 'R23', 'R24', 'R23', ['R23', 'R24'], { portrait: true })],
+      [
+        { do: 'switch', id: 'peanut', by: 'key' }, hv('use', 'out', { go: 'bedroom' }), { do: 'switch', id: 'player', by: 'portrait' }, { do: 'give', item: 'xxl', to: 'peanut' },
+        hck('S26: the capsule with Grandpa', 'R24', 'R24', 'R24', ['R24'], { portrait: true }),
+      ],
+    ],
+  },
+  // Steps 14–15 (S27 … J4), from the capsule with Grandpa.
+  e: {
+    start: 'c4-handover',
+    segments: [
+      [
+        { do: 'jump', def: { id: 'hints-live-e', from: 'c4-handover', flags: ['C4_FRESH', 'C4_WON'], active: 'peanut', put: { peanut: { items: ['xxl'] }, numberseven: { items: [] } } } },
+        hck('the start (the capsule with Grandpa)', 'R24', 'R24', 'R24', ['R24']),
+      ],
+      [
+        hv('use', 'door', { go: 'kitchen' }), hv('talkto', 'grandma'), { do: 'pick', text: 'Toot! (Grandma! Grandpa is here!)' }, ...HINTS_D9,
+        hck('S29: Grandma sees Grandpa (the turn c4Reunion, step 14)', 'R25', 'R25', 'R25', ['R25'], { portrait: 'turn', turn: 'c4Reunion', until: 'c4GrandmaKnows' }),
+      ],
+      [hck('S30: Grandma knows (the turn c4JobsCall)', 'R26', 'R26', 'R26', ['R26'], { portrait: 'turn', turn: 'c4JobsCall', until: 'c4Jobs' })],
+      [hck('S31: the jobs given (step 15)', 'R27', 'R28', 'R29', ['R27', 'R28', 'R29'], { portrait: true })],
+      [hv('use', 'gchair'), hck('J2: the chair', 'R27', 'R27', 'R29', ['R27', 'R29'], { portrait: true })],
+      [{ do: 'switch', id: 'player', by: 'portrait' }, { do: 'goto', room: 'kitchen' }, hv('pickup', 'plates4'), hck('J1: the table', 'R29', 'R29', 'R29', ['R29'], { portrait: true })],
+      [{ do: 'switch', id: 'numberseven', by: 'key' }, { do: 'goto', room: 'kitchen' }, hv('pickup', 'partybox'), { do: 'still' }, hck('J3 and J4: every job done', 'R30', 'R30', 'R30', ['R30'], { portrait: true })],
+    ],
+  },
+  // Step 16 (UL … F3), from big bald.
+  f: {
+    start: 'c4-bald',
+    segments: [
+      [{ do: 'jump', def: { id: 'hints-live-f', from: 'c4-bald', flags: ['C4_FRESH', 'C4_JOBS'] } }, hck('the start (c4-bald, S32 played)', 'R30', 'R30', 'R30', ['R30'])],
+      [{ do: 'switch', id: 'peanut', by: 'portrait' }, { do: 'click', target: 'dropshine' }, hck('UL: Peanut under the leaf (step 16)', 'R31', 'R31', 'R31', ['R31'], { portrait: true })],
+      [
+        { do: 'switch', id: 'numberseven', by: 'key' }, hv('use', 'pipe4'),
+        hck('F1: Grandpa big (the turn c4PresentCall)', 'R32', 'R32', 'R32', ['R32'], { portrait: 'turn', turn: 'c4PresentCall', until: 'c4Present' }),
+      ],
+      [hck('F2a: the present (the turn c4Book)', 'R32', 'R32', 'R32', ['R32'], { portrait: 'turn', turn: 'c4Book', until: 'c4BookShown' })],
+      [hck('F2b: the book (the turn c4Hook)', 'R33', 'R33', 'R33', ['R33'], { portrait: 'turn', turn: 'c4Hook', until: 'chapter4Done' })],
+      [hck('F3: the end', 'ALL', 'ALL', 'ALL', [], { portrait: true })],
+    ],
+  },
+};
+/** Check one live check record (window.__t.hintsDo) against its action `want`. */
+function hintsCheckLive(tab, rec, want) {
+  const L = rec.name;
+  const wantRows = Object.fromEntries(['K', 'P', 'S'].filter((x) => want[x]).map((x) => [HINTS_ID[x], want[x]]));
+  const got = Object.fromEntries(Object.entries(rec.rows).map(([m, x]) => [m, x.id]));
+  const fmt = (o) => Object.entries(o).map(([m, x]) => `${HINTS_LETTER[m] ?? m} ${x}`).join(', ');
+  tab.ok(`${L}: the row of each member as the active one is ${fmt(wantRows)} (§4.3)`, hintsSame(got, wantRows), `the game: ${fmt(got)} (in the ${rec.room}, ${rec.active} active)`);
+  tab.ok(`${L}: the open rows are exactly ${want.open.join(', ') || 'none'}`, hintsSame(rec.open, want.open), `the game: ${rec.open.join(', ') || 'none'}`);
+  const whoBad = Object.entries(rec.rows).filter(([m, x]) => HINTS_SPEC[x.id] && x.who !== hintsWho(x.id, rec.party, m));
+  tab.ok(`${L}: each row's WHO as §4.3 names it`, whoBad.length === 0, whoBad.map(([m, x]) => `${m}: ${x.id} who ${x.who}`).join(' | '));
+  if (!rec.click) return;
+  if (want.turn && rec.turnOpen === false) tab.warn(`${L}: the turn ${want.turn} was over before the portrait click (its rest came without it)`);
+  hintsCheckPair(tab, { ...rec.click, member: rec.active, scene: null }, { row: wantRows[rec.active], label: `${L}, the portrait click as ${rec.active}${want.turn ? ` (the turn ${want.turn}'s click)` : ''}` });
+}
+/** A job that plays HINTS_LIVE[key] segment by segment and checks each step. */
+function hintsLiveJob(key) {
+  const piece = HINTS_LIVE[key];
+  return {
+    name: `hints-steps-${key}`,
+    run: async (tab) => {
+      await tab.start(piece.start);
+      const took = [];
+      for (const [i, seg] of piece.segments.entries()) {
+        const w0 = Date.now(), g0 = await tab.clock();
+        const r = await tab.inPage(({ actions, watch }) => window.__t.hintsDo(actions, { watch }), { actions: seg, watch: HINTS_EASY });
+        took.push(`${i + 1}: ${Math.round((Date.now() - w0) / 1000)} s (game ${Math.round(((await tab.clock()) - g0) / 1000)} s)`);
+        for (const rec of r.checks) hintsCheckLive(tab, rec, seg.find((a) => a.do === 'check' && a.name === rec.name));
+        if (r.error) throw new Error(r.error);
+      }
+      console.log(`  (${tab.name}: the segments took ${took.join(', ')})`);
+    },
+  };
 }
 
 /** Every pair (dev scene, member) of HINT_ROWS with a portrait strip (a party of two or more), in story order. */
@@ -1817,16 +2043,27 @@ PAGE_EXT.push(function hintsLib() {
     const row = (r) => ({ id: r.id, helper: r.helper, thought: { ...r.thought }, easy: r.easy ?? null, kit: r.kit ?? null, grandpa: r.grandpa ?? null, who: [r.who(a), r.who(b)] });
     return { rows: c4.C4_ROWS.map(row), all: row(c4.C4_ALL_DONE), switchLines: c4.SWITCH_LINES, next: c4.NEXT_TOASTS, you: c4.NEXT_YOU };
   };
-  /** Until no toast can be waiting in c4Toast's queue: `ms` of game time since the last toast. */
-  T.hintsToastFree = async (ms = 6000) => {
-    await T.must(
-      () => {
-        const l = (window.__toasts ?? []).slice(-1)[0];
-        return !l || window.__clock() - l.t >= ms;
-      },
-      'a toast never had its time',
-      { ms: ms + 30000 }
-    );
+  /** The longest gap between two toasts of c4Toast's queue, with a margin:
+   *  the game frees the slot readingTime(1800) + 400 ms after a toast
+   *  (c4.ts showToast), its c4Hello ambient drains the queue every 200 ms,
+   *  and 600 ms more for a slow frame. */
+  const toastGap = () => E().readingTime(1800) + 400 + 200 + 600;
+  /** Until no toast can be waiting in c4Toast's queue: no toast has come for
+   *  `ms` of game time (default toastGap), so a queued one would have shown. */
+  T.hintsToastFree = async (ms = toastGap()) => {
+    // Game time only: T.until's wall-clock limit (6 × ms + 30 s) ran out on
+    // a machine at load 56, where the game clock crawled (seen: S5 of
+    // hints-steps-a). A toast that keeps coming still fails after 30 s of
+    // game time; a game that stops, after 10 minutes.
+    const free = () => {
+      const l = (window.__toasts ?? []).slice(-1)[0];
+      return !l || window.__clock() - l.t >= ms;
+    };
+    const t0 = T.now(), w0 = performance.now();
+    while (!free()) {
+      if (T.now() - t0 > ms + 30000 || performance.now() - w0 > 600000) throw new Error('a toast never had its time');
+      await new Promise((r) => requestAnimationFrame(r));
+    }
   };
   /** Easy mode on or off through the options menu (the gear, the switch, the gear). */
   T.hintsEasy = async (on) => {
@@ -1854,15 +2091,16 @@ PAGE_EXT.push(function hintsLib() {
    *  toast nobody wants is seen too. */
   const outlast = async (m) => {
     const before = T.toasts().slice(0, m.toasts).pop();
-    if (before) await T.until(() => window.__clock() - before.t >= 6500, { ms: 8000 });
+    if (before) await T.until(() => window.__clock() - before.t >= toastGap(), { ms: toastGap() + 2000 });
   };
   /** A click on the active member's own portrait (E2): the row, the party and
    *  the strip read in the frame of the click (if the hint will show a toast,
    *  first until no toast waits); the lines said until it is over (a turn's
    *  rest may follow it: not taken), and the hint's toasts, waiting for as
    *  many as the game's state promises (the "next" toast if the active one
-   *  does not act; the easy toast). */
-  T.hintsClick = async ({ watch = [] } = {}) => {
+   *  does not act; the easy toast). `turn`: whether that turn is still open
+   *  in the frame of the click (`turnOpen`). */
+  T.hintsClick = async ({ watch = [], turn = null } = {}) => {
     const e = E(), id = e.state.activeChar;
     const p = T.strip().members.find((x) => x.id === id);
     if (!p) throw new Error('no portrait strip');
@@ -1884,6 +2122,7 @@ PAGE_EXT.push(function hintsLib() {
       party: T.partyState(),
       strip: T.strip().members.map((x) => ({ id: x.id, key: x.key })),
     };
+    if (turn) out.turnOpen = await T.turnOpen(turn);
     const m = T.mark();
     T.tap(p.center.x, p.center.y);
     out.took = await T.until(() => e.busy || T.lines(m.lines).length > 0, { ms: 1500 });
@@ -1926,14 +2165,15 @@ PAGE_EXT.push(function hintsLib() {
     if (press && sw) out.pressed = await T.hintsPress(sw[1]);
     return out;
   };
-  /** Talk to `target` as the active member (the real UI), then pick `picks`
-   *  in its dialog (the last one ends it), once no toast waits (so that any
-   *  toast it makes shows at once). The lines since the talk, and the hint's
-   *  toasts ("Next: …" or one of `watch`), waiting for `toasts` of them. */
-  T.hintsTalk = async (target, { picks = [], toasts = 0, watch = [] } = {}) => {
+  /** Talk to `target` as the active member (the real UI; or another `verb`,
+   *  with `item`), then pick `picks` in its dialog (the last one ends it),
+   *  once no toast waits (so that any toast it makes shows at once). The
+   *  lines since the talk, and the hint's toasts ("Next: …" or one of
+   *  `watch`), waiting for `toasts` of them. */
+  T.hintsTalk = async (target, { picks = [], toasts = 0, watch = [], verb = 'talkto', item = null } = {}) => {
     await T.hintsToastFree();
     const m = T.mark();
-    await T.verbOn('talkto', target);
+    await T.act(verb, item, target);
     for (const p of picks) {
       await T.pick(p);
       await T.must(() => T.settled(true) && !T.fading(), `"${p}": what it started never ended`, { ms: 120000, skip: true });
@@ -1944,46 +2184,298 @@ PAGE_EXT.push(function hintsLib() {
     out.toasts = hintToasts(m, watch);
     return out;
   };
-  /** The idle nudge: jump to `scene` and click nothing. When the active
-   *  member's first line started after the last moment something ran (game
-   *  ms), what was said, the hint's toasts (waiting for `toasts`), and what
-   *  the member said in the `again` ms after (no click). */
-  T.hintsIdle = async ({ scene, toasts = 0, watch = [], again = 0, ms = 60000 }) => {
-    const e = E();
+  /** A point of free floor at the active member's own feet (in the walk
+   *  area, no hotspot, no other member, on screen), the nearest within 20
+   *  px: a click there counts as the player's action, and the walk it starts
+   *  is over at once (or in a few frames). */
+  const feet = () => {
+    const e = E(), rs = e.roomScene, c = rs.cameras.main, a = rs.actors.get(e.state.activeChar);
+    if (!a) return null;
+    let best = null;
+    for (let dy = -20; dy <= 20; dy += 2) {
+      for (let dx = -20; dx <= 20; dx += 2) {
+        const p = { x: a.x + dx, y: a.y + dy }, sx = p.x - c.scrollX, sy = p.y - c.scrollY;
+        if (sx < 20 || sx > 940 || sy < 20 || sy > 444 || !T.clearOfUi(sx, sy)) continue;
+        if (!rs.walkArea.contains(p) || rs.hotspotAt(p) || rs.partyMemberAt(p)) continue;
+        const d = Math.hypot(dx, dy);
+        if (!best || d < best.d) best = { x: p.x, y: p.y, sx, sy, d };
+      }
+    }
+    return best;
+  };
+  /** A note after which c4Idle's clock starts again: a scene's end (busy
+   *  over), a click (the action count), the options menu or a dialog closed. */
+  const idleReset = (x) => x.k === 'idle' || x.k === 'act' || (x.k === 'menu' && !x.v) || (x.k === 'dialog' && !x.v);
+  /** The restarts in `notes`: { t, k, sure } — `sure`: c4Idle's look once a
+   *  second cannot have missed it (a click; a scene, dialog or menu of a
+   *  second or more). */
+  const restarts = (notes) => {
+    const out = [], began = {};
+    for (const x of notes) {
+      if (x.k === 'busy') began.scene = x.t;
+      else if ((x.k === 'menu' || x.k === 'dialog') && x.v) began[x.k] = x.t;
+      else if (idleReset(x)) {
+        const k = x.k === 'idle' ? 'scene' : x.k === 'act' ? 'click' : x.k;
+        out.push({ t: x.t, k, sure: k === 'click' || began[k] == null || x.t - began[k] >= 1000 });
+      }
+    }
+    return out;
+  };
+  /** The idle nudge (c4Idle). Jump to `scene` (without one: stay, the clock
+   *  running from the end of what ran last) and leave the game alone but for
+   *  the `plan` (each `at` game ms after the jump's end): { do: 'tap' } a
+   *  click at the active member's own feet, { do: 'verb', verb } a verb
+   *  picked from the grid, { do: 'phone', ms } the phone book open for `ms`
+   *  (then "Nobody. Bye!"), { do: 'menu', ms } the options menu open for
+   *  `ms`. Then until a line of `hints` (the hint texts) is said (≤ `ms`):
+   *  the nudge's first line. Returns when it came — `atMin`/`atMax` after
+   *  the idle clock's last restart (the jump, a scene's end, a click, the
+   *  menu or a dialog closed; see below), `fromJump`, `fromVerb`, `firstT`
+   *  (game ms) —, `early` (the hint lines said before the plan was done),
+   *  `did` (the plan as done, game ms), the lines since the jump, the hint's
+   *  toasts (waiting for `toasts`), the member's lines in the `again` ms
+   *  after the nudge, and the clicks counted. */
+  T.hintsIdle = async ({ scene = null, hints = [], plan = [], toasts = 0, watch = [], again = 0, ms = 60000 }) => {
+    const e = E(), H = new Set(hints);
     await T.hintsToastFree();
-    const m = T.mark();
-    const jumpAt = window.__clock();
-    await T.jump(scene, { quiet: 0 });
-    const inAt = window.__clock();
+    let m = T.mark();
+    let jumpAt = window.__clock(), inAt = jumpAt;
+    if (scene) {
+      await T.jump(scene, { quiet: 0 });
+      inAt = window.__clock();
+      // Count from the new visit only: the state before the jump has its own
+      // idle clock, and its nudge may be saying its lines when the jump
+      // waits for them (seen at load 71: the easy line of the old visit's
+      // nudge, skipped by the jump, taken for the new visit's).
+      m = T.mark();
+    } else jumpAt = inAt = restarts(T.notes()).filter((x) => x.sure).pop()?.t ?? jumpAt;
     const me = e.state.activeChar;
-    const out = { me, strip: T.strip().visible, acts0: e.playerActs };
-    const mine = (since) => T.lines(since).filter((l) => l.who === me);
-    await T.until(() => mine(m.lines).length > 0, { ms });
-    const first = mine(m.lines)[0] ?? null;
+    const out = { me, room: e.state.currentRoom, strip: T.strip().visible, acts0: e.playerActs, did: [], inAt, jumped: !!scene };
+    // Waits on the game clock with a wide wall-clock margin: on a busy
+    // machine the game runs slower than the stopwatch.
+    const hold = (ms, what) => {
+      const t1 = window.__clock();
+      return T.must(() => window.__clock() - t1 >= ms, what, { ms: ms + 600000 });
+    };
+    for (const p of plan) {
+      await T.must(() => window.__clock() - inAt >= p.at, `the plan's moment ${p.at} ms never came`, { ms: p.at + 600000 });
+      const t0 = window.__clock();
+      if (p.do === 'tap') {
+        const f = feet();
+        if (!f) throw new Error(`no free floor at the feet of ${me} in the ${e.state.currentRoom}`);
+        const a0 = e.playerActs;
+        T.tap(f.sx, f.sy);
+        await T.until(() => e.playerActs !== a0, { ms: 1000 });
+        out.did.push({ do: 'tap', t: t0, end: t0, acts: e.playerActs - a0, at: [Math.round(f.x), Math.round(f.y)], px: Math.round(f.d) });
+      } else if (p.do === 'verb') {
+        await T.verb(p.verb);
+        out.did.push({ do: 'verb', t: t0, end: window.__clock(), sel: e.selectedVerb });
+      } else if (p.do === 'phone') {
+        await T.verb('use');
+        await T.slot('phone');
+        await T.must(() => e.choicesShowing, 'the phone book never opened', { ms: 30000, skip: true });
+        const t1 = window.__clock();
+        await hold(p.ms, 'the phone book was never held long enough');
+        const held = e.choicesShowing;
+        await T.pick(p.bye ?? 'Nobody. Bye!');
+        await T.must(() => T.settled() && !e.dialogMode, 'the phone book never closed', { ms: 30000, skip: true });
+        out.did.push({ do: 'phone', t: t1, end: window.__clock(), held });
+      } else if (p.do === 'menu') {
+        await T.menu(true);
+        const t1 = window.__clock();
+        await hold(p.ms, 'the menu was never held long enough');
+        const held = e.menuOpen;
+        await T.menu(false);
+        out.did.push({ do: 'menu', t: t1, end: window.__clock(), held });
+      } else throw new Error(`hintsIdle: no plan step "${p.do}"`);
+    }
+    const planEnd = out.did.length ? out.did[out.did.length - 1].end : inAt;
+    const hintLines = () => T.lines(m.lines).filter((l) => H.has(l.text));
+    await T.until(() => hintLines().length > 0, { ms });
+    const first = hintLines()[0] ?? null;
+    out.early = hintLines().filter((l) => l.t < planEnd).map((l) => ({ text: l.text, who: l.who, t: Math.round(l.t - inAt) }));
     if (first) {
-      // c4Enter starts the idle clock between the jump and its end (the room
-      // in, the fade over); anything that runs after that starts it again.
-      // The nudge's first line comes at once (or after a short glide).
+      // The idle clock starts in the jump (c4Enter) and again after
+      // whatever ran or was clicked since; the nudge's first line comes at
+      // once (or after a short glide). c4Idle looks once a second: a click
+      // it always sees (the count stays changed), a scene, dialog or menu
+      // only if it lasted a second or more — so the nudge comes no sooner
+      // than after the last restart it surely saw (`atMax`, from the jump's
+      // start) and no later than after the last one there was (`atMin`).
       const start = T.notes(m.notes).filter((x) => x.k === 'busy' && x.t <= first.t).pop();
-      const calm = T.notes(m.notes).filter((x) => x.k === 'idle' && x.t > inAt && start && x.t < start.t).pop()?.t ?? 0;
-      out.earliest = first.t - Math.max(jumpAt, calm);
-      out.at = first.t - Math.max(inAt, calm);
+      const lim = start ? start.t : first.t;
+      const rs = restarts(T.notes()).filter((x) => x.t > inAt && x.t < lim);
+      const any = rs.length ? rs[rs.length - 1].t : 0;
+      const sure = rs.filter((x) => x.sure).pop()?.t ?? 0;
+      out.atMin = first.t - Math.max(inAt, any);
+      out.atMax = first.t - Math.max(jumpAt, sure);
+      out.anchor = rs.length ? rs.slice(-3).map((x) => `${x.k}${x.sure ? '' : '?'}`).join(',') : scene ? 'the jump' : 'what ran last';
+      out.fromJump = first.t - inAt;
+      out.firstT = first.t;
+      const v = out.did.find((d) => d.do === 'verb');
+      if (v) out.fromVerb = first.t - v.t;
     }
     await T.must(() => T.settled(), 'the nudge never ended', { ms: 60000, skip: true });
     out.lines = T.lines(m.lines).map((l) => ({ text: l.text, who: l.who }));
     if (toasts) await T.until(() => hintToasts(m, watch).length >= toasts, { ms: 9000 });
     out.toasts = hintToasts(m, watch);
     const n = T.lines().length;
-    if (again) await T.wait(again);
-    out.after = mine(n).map((l) => l.text);
+    if (again) await hold(again, 'the time after the nudge never passed');
+    out.after = T.lines(n).filter((l) => l.who === me).map((l) => l.text);
     out.acts = e.playerActs - out.acts0;
     return out;
+  };
+
+  // ---- the live steps (HINTS_LIVE) ----
+  /** The rows now, each party member as the active one (the state's active
+   *  member set to each in turn and back, in one go: no frame passes), the
+   *  open rows, the party, the room. */
+  T.hintsNow = async () => {
+    const c4 = await T.c4(), s = E().state, me = s.activeChar;
+    const rows = {};
+    try {
+      for (const id of s.party) {
+        s.activeChar = id;
+        const r = c4.c4Row(s);
+        rows[id] = { id: r.id, who: c4.rowWho(s, r) };
+      }
+    } finally {
+      s.activeChar = me;
+    }
+    return { rows, open: c4.C4_ROWS.filter((x) => x.open(s)).map((x) => x.id), party: T.partyState(), room: s.currentRoom, active: me };
+  };
+  /** The way to a room for the active member: { to: { from: [hotspot, the next room] } } (the play region's). */
+  const ROUTES = {
+    kitchen: { bedroom: ['door', 'kitchen'], attic: ['hatch', 'bedroom'], underbed: ['out', 'bedroom'], mousetown: ['tunnel', 'bedroom'] },
+    bedroom: { kitchen: ['stairs', 'bedroom'], attic: ['hatch', 'bedroom'], underbed: ['out', 'bedroom'], mousetown: ['tunnel', 'bedroom'] },
+  };
+  const arrive = async (room, ms = 1200) => {
+    await T.must(() => E().roomScene.roomDef?.id === room && E().state.currentRoom === room && !T.fading(), `the ${room} never came up (in the ${E().state.currentRoom})`, { ms: 60000, skip: true });
+    if (ms) await T.quiet(ms);
+  };
+  const untilFlag = (flag) => T.must(() => !!E().state.getFlag(flag) && T.settled(), `${flag} never came`, { ms: 180000, skip: true });
+  const LIVE = {
+    async jump(a) {
+      await T.jump(a.def, { quiet: a.quiet ?? 1500 });
+    },
+    /** A verb (with an item) on a hotspot; `go`: it leads to that room; `unless`: skipped while the active member holds that item. */
+    async act(a) {
+      if (a.unless && E().state.inventory.includes(a.unless)) return;
+      await T.act(a.verb, a.item ?? null, a.target, { wait: !a.go });
+      if (a.go) await arrive(a.go, a.quiet);
+      else await T.quiet(a.quiet ?? 800);
+    },
+    /** A plain click on a hotspot (no verb: its default, or a walk). */
+    async click(a) {
+      await T.must(() => T.settled() && !T.fading(), `no moment to click ${a.target}`, { ms: 120000, skip: true });
+      await T.hotspot(a.target);
+      await T.must(() => T.settled(true) && !T.fading(), `the click on ${a.target}: what it started never ended`, { ms: 120000, skip: true });
+      await T.quiet(a.quiet ?? 800);
+    },
+    async give(a) {
+      await T.act('give', a.item, T.MEMBER_SPOT[a.to] ?? a.to);
+      await T.quiet(a.quiet ?? 800);
+    },
+    /** Use + the phone's slot: the phone book (the phone acts at once). */
+    async phone() {
+      await T.must(() => T.settled() && !T.fading(), 'no moment for the phone', { ms: 120000, skip: true });
+      await T.verb('use');
+      await T.slot('phone');
+      await T.must(() => E().choicesShowing, 'the phone book never opened', { ms: 60000, skip: true });
+    },
+    async pick(a) {
+      await T.must(() => E().choicesShowing, `no choices for "${a.text}"`, { ms: 120000, skip: true });
+      await T.pick(a.text);
+      await T.must(() => (E().choicesShowing && E().clickMayAct) || T.settled(), `after "${a.text}": nothing ended`, { ms: 180000, skip: true });
+      if (!E().choicesShowing) await T.quiet(a.quiet ?? 800);
+    },
+    switch: (a) => T.switchTo(a.id, { by: a.by ?? 'portrait', quiet: a.quiet ?? 700 }),
+    until: (a) => untilFlag(a.flag),
+    /** To `room` by its doors (ROUTES), hop by hop. */
+    async goto(a) {
+      for (let n = 0; n < 4 && E().state.currentRoom !== a.room; n++) {
+        const hop = ROUTES[a.room]?.[E().state.currentRoom];
+        if (!hop) throw new Error(`no way from the ${E().state.currentRoom} to the ${a.room}`);
+        await T.act('use', null, hop[0], { wait: false });
+        await arrive(hop[1], a.quiet);
+      }
+      if (E().state.currentRoom !== a.room) throw new Error(`never got to the ${a.room}`);
+    },
+    /** Until every member in the room has stood still for 400 ms of game time, nothing running. */
+    async still() {
+      let last = null, since = null;
+      await T.must(() => {
+        const e = E(), rs = e.roomScene;
+        const now = e.state.party.filter((id) => e.state.chars[id]?.room === rs.roomDef?.id && rs.actors.get(id)).map((id) => `${Math.round(rs.actors.get(id).x)},${Math.round(rs.actors.get(id).y)}`).join(' ');
+        if (now !== last || !T.settled()) {
+          last = now;
+          since = null;
+          return false;
+        }
+        if (since === null) since = T.now();
+        return T.now() - since >= 400;
+      }, 'the members never stood still', { ms: 60000, skip: true });
+    },
+    /** Until no toast can be waiting (before an action that hands over a turn, so the turn's portrait click need not wait for one). */
+    toastfree: () => T.hintsToastFree(),
+    /** The rows of every member (unless a dialog offers its choices: after
+     *  1 s of quiet); `portrait`: then, once no toast can be queued, a click
+     *  on the active member's own portrait (T.hintsClick) — 'turn': at once,
+     *  the click of the open turn `turn`, whose rest then plays until the
+     *  flag `until`. */
+    async check(a, R) {
+      if (!E().choicesShowing) await T.quiet(a.quiet ?? 1000);
+      const rec = { name: a.name, ...(await T.hintsNow()) };
+      if (a.portrait) {
+        const turn = a.portrait === 'turn' ? a.turn : null;
+        // A toast queued before the click (a switch's "next" toast behind
+        // another) would show after it: wait it out, unless a turn runs.
+        if (!turn) await T.hintsToastFree();
+        rec.click = await T.hintsClick({ watch: R.watch, turn });
+        if (turn) {
+          rec.turnOpen = rec.click.turnOpen;
+          await untilFlag(a.until);
+          await T.quiet(1000);
+        }
+      }
+      R.checks.push(rec);
+    },
+  };
+  /** A segment of HINTS_LIVE: its actions through the real UI, in one page
+   *  call. Returns { checks (the check records), done (actions done),
+   *  error (where it stopped, or null) }. */
+  T.hintsDo = async (actions, { watch = [] } = {}) => {
+    const R = { checks: [], watch, done: 0, error: null };
+    for (const a of actions) {
+      try {
+        const f = LIVE[a.do];
+        if (!f) throw new Error('no such action');
+        await f(a, R);
+        R.done++;
+      } catch (err) {
+        const what = a.name ?? a.target ?? a.text ?? a.id ?? a.room ?? a.flag ?? a.def?.id ?? '';
+        R.error = `${a.do} ${what}: ${err.message} (in the ${E().state.currentRoom} as ${E().state.activeChar})`;
+        break;
+      }
+    }
+    delete R.watch;
+    return R;
   };
 });
 
 const hintsJump = (tab, def, opts) => tab.inPage(({ def, opts }) => window.__t.jump(def, opts), { def, opts });
 const hintsTalkTo = (tab, target, opts) => tab.inPage(({ target, opts }) => window.__t.hintsTalk(target, opts), { target, opts: { watch: HINTS_EASY, ...opts } });
 const hintsSwitch = (tab, id, by) => tab.inPage(({ id, by }) => window.__t.switchTo(id, { by, quiet: 1500 }), { id, by });
+/** window.__t.hintsIdle with every hint text and easy line. */
+const hintsIdle = (tab, a) => tab.inPage((x) => window.__t.hintsIdle(x), { watch: HINTS_EASY, hints: [...HINTS_TEXTS], ...a });
+/** The nudge came `s` after the idle clock's last restart: no sooner than
+ *  after the last one c4Idle cannot have missed (it looks once a second),
+ *  no later than ~2.5 s after the last there was. */
+const hintsAfter = (r, s) => r.firstT != null && r.atMax >= s - 1200 && r.atMin <= s + 2500;
+const hintsAt = (r) =>
+  r.firstT == null
+    ? 'never'
+    : `${(r.atMin / 1000).toFixed(1)}–${(r.atMax / 1000).toFixed(1)} s after the idle clock's last restart (${r.anchor}), ${(r.fromJump / 1000).toFixed(1)} s after ${r.jumped ? 'the jump ended' : 'what ran last'}`;
 const HINTS_R = HINTS_SPEC;
 
 const HINT_JOBS = [
@@ -2034,11 +2526,14 @@ const HINT_JOBS = [
         const r = await tab.inPage((def) => window.__t.hintsRows(def), c.def);
         const want = Object.fromEntries(['K', 'P', 'S'].filter((L) => c[L]).map((L) => [HINTS_ID[L], c[L]]));
         const got = Object.fromEntries(Object.entries(r.members).map(([m, x]) => [m, x.id]));
-        Object.values(want).forEach((x) => picked.add(x));
+        Object.values(got).forEach((x) => picked.add(x));
         tab.ok(`${c.label}: the chosen row for each member as the active one (§4.3)`, hintsSame(got, want), `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
         tab.ok(`${c.label}: the open rows are exactly ${c.open.join(', ') || 'none'}`, hintsSame(r.open, c.open), `got ${r.open.join(', ') || 'none'}`);
+        // The game's open rows against the step table (§9.10.8's wording); and the suite's own tables against it.
         const early = r.open.filter((id) => HINTS_CHAIN.indexOf(HINTS_STEP_OF[id]) > HINTS_CHAIN.indexOf(c.at));
-        tab.ok(`${c.label}: no row open before its step (the state builds on ${c.at})`, early.length === 0, early.map((id) => `${id} (its step: ${HINTS_STEP_OF[id]})`).join(', '));
+        tab.ok(`${c.label}: no row open in the game before its step (the state builds on ${c.at})`, early.length === 0, early.map((id) => `${id} (its step: ${HINTS_STEP_OF[id]})`).join(', '));
+        const tableEarly = c.open.filter((id) => !(id in HINTS_STEP_OF) || HINTS_CHAIN.indexOf(HINTS_STEP_OF[id]) > HINTS_CHAIN.indexOf(c.at));
+        tab.ok(`${c.label}: the suite's tables agree (its open list names no row before its step, HINTS_STEP_OF)`, tableEarly.length === 0, tableEarly.join(', '));
         const whoBad = Object.entries(r.members).filter(([m, x]) => {
           const raw = HINTS_SPEC[x.id]?.who;
           const who = hintsWho(x.id, r.party, m);
@@ -2052,12 +2547,16 @@ const HINT_JOBS = [
       }
       const all = [...ids, 'ALL'];
       const never = all.filter((id) => !picked.has(id));
-      tab.ok('every row R1 … R33 and "all met" is the chosen row in some state of HINT_ROWS or HINTS_STEPS', never.length === 0, `never chosen: ${never.join(', ')}`);
+      tab.ok('the game chooses every row R1 … R33 and "all met" in some state of HINT_ROWS or HINTS_STEPS', never.length === 0, `never chosen: ${never.join(', ')}`);
     },
   },
-  hintsPortraitJob('hints-portrait-early', 'c4-dark', 'c4-gate'),
-  hintsPortraitJob('hints-portrait-middle', 'c4-shadow', 'c4-prize'),
-  hintsPortraitJob('hints-portrait-late', 'c4-handover', 'c4-end'),
+  ...['a', 'b', 'c', 'd', 'e', 'f'].map(hintsLiveJob),
+  hintsPortraitJob('hints-portrait-early-a', 'c4-dark', 'c4-phone'),
+  hintsPortraitJob('hints-portrait-early-b', 'c4-tin', 'c4-gate'),
+  hintsPortraitJob('hints-portrait-middle-a', 'c4-shadow', 'c4-referee'),
+  hintsPortraitJob('hints-portrait-middle-b', 'c4-marble', 'c4-prize'),
+  hintsPortraitJob('hints-portrait-late-a', 'c4-handover', 'c4-jobs'),
+  hintsPortraitJob('hints-portrait-late-b', 'c4-bald', 'c4-end'),
   {
     // Wanda's, Grandpa's and Kit's helper lines, Wanda's translation, the cuckoo (normal mode).
     name: 'hints-helpers',
@@ -2136,6 +2635,39 @@ const HINT_JOBS = [
       await hintsJump(tab, { id: 'hints-seven-attic', from: 'c4-gate', put: { numberseven: { room: 'attic', entry: 'mousecorner' } } });
       r = await hintsTalkTo(tab, 'cuckoo');
       hintsCheckTalk(tab, 'Seven in the attic (R14) talks to the cuckoo', r, [`cuckoo: ${HINTS_CUCKOO.numberseven}`]);
+
+      // §2.0: Kit talks to Peanut while he carries nobody — "Peanut, what now?", and his answer. (A
+      // member put somewhere by `pos` keeps an entry of that room beside it: the engine takes the pos.)
+      await hintsJump(tab, { id: 'hints-peanut-asked', from: 'c4-light', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
+      r = await hintsTalkTo(tab, 'c4peanut');
+      hintsCheckTalk(tab, 'C4_LIGHT, Peanut beside Kit in the bedroom (R6, Peanut\'s): Kit asks "Peanut, what now?", Peanut thinks R6 (§2.0)', r, ['kit: Peanut, what now?', `peanut: ${HINTS_R.R6.P}`]);
+      await hintsJump(tab, { id: 'hints-peanut-asked-r5', from: 'c4-dark', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
+      r = await hintsTalkTo(tab, 'c4peanut');
+      hintsCheckTalk(tab, 'C4_FREE, Peanut beside Kit (R5, Kit\'s own): "Peanut, what now?" — Peanut has no thought in R5, so YOU_CAN_KIT (c4.ts mateAnswer, the foundation\'s answer to Kit about her own row)', r, ['kit: Peanut, what now?', 'peanut: Toot! (YOU can do it, Kit!)']);
+      // §2.0: Kit talks to Seven with Wanda out of view — the kitchen's right end (the camera at its
+      // right stop, Wanda's spot at x 360 outside it): "Seven, what now?", and his answer.
+      await hintsJump(tab, {
+        id: 'hints-seven-asked', from: 'c4-gate', active: 'player',
+        put: { player: { room: 'kitchen', entry: 'frontdoor', pos: { x: 1180, y: 425 }, facing: 'left' }, numberseven: { room: 'kitchen', entry: 'frontdoor', pos: { x: 1080, y: 430 }, facing: 'right' } },
+      });
+      r = await hintsTalkTo(tab, 'c4seven');
+      const view = await tab.ev(() => {
+        const e = window.__engine, w = e.roomScene.actors.get('wanda');
+        return { scrollX: Math.round(e.roomScene.cameras.main.scrollX), wanda: w ? Math.round(w.x) : null };
+      });
+      hintsCheckTalk(tab, `C4_SEVEN, Kit and Seven at the kitchen's right end, Wanda out of view (camera at x ${view.scrollX}, Wanda at ${view.wanda ?? 'none'}): Kit asks "Seven, what now?", Seven thinks R14 (§2.0)`, r, ['kit: Seven, what now?', `seven: ${HINTS_R.R14.S}`]);
+
+      // Big Grandpa in the kitchen (D11 on `grandpa`, from F1): R32 in his variant (the talk is the
+      // click of the turn c4PresentCall: F2a follows it); after the end his own line (§5.5).
+      await hintsJump(tab, 'c4-present');
+      r = await hintsTalkTo(tab, 'grandpa', { picks: ['What now, Grandpa?', 'Bye, Grandpa!'] });
+      hintsCheckTalk(tab, 'c4-present, Kit asks big Grandpa "What now, Grandpa?" (D11): R32 in his variant', r, [`grandpa: ${HINTS_R.R32.grandpa}`, 'grandpa: Bye, Kit!']);
+      await hintsJump(tab, 'c4-end');
+      r = await hintsTalkTo(tab, 'grandpa', { picks: ['What now, Grandpa?', 'Bye, Grandpa!'] });
+      hintsCheckTalk(tab, 'c4-end, D11 after the end: "Now? Tea! And no more water." (§5.5)', r, ['grandpa: Now? Tea! And no more water.', 'grandpa: Bye, Kit!']);
+      // c4-end ("all met": the active one's row, which has Peanut's thought): §2.0 "PEANUT the row's thought".
+      r = await hintsTalkTo(tab, 'c4peanut');
+      hintsCheckTalk(tab, 'c4-end ("all met", the active one\'s, with a thought for Peanut): "Peanut, what now?" — Peanut thinks the row\'s thought (§2.0)', r, ['kit: Peanut, what now?', `peanut: ${HINTS_R.ALL.P}`]);
     },
   },
   {
@@ -2176,34 +2708,151 @@ const HINT_JOBS = [
       await hintsJump(tab, 'c4-gate');
       r = await hintsTalkTo(tab, 'cracks', { toasts: 1 });
       hintsCheckTalk(tab, "easy: Seven talks to the floorboards: Kit's helper line, then the easy toast (§1.6.9 \"Easy mode\")", r, [`kit: ${HINTS_R.R14.helper}`], [HINTS_R.R14.easy]);
+      // The cuckoo says its one word and nothing more, in easy mode too (§4.3).
+      await hintsSwitch(tab, 'player', 'key');
+      r = await hintsTalkTo(tab, 'cuckoo');
+      hintsCheckTalk(tab, 'easy: Kit talks to the cuckoo (R14): only its one word, no easy line', r, [`cuckoo: ${HINTS_CUCKOO.numberseven}`]);
+      // Left open by §1.6.9 (its table has no row for them; "Easy mode" says "after the helper line
+      // (or the thought)"): the easy line after Wanda's translation and after "Peanut, what now?".
+      await hintsJump(tab, { id: 'hints-easy-kit-asks', from: 'c4-handover', active: 'player' });
+      r = await hintsTalkTo(tab, 'c4seven');
+      hintsWarnTalk(tab, 'easy, c4-handover: Kit talks to Seven, Wanda in view (the translation, the cheese gags seen) — an easy line after Wanda\'s helper line? (§1.6.9 leaves it open: for the spec owner)', r, [`seven: ${HINTS_R.R22.S}`, `wanda: ${HINTS_R.R22.helper}`, `kit: ${HINTS_R.R22.easy}`]);
+      await hintsJump(tab, { id: 'hints-easy-peanut-asked', from: 'c4-light', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
+      r = await hintsTalkTo(tab, 'c4peanut');
+      hintsWarnTalk(tab, 'easy, C4_LIGHT: "Peanut, what now?" — an easy line after Peanut\'s thought? (§2.0 / §1.6.9 leave it open: for the spec owner)', r, ['kit: Peanut, what now?', `peanut: ${HINTS_R.R6.P}`, `kit: ${HINTS_R.R6.easy}`]);
+      // Easy mode off again (the options switch): no easy line anywhere.
+      await tab.inPage(() => window.__t.hintsEasy(false));
+      tab.ok('easy mode is off again (the options switch)', await tab.ev(() => window.__engine.easyMode === false));
+      hintsCheckPair(tab, await pair('c4-light', 'player'), { easy: false });
+      await hintsJump(tab, { id: 'hints-normal-kit', from: 'c4-handover', active: 'player' });
+      r = await hintsTalkTo(tab, 'wanda', { picks: ['What now, Wanda?', 'Thanks, Wanda!'] });
+      hintsCheckTalk(tab, 'easy mode off: "What now, Wanda?" gives the helper line and no easy line', r, [`wanda: ${HINTS_R.R22.helper}`]);
     },
   },
   {
-    // The idle nudge: 40 s without a click; 25 s in easy mode; once per row and room visit.
+    // Easy mode, wrong tries: §4.3 "Wrong tries end with the easy line … when the wrong try belongs
+    // to the current row's step" — one for each member in its row's step (§4.2's wrong tries), the
+    // one the game has, and one outside the row's step (no easy line).
+    name: 'hints-easy-wrong',
+    run: async (tab) => {
+      await tab.start('c4-lost');
+      await tab.inPage(() => window.__t.hintsEasy(true));
+      tab.ok('easy mode is on (the options switch)', await tab.ev(() => window.__engine.easyMode === true));
+      const wrong = (target, verb, opts = {}) => hintsTalkTo(tab, target, { verb, ...opts });
+      // Kit, step 2 (R3): bare hands on the gap under the bed (§4.2 step 2). (A fresh jump before
+      // each try: the idle nudge, 25 s after the room came up, must not fall into it.)
+      await hintsJump(tab, 'c4-lost');
+      let r = await wrong('underbed', 'use');
+      hintsCheckTalk(tab, 'easy, c4-lost (R3, step 2): Kit uses the gap under the bed with bare hands — the wrong try, then her easy line', r, ["kit: My arm is too short. And I'm too big.", `kit: ${HINTS_R.R3.easy}`]);
+      // Kit, step 6 (R10): the mouse corner (§4.2 step 6).
+      await hintsJump(tab, 'c4-tin');
+      r = await wrong('mousetown', 'use');
+      hintsCheckTalk(tab, 'easy, c4-tin (R10, step 6): Kit at the mouse corner — the wrong try, then her easy line', r, ["kit: I'm too big for Mouse Town.", `kit: ${HINTS_R.R10.easy}`]);
+      // Peanut, step 4 (R6): the red slipper (§4.2 step 4: Grandpa's colour word).
+      await hintsJump(tab, 'c4-light');
+      r = await wrong('slipper', 'use', { toasts: 1 });
+      hintsCheckTalk(tab, "easy, c4-light (R6, step 4): Peanut tries the red slipper — Grandpa's colour word, then the easy toast", r, ["grandpa: That's RED, Peanut! Red like a tomato!"], [HINTS_R.R6.easy]);
+      // Seven, step 9 (R16): the scrum (§4.2 step 9).
+      await hintsJump(tab, 'c4-scrum');
+      r = await wrong('scrum', 'talkto', { toasts: 1 });
+      hintsCheckTalk(tab, 'easy, c4-scrum (R16, step 9): Seven talks to the scrum — the wrong try, then the easy toast', r, ['seven: Squeak?! (STOP! … Nobody hears me.)'], [HINTS_R.R16.easy]);
+      // Kit, step 15 (R27): Seven's job (§4.2 step 15).
+      await hintsJump(tab, { id: 'hints-jobs-given', from: 'c4-jobs', flags: [{ c4Jobs: true }] });
+      r = await wrong('partybox', 'pickup');
+      hintsCheckTalk(tab, "easy, the jobs given (R27, step 15): Kit picks up the party box — whose job it is, then her easy line", r, ["kit: Napkins are Seven's job. Grandma's rules!", `kit: ${HINTS_R.R27.easy}`]);
+      // The wrong try the game does end with the easy line (kitchen.ts): Kit talks to Grandma before S29 (step 14, R24).
+      await hintsJump(tab, { id: 'hints-kit-grandma', from: 'c4-handover', active: 'player', put: { player: { room: 'kitchen', entry: 'stairs' }, peanut: { items: ['xxl'] }, numberseven: { items: [] } } });
+      r = await wrong('grandma', 'talkto');
+      hintsCheckTalk(tab, 'easy, the capsule with Grandpa (R24, step 14): Kit talks to Grandma — the wrong try, then her easy line', r, ['kit: Grandma! … GRANDMA!', "kit: She can't hear me. Headphones.", `kit: ${HINTS_R.R24.easy}`]);
+      // Outside the row's step: the mouse corner (step 6) while the row is R24 — no easy line.
+      await hintsJump(tab, { id: 'hints-kit-attic-late', from: 'c4-handover', active: 'player', put: { player: { room: 'attic', entry: 'hatch' }, peanut: { items: ['xxl'] }, numberseven: { items: [] } } });
+      r = await wrong('mousetown', 'use');
+      hintsCheckTalk(tab, 'easy, R24 (step 14): Kit at the mouse corner, a wrong try of step 6 — no easy line', r, ["kit: I'm too big for Mouse Town."]);
+    },
+  },
+  {
+    // The idle nudge in normal mode: 40 s without a click; a click restarts the clock; an animal's own nudge.
     name: 'hints-idle',
     run: async (tab) => {
       await tab.start('c4-parcel');
-      const idle = (a) => tab.inPage((x) => window.__t.hintsIdle(x), { watch: HINTS_EASY, ...a });
-      const at = (r) => (r.at == null ? 'never' : `${(r.at / 1000).toFixed(1)} s after the jump ended, ${(r.earliest / 1000).toFixed(1)} s after it began`);
-      // The idle clock starts in the jump (c4Enter) and the ambient looks once a second: the
-      // first line comes no sooner than `s` after the jump began, and at most ~2.5 s later than `s` after it ended.
-      const after = (r, s) => r.at != null && r.earliest >= s - 200 && r.at <= s + 2500;
-      // c4-parcel, normal mode: Kit alone (no portrait strip: the nudge is her hint).
-      let r = await idle({ scene: 'c4-parcel', ms: 60000 });
+      // c4-parcel: Kit alone (no portrait strip: the nudge is her hint).
+      let r = await hintsIdle(tab, { scene: 'c4-parcel' });
       tab.ok('c4-parcel: Kit alone, no portrait strip (a party of one)', r.strip === false);
-      tab.ok('c4-parcel, normal mode: the idle nudge comes after 40 s without a click', after(r, 40000), at(r));
-      hintsCheckTalk(tab, 'c4-parcel: the nudge is Kit\'s thought (R1), no easy line', r, [`kit: ${HINTS_R.R1.K}`]);
+      tab.ok('c4-parcel, normal mode: the idle nudge comes after 40 s without a click', hintsAfter(r, 40000), hintsAt(r));
+      hintsCheckTalk(tab, "c4-parcel: the nudge is Kit's thought (R1), no easy line", r, [`kit: ${HINTS_R.R1.K}`]);
       tab.ok('c4-parcel: no click was counted meanwhile', r.acts === 0, `${r.acts}`);
-      // Easy mode: 25 s, the easy line after the thought, and only once.
+      // A click that starts nothing (free floor at Kit's feet, at her parking spot in c4-lost) 30 s
+      // in: the 40 s start again from it.
+      r = await hintsIdle(tab, { scene: 'c4-lost', plan: [{ at: 30000, do: 'tap' }], ms: 90000 });
+      const tap = r.did[0];
+      tab.ok("c4-lost: a click at Kit's own feet 30 s in counts as the player's action", tap?.acts === 1, JSON.stringify(tap ?? null));
+      tab.ok('c4-lost: no nudge before that click', r.early.length === 0, hintsShow(r.early.map((l) => `${l.text} at ${(l.t / 1000).toFixed(1)} s`)));
+      const fromTap = r.firstT != null && tap ? r.firstT - tap.t : null;
+      tab.ok(
+        'c4-lost: the click restarts the idle clock — the nudge comes 40 s after it, not 40 s after the jump',
+        fromTap != null && fromTap >= 40000 - 1200 && fromTap <= 40000 + 2500,
+        fromTap == null ? 'no nudge' : `${(fromTap / 1000).toFixed(1)} s after the click, ${(r.fromJump / 1000).toFixed(1)} s after the jump`
+      );
+      hintsCheckTalk(tab, "c4-lost: after the click, Kit's thought (R3), no easy line", r, [`kit: ${HINTS_R.R3.K}`]);
+      // A verb picked from the grid 30 s in (a click on the screen, but no action: Engine.playerActs).
+      r = await hintsIdle(tab, { scene: 'c4-lost', plan: [{ at: 30000, do: 'verb', verb: 'open' }], ms: 90000 });
+      if (r.fromVerb != null && r.fromVerb >= 40000 - 1200) console.log(`  (${tab.name}: a verb pick restarts the idle clock: the nudge ${(r.fromVerb / 1000).toFixed(1)} s after it)`);
+      else {
+        tab.warn(
+          'c4-lost: a verb picked from the grid 30 s in (§4.3 "after 40 s without a click") does not restart the idle clock',
+          r.fromVerb == null ? 'no nudge' : `the nudge came ${(r.fromVerb / 1000).toFixed(1)} s after the pick, ${(r.fromJump / 1000).toFixed(1)} s after the jump (c4Idle counts Engine.playerActs, which a verb pick leaves alone)`
+        );
+      }
+      // c4-gate, Seven active and the row's WHO (R14): his own thought, no toast.
+      r = await hintsIdle(tab, { scene: 'c4-gate', again: 2000 });
+      tab.ok('c4-gate as Seven, normal mode: the idle nudge after 40 s', hintsAfter(r, 40000), hintsAt(r));
+      hintsCheckTalk(tab, "c4-gate: Seven acts himself (R14) — the nudge is his own thought, no toast", r, [`seven: ${HINTS_R.R14.S}`]);
+    },
+  },
+  {
+    // The idle nudge in easy mode: 25 s; once per row and room visit; never while a dialog or the menu is open.
+    name: 'hints-idle-easy',
+    run: async (tab) => {
+      await tab.start('c4-lost');
       await tab.inPage(() => window.__t.hintsEasy(true));
-      r = await idle({ scene: 'c4-lost', ms: 45000, again: 30000 });
-      tab.ok('c4-lost, easy mode: the idle nudge comes after 25 s', after(r, 25000), at(r));
+      tab.ok('easy mode is on (the options switch)', await tab.ev(() => window.__engine.easyMode === true));
+      // c4-lost (R3, Kit's): 25 s, the thought and the easy line; then nothing more on this visit.
+      let r = await hintsIdle(tab, { scene: 'c4-lost', ms: 45000, again: 30000 });
+      tab.ok('c4-lost, easy mode: the idle nudge comes after 25 s', hintsAfter(r, 25000), hintsAt(r));
       hintsCheckTalk(tab, "c4-lost, easy: Kit's thought (R3), then her easy line", r, [`kit: ${HINTS_R.R3.K}`, `kit: ${HINTS_R.R3.easy}`]);
-      tab.ok('c4-lost, easy: the nudge comes once per row and room visit (nothing more in the next 30 s without a click)', r.after.length === 0, hintsShow(r.after));
+      tab.ok('c4-lost, easy: once per row and room visit (nothing more in the next 30 s without a click)', r.after.length === 0, hintsShow(r.after));
+      // The same room entered again (the same row): a new visit, so the nudge again.
+      r = await hintsIdle(tab, { scene: 'c4-lost', ms: 45000 });
+      tab.ok('c4-lost entered again: a new room visit nudges again after 25 s (the same row and room; c4Enter clears `nudged`)', hintsAfter(r, 25000), hintsAt(r));
+      hintsCheckTalk(tab, 'c4-lost entered again: the same nudge', r, [`kit: ${HINTS_R.R3.K}`, `kit: ${HINTS_R.R3.easy}`]);
+      // A new row in the same visit: D1 → S4 (Peanut joins; Kit's row R5): nudged again.
+      const d1 = await tab.inPage(({ actions }) => window.__t.hintsDo(actions), { actions: [hv('use', 'bed', { item: 'peanut' }), { do: 'pick', text: 'Peanut, go UNDER the bed! Please?' }] });
+      if (d1.error) throw new Error(d1.error);
+      r = await hintsIdle(tab, { ms: 45000 });
+      tab.ok('after S4, the same room visit: a new row (R5) is nudged 25 s after the scene', hintsAfter(r, 25000), hintsAt(r));
+      hintsCheckTalk(tab, "after S4, easy: Kit's thought (R5), then her easy line", r, [`kit: ${HINTS_R.R5.K}`, `kit: ${HINTS_R.R5.easy}`]);
       // An animal that does not act: the switch line, the "next" toast, the easy toast.
-      r = await idle({ scene: 'c4-dark', ms: 45000, toasts: 2 });
-      tab.ok('c4-dark, easy mode: the idle nudge after 25 s', after(r, 25000), at(r));
-      hintsCheckTalk(tab, 'c4-dark, easy: Peanut (R5 is Kit\'s) says the switch line', r, [`peanut: ${HINTS_SWITCH.peanut.player}`], ['Next: Kit, in her room', HINTS_R.R5.easy]);
+      r = await hintsIdle(tab, { scene: 'c4-dark', ms: 45000, toasts: 2 });
+      tab.ok('c4-dark, easy mode: the idle nudge after 25 s', hintsAfter(r, 25000), hintsAt(r));
+      hintsCheckTalk(tab, "c4-dark, easy: Peanut (R5 is Kit's) says the switch line; the \"next\" and the easy toast", r, [`peanut: ${HINTS_SWITCH.peanut.player}`], ['Next: Kit, in her room', HINTS_R.R5.easy]);
+      // Switched over to Kit in the bedroom (another room): her own nudge there.
+      await hintsSwitch(tab, 'player', 'portrait');
+      r = await hintsIdle(tab, { ms: 45000 });
+      tab.ok('c4-dark, switched to Kit in the bedroom: the nudge after 25 s', hintsAfter(r, 25000), hintsAt(r));
+      hintsCheckTalk(tab, "c4-dark, Kit: her thought (R5), then her easy line", r, [`kit: ${HINTS_R.R5.K}`, `kit: ${HINTS_R.R5.easy}`]);
+      // c4-call (R12, Kit's): the phone book open for 30 s, then the options menu for 30 s — no nudge
+      // meanwhile (not in a dialog, not busy: §4.3); then 25 s after the menu is closed.
+      r = await hintsIdle(tab, { scene: 'c4-call', plan: [{ at: 3000, do: 'phone', ms: 30000 }, { at: 37000, do: 'menu', ms: 30000 }], ms: 60000 });
+      const [book, menu] = r.did;
+      tab.ok('c4-call: the phone book stayed open 30 s, then the options menu 30 s', !!book?.held && !!menu?.held, JSON.stringify(r.did));
+      tab.ok('c4-call, easy mode: no nudge while the phone book waits for a choice or the options menu is open', r.early.length === 0, hintsShow(r.early.map((l) => `${l.text} at ${(l.t / 1000).toFixed(1)} s`)));
+      const fromMenu = r.firstT != null && menu ? r.firstT - menu.end : null;
+      tab.ok(
+        'c4-call: the nudge comes 25 s after the menu is closed',
+        fromMenu != null && fromMenu >= 25000 - 1200 && fromMenu <= 25000 + 2500,
+        fromMenu == null ? 'no nudge' : `${(fromMenu / 1000).toFixed(1)} s after the menu closed`
+      );
+      hintsCheckTalk(tab, "c4-call, easy: Kit's thought (R12), then her easy line", r, [`kit: ${HINTS_R.R12.K}`, `kit: ${HINTS_R.R12.easy}`]);
     },
   },
 ];
