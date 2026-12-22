@@ -82,6 +82,9 @@ interface Pal {
   matchbox: string;
 }
 
+/** Kit's phone is pink (as in the inventory and in her hand). */
+const PHONE_PINK = '#f27aa8';
+
 const LIGHT: Pal = {
   wall: '#2f6c69',
   wallDot: '#c2a63a',
@@ -115,7 +118,7 @@ const LIGHT: Pal = {
   lego: '#f6c632',
   legoShade: '#cf9a1c',
   shell: '#d9a868',
-  phone: '#232733',
+  phone: PHONE_PINK,
   shadow: '#3a1e0a',
   shadowOpacity: 0.35,
   matchbox: '#d8433a',
@@ -363,7 +366,7 @@ export function bob(lit: boolean): string {
   return box(BOB_BOX.x, BOB_BOX.y, s.join(''));
 }
 
-/** Kit's phone on the floor (270, 405, 60, 20); `glow`: its screen lit (S9). */
+/** Kit's phone on the floor (270, 405, 60, 20). */
 export const PHONE4_BOX = { x: 262, y: 396, w: 76, h: 36 };
 export function phone4(lit: boolean): string {
   const p = pal(lit);
@@ -390,10 +393,10 @@ export function phoneUp4(ring: boolean): string {
 /** The phone from the front, 24×40, its middle at x y. */
 function phoneBody(x: number, y: number, ring: boolean): string {
   return [
-    rect(x - 12, y - 20, 24, 40, { fill: '#2a2e38', stroke: INK, sw: 2 }, 4),
-    rect(x - 9, y - 16, 18, 29, { fill: ring ? '#cfeeff' : '#4a566e' }, 1.5),
+    rect(x - 12, y - 20, 24, 40, { fill: PHONE_PINK, stroke: INK, sw: 2 }, 4),
+    rect(x - 9, y - 16, 18, 29, { fill: ring ? '#cfeeff' : '#4a6a9a', stroke: INK, sw: 1.2 }, 1.5),
     ring ? text(x, y + 1, 'MUM', { size: 7.6, fill: '#1c2748' }) : path(`M${x - 6} ${y - 6}l8 -8M${x - 6} ${y}l13 -13`, { stroke: '#ffffff', sw: 1.4, opacity: 0.3 }),
-    circle(x, y + 16.4, 1.4, { fill: '#8a90a0' }),
+    circle(x, y + 16.4, 1.7, { fill: '#fbd0e0', stroke: INK, sw: 0.8 }),
   ].join('');
 }
 

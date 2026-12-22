@@ -32,7 +32,6 @@ import {
   kitSay,
   memberHere,
   moveMate,
-  parkSpot,
   peanutSay4,
   phoneToKit,
   poseExists,
@@ -148,8 +147,9 @@ function layer(ctx: ScriptContext, id: string): ReturnType<ScriptContext['layerO
 
 /** Where Peanut peeks behind the teddy (S7). */
 const PEEK = P(700, 344);
-/** Where a member stands at the mouse hole (beside it), and its mouth on the floor. */
-const BY_HOLE = P(780, 330);
+/** Where a member stands at the mouse hole, its mat and its sign (beside it: his
+ *  picture leaves the hole's middle free for the next one), and its mouth on the floor. */
+const BY_HOLE = P(745, 330);
 const HOLE_MOUTH = P(865, 304);
 /** The micevoice's feet: its line sits right above the mouse hole. */
 const MICE_AT = P(865, 320);
@@ -289,6 +289,16 @@ const L = {
 let t2Due = false;
 /** D2's last choice, acted on after the dialog. */
 let d2Pick: 'behind' | null = null;
+
+/** Where `id` stands at the front edge (coming in, or back from the hole): the
+ *  `front` entry (the parking spot), or beside the member who is there already. */
+function frontSpot(ctx: ScriptContext, id: string): Vec2 {
+  const e = room.entries.front;
+  const mate = ctx.state.party.find((m) => m !== id && memberHere(ctx.state, m) && hasActor(ctx, m) && Math.abs(ctx.actor(m).x - e.x) < 100);
+  if (!mate) return P(e.x, e.y);
+  const x = ctx.actor(mate).x;
+  return P(x + (x > e.x ? -120 : 120), e.y);
+}
 
 // ---- the exits (spec §2.3) ----------------------------------------------------------------
 
@@ -621,6 +631,9 @@ async function marbleOnMat(ctx: ScriptContext): Promise<void> {
 
 // ---- S17, S18, S21 at the hole (as at the bedroom's mouse hole) ----------------------------
 
+/** After S17, S18 and S21 Seven is next: Peanut leaves the hole free for him (§4.5; his picture would cover it). */
+const backFromHole = (ctx: ScriptContext): Promise<void> => moveMate(ctx, PEANUT, frontSpot(ctx, PEANUT), 'right');
+
 /** S17 — the clue toot (once per room visit); after it, nothing. */
 async function clueToot(ctx: ScriptContext): Promise<void> {
   if (c4Stage.clueThisVisit) return peanutSay4(ctx, L.P_HOLE_NOTHING);
@@ -629,11 +642,9 @@ async function clueToot(ctx: ScriptContext): Promise<void> {
     await peanutSay4(ctx, L.HELLO_MICE_P);
     await voiceAt(ctx, 'micevoice', MICE_AT, L.GOAL_NO_YES);
     await peanutSay4(ctx, L.FOOTBALL_WALL);
+    await backFromHole(ctx);
   });
 }
-
-/** After S18 and S21 Seven is next: Peanut leaves the hole free for him (§4.5; his picture would cover it). */
-const backFromHole = (ctx: ScriptContext): Promise<void> => moveMate(ctx, PEANUT, parkSpot('underbed', PEANUT) ?? BY_HOLE, 'right');
 
 /** S18 — the referee: Peanut toots IN (`c4Whistle`). */
 async function refereeToot(ctx: ScriptContext): Promise<void> {
@@ -949,19 +960,19 @@ const HOTSPOTS: HotspotDef[] = [
       id: 'marble',
       name: t('marble', 'Murmel'),
       rect: R(745, 380, 30, 30),
-      // Seven further off: his picture is wide and would cover the marble for Peanut.
+      // Seven further off: his picture is wide and would cover the marble (or the mat) for Peanut.
       get walkTo() {
-        return engine.state?.activeChar === SEVEN ? P(870, 400) : P(800, 400);
+        return engine.state?.activeChar === SEVEN ? P(870, 424) : P(800, 400);
       },
       facing: 'left',
       visible: marbleHere,
     },
     DARK_ROUND
   ),
-  at('mat', t('WELCOME mat', 'WELCOME-Matte'), R(828, 302, 74, 21), P(800, 330), 'right'),
+  at('mat', t('WELCOME mat', 'WELCOME-Matte'), R(828, 302, 74, 21), BY_HOLE, 'right'),
   // Beside the hole, not in front of it: the hole stays in the picture.
   at('hole', t('mouse hole', 'Mauseloch'), R(820, 200, 90, 92), BY_HOLE, 'right', { defaultVerb: 'use' }),
-  at('holesign', t('sign', 'Schild'), R(778, 128, 76, 52), P(770, 322), 'up'),
+  at('holesign', t('sign', 'Schild'), R(778, 128, 76, 52), BY_HOLE, 'up'),
   // After `out`: once pushed it lies on the carpet strip.
   {
     id: 'lego',
@@ -1112,7 +1123,7 @@ c4Hooks.enter.underbed = async (ctx: ScriptContext, arr: C4Arrival | null) => {
   if (arr && arr.char === s.activeChar && arr.via === 'gap' && hasActor(ctx, arr.char)) {
     // Out of the bedroom's gap, onto the floor in front of us.
     const sp = ctx.actor(arr.char).sprite;
-    const e = room.entries.front;
+    const e = frontSpot(ctx, arr.char);
     ctx.place(arr.char, e.x, e.y + 26, 'up');
     sp.setAlpha(0);
     await ctx.tween(sp, { y: e.y, alpha: 1, ease: 'Sine.easeOut' }, 500);
