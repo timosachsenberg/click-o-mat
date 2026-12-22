@@ -84,7 +84,7 @@ import {
 import { AWAY, call, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
 import { C3_EASY, c3Hooks, c3Items, peanutSay } from '../c3';
 import { C4_LINES, c4, windowNow } from '../c4';
-import { C3_ROOF, C3_ROOF_OUT, C3_ROOF_SUNG, CH3_DONE, I3END, I3R, devScene } from '../dev';
+import { C3_ROOF, C3_ROOF_OUT, C3_ROOF_SUNG, C4_FRESH, CH3_DONE, I3END, I3R, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 
@@ -1961,6 +1961,7 @@ export const ROOF: RoomModule = {
     devScene('c3-roof-out', 'Ch3 · everybody out, stage fright', 'roof', 'window', C3_ROOF_OUT, [...I3END, 'wateringcan']),
     devScene('c3-roof-song', 'Ch3 · the song, verse 3', 'roof', 'window', { ...C3_ROOF_OUT, c3DadWatered: true, c3Verse: 2 }, I3END),
     devScene('c3-roof-highnote', 'Ch3 · after ACHOO, the plant sings on', 'roof', 'window', C3_ROOF_SUNG, I3END),
-    devScene('c3-end', 'Ch3 · to be continued (rain)', 'roof', 'window', CH3_DONE, I3END),
+    // Chapter 4 starts from here: its once keys as fresh as in a playthrough.
+    devScene('c3-end', 'Ch3 · to be continued (rain)', 'roof', 'window', { ...CH3_DONE, ...C4_FRESH }, I3END),
   ],
 };
