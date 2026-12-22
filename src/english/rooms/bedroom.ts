@@ -43,6 +43,8 @@ import {
   withC4,
   withC4Actors,
   withC4Casts,
+  wrong4,
+  wrongEasy4,
 } from '../c4';
 import { c3, c3Items, giveRoofTurn, roofStarter } from '../c3';
 import { t } from '../lang';
@@ -1427,6 +1429,7 @@ const deskLamp = (s: GameState): boolean => !on4(s, 'c4Lamp') && !holds(s, 'lamp
  *  mice's voice (its line sits right above the hole); the bed's duvet. */
 const PARCEL_SPOT = P(520, 400);
 const KIT_PARK = P(600, 440);
+const PEANUT_PARK = P(330, 436);
 const SEVEN_PARK = P(500, 436);
 const LAMP_DOWN = P(300, 420);
 const FLOOR_LAMP = P(236, 420);
@@ -1506,7 +1509,7 @@ const L4 = {
   FINE_DARK: t("I'm fine! But it's DARK here!", "Mir geht's gut! Aber hier ist es DUNKEL!"),
   FINE_LIGHT: t("I'm fine! And now I can SEE! Thank you for the light!", "Mir geht's gut! Und jetzt sehe ich was! Danke für das Licht!"),
   BED_HEAVY: t("It's heavy. And Grandpa is under it!", 'Es ist schwer. Und Opa ist drunter!'),
-  BED_HEAVY_1: t("It's too heavy.", 'Das ist zu schwer.'),
+  BED_HEAVY_1: t("It's heavy. I can't push it.", 'Es ist schwer. Ich kann es nicht schieben.'),
   P_BED: t("Toot. (Kit's bed. MY bed is her HAIR.)", 'Töröö. (Kits Bett. MEIN Bett sind ihre HAARE.)'),
   P_BED_PUSH: t('Toot! (Hnnng! … A bed is BIG.)', 'Töröö! (Hmmpf! … Ein Bett ist GROSS.)'),
   S_BED: t('Squeak! (A sock bed for BIG mice!)', 'Piep! (Ein Sockenbett für GROSSE Mäuse!)'),
@@ -1858,8 +1861,9 @@ async function hopDown(ctx: ScriptContext): Promise<void> {
   if (holds(ctx.state, 'peanut', KIT)) ctx.removeItem('peanut', KIT);
   ctx.setFlag('c4PeanutFree');
   const k = ctx.actor(KIT);
-  const to = P(Math.max(40, Math.round(k.x - 62)), 404);
-  ctx.place('peanut', to.x, to.y, 'right');
+  // §1.6.4 step 3: beside Kit (kit.x − 38, 404), facing left.
+  const to = P(Math.max(40, Math.round(k.x - 38)), 404);
+  ctx.place('peanut', to.x, to.y, 'left');
   ctx.actor('peanut').sprite.setAlpha(0);
   await ctx.cutscene(async () => {
     try {
@@ -1877,7 +1881,7 @@ async function hopDown(ctx: ScriptContext): Promise<void> {
       onKit.setAlpha(1);
     } finally {
       ctx.actor('peanut').sprite.setAlpha(1);
-      ctx.place('peanut', to.x, to.y, 'right');
+      ctx.place('peanut', to.x, to.y, 'left');
       c4Stage.hopPending = false;
       if (!ctx.state.party.includes(PEANUT)) ctx.addToParty(PEANUT);
       engine.events.emit('party');
@@ -1888,7 +1892,11 @@ async function hopDown(ctx: ScriptContext): Promise<void> {
     // To the camera, behind Kit's back.
     ctx.face(PEANUT, 'down');
     await peanutSay4(ctx, TUTOR.T0, 'trunkwave');
-    await ctx.walkTo(KIT, KIT_PARK.x, KIT_PARK.y);
+    // Row 8: Kit steps back to her parking spot, Peanut to his (§2.2, §4.5:
+    // his landing spot covers the gap's centre, which Kit and the room's
+    // parking rule need); moveMate stores his place and facing (a save in
+    // the turn keeps them).
+    await Promise.all([ctx.walkTo(KIT, KIT_PARK.x, KIT_PARK.y), moveMate(ctx, PEANUT, PEANUT_PARK, 'down')]);
     ctx.face(KIT, 'left');
     await ctx.repaint();
     c4Toast(ctx, TUTOR.T0_TOAST);
@@ -1963,17 +1971,24 @@ async function bedTalk(ctx: ScriptContext): Promise<void> {
   await kitSay(ctx, L4.ARE_YOU_OK);
   await grandpaSay(ctx, ctx.flag('c4Lamp') ? L4.FINE_LIGHT : L4.FINE_DARK);
   await grandpaSay(ctx, helperFor(ctx.state, c4Row(ctx.state), 'grandpa'));
+  // §1.6.9 "Easy mode": after the helper line, the row's easy line.
+  await easy4(ctx);
 }
 
 /** Kit's phone as a torch: only once it is hers again, before the lamp. */
 async function phoneTorch(ctx: ScriptContext): Promise<void> {
-  if (ctx.flag('c4PhoneFound') && !ctx.flag('c4Lamp')) return void (await kitSay(ctx, L4.LOW_BATTERY));
+  if (ctx.flag('c4PhoneFound') && !ctx.flag('c4Lamp')) {
+    await kitSay(ctx, L4.LOW_BATTERY);
+    return wrongEasy4(ctx, 3);
+  }
   await kitSay(ctx, engine.strings.noEffect);
 }
 
 /** Under the bed with bare hands (Kit). */
 async function underHands(ctx: ScriptContext): Promise<void> {
-  await kitSay(ctx, grandpaLost(ctx.state) ? L4.ARM_TOO_SHORT : L4.TOO_DUSTY);
+  if (!grandpaLost(ctx.state)) return void (await kitSay(ctx, L4.TOO_DUSTY));
+  await kitSay(ctx, L4.ARM_TOO_SHORT);
+  await wrongEasy4(ctx, 2);
 }
 
 // -- the exits and the arrivals --
@@ -2008,7 +2023,7 @@ async function c4Door(ctx: ScriptContext): Promise<void> {
 /** Kit or Seven up the ladder to the attic; Peanut won't. */
 async function c4Ladder(ctx: ScriptContext): Promise<void> {
   const id = ctx.state.activeChar;
-  if (id === PEANUT) return peanutSay4(ctx, L4.P_LADDER);
+  if (id === PEANUT) return wrong4(L4.P_LADDER, 6)(ctx);
   await ctx.walkTo(id, LADDER_FOOT.x, LADDER_FOOT.y);
   ctx.face(id, 'up');
   layer4(ctx, 'ladder')?.setDepth(LADDER_CLIMB_DEPTH);
@@ -2412,12 +2427,16 @@ const C4_TABLE: C4Table = {
   mousehole: {
     player: {
       lookat: L4.HOLE_LOOK,
-      use: L4.HOLE_NO_KIT,
-      talkto: async (ctx) => void (await kitSay(ctx, ctx.flag('c4RefNeeded') ? L4.HELLO_MICE_LOUD : L4.HELLO_MICE)),
+      use: wrong4(L4.HOLE_NO_KIT, 8),
+      talkto: async (ctx) => {
+        if (!ctx.flag('c4RefNeeded')) return void (await kitSay(ctx, L4.HELLO_MICE));
+        await kitSay(ctx, L4.HELLO_MICE_LOUD);
+        await wrongEasy4(ctx, 9);
+      },
       onItem: {
         use: {
           marble: async (ctx) => (ctx.flag('c4BallWanted') && !ctx.flag('c4MarbleIn') ? marbleIn(ctx, MICE_AT, 'marble4', P(287, 330)) : void (await kitSay(ctx, L4.WHY_MARBLE))),
-          peanut: L4.HOLE_PEANUT,
+          peanut: wrong4(L4.HOLE_PEANUT, 2),
           peanuts: async (ctx) => void (await kitSay(ctx, ctx.flag('c4BallWanted') && !ctx.flag('c4MarbleIn') ? L4.NOT_BLUE : (engine.strings.noEffect))),
         },
       },
@@ -2440,8 +2459,9 @@ const C4_TABLE: C4Table = {
     numberseven: { lookat: L4.S_HOLE, use: intoHole, open: intoHole },
   },
   window: {
-    player: { lookat: L4.WINDOW, open: L4.WINDOW_OPEN },
-    peanut: { lookat: (ctx) => peanutWater(ctx, 'look'), use: (ctx) => peanutWater(ctx, 'use'), open: (ctx) => peanutWater(ctx, 'use') },
+    player: { lookat: L4.WINDOW, open: wrong4(L4.WINDOW_OPEN, 3) },
+    // §1.6.6: the drink gag is Use or Pick up of water; Open is his default.
+    peanut: { lookat: (ctx) => peanutWater(ctx, 'look'), use: (ctx) => peanutWater(ctx, 'use') },
     numberseven: { lookat: L4.S_WINDOW, use: (ctx) => sevenWater(ctx), open: (ctx) => sevenWater(ctx) },
   },
   door: {

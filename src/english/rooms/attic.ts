@@ -17,6 +17,8 @@ import {
   c4Toast,
   cuckooLine,
   easy4,
+  wrong4,
+  wrongEasy4,
   entryOf,
   kitSay,
   say4,
@@ -2448,10 +2450,13 @@ const C4_TABLE: C4Table = {
   },
   mousetown: {
     player: {
-      talkto: async (ctx) =>
-        void (await kitSay(ctx, on4(ctx, 'c4SignRead') ? t("Hello, mice? … Nobody. They're at the final.", 'Hallo, Mäuse? … Keiner da. Die sind beim Finale.') : t('Hello, mice? … Nobody.', 'Hallo, Mäuse? … Keiner da.'))),
-      use: TOO_BIG,
-      open: TOO_BIG,
+      talkto: async (ctx) => {
+        await kitSay(ctx, on4(ctx, 'c4SignRead') ? t("Hello, mice? … Nobody. They're at the final.", 'Hallo, Mäuse? … Keiner da. Die sind beim Finale.') : t('Hello, mice? … Nobody.', 'Hallo, Mäuse? … Keiner da.'));
+        await wrongEasy4(ctx, 6, 8);
+      },
+      // §4.2: a wrong try of steps 6 and 8 (Kit at a mouse hole).
+      use: wrong4(TOO_BIG, 6, 8),
+      open: wrong4(TOO_BIG, 6, 8),
     },
     numberseven: {
       lookat: t('Squeak! (Mouse Town! The door is down there!)', 'Piep! (Mäusestadt! Die Tür ist da unten!)'),

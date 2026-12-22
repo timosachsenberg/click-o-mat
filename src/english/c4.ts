@@ -225,6 +225,8 @@ let toastFreeAt = 0;
 let idleSince = 0;
 let idleActs = -1;
 let idleState: GameState | null = null;
+/** The verb and item in hand at the idle clock's last look: a pick from the verb grid or the inventory is a click too (§4.3). */
+let idleSel = '';
 
 // ---- hooks the rooms fill -----------------------------------------------------------------
 
@@ -250,8 +252,10 @@ export interface C4Hooks {
   planStage: Partial<Record<string, (ctx: ScriptContext) => Promise<void>>>;
   /** The kitchen's `stageKitchen` (§6.0): each of `speakers` (actor ids)
    *  outside x 340–940 walks to its parking spot (`moveMate`, no wait). The
-   *  shared kitchen scenes (S8, S13, S14, S26) call it first. */
-  stageKitchen?: (ctx: ScriptContext, speakers: string[]) => void;
+   *  shared kitchen scenes (S8, S13, S14, S26) call it first. It returns
+   *  when those walks are over; a scene awaits it only where a speaker must
+   *  stand still (a close-up on him, the end of a scene that hands back control). */
+  stageKitchen?: (ctx: ScriptContext, speakers: string[]) => Promise<void>;
   /** S1 row 8: the parcel hops once (the bedroom's `parcel` layer, 1.0 s). */
   parcelHop?: (ctx: ScriptContext) => Promise<void>;
   /** S25 row 2: where Peanut gallops to in this room, away from Seven at
@@ -727,6 +731,31 @@ export async function easy4(ctx: ScriptContext, row?: C4Row | string | null): Pr
   else c4Toast(ctx, line);
 }
 
+/** The step of §4.2 each hint row of §4.3 belongs to (its "Hints:" line). */
+const ROW_STEP: Record<string, number> = {
+  R1: 1, R2: 1, R3: 2, R4: 2, R5: 3, R6: 4, R7: 4, R8: 5, R9: 5, R10: 6, R11: 6, R12: 7, R13: 7, R14: 8, R15: 9, R16: 9,
+  R17: 10, R18: 11, R19: 12, R20: 12, R21: 12, R22: 13, R23: 13, R24: 14, R25: 14, R26: 15, R27: 15, R28: 15, R29: 15, R30: 16, R31: 16,
+};
+
+/**
+ * §4.3 "Wrong tries end with the easy line" (easy mode only): after a wrong
+ * try of the steps `steps` (§4.2), the row's easy line (`easy4`), when the
+ * row a question would get now (`c4Row`) belongs to one of them.
+ */
+export async function wrongEasy4(ctx: ScriptContext, ...steps: number[]): Promise<void> {
+  if (!ctx.easyMode) return;
+  const row = c4Row(ctx.state);
+  if (steps.includes(ROW_STEP[row.id] ?? 0)) await easy4(ctx, row);
+}
+
+/** A wrong try of `steps` as a script: the active member says `line`, then `wrongEasy4`. */
+export function wrong4(line: string, ...steps: number[]): Script {
+  return async (ctx) => {
+    await activeSays(ctx, line);
+    await wrongEasy4(ctx, ...steps);
+  };
+}
+
 /**
  * A toast that waits for the one on screen (the engine shows one at a time):
  * shown now if the last one of these has had its time, else queued and shown
@@ -755,6 +784,13 @@ export function kitPos(ctx: ScriptContext): Vec2 | null {
 }
 
 /**
+ * Wanda's kitchen spot (§1.6.8): inside x 370–910, which every camera
+ * position of the 1280 px kitchen shows with `inView`'s 50 px edge (scroll
+ * 0…320), so the scenes that wait for her in the picture start anywhere.
+ */
+export const WANDA_KITCHEN: Vec2 = P(390, 414);
+
+/**
  * Wanda's spot in `room` (§1.6.8), or null: she is not there before
  * `c4SevenFree`, nor where Kit is not, nor under the bed or in Mouse Town.
  * In the bedroom her spot moves aside when Kit (`kit`, her feet) stands
@@ -764,7 +800,7 @@ export function wandaSpot4(s: GameState, room: string, kit: Vec2 | null = s.char
   if (!on(s, 'c4SevenFree') || charRoom(s, KIT) !== room) return null;
   if (room === 'bedroom') return kit && Math.abs(kit.x - 560) <= 80 ? P(660, 425) : P(560, 420);
   if (room === 'attic') return P(640, 410);
-  if (room === 'kitchen') return P(360, 414);
+  if (room === 'kitchen') return WANDA_KITCHEN;
   return null;
 }
 
@@ -1520,14 +1556,16 @@ function memberVerbs(rows: Partial<Record<C4Char, Partial<Record<VerbId, () => S
  * its switch line naming the WHO).
  */
 export function mateAnswer(s: GameState, row: C4Row, id: C4Char): string | null {
-  if (s.activeChar === KIT && id !== KIT && rowWho(s, row) === KIT) return YOU_CAN_KIT[id];
+  // The row's own WHO (not "the active one", which is Kit only because she asks).
+  if (s.activeChar === KIT && id !== KIT && row.who(s) === KIT) return YOU_CAN_KIT[id];
   return c4Thought(s, row, id);
 }
 
-/** "Kit, what now?": the member's own answer to the row (`mateAnswer`). */
+/** "Kit, what now?": the member's own answer to the row (`mateAnswer`), then (easy mode) the row's easy line (§1.6.9). */
 async function memberThought(ctx: ScriptContext, id: C4Char): Promise<void> {
   const line = mateAnswer(ctx.state, c4Row(ctx.state), id);
   if (line) await memberSays(ctx, id, line);
+  await easy4(ctx);
 }
 
 /** Kit talks to Seven: with Wanda in view, the translation gag (§1.6.8, capped at two); else Seven's own answer. */
@@ -1544,6 +1582,8 @@ async function kitTalksToSeven(ctx: ScriptContext): Promise<void> {
   if (await ctx.once('c4Cheese1')) await say4(ctx, 'wanda', t('Seven says… "cheese".', 'Sieben sagt … „Käse“.'));
   else if (await ctx.once('c4Cheese2')) await say4(ctx, 'wanda', t('Seven says… "MORE cheese".', 'Sieben sagt … „MEHR Käse“.'));
   else await say4(ctx, 'wanda', row.helper);
+  // §1.6.9 "Easy mode": after the helper line (or the thought), the row's easy line.
+  await easy4(ctx, row);
 }
 
 /**
@@ -2265,9 +2305,11 @@ const c4Idle: AmbientDef = {
     const s = ctx.state;
     if (!c4(s)) return;
     const now = ctx.gameTime;
-    if (idleState !== s || idleActs !== ctx.playerActs || !idle(ctx)) {
+    const sel = `${engine.selectedVerb}|${engine.pendingItem}|${engine.pendingItemVerb}`;
+    if (idleState !== s || idleActs !== ctx.playerActs || idleSel !== sel || !idle(ctx)) {
       idleState = s;
       idleActs = ctx.playerActs;
+      idleSel = sel;
       idleSince = now;
       return;
     }
@@ -2386,28 +2428,50 @@ const ITEM_LOOKS: Record<string, (s: GameState) => Partial<Record<C4Char, string
 };
 
 /**
+ * Chapter 4's item pairs (inventory item on inventory item), by the item
+ * whose `combine` the engine reads (it looks both ways): `peanuts` with
+ * `peanut` while Peanut still rides on Kit's head (his toot has no meaning
+ * yet: §6.4 row 4). Chapters 1–3's pairs of these items are not used.
+ */
+const ITEM_PAIRS: Record<string, Record<string, ScriptOrLine>> = {
+  peanuts: {
+    peanut: async (ctx) => {
+      await kitSay(ctx, t('One peanut for you, Peanut.', 'Eine Erdnuss für dich, Peanut.'));
+      await peanutSay4(ctx, C4_LINES.TOOT, 'toot');
+    },
+  },
+};
+
+/**
  * The game's items with chapter 4's looks for `phone`, `peanut` and `peanuts`
- * (spec §3): a copy of each with a `lookAt` getter that reads `c4Started`
- * (the other fields, getters too, are kept). `index.ts` wraps the merged
- * items with it.
+ * (spec §3) and its item pairs (`ITEM_PAIRS`): a copy of each with `lookAt`
+ * and `combine` getters that read `c4Started` (the other fields, getters
+ * too, are kept). `index.ts` wraps the merged items with it.
  */
 export function withC4ItemLooks(items: Record<string, ItemDef>): Record<string, ItemDef> {
   const out: Record<string, ItemDef> = { ...items };
-  for (const [id, looks] of Object.entries(ITEM_LOOKS)) {
+  for (const id of new Set([...Object.keys(ITEM_LOOKS), ...Object.keys(ITEM_PAIRS)])) {
     const orig = items[id];
     if (!orig) continue;
+    const looks = ITEM_LOOKS[id];
+    const pairs = ITEM_PAIRS[id];
     const copy = {} as ItemDef;
     for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(orig))) {
-      if (k !== 'lookAt') Object.defineProperty(copy, k, d);
+      if (!(k === 'lookAt' && looks) && !(k === 'combine' && pairs)) Object.defineProperty(copy, k, d);
     }
-    Object.defineProperty(copy, 'lookAt', {
-      enumerable: true,
-      get: () => {
-        const s = engine.state;
-        const l = s && c4(s) ? looks(s) : null;
-        return l ? byMember(l) : orig.lookAt;
-      },
-    });
+    if (looks) {
+      Object.defineProperty(copy, 'lookAt', {
+        enumerable: true,
+        get: () => {
+          const s = engine.state;
+          const l = s && c4(s) ? looks(s) : null;
+          return l ? byMember(l) : orig.lookAt;
+        },
+      });
+    }
+    if (pairs) {
+      Object.defineProperty(copy, 'combine', { enumerable: true, get: () => (engine.state && c4(engine.state) ? pairs : orig.combine) });
+    }
     out[id] = copy;
   }
   return out;

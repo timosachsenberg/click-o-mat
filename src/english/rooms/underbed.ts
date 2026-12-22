@@ -23,6 +23,7 @@ import {
   c4Stage,
   c4Toast,
   easy4,
+  wrongEasy4,
   entryOf,
   grandpaRides,
   grandpaSay,
@@ -743,10 +744,16 @@ const DARK_THING = t('something', 'etwas');
 
 /** He looks behind a thing in the light; Grandpa (still lost) answers. In the dark: nothing to see. */
 async function behindIt(ctx: ScriptContext, grandpa: string): Promise<void> {
-  if (!lit(ctx.state)) return peanutSay4(ctx, L.P_BOB_GREY);
+  if (!lit(ctx.state)) {
+    // §4.2 step 3's wrong try (in the dark).
+    await peanutSay4(ctx, L.P_BOB_GREY);
+    return wrongEasy4(ctx, 3);
+  }
   if (hasPose(ctx, PEANUT, 'sniff')) await ctx.animate(PEANUT, 'sniff', 800);
-  if (lost(ctx.state)) await grandpaSay(ctx, grandpa);
-  else await peanutSay4(ctx, C4_LINES.TOOT_Q);
+  if (!lost(ctx.state)) return peanutSay4(ctx, C4_LINES.TOOT_Q);
+  // §4.2 step 4's wrong try: Grandpa names colour and property.
+  await grandpaSay(ctx, grandpa);
+  await wrongEasy4(ctx, 4);
 }
 
 /** Kit's eye, talked to: the row's helper line, in Kit's voice under the eye. */
@@ -814,9 +821,14 @@ const TABLE: C4Table = {
     peanut: {
       lookat: async (ctx) => peanutSay4(ctx, lit(ctx.state) ? L.P_MARBLE : L.P_MARBLE_DARK),
       push: async (ctx) => {
-        if (!lit(ctx.state)) return peanutSay4(ctx, L.P_BOB_GREY);
+        if (!lit(ctx.state)) {
+          await peanutSay4(ctx, L.P_BOB_GREY);
+          return wrongEasy4(ctx, 3);
+        }
         await peanutSay4(ctx, L.OUCH_HARD);
-        if (lost(ctx.state)) await grandpaSay(ctx, L.SOFT_Q);
+        if (!lost(ctx.state)) return;
+        await grandpaSay(ctx, L.SOFT_Q);
+        await wrongEasy4(ctx, 4);
       },
       pickup: takeMarble,
     },

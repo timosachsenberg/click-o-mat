@@ -51,6 +51,7 @@ const ALL_SUITES = [
   'verify-english.mjs',
   'verify-chapter2.mjs',
   'verify-chapter3.mjs',
+  'verify-chapter4.mjs',
 ];
 
 const filter = process.argv.slice(2);

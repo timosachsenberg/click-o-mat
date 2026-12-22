@@ -586,14 +586,16 @@ export const C4_DEV_SCENES: DevScene[] = [
     { id: PEANUT, room: 'underbed', pos: AT.underHole, facing: 'right', items: ['marble'] },
     sevenTown(),
   ]),
+  // Peanut back on the underbed's parking spot (its `front` entry): at the
+  // hole he would cover it, and Seven's way to Mouse Town is through it (§4.5).
   c4Scene('c4-final', 'C4 · Mouse Town: the final', C4_MARBLE, SEVEN, [
     kitBed(),
-    { id: PEANUT, room: 'underbed', pos: AT.underHole, facing: 'right', items: [] },
+    { id: PEANUT, room: 'underbed', entry: 'front', items: [] },
     sevenTown(),
   ]),
   c4Scene('c4-prize', 'C4 · Mouse Town: the prize', C4_GOAL, SEVEN, [
     kitBed(),
-    { id: PEANUT, room: 'underbed', pos: AT.underHole, facing: 'right', items: [] },
+    { id: PEANUT, room: 'underbed', entry: 'front', items: [] },
     sevenTown(),
   ]),
   c4Scene('c4-handover', 'C4 · bedroom: the capsule to Grandpa', C4_WON, SEVEN, [
