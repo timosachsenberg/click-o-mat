@@ -2357,23 +2357,27 @@ c4Hooks.exit.bedroom = () => {
   lampOn = false;
 };
 
-/** S8 row 1: Kit, if she stands where Peanut comes out or where he goes,
- *  steps back to her parking spot first; then the two face each other. Peanut
- *  walks to his parking spot during her first line (not awaited): beside the
- *  floor lamp he and Grandpa would be hard to make out. */
+/** S8 row 1: Kit, if she stands where Peanut is or where he goes, steps back
+ *  to her parking spot; then the two face each other. From the gap Peanut
+ *  walks on to his parking spot during her first line (not awaited): beside
+ *  the floor lamp he and Grandpa would be hard to make out. Anywhere else he
+ *  stays where he is until the plan is over. */
 c4Hooks.planStage.bedroom = async (ctx) => {
   const s = ctx.state;
   if (!memberHere(s, PEANUT) || !hasActor(ctx, PEANUT)) return;
+  const p = ctx.actor(PEANUT);
+  const from = P(p.x, p.y);
+  const to = p.x < PEANUT_PARK.x ? PEANUT_PARK : from;
   const k = memberHere(s, KIT) && hasActor(ctx, KIT) ? ctx.actor(KIT) : null;
   let kitFaces: Facing = 'left';
   if (k) {
-    const inTheWay = [GAP, PEANUT_PARK].some((q) => Math.hypot(k.x - q.x, k.y - q.y) < 90);
-    const to = inTheWay ? KIT_PARK : P(k.x, k.y);
-    kitFaces = to.x < PEANUT_PARK.x ? 'right' : 'left';
-    await moveMate(ctx, KIT, to, kitFaces);
+    const inTheWay = [from, to].some((q) => Math.hypot(k.x - q.x, k.y - q.y) < 90);
+    const kitAt = inTheWay ? KIT_PARK : P(k.x, k.y);
+    kitFaces = kitAt.x < to.x ? 'right' : 'left';
+    await moveMate(ctx, KIT, kitAt, kitFaces);
     if (!k.sprite.active) return;
   }
-  void moveMate(ctx, PEANUT, PEANUT_PARK, kitFaces === 'left' ? 'right' : 'left');
+  void moveMate(ctx, PEANUT, to, kitFaces === 'left' ? 'right' : 'left');
 };
 
 /** S13 row 2 in the bedroom: Wanda (Seven on her head) comes in at the door. */
@@ -2567,6 +2571,10 @@ C4_TABLE.doorleaf = C4_TABLE.door;
  *  or redefines (the desk lamp, the bed's gap, the mouse hole). */
 const C4_DROP = new Set(['box', 'postcard', 'lamp', 'underbed', 'mousehole']);
 
+/** The picture shows the parcel's close-up (after a load or a new entry in the
+ *  turn `c4Jump` it shows the whole room). */
+const closeUpOn = (s: GameState): boolean => grandpaInParcel(s) && (engine.roomScene?.cameras.main.zoom ?? 1) > 1;
+
 /** In the parcel's close-up Kit walks to a hotspot no further than `CLOSE_X`. */
 function inCloseUp(h: HotspotDef): HotspotDef {
   const { walkTo } = h;
@@ -2575,7 +2583,7 @@ function inCloseUp(h: HotspotDef): HotspotDef {
   return {
     ...h,
     get walkTo() {
-      return grandpaInParcel(engine.state) ? near : walkTo;
+      return closeUpOn(engine.state) ? near : walkTo;
     },
   };
 }
