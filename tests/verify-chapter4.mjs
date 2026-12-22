@@ -6484,8 +6484,8 @@ const HINT_JOBS = [
 //                        capsule never reaches the leaf with Seven
 //   party-holefree-underbed
 //                        §4.5 with two members under the bed: after a wrong
-//                        try and after S18 and S21 neither stands on what the
-//                        other clicks next
+//                        try and after S17, S18 and S21 neither stands on what
+//                        the other clicks next, nor comes in on top of him
 // Wherever a job plays a scene or a staged arrival (saves-turns, deadends,
 // arrival), the members who are not active and that it moved are judged
 // where it left them (P.liveCheck, §4.5); every room hook notes
@@ -8154,8 +8154,10 @@ async function partyItems(tab) {
 
 /** Two members under the bed at once: neither leaves his picture on what the
  *  other clicks next, though no switch or dev scene parks him — Seven at the
- *  marble he can't lift (its walkTo is his own), Peanut at the hole after his
- *  toot (S18) and his roll (S21), who walks back to his parking spot. */
+ *  marble he can't lift (its walkTo is his own), Peanut at the hole (his
+ *  picture beside its middle) and after the clue (S17), his toot (S18) and his
+ *  roll (S21), when he walks back to his parking spot; nor does one come in on
+ *  top of the other there. */
 async function partyHoleFree(tab) {
   await partyOpen(tab, 'c4-marble');
   /** What a click on the centre of hotspot `id` reaches with nothing chosen: the hotspot, and the member over it. */
@@ -8189,15 +8191,18 @@ async function partyHoleFree(tab) {
     try1.lines.length > 0 && r.room === 'underbed' && r.active === 'peanut' && r.hotspot === 'marble' && r.mate === null,
     `${try1.lines.map((l) => l.text).join(' | ')}; ${show(r)}`
   );
+  r = await reach('mat');
+  tab.ok('§4.5 … and so is the middle of the WELCOME mat', r.hotspot === 'mat' && r.mate === null, show(r));
   await tab.verbOn('pickup', 'marble');
   tab.ok('§4.5 … and Peanut picks it up', (await tab.partyState()).chars.peanut.inventory.includes('marble'));
 
   // Peanut's two scenes at the hole, with Seven under the bed: Seven's way to Mouse Town stays free.
   for (const [label, from, act] of [
+    ['S17, the clue', 'c4-gate', ['talkto', null, 'hole']],
     ['S18, the toot', 'c4-referee', ['talkto', null, 'hole']],
     ['S21, the marble', 'c4-marble', ['use', 'marble', 'hole']],
   ]) {
-    await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), { id: `hole free: ${label}`, from, put: { numberseven: seven } });
+    await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), { id: `hole free: ${label}`, from, active: 'peanut', put: { player: { room: 'bedroom', pos: { x: 600, y: 440 } }, peanut: { room: 'underbed', entry: 'front' }, numberseven: seven } });
     await partyIn(tab, (a) => window.__t.act(...a), act);
     await tab.switchTo('numberseven', { by: 'portrait' });
     r = await reach('hole');
@@ -8211,6 +8216,31 @@ async function partyHoleFree(tab) {
   const go = await tab.verbOn('use', 'hole');
   const s = await tab.partyState();
   tab.ok('§4.5 … and Seven walks through it into Mouse Town', s.roomShown === 'mousetown' && s.active === 'numberseven', `${s.active} in the ${s.roomShown}; ${go.lines.map((l) => l.text).join(' | ')}`);
+
+  // Any other verb leaves Peanut at the hole: its middle is free all the same. Then Seven comes in from the
+  // bedroom while Peanut stands on the entry (his parking spot), and Peanut while Seven stands there: side by side.
+  const seat = { player: { room: 'bedroom', pos: { x: 600, y: 440 } }, peanut: { room: 'underbed', entry: 'front' }, numberseven: { room: 'bedroom', pos: { x: 500, y: 436 } } };
+  await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), { id: 'hole free: looks', from: 'c4-gate', active: 'numberseven', put: { ...seat, numberseven: seven } });
+  for (const id of ['hole', 'mat', 'holesign']) {
+    await tab.switchTo('peanut', { by: 'key' });
+    await tab.verbOn('lookat', id);
+    await tab.switchTo('numberseven', { by: 'key' });
+    r = await reach('hole');
+    tab.ok(`§4.5 Peanut looks at the ${id} and stays there: the hole's centre is free for Seven`, r.active === 'numberseven' && r.hotspot === 'hole' && r.mate === null, show(r));
+  }
+  for (const [who, other] of [['numberseven', 'peanut'], ['peanut', 'numberseven']]) {
+    await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), {
+      id: `hole free: ${who} comes in`, from: 'c4-gate', active: who,
+      put: { ...seat, [who]: { room: 'bedroom', pos: { x: 330, y: 436 } }, [other]: { room: 'underbed', entry: 'front' } },
+    });
+    await partyIn(tab, (a) => window.__t.act(...a), ['use', null, 'underbed']);
+    r = await reach('hole');
+    tab.ok(
+      `§4.5 ${MEMBER_NAME[who]} comes in under the bed while ${MEMBER_NAME[other]} stands on the entry: beside him, not on him, and the hole's centre is free`,
+      r.room === 'underbed' && r.active === who && r.peanut && r.seven && Math.abs(r.peanut.x - r.seven.x) >= 100 && r.hotspot === 'hole' && r.mate === null,
+      show(r)
+    );
+  }
 }
 
 const PARTY_DEAD_1 = ['c4-parcel', 'c4-lost', 'c4-dark', 'c4-light', 'c4-plan', 'c4-phone', 'c4-tin', 'c4-call', 'c4-arrive'];
