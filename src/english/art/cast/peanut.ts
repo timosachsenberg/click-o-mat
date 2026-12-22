@@ -1263,7 +1263,7 @@ export const PEANUT_BIG = chapter4Set('peanut-big', BIG, 'none');
 export const PEANUT_BIG_RIDER = chapter4Set('peanut-big-rider', { ...BIG, h: 194, gy: 190 }, 'rider');
 export const PEANUT_BIG_RIDER_CAP = chapter4Set('peanut-big-rider-cap', { ...BIG, h: 210, gy: 206 }, 'cap');
 
-/** Global (the party's portraits): the rider sets. */
+/** Room-only (`C4_PARTY_CAST`, chapter 4's rooms): the rider sets. */
 export const PEANUT_RIDER_CAST: SvgActorAsset[] = [PEANUT_RIDER, PEANUT_RIDER_CAP];
 /** Room-only (underbed): the big sets. */
 export const PEANUT_BIG_CAST: SvgActorAsset[] = [PEANUT_BIG, PEANUT_BIG_RIDER, PEANUT_BIG_RIDER_CAP];

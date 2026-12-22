@@ -531,7 +531,7 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
 const C4_SPEC = (() => {
   const K = 'player', PN = 'peanut', S7 = 'numberseven';
   const KB = ['bedroom', 600, 440], KH = ['attic', 316, 404], KK = ['kitchen', 525, 425];
-  const PB = ['bedroom', 330, 436], PU = ['underbed', 780, 330], PK = ['kitchen', 440, 436];
+  const PB = ['bedroom', 330, 436], PU = ['underbed', 745, 330], PK = ['kitchen', 440, 436];
   const ST = ['mousetown', 940, 410], SK = ['kitchen', 645, 440];
   const KP = ['phone', 'peanuts'];
   return {

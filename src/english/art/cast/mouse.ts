@@ -1405,7 +1405,7 @@ const BIG_LW = 0.7;
 export const SEVEN_ACTOR = mouseSet('seven', W, H, GY, K, 1, PLAIN, SEVEN_POSES, sevenDraw);
 /** Number Seven in Mouse Town and under the bed (×2.7). */
 export const SEVEN_BIG_ACTOR = mouseSet('seven-big', 172, 92, 86, BIG_K, BIG_LW, PLAIN, SEVEN_POSES, sevenDraw);
-/** Global: the party's portrait strip shows them. */
+/** Room-only (`C4_PARTY_CAST`, chapter 4's rooms); the portrait strip shows a head of its own (`C4_PORTRAITS`). */
 export const SEVEN_CAST: SvgActorAsset[] = [SEVEN_ACTOR, SEVEN_BIG_ACTOR];
 
 // ---- the Mouse Town mice ------------------------------------------------------------------------

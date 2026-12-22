@@ -2905,8 +2905,9 @@ const PLAY_JOBS = [
 // The table: id → { s (§6.32's seconds), job (the timing job that measures
 // it), setup (the dev scene and the steps before), start (the click), end }.
 // Copied from chapter4-spec.md §6.32 as of 2026-12-22 (amended that day:
-// S0+S1 and S28 to their own scene sections, J3 to the cheese's way back;
-// see the spec's amendment notes). A row where §6.32 disagrees with its own
+// S0+S1 and S28 to their own scene sections, J3 to the cheese's way back,
+// and the rows the final review changed: S2, S9, S9b, S10, S18, S21, S33,
+// F2a; see the spec's amendment notes). A row where §6.32 disagrees with its own
 // scene section goes into TIMING_SPEC_WAS (the static job warns about each
 // until the spec is fixed).
 // The scenes the dev scenes start (S8 in c4-plan, S13 in c4-arrive, S31 in
@@ -2923,7 +2924,6 @@ const TIMING = {
   'S0+S1': { s: 37.6, job: 'timing-1', setup: 'c4-seam', start: 'Kit: Use the round window', end: 'turn c4Open (control)' },
   'D3 Grandpa, parcel': { s: 17.1, job: 'timing-1', setup: 'c4-parcel (once keys fresh): Use the phone', start: 'the contact "Grandpa"', end: 'control' },
   'D3 Mum, first': { s: 20.3, job: 'timing-1', setup: 'as above: Use the phone', start: 'the contact "Mum"', end: 'control' },
-  // §6.32 has 39.8 s: Grandpa waves for a moment before he speaks.
   S2: { s: 40.6, job: 'timing-1', setup: 'c4-parcel (once keys fresh)', start: 'Kit: Open the parcel', end: 'turn c4Jump' },
   S3: { s: 31.5, job: 'timing-1', setup: 'after S2, no click', start: 'the rest of c4Jump', end: 'control' },
   'D1 open': { s: 13.0, job: 'timing-1', setup: 'after S3', start: 'Kit: Use Peanut with the bed', end: "D1's menu" },
@@ -2965,7 +2965,6 @@ const TIMING = {
   'D10 football': { s: 28.3, job: 'timing-6', setup: "Seven gives Kit the capsule; key 1; Kit: Talk to Wanda, D10's menu", start: '"Seven is a football star!"', end: "D10's menu" },
   'D11 OK': { s: 15.8, job: 'timing-6', setup: "Kit: Talk to Peanut (Grandpa riding), D11's menu", start: '"Are you OK?"', end: "D11's menu" },
   S26: { s: 34.5, job: 'timing-6', setup: 'Kit holds the capsule', start: 'Kit: Give the capsule to Peanut', end: 'control' },
-  // §6.32 has 33.1 s: Seven walks on into the lamp's cone, and back.
   S33: { s: 35.7, job: 'timing-6', setup: 'c4-scrum with once:c4Shadow off: Seven in Mouse Town, Peanut in the bedroom', start: 'Seven: Use the tunnel (a bedroom arrival, from the verb run; also under the bed, and as c4-shadow starts it)', end: 'control (after his step to (500, 436))' },
   S27: { s: 28.4, job: 'timing-7', setup: 'c4-grandma with once:c4Slide off, Peanut (riding) and Kit in the bedroom', start: 'Peanut: Use the door (from the verb run: the way out, the fade, the slide)', end: 'control' },
   // §6.24 times the longest pair, the tea pair (6.7 + 7.7 s): the dance pair's 37.1 s (its table) + 2.6 = 39.7 s, §6.24's and §6.32's total since 2026-12-22.
@@ -2998,7 +2997,7 @@ const TIMING_IDS = [
 /** The rows where TIMING differs from §6.32 as the spec has it now: id →
  *  the spec's seconds (the reason is at the row). The static job warns
  *  about each: fix the spec, then drop the entry. */
-const TIMING_SPEC_WAS = { S2: 39.8, S33: 33.1 };
+const TIMING_SPEC_WAS = {};
 /**
  * The stretches without a click that run through more than one row (§6.0:
  * a total runs to the next moment the player can click): J4 is appended to
@@ -6697,8 +6696,8 @@ const HINT_JOBS = [
 //                        in, walks to its row's hotspot (which must be
 //                        shown, and the walk must end on its walkTo) and
 //                        leaves
-//   party-holefree-bedroom item 14: after S18 and S21 at the bedroom's
-//                        mouse hole the hole is Seven's again
+//   party-holefree-bedroom item 14: after S17, S18 and S21 at the
+//                        bedroom's mouse hole the hole is Seven's again
 //   party-items          item 10: c4Items mends what is with nobody; the
 //                        capsule never reaches the leaf with Seven
 //   party-stepaside      §9.9: Kit tries the others' jobs (the party box,
@@ -8473,8 +8472,8 @@ async function partyDeadEnds(tab, ids) {
   partyLiveReport(tab, 0);
 }
 
-/** The mouse hole is Seven's way to Mouse Town: after S18 and S21 (Peanut or
- *  Kit at the hole, §6.17, §6.19) the member is back on its parking spot, and
+/** The mouse hole is Seven's way to Mouse Town: after S17, S18 and S21 (Peanut
+ *  or Kit at the hole, §6.16, §6.17, §6.19) the member is back on its parking spot, and
  *  Seven's click on the middle of the hole goes in, not to that member. */
 async function partyHolefreeBedroom(tab) {
   await partyOpen(tab, 'c4-referee');
@@ -8482,6 +8481,7 @@ async function partyHolefreeBedroom(tab) {
   const peanut = { room: 'bedroom', pos: { x: 330, y: 436 }, facing: 'right' };
   const numberseven = { room: 'bedroom', pos: { x: 500, y: 436 }, facing: 'left' };
   const runs = [
+    { label: 'S17, the clue', line: 'Toot? (Football? In the wall?)', act: ['talkto', null], def: { id: 'holefree: S17, Peanut', from: 'c4-gate', active: 'peanut', put: { player: kit, peanut, numberseven } } },
     { label: 'S18, Peanut toots', flag: 'c4Whistle', act: ['talkto', null], def: { id: 'holefree: S18, Peanut', from: 'c4-referee', active: 'peanut', put: { player: kit, peanut, numberseven } } },
     { label: 'S21, Peanut rolls the marble', flag: 'c4MarbleIn', act: ['use', 'marble'], def: { id: 'holefree: S21, Peanut', from: 'c4-marble', active: 'peanut', put: { player: kit, peanut: { ...peanut, items: ['marble'] }, numberseven } } },
     { label: 'S21, Kit rolls the marble', flag: 'c4MarbleIn', act: ['use', 'marble'], def: { id: 'holefree: S21, Kit', from: 'c4-marble', active: 'player', put: { player: { ...kit, items: ['phone', 'peanuts', 'marble'] }, peanut: { ...peanut, items: [] }, numberseven } } },
@@ -8492,8 +8492,9 @@ async function partyHolefreeBedroom(tab) {
       async ({ act: [verb, item], def }) => {
         const T = window.__t, P = T.party, e = window.__engine;
         await P.jump(def);
-        const who = e.state.activeChar;
+        const who = e.state.activeChar, mark = T.mark();
         await T.act(verb, item, 'mousehole');
+        const lines = T.since(mark).lines.map((l) => l.text);
         const c4 = await import('/src/english/c4.ts');
         const park = c4.parkSpot('bedroom', who), a = e.roomScene.actors.get(who);
         const at = { x: Math.round(a.x), y: Math.round(a.y) };
@@ -8504,11 +8505,11 @@ async function partyHolefreeBedroom(tab) {
         await T.must(() => T.settled() && !T.fading(), 'no moment for the click', { ms: 60000, skip: true });
         T.tap(mid.x - rs.cameras.main.scrollX, mid.y - rs.cameras.main.scrollY);
         await T.must(() => e.state.activeChar !== 'numberseven' || (e.state.currentRoom === 'mousetown' && !T.fading()), 'the click on the hole led nowhere', { ms: 30000 });
-        return { who, park, at, mate, spot, flags: { ...e.state.flags }, active: e.state.activeChar, room: e.state.currentRoom };
+        return { who, park, at, mate, spot, lines, flags: { ...e.state.flags }, active: e.state.activeChar, room: e.state.currentRoom };
       },
       { act: run.act, def: run.def }
     );
-    tab.ok(`§9.10.14 bedroom, ${run.label}: then ${MEMBER_NAME[r.who]} is back on the parking spot ${partyAt(r.park)}`, !!r.flags[run.flag] && Math.hypot(r.at.x - r.park.x, r.at.y - r.park.y) < 4, `at ${partyAt(r.at)}, ${run.flag} ${r.flags[run.flag]}`);
+    tab.ok(`§9.10.14 bedroom, ${run.label}: then ${MEMBER_NAME[r.who]} is back on the parking spot ${partyAt(r.park)}`, (run.flag ? !!r.flags[run.flag] : r.lines.includes(run.line)) && Math.hypot(r.at.x - r.park.x, r.at.y - r.park.y) < 4, `at ${partyAt(r.at)}, ${run.flag ? `${run.flag} ${r.flags[run.flag]}` : `said ${r.lines.join(' | ')}`}`);
     tab.ok(`§9.10.14 bedroom, ${run.label}: the middle of the mouse hole is the hole, and Seven's click there goes to Mouse Town`, r.mate === null && r.spot === 'mousehole' && r.active === 'numberseven' && r.room === 'mousetown', `member ${r.mate}, hotspot ${r.spot}; then ${r.active} in ${r.room}`);
   }
 }

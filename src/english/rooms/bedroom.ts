@@ -2170,10 +2170,11 @@ async function clueToot(ctx: ScriptContext, miceAt: Vec2): Promise<void> {
     await peanutSay4(ctx, L4.HELLO_MICE_P);
     await voiceAt(ctx, 'micevoice', miceAt, L4.GOAL_NO_YES);
     await peanutSay4(ctx, L4.FOOTBALL_WALL);
+    await clearHole(ctx, PEANUT);
   });
 }
 
-/** S18 and S21 end with the member back on its parking spot: at the hole it
+/** S17, S18 and S21 end with the member back on its parking spot: at the hole it
  *  would cover it, and a click there by Seven, whose way it is, would switch
  *  back to that member (§4.5). */
 async function clearHole(ctx: ScriptContext, id: string): Promise<void> {

@@ -3747,7 +3747,7 @@ async function thePresent(ctx: ScriptContext): Promise<void> {
 const CLOSE_ZOOM = 2;
 /** The open book on the floor at Peanut's feet: squashed to lie flat (its height, of `BOOK_BOX`). */
 const BOOK_FLAT = 0.5;
-/** The open book's bottom edge: at `CLOSE_ZOOM` its picture stays clear of the bottom edge (two lines of toast fit under it). */
+/** The open book's bottom edge: at `CLOSE_ZOOM` the whole page is in the picture, clear of its bottom edge. */
 const BOOK_BOTTOM = 421;
 /** Where Peanut reads: free of the table, right behind the open book. */
 const PAGE_SPOT = P(440, BOOK_BOTTOM - BOOK_BOX.h * BOOK_FLAT - 4);
@@ -4011,8 +4011,9 @@ const DROPSHINE: HotspotDef = {
   id: 'dropshine',
   name: t('shiny spot', 'glänzender Fleck'),
   rect: R(650, 356, 80, 40),
+  // Seven beside it: the spot is Peanut's, whose click he would cover.
   get walkTo() {
-    return underSpot();
+    return asSeven() ? PIPE_SPOT : underSpot();
   },
   get facing() {
     return underFacing();

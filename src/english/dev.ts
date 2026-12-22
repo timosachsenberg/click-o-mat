@@ -493,8 +493,8 @@ const AT = {
   bedGap: { x: 150, y: 420 },
   /** HOLE_SPOT, at the bedroom's mouse hole. */
   holeSpot: { x: 308, y: 352 },
-  /** Under the bed: the mouse hole (S17, S18). */
-  underHole: { x: 780, y: 330 },
+  /** Under the bed: beside the mouse hole (S17, S18; the room's BY_HOLE). */
+  underHole: { x: 745, y: 330 },
   underMid: { x: 480, y: 380 },
   /** UNDER, under the kitchen's leaf. */
   under: { x: 690, y: 372 },
@@ -622,7 +622,7 @@ export const C4_DEV_SCENES: DevScene[] = [
   // Peanut stands under the leaf: `c4UnderLeaf` mirrors it (spec §9.9; c4Enter would set it).
   c4Scene('c4-drop', 'C4 · kitchen: ONE drop (climb!)', { ...C4_JOBS, c4UnderLeaf: true }, SEVEN, [
     kitKitchen(),
-    { id: PEANUT, room: 'kitchen', pos: AT.under, facing: 'right', items: ['xxl'] },
+    { id: PEANUT, room: 'kitchen', pos: AT.under, facing: 'left', items: ['xxl'] },
     sevenKitchen(),
   ]),
   c4Scene('c4-present', 'C4 · kitchen: the present (F2a plays)', C4_GROWN, KIT, [kitKitchen(), peanutKitchen(), sevenKitchen()]),
