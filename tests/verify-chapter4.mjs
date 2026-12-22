@@ -4501,10 +4501,12 @@ async function sweepStart(tab, target) {
   if (!tab.crashed) {
     const d = await tab.ev(() => ({ url: location.href, lines: window.__lines ?? [], toasts: window.__toasts ?? [], misses: [...(window.__engine?.glossMisses ?? [])] })).catch(() => null);
     if (d && (d.lines.length || d.toasts.length || d.misses.length)) tab.pages.push(d);
-    // (A small file of the game's own, so nothing logs a 404.)
-    const away = new URL('img/bird.png', BASE);
-    away.hostname = away.hostname === '127.0.0.1' ? 'localhost' : '127.0.0.1';
-    await tab.page.goto(away.toString(), { timeout: 30000 }).catch(() => {});
+    // (Answered here, not by a server: the dev server need not listen on a
+    // second address, and an error page still loading breaks the next goto.)
+    const away = 'http://away.example/';
+    await tab.page.route(away, (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+    await tab.page.goto(away, { timeout: 30000 });
+    await tab.page.unroute(away);
   }
   for (let n = 1; ; n++) {
     try {
