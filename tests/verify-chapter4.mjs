@@ -528,12 +528,17 @@ function pageLib() {
       const n = E().uiScene?.portraitFrames?.length ?? 0;
       return !(n >= 2 && sy < 62 && sx < 12 + n * 52 + 4);
     },
+    /** Where a room point is on the screen (the 960×450 picture); the camera may be zoomed in. */
+    screen(x, y) {
+      const c = E().roomScene.cameras.main, mx = c.width / 2, my = c.height / 2;
+      return { sx: (x - c.scrollX - mx) * c.zoom + mx, sy: (y - c.scrollY - my) * c.zoom + my };
+    },
     /** Where to click a hotspot now: a point where the room's own hit test
      *  finds it (and no other party member is under it), on screen if
      *  possible, clear of the characters, near its middle. Null if the
      *  hotspot isn't there. { x, y (room), sx, sy (screen), onScreen }. */
     spot(id) {
-      const e = E(), rs = e.roomScene, c = rs.cameras.main;
+      const e = E(), rs = e.roomScene;
       const shown = (h) => !h.visible || h.visible(e.state);
       const hs = rs.roomDef.hotspots.find((h) => h.id === id && shown(h));
       if (!hs) return null;
@@ -573,7 +578,7 @@ function pageLib() {
           // partyMemberAt): never there, unless it is that member's own hotspot.
           const mate = mateAt({ x, y });
           if (member ? mate !== member : mate) continue;
-          const sx = x - c.scrollX, sy = y - c.scrollY;
+          const { sx, sy } = T.screen(x, y);
           const onScreen = sx > 6 && sx < 954 && sy > 6 && sy < 444 && T.clearOfUi(sx, sy);
           const clear = Math.min(80, ...others.map((b) => Math.max(b.x - x, x - b.right, b.y - y, y - b.bottom)));
           const score = (onScreen ? 0 : 1e6) - clear * 100 + Math.hypot(x - mid.x, y - mid.y);
@@ -586,14 +591,14 @@ function pageLib() {
      *  a click in the room): a point where RoomScene.partyMemberAt finds
      *  them, on screen if possible. Null if they aren't in this room. */
     mateSpot(id) {
-      const e = E(), rs = e.roomScene, c = rs.cameras.main, a = rs.actors.get(id);
+      const e = E(), rs = e.roomScene, a = rs.actors.get(id);
       if (!a || id === e.state.activeChar || e.state.chars[id]?.room !== e.state.currentRoom) return null;
       const b = a.sprite.getBounds();
       let best = null;
       for (let y = b.y + 2; y < b.bottom; y += 4) {
         for (let x = b.x + 2; x < b.right; x += 4) {
           if (rs.partyMemberAt({ x, y })?.def.id !== id) continue;
-          const sx = x - c.scrollX, sy = y - c.scrollY;
+          const { sx, sy } = T.screen(x, y);
           const onScreen = sx > 6 && sx < 954 && sy > 6 && sy < 444 && T.clearOfUi(sx, sy);
           const score = (onScreen ? 0 : 1e6) + Math.hypot(x - a.x, y - (b.y + b.bottom) / 2);
           if (!best || score < best.score) best = { x, y, sx, sy, onScreen, score };
@@ -604,7 +609,7 @@ function pageLib() {
     /** Free floor on screen near a room point (no hotspot, no member there),
      *  at least 50 px clear of the characters with a hotspot if there is such a point. */
     floorNear(x, y) {
-      const e = E(), rs = e.roomScene, c = rs.cameras.main;
+      const e = E(), rs = e.roomScene;
       const shown = (h) => !h.visible || h.visible(e.state);
       const others = rs.roomDef.hotspots
         .filter((h) => h.actor && shown(h))
@@ -614,7 +619,7 @@ function pageLib() {
       for (let dy = -90; dy <= 90; dy += 6) {
         for (let dx = -150; dx <= 150; dx += 10) {
           const p = { x: x + dx, y: y + dy };
-          const sx = p.x - c.scrollX, sy = p.y - c.scrollY;
+          const { sx, sy } = T.screen(p.x, p.y);
           if (sx < 20 || sx > 940 || sy < 20 || sy > 444 || !T.clearOfUi(sx, sy)) continue;
           if (!rs.walkArea.contains(p) || rs.hotspotAt(p) || rs.partyMemberAt(p)) continue;
           const d = Math.hypot(dx, dy);
@@ -2363,11 +2368,16 @@ async function playStart(tab, dev, flags = [], more = {}) {
 // ---- the jobs ------------------------------------------------------------------------------------
 
 // ---- the parcel's close-up (§6.2, §6.3) ----
+/** What playCloseup looks at: its line, and where Kit says it. */
+const CLOSEUP_LOOKS = {
+  shelf: { line: 'My shelf: books, a football and my elephants.', x: 640 },
+  mousehole: { line: 'The mouse hole. Mice only.', x: 360 },
+};
 /** Open the parcel, Look at `target` in the turn c4Jump, then S3: what the
  *  picture shows meanwhile, read every frame. */
 const playCloseup = (tab, target, help) =>
   tab.inPage(
-    async ({ target, help }) => {
+    async ({ target, help, line }) => {
       const T = window.__t, e = window.__engine;
       await T.jump({ id: `closeup-${target}`, from: 'c4-parcel', flags: ['C4_FRESH'] });
       if (e.glossOn !== help) T.key('G');
@@ -2379,7 +2389,7 @@ const playCloseup = (tab, target, help) =>
         const a = who(id), v = cam().worldView, top = a.sprite.getBounds().top;
         return { x: r(a.x), y: r(a.y), view: [r(v.x), r(v.y), r(v.right), r(v.bottom)], zoom: cam().zoom, inX: a.x > v.x && a.x < v.right, feetInY: a.y > v.y && a.y < v.bottom, headInY: top + 10 > v.y && top + 10 < v.bottom };
       };
-      const res = { help: e.glossOn, out: null, kitX: [], wheee: null, leap: null, arm: null, text: null };
+      const res = { help: e.glossOn, out: null, kitX: [], look: null, wheee: null, leap: null, arm: null, text: null };
       const m = T.mark();
       let on = true;
       const watch = (async () => {
@@ -2399,6 +2409,7 @@ const playCloseup = (tab, target, help) =>
             const k = seen('player');
             res.kitX.push(k.x);
             if (!k.inX || !k.headInY || k.zoom !== 2.5) res.out ??= k;
+            if (!res.look && T.said(line, m.lines)) res.look = k.x;
           } else {
             if (!res.wheee && T.said('And now… the BED! Wheee!', m.lines)) res.wheee = seen('tinygrandpa');
             if (!res.leap && res.wheee && g.x > 0 && Math.hypot(g.x - res.wheee.x, g.y - res.wheee.y) > 3) res.leap = seen('tinygrandpa');
@@ -2419,7 +2430,7 @@ const playCloseup = (tab, target, help) =>
       const c = cam();
       return { ...res, kitX: [Math.min(...res.kitX), Math.max(...res.kitX)], end: { zoom: c.zoom, scroll: [r(c.scrollX), r(c.scrollY)], pose: who('player').sprite.anims.currentAnim?.key ?? null } };
     },
-    { target, help }
+    { target, help, line: CLOSEUP_LOOKS[target].line }
   );
 
 const PLAY_JOBS = [
@@ -2436,7 +2447,7 @@ const PLAY_JOBS = [
         const what = `(Look at the ${target}, German help ${help ? 'on' : 'off'})`;
         tab.ok(`S2: Grandpa's line${help ? ' and its German row end' : ' ends'} above his hat ${what}`, r.help === help && r.text?.rows === (help ? 2 : 1) && r.text.bottom <= r.text.hat, JSON.stringify(r.text));
         tab.ok(`S2: he waves at his first line ${what}`, /-wave/.test(r.text?.waves ?? ''), r.text?.waves);
-        tab.ok(`the turn c4Jump: Kit walks, and she and the close-up stay in place ${what}`, !r.out && r.kitX[1] - r.kitX[0] > 50, `${JSON.stringify(r.out)}, Kit x ${r.kitX.join('–')}`);
+        tab.ok(`the turn c4Jump: Kit goes and looks at it, she and the close-up stay in place ${what}`, !r.out && Math.abs((r.look ?? 0) - CLOSEUP_LOOKS[target].x) < 4, `${JSON.stringify(r.out)}, Kit says its line at x ${r.look}, was at x ${r.kitX.join('–')}`);
         tab.ok(`S3: Grandpa is in the picture at "And now… the BED! Wheee!" ${what}`, !!r.wheee && r.wheee.inX && r.wheee.feetInY && r.wheee.headInY && r.wheee.zoom === 2.5, JSON.stringify(r.wheee));
         tab.ok(`S3: the whole room shows when he leaps ${what}`, r.leap?.zoom === 1 && r.leap.inX && r.leap.feetInY, JSON.stringify(r.leap));
         tab.ok(`S3: Kit kneels at the gap for "My arm is too short…", then stands up ${what}`, !!r.arm && Math.hypot(r.arm.x - 150, r.arm.y - 420) < 4 && /-crouch/.test(r.arm.pose ?? '') && !/-crouch/.test(r.end.pose ?? '') && r.end.zoom === 1, `${JSON.stringify(r.arm)}, ${JSON.stringify(r.end)}`);
