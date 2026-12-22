@@ -563,9 +563,9 @@ acts is named first: Kit, Peanut or Seven.
 2. Kit: **use Peanut with the bed** and choose **"Peanut, go UNDER the bed!
    Please?"**. Peanut hops down and joins the team: his picture comes up top
    left. **Click on Peanut's picture** (or press 2).
-3. Peanut: **use "under the bed"** (the dark gap under Kit's bed). It's dark:
-   "Then we need LIGHT. Kit has got a lamp!" Kit (press 1): **pick up the
-   lamp** on the desk and **use it with the bed**.
+3. Peanut: **use the "gap under the bed"**. It's dark: "Then we need
+   LIGHT. Kit has got a lamp!" Kit (press 1): **pick up the lamp** on the
+   desk and **use it with the bed**.
 
 **Under the bed** (Peanut, in the light).
 1. Grandpa is "BEHIND something BLUE and SOFT" (the red slipper is soft but

@@ -7,6 +7,7 @@ import {
   C4_AMBIENTS,
   C4_LINES,
   KIT,
+  NEXT_TOASTS,
   PEANUT,
   SEVEN,
   TUTOR,
@@ -19,11 +20,13 @@ import {
   c4Items,
   c4PartyHotspots,
   c4Row,
+  charRoom,
   helperFor,
   c4Stage,
   c4Toast,
   easy4,
   entryOf,
+  grandpaRides,
   grandpaSay,
   hasActor,
   holds,
@@ -32,13 +35,16 @@ import {
   kitSay,
   memberHere,
   moveMate,
+  parkSpot,
   peanutSay4,
   peanutWater,
   placeWanda4,
+  poseExists,
   say4,
   setArrival,
   sevenSay4,
   sevenWater,
+  voiceAt,
   wandaSpot4,
   withC4,
   withC4Actors,
@@ -1354,9 +1360,10 @@ function c2Layers(): LayerDef[] {
     // The folding ladder: Kit walks behind its foot.
     { id: 'ladder', depth: LADDER_DEPTH, ...LADDER_BOX, svg: ladder(), visible: (s) => c2(s) && flag(s, 'hatchOpen') },
     { id: 'hatchdust', depth: Layer.FRONT, ...HATCHDUST_BOX, svg: hatchDust(), alpha: 0 },
-    // Chapter 3: the plant's shoot through the open hatch; Saturday on the calendar.
+    // Chapter 3: the plant's shoot through the open hatch (it stays in chapter 4); Saturday on the
+    // calendar (chapter 4 is a Monday again: the backdrop's own).
     { id: 'tendril3', depth: Layer.BEHIND, ...TENDRIL3_BOX, svg: tendril3(), visible: c3 },
-    { id: 'calendar3', depth: Layer.BEHIND, ...CALENDAR3_BOX, svg: calendar3(), visible: c3 },
+    { id: 'calendar3', depth: Layer.BEHIND, ...CALENDAR3_BOX, svg: calendar3(), visible: (s) => c3(s) && !c4(s) },
   ];
 }
 
@@ -1421,12 +1428,16 @@ const grandpaLost = (s: GameState): boolean => on4(s, 'c4GrandpaLost') && !on4(s
 /** The elephant lamp still stands on the desk. */
 const deskLamp = (s: GameState): boolean => !on4(s, 'c4Lamp') && !holds(s, 'lamp', KIT);
 
+/** Tiny Grandpa stands in the open parcel (S2, the turn `c4Jump`). */
+const grandpaInParcel = (s: GameState): boolean => on4(s, 'c4ParcelOpen') && !on4(s, 'c4GrandpaLost');
+
 /** Spots (feet): the parcel; the parking spots of §2.2 (c4.ts's `C4_PARK`:
  *  Kit stands right of the chair, so her frame, headroom and all, leaves the
  *  desk lamp, the parcel, the gap and the mouse hole free); where Kit lays the
- *  lamp down; the floor lamp; the gap under the bed (the `underbed` entry);
- *  where Seven squeezes under the door leaf; the mouse hole's mouth; the
- *  mice's voice (its line sits right above the hole); the bed's duvet. */
+ *  lamp down; the floor lamp; the gap under the bed (the `underbed` entry),
+ *  and the voice of who is under there; where Seven squeezes under the door
+ *  leaf; the mouse hole's mouth; the mice's voice (its line sits right above
+ *  the hole); the bed's duvet. */
 const PARCEL_SPOT = P(520, 400);
 const KIT_PARK = P(600, 440);
 const PEANUT_PARK = P(330, 436);
@@ -1434,14 +1445,22 @@ const SEVEN_PARK = P(500, 436);
 const LAMP_DOWN = P(300, 420);
 const FLOOR_LAMP = P(236, 420);
 const GAP = P(150, 420);
+const GAP_VOICE = P(120, 384);
 const UNDER_DOOR = P(926, 372);
 const HOLE_MOUTH = P(284, 348);
 const MICE_AT = P(287, 420);
 const DUVET_SPOT = P(62, 326);
 /** Peanut's voice in the duvet lump (D1 IN): its line sits above the lump. */
 const LUMP_VOICE = P(64, 418);
-/** S33: Seven walks in front of the floor lamp; his shadow rises above the bed. */
-const SHADOW_SPOT = P(270, 425);
+/** S33: Seven walks into the floor lamp's cone; his shadow rises above the bed. */
+const SHADOW_SPOT = P(180, 426);
+/** The parcel's close-up (S2, S3): the camera. High enough that
+ *  Grandpa's line and its German row fit in over his hat; Kit's curls stay in
+ *  at the bottom. It holds during the turn `c4Jump`: until he has jumped,
+ *  Kit's walks to a hotspot end inside `CLOSE_X` (the view less the edge
+ *  `say4` keeps), so that neither she nor the camera leaves the picture. */
+const CLOSE_UP = { zoom: 2.5, scrollX: 20, scrollY: 0 };
+const CLOSE_X = { min: 360, max: 640 };
 
 /** Chapter 4's lines in this room (spec §2.2, §5.5 D1, §6.2–§6.6, S17, S18, S21, S33). */
 const L4 = {
@@ -1493,7 +1512,7 @@ const L4 = {
   LAMP_LOOK: t('My elephant lamp. Its cable is VERY long.', 'Meine Elefantenlampe. Ihr Kabel ist SEHR lang.'),
   LAMP_TAKE: t('My elephant lamp. Light for an elephant!', 'Meine Elefantenlampe. Licht für einen Elefanten!'),
   NOT_NOW_K: t('Not now. The parcel!', 'Jetzt nicht. Das Paket!'),
-  LAMP_ON_OFF: t("On. Off. On. … But it's day!", 'An. Aus. An. … Aber es ist Tag!'),
+  LAMP_ON_OFF: t("On. Off. On. … But it isn't dark HERE!", 'An. Aus. An. … Aber HIER ist es gar nicht dunkel!'),
   P_LAMP: t('Toot! (An ELEPHANT lamp! Like me!)', 'Töröö! (Eine ELEFANTEN-Lampe! Wie ich!)'),
   S_LAMP: t('Squeak! (Warm light! Too high for a mouse bed.)', 'Piep! (Warmes Licht! Zu hoch für ein Mäusebett.)'),
   LIGHT_PEANUT: t('Light under the bed! Peanut, can you see?', 'Licht unter dem Bett! Peanut, kannst du was sehen?'),
@@ -1501,13 +1520,16 @@ const L4 = {
   COLOURS: t('Colours! Thank you, Kit!', 'Farben! Danke, Kit!'),
   FLOOR_LOOK: t('My lamp. On the floor. Light for Peanut!', 'Meine Lampe. Auf dem Boden. Licht für Peanut!'),
   FLOOR_TAKE: t('No. Peanut needs the light.', 'Nein. Peanut braucht das Licht.'),
+  FLOOR_STAYS: t('It can stay there. Peanut likes it.', 'Sie kann da stehen bleiben. Peanut mag sie.'),
   P_FLOOR: t('Toot! (Light! Thank you, Kit!)', 'Töröö! (Licht! Danke, Kit!)'),
   S_FLOOR: t('Squeak. (A sun on the floor.)', 'Piep. (Eine Sonne auf dem Boden.)'),
   // the bed and under it
   BED_LOST: t('My bed. And Grandpa is UNDER it. Somewhere.', 'Mein Bett. Und Opa ist DRUNTER. Irgendwo.'),
   ARE_YOU_OK: t('Grandpa? Are you OK?', 'Opa? Alles in Ordnung?'),
   FINE_DARK: t("I'm fine! But it's DARK here!", "Mir geht's gut! Aber hier ist es DUNKEL!"),
-  FINE_LIGHT: t("I'm fine! And now I can SEE! Thank you for the light!", "Mir geht's gut! Und jetzt sehe ich was! Danke für das Licht!"),
+  FINE_LIGHT: t("I'm fine! And now I can SEE! Thank you for the light!", "Mir geht's gut! Und jetzt SEHE ich was! Danke für das Licht!"),
+  COME_OUT: t('Peanut! Grandpa! Come out to me!', 'Peanut! Opa! Kommt raus zu mir!'),
+  OUT_TO_KIT: t('Peanut! Out to Kit! Go, go, go!', 'Peanut! Raus zu Kit! Los, los, los!'),
   BED_HEAVY: t("It's heavy. And Grandpa is under it!", 'Es ist schwer. Und Opa ist drunter!'),
   BED_HEAVY_1: t("It's heavy. I can't push it.", 'Es ist schwer. Ich kann es nicht schieben.'),
   P_BED: t("Toot. (Kit's bed. MY bed is her HAIR.)", 'Töröö. (Kits Bett. MEIN Bett sind ihre HAARE.)'),
@@ -1551,7 +1573,7 @@ const L4 = {
   GIANT: t('Squeak! (A GIANT MOUSE! … I am NOT afraid!)', 'Piep! (Eine RIESENMAUS! … Ich hab KEINE Angst!)'),
   BIT_AFRAID: t('Squeak! (… I am a BIT afraid.)', 'Piep! (… Ich hab ein BISSCHEN Angst.)'),
   THATS_ME: t("Squeak! (… Oh. That's me.)", 'Piep! (… Ach. Das bin ich.)'),
-  NEVER_AFRAID: t("Toot. (… I'm not afraid. Never.)", 'Töröö. (… Ich hab keine Angst. Nie.)'),
+  NEVER_AFRAID: t('Toot. (… Afraid? ME? Never.)', 'Töröö. (… Angst? ICH? Nie.)'),
   // the stairs, the window, the door, the ladder, the shelf, the plant, the clock
   STAIRS: t('Toot, toot, toot… (Seventeen stairs! Phew!)', 'Töröö, töröö, töröö … (Siebzehn Stufen! Puh!)'),
   WINDOW: t("Rain. And… the plant! It's growing DOWN the house!", 'Regen. Und … die Pflanze! Sie wächst am Haus RUNTER!'),
@@ -1569,12 +1591,15 @@ const L4 = {
   S_PLANT: t('Squeak. (A big green thing. Snoring.)', 'Piep. (Ein großes grünes Ding. Es schnarcht.)'),
   CLOCK: t("Four o'clock. Monday.", 'Vier Uhr. Montag.'),
   CLOCK_LATE: t('Twenty past four. Quick, Kit!', 'Zwanzig nach vier. Schnell, Kit!'),
+  CLOCK_FIVE: t("Five o'clock. Teatime!", 'Fünf Uhr. Teezeit!'),
   P_ROOM: t("Toot. (Kit's room. Everything is BIG.)", 'Töröö. (Kits Zimmer. Alles ist GROSS.)'),
   S_ROOM: t("Squeak. (Kit's room. No cheese here.)", "Piep. (Kits Zimmer. Hier gibt's keinen Käse.)"),
   // Kit's own looks where the chapter-1 line is not true any more, or is a script
   PHOTO_1: t("This is my grandpa. He's always on holiday. Now he's in India.", 'Das ist mein Opa. Er ist immer im Urlaub. Jetzt ist er in Indien.'),
   PHOTO_4: t('Grandpa in the photo: BIG. Grandpa here: SMALL!', 'Opa auf dem Foto: GROSS. Opa hier: KLEIN!'),
+  PHOTO_BIG: t('Grandpa in the photo: BIG. Grandpa here: BIG. Phew!', 'Opa auf dem Foto: GROSS. Opa hier: GROSS. Puh!'),
   GLASS: t('An empty glass. Good.', 'Ein leeres Glas. Gut so.'),
+  GLASS_DROP: t('Empty. The kitchen! It drips there!', 'Leer. Die Küche! Da tropft es doch!'),
   HOMEWORK: t('My English homework. Done!', 'Meine Englisch-Hausaufgabe. Fertig!'),
   CARPET: t('My elephant carpet.', 'Mein Elefantenteppich.'),
   SHELF: t('My shelf: books, a football and my elephants.', 'Mein Regal: Bücher, ein Fußball und meine Elefanten.'),
@@ -1584,23 +1609,10 @@ const L4 = {
 
 // -- module state (staging only; the story lives in flags) --
 
-/** S8 row 1: the member who has just come out from under the bed (this visit). */
-let justOut = false;
 /** When this visit began (game clock): `shadowPoll` waits a moment after it. */
 let enteredAt = 0;
 /** D1's last choice, acted on after the dialog (never a cutscene inside a dialog). */
 let d1Pick: 'under' | null = null;
-
-/** A voice (`micevoice`, `peanutvoice`) says `line` with its feet at `at`, then goes away. */
-async function voiceSay(ctx: ScriptContext, voice: string, at: Vec2, line: string): Promise<void> {
-  if (!hasActor(ctx, voice)) return;
-  ctx.place(voice, at.x, at.y);
-  try {
-    await say4(ctx, voice, line);
-  } finally {
-    if (hasActor(ctx, voice)) ctx.place(voice, OFF, 400);
-  }
-}
 
 /** A layer's live object, or null where the room has none (staging only). */
 function layer4(ctx: ScriptContext, id: string): ReturnType<ScriptContext['layerObj']> | null {
@@ -1668,9 +1680,11 @@ async function openParcel(ctx: ScriptContext): Promise<void> {
         straw.setAlpha(1).setY(STRAW_BOX.y);
         await ctx.tween(straw, { y: STRAW_BOX.y - 18, alpha: 0, ease: 'Quad.easeOut' }, 1000);
       })() : Promise.resolve(),
-      ctx.tween(cam, { zoom: 2.5, scrollX: 20, scrollY: 37, ease: 'Sine.easeInOut' }, 900),
+      ctx.tween(cam, { ...CLOSE_UP, ease: 'Sine.easeInOut' }, 900),
     ]);
+    // He waves for a moment before he speaks: first the child sees him.
     await ctx.animate('tinygrandpa', 'wave');
+    await ctx.wait(700);
     await grandpaSay(ctx, L4.SURPRISE);
     await ctx.animate('tinygrandpa', null);
     await kitSay(ctx, L4.GRANDPA_Q);
@@ -1685,15 +1699,21 @@ async function openParcel(ctx: ScriptContext): Promise<void> {
 }
 
 /** S3 — Wheee! (the rest of the turn `c4Jump`): Grandpa jumps off the desk,
- *  over the bed, and is lost behind it; Kit's phone skids under the bed. */
+ *  over the bed, and is lost behind it; Kit's phone skids under the bed. The
+ *  view opens before he leaps: the child sees where he goes. */
 async function wheee(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c4GrandpaLost');
   c4Items(ctx); // the phone is lost now (spec §3.1)
   const g = hasActor(ctx, 'tinygrandpa') ? ctx.actor('tinygrandpa') : null;
+  const cam = ctx.scene.cameras.main;
+  // The parcel is in the picture, whatever the turn's click did (`say4` looks at x only).
+  const off = Math.hypot(cam.scrollX - CLOSE_UP.scrollX, cam.scrollY - CLOSE_UP.scrollY);
+  if (cam.zoom > 1 && off > 4) await ctx.panCamera(CLOSE_UP.scrollX + cam.width / 2, CLOSE_UP.scrollY + cam.height / 2, 400);
   // Line 1 is still the live Grandpa in the parcel (the speaker table already says "lost").
   if (g && g.x > -100) await say4(ctx, 'tinygrandpa', L4.WHEEE);
   else await grandpaSay(ctx, L4.WHEEE);
-  const cam = ctx.scene.cameras.main;
+  if (cam.zoom > 1) await ctx.tween(cam, { zoom: 1, scrollX: 0, scrollY: 0, ease: 'Sine.easeInOut' }, 700);
+  await ctx.followPlayer(0);
   const jump = async () => {
     if (!g || g.x <= -100) return;
     const sp = g.sprite;
@@ -1724,8 +1744,7 @@ async function wheee(ctx: ScriptContext): Promise<void> {
     await ctx.wait(500);
     const k = ctx.actor(KIT);
     const skid = layer4(ctx, 'skid4');
-    const crouched = ctx.scene.anims.exists(`${k.def.textureSet}-crouch-front`) || ctx.scene.anims.exists(`${k.def.textureSet}-crouch-side`);
-    if (crouched) void ctx.animate(KIT, 'crouch', 1400);
+    if (poseExists(ctx, KIT, 'crouch')) void ctx.animate(KIT, 'crouch', 1400);
     if (skid) {
       // From Kit's pocket (top left of the 34×16 layer = feet − (17, 10)) to the gap.
       skid.setPosition(k.x - 17, k.y - 40).setAlpha(1);
@@ -1733,17 +1752,18 @@ async function wheee(ctx: ScriptContext): Promise<void> {
       await ctx.tween(skid, { alpha: 0 }, 250);
     }
   };
-  const unzoom = async () => {
-    await ctx.wait(700);
-    await ctx.tween(cam, { zoom: 1, scrollX: 0, scrollY: 0, ease: 'Sine.easeInOut' }, 900);
-  };
-  await Promise.all([jump(), dive(), unzoom()]);
-  cam.setZoom(1);
-  await ctx.followPlayer(0);
+  await Promise.all([jump(), dive()]);
   await grandpaSay(ctx, L4.MY_PLAN);
   await kitSay(ctx, L4.MY_PHONE);
-  await grandpaSay(ctx, L4.AT_BACK);
+  // He calls; Kit runs to the gap, gets down and reaches in.
+  const reach = async () => {
+    await ctx.walkTo(KIT, GAP.x, GAP.y);
+    ctx.face(KIT, 'left');
+    if (poseExists(ctx, KIT, 'crouch')) await ctx.animate(KIT, 'crouch');
+  };
+  await Promise.all([grandpaSay(ctx, L4.AT_BACK), reach()]);
   await kitSay(ctx, L4.ARM_SHORT);
+  await ctx.animate(KIT, null);
   await easy4(ctx);
 }
 
@@ -1794,7 +1814,7 @@ async function d1In(ctx: ScriptContext): Promise<void> {
     await ctx.tween(lump, { scaleY: 1.1, y: DUVET_BOX.y - 4, yoyo: true, repeat: 1, ease: 'Sine.easeInOut' }, 380);
     lump.setScale(1).setY(DUVET_BOX.y);
   }
-  await voiceSay(ctx, 'peanutvoice', LUMP_VOICE, C4_LINES.ZZZ);
+  await voiceAt(ctx, 'peanutvoice', LUMP_VOICE, C4_LINES.ZZZ);
   await kitSay(ctx, L4.NOT_IN);
   if (lump) lump.setAlpha(0);
   ctx.place('peanut', DUVET_SPOT.x, DUVET_SPOT.y, 'right');
@@ -1824,10 +1844,10 @@ const c4Where: DialogDef = {
   start: 'main',
   nodes: {
     main: {
+      // The German help shows three a page: UNDER is third, or the first page would hold wrong ones only.
       choices: [
         { text: L4.GO_ON, script: d1On },
         { text: L4.GO_IN, script: d1In },
-        { text: L4.GO_NEXT, script: d1Next },
         {
           text: L4.GO_UNDER,
           end: true,
@@ -1835,6 +1855,7 @@ const c4Where: DialogDef = {
             d1Pick = 'under';
           },
         },
+        { text: L4.GO_NEXT, script: d1Next },
         { text: L4.WAIT, end: true },
       ],
     },
@@ -1950,14 +1971,12 @@ async function layLamp(ctx: ScriptContext): Promise<void> {
   await ctx.cutscene(async () => {
     await ctx.walkTo(KIT, LAMP_DOWN.x, LAMP_DOWN.y);
     ctx.face(KIT, 'left');
-    const k = ctx.actor(KIT);
-    if (ctx.scene.anims.exists(`${k.def.textureSet}-crouch-side`) || ctx.scene.anims.exists(`${k.def.textureSet}-crouch-front`)) {
-      await ctx.animate(KIT, 'crouch', 900);
-    } else await ctx.wait(600);
+    if (poseExists(ctx, KIT, 'crouch')) await ctx.animate(KIT, 'crouch', 900);
+    else await ctx.wait(600);
     ctx.sfx('open');
     await ctx.repaint();
     await ctx.wait(400);
-    await kitSay(ctx, ctx.flag('c4PeanutFree') ? L4.LIGHT_PEANUT : L4.LIGHT_DUST);
+    await kitSay(ctx, ctx.flag('c4PeanutFree') && charRoom(ctx.state, PEANUT) === 'underbed' ? L4.LIGHT_PEANUT : L4.LIGHT_DUST);
     await grandpaSay(ctx, L4.COLOURS);
     await ctx.walkTo(KIT, KIT_PARK.x, KIT_PARK.y);
     ctx.face(KIT, 'left');
@@ -1966,7 +1985,31 @@ async function layLamp(ctx: ScriptContext): Promise<void> {
 
 // -- the bed --
 
+/** Grandpa, on Peanut, is under the bed, and Kit wants him out here: for the
+ *  plan (R7), or for the capsule in her hand (R23). */
+const wantedOut = (s: GameState): boolean => grandpaRides(s) && charRoom(s, PEANUT) === 'underbed' && (!on4(s, 'c4PlanKnown') || holds(s, 'xxl', KIT));
+
+/** Kit calls the two out from under the bed (R7's lines); the toast says who does it. */
+async function callOutPeanut(ctx: ScriptContext): Promise<void> {
+  await kitSay(ctx, L4.COME_OUT);
+  await voiceAt(ctx, 'grandpavoice', GAP_VOICE, L4.OUT_TO_KIT);
+  c4Toast(ctx, NEXT_TOASTS.peanut.underbed);
+}
+
+/** What Kit can use with, or give to, the bed and the gap under it. The
+ *  capsule is for Grandpa under there; else the default line answers. */
+const BED_ITEMS: Record<string, ScriptOrLine> = {
+  peanut: whereToGo,
+  lamp: layLamp,
+  phone: phoneTorch,
+  get xxl() {
+    return (wantedOut(engine.state) ? callOutPeanut : undefined) as ScriptOrLine;
+  },
+};
+
+/** Kit: Talk to the bed, or to the gap under it. */
 async function bedTalk(ctx: ScriptContext): Promise<void> {
+  if (wantedOut(ctx.state)) return callOutPeanut(ctx);
   if (!grandpaLost(ctx.state)) return void (await kitSay(ctx, engine.strings.defaultResponses.talkto));
   await kitSay(ctx, L4.ARE_YOU_OK);
   await grandpaSay(ctx, ctx.flag('c4Lamp') ? L4.FINE_LIGHT : L4.FINE_DARK);
@@ -2107,7 +2150,6 @@ async function arriveBedroom(ctx: ScriptContext, arr: C4Arrival): Promise<void> 
     sp.setAlpha(0);
     await ctx.tween(sp, { y: GAP.y, alpha: 1, ease: 'Sine.easeOut' }, 500);
     sp.setAlpha(1);
-    justOut = true;
   } else if (arr.via === 'tunnel' && id === SEVEN) {
     ctx.place(SEVEN, HOLE_MOUTH.x, HOLE_MOUTH.y, 'down');
     sp.setAlpha(0);
@@ -2126,9 +2168,19 @@ async function clueToot(ctx: ScriptContext, miceAt: Vec2): Promise<void> {
   c4Stage.clueThisVisit = true;
   await ctx.cutscene(async () => {
     await peanutSay4(ctx, L4.HELLO_MICE_P);
-    await voiceSay(ctx, 'micevoice', miceAt, L4.GOAL_NO_YES);
+    await voiceAt(ctx, 'micevoice', miceAt, L4.GOAL_NO_YES);
     await peanutSay4(ctx, L4.FOOTBALL_WALL);
   });
+}
+
+/** S18 and S21 end with the member back on its parking spot: at the hole it
+ *  would cover it, and a click there by Seven, whose way it is, would switch
+ *  back to that member (§4.5). */
+async function clearHole(ctx: ScriptContext, id: string): Promise<void> {
+  const to = parkSpot('bedroom', id);
+  if (!to) return;
+  await ctx.walkTo(id, to.x, to.y);
+  ctx.face(id, id === KIT ? 'left' : 'right');
 }
 
 /** S18 — the referee: Peanut toots IN (sets `c4Whistle`). `dust` puffs out of the hole. */
@@ -2149,9 +2201,10 @@ async function refereeToot(ctx: ScriptContext, miceAt: Vec2, dust: string): Prom
     })();
     await peanutSay4(ctx, C4_LINES.TOOOOT, 'toot');
     await big;
-    await voiceSay(ctx, 'micevoice', miceAt, L4.REFEREE);
-    await voiceSay(ctx, 'micevoice', miceAt, L4.SORRY_REF);
+    await voiceAt(ctx, 'micevoice', miceAt, L4.REFEREE);
+    await voiceAt(ctx, 'micevoice', miceAt, L4.SORRY_REF);
     await peanutSay4(ctx, L4.IM_REF);
+    await clearHole(ctx, PEANUT);
   });
 }
 
@@ -2163,8 +2216,7 @@ async function marbleIn(ctx: ScriptContext, miceAt: Vec2, marble: string, into: 
   engine.events.emit('party');
   await ctx.cutscene(async () => {
     const m = layer4(ctx, marble);
-    const a = ctx.actor(who);
-    if (who === KIT && (ctx.scene.anims.exists(`${a.def.textureSet}-crouch-side`) || ctx.scene.anims.exists(`${a.def.textureSet}-crouch-front`))) await ctx.animate(KIT, 'crouch', 700);
+    if (who === KIT && poseExists(ctx, KIT, 'crouch')) await ctx.animate(KIT, 'crouch', 700);
     else await ctx.wait(500);
     const x0 = m?.x ?? 0;
     const y0 = m?.y ?? 0;
@@ -2179,7 +2231,8 @@ async function marbleIn(ctx: ScriptContext, miceAt: Vec2, marble: string, into: 
       await ctx.tween(m, { alpha: 0 }, 200);
       m.setPosition(x0, y0).setAngle(0);
     }
-    await voiceSay(ctx, 'micevoice', miceAt, L4.BLUE_BALL);
+    await voiceAt(ctx, 'micevoice', miceAt, L4.BLUE_BALL);
+    await clearHole(ctx, who);
   });
 }
 
@@ -2203,8 +2256,7 @@ async function giantShadow(ctx: ScriptContext): Promise<void> {
   await sevenSay4(ctx, L4.BIT_AFRAID);
   // He waves; the shadow waves.
   if (wave) wave.setOrigin(0.5, 1).setPosition(SHADOW4_BOX.x + SHADOW4_BOX.w / 2, SHADOW4_BOX.y + SHADOW4_BOX.h);
-  const waving = ctx.scene.anims.exists(`${ctx.actor(SEVEN).def.textureSet}-wave-side`) || ctx.scene.anims.exists(`${ctx.actor(SEVEN).def.textureSet}-wave-front`);
-  if (waving) void ctx.animate(SEVEN, 'wave', 1200);
+  if (poseExists(ctx, SEVEN, 'wave')) void ctx.animate(SEVEN, 'wave', 1200);
   for (let k = 0; k < 2; k++) {
     sh?.setAlpha(0);
     wave?.setAlpha(0.85);
@@ -2285,7 +2337,6 @@ const shootSway: AmbientDef = {
 c4Hooks.parcelHop = parcelHop;
 
 c4Hooks.enter.bedroom = async (ctx, arr) => {
-  justOut = false;
   d1Pick = null;
   lampOn = false;
   enteredAt = ctx.gameTime;
@@ -2302,36 +2353,27 @@ c4Hooks.enter.bedroom = async (ctx, arr) => {
 };
 
 c4Hooks.exit.bedroom = () => {
-  justOut = false;
   d1Pick = null;
   lampOn = false;
 };
 
-/** S8 row 1: Peanut has just come out from under the bed: he steps out to
- *  Kit. Kit, if she stands at the gap (Peanut came out at her feet), steps
- *  back to her parking spot meanwhile, so that she neither hides him nor
- *  parks on the gap; then the two face each other. */
+/** S8 row 1: Kit, if she stands where Peanut comes out or where he goes,
+ *  steps back to her parking spot first; then the two face each other. Peanut
+ *  walks to his parking spot during her first line (not awaited): beside the
+ *  floor lamp he and Grandpa would be hard to make out. */
 c4Hooks.planStage.bedroom = async (ctx) => {
   const s = ctx.state;
   if (!memberHere(s, PEANUT) || !hasActor(ctx, PEANUT)) return;
   const k = memberHere(s, KIT) && hasActor(ctx, KIT) ? ctx.actor(KIT) : null;
-  const moves: Promise<void>[] = [];
-  if (k && Math.hypot(k.x - GAP.x, k.y - GAP.y) < 90) {
-    moves.push(s.activeChar === KIT ? ctx.walkTo(KIT, KIT_PARK.x, KIT_PARK.y) : moveMate(ctx, KIT, KIT_PARK));
+  let kitFaces: Facing = 'left';
+  if (k) {
+    const inTheWay = [GAP, PEANUT_PARK].some((q) => Math.hypot(k.x - q.x, k.y - q.y) < 90);
+    const to = inTheWay ? KIT_PARK : P(k.x, k.y);
+    kitFaces = to.x < PEANUT_PARK.x ? 'right' : 'left';
+    await moveMate(ctx, KIT, to, kitFaces);
+    if (!k.sprite.active) return;
   }
-  if (justOut) {
-    justOut = false;
-    const to = P(GAP.x + 60, GAP.y + 6);
-    moves.push(s.activeChar === PEANUT ? ctx.walkTo(PEANUT, to.x, to.y) : moveMate(ctx, PEANUT, to));
-  }
-  await Promise.all(moves);
-  if (!k || !k.sprite.active) return;
-  const p = ctx.actor(PEANUT);
-  const kitFaces: Facing = p.x < k.x ? 'left' : 'right';
-  if (s.activeChar === KIT) ctx.face(KIT, kitFaces);
-  else await moveMate(ctx, KIT, P(k.x, k.y), kitFaces);
-  if (s.activeChar === PEANUT) ctx.face(PEANUT, kitFaces === 'left' ? 'right' : 'left');
-  else await moveMate(ctx, PEANUT, P(p.x, p.y), kitFaces === 'left' ? 'right' : 'left');
+  void moveMate(ctx, PEANUT, PEANUT_PARK, kitFaces === 'left' ? 'right' : 'left');
 };
 
 /** S13 row 2 in the bedroom: Wanda (Seven on her head) comes in at the door. */
@@ -2349,6 +2391,9 @@ c4Hooks.wandaEntrance.bedroom = async (ctx) => {
 };
 
 // -- the hotspots (R1: every hotspot through withC4, with every member's column) --
+
+/** The plan's drop of water is still to be found. */
+const dropWanted = (s: GameState): boolean => on4(s, 'c4PlanKnown') && !on4(s, 'c4Grown');
 
 const C4_TABLE: C4Table = {
   parcel: {
@@ -2385,10 +2430,7 @@ const C4_TABLE: C4Table = {
       },
       talkto: bedTalk,
       push: async (ctx) => void (await kitSay(ctx, grandpaLost(ctx.state) ? L4.BED_HEAVY : L4.BED_HEAVY_1)),
-      onItem: {
-        use: { peanut: whereToGo, lamp: layLamp, phone: phoneTorch },
-        give: { peanut: whereToGo, lamp: layLamp, phone: phoneTorch },
-      },
+      onItem: { use: BED_ITEMS, give: BED_ITEMS },
     },
     peanut: { lookat: L4.P_BED, push: L4.P_BED_PUSH },
     numberseven: { lookat: L4.S_BED },
@@ -2399,13 +2441,11 @@ const C4_TABLE: C4Table = {
         const s = ctx.state;
         await kitSay(ctx, !on4(s, 'c4GrandpaLost') ? L4.UNDER_LOOK : on4(s, 'c4Lamp') ? L4.UNDER_LIGHT : L4.UNDER_DARK);
       },
+      talkto: bedTalk,
       use: underHands,
       open: underHands,
       pickup: underHands,
-      onItem: {
-        use: { peanut: whereToGo, lamp: layLamp, phone: phoneTorch },
-        give: { peanut: whereToGo, lamp: layLamp, phone: phoneTorch },
-      },
+      onItem: { use: BED_ITEMS, give: BED_ITEMS },
     },
     peanut: {
       lookat: async (ctx) => peanutSay4(ctx, ctx.flag('c4Lamp') ? L4.P_UNDER_LIGHT : L4.P_UNDER_DARK),
@@ -2420,7 +2460,7 @@ const C4_TABLE: C4Table = {
     numberseven: { lookat: L4.S_LAMP },
   },
   floorlamp: {
-    player: { lookat: L4.FLOOR_LOOK, pickup: L4.FLOOR_TAKE },
+    player: { lookat: L4.FLOOR_LOOK, pickup: async (ctx) => void (await kitSay(ctx, ctx.flag('c4Grown') ? L4.FLOOR_STAYS : L4.FLOOR_TAKE)) },
     peanut: { lookat: L4.P_FLOOR },
     numberseven: { lookat: L4.S_FLOOR },
   },
@@ -2497,12 +2537,23 @@ const C4_TABLE: C4Table = {
     numberseven: { lookat: L4.S_PLANT },
   },
   clock: {
-    player: { lookat: async (ctx) => void (await kitSay(ctx, ctx.flag('c4PlanKnown') ? L4.CLOCK_LATE : L4.CLOCK)) },
+    player: { lookat: async (ctx) => void (await kitSay(ctx, ctx.flag('c4Grown') ? L4.CLOCK_FIVE : ctx.flag('c4PlanKnown') ? L4.CLOCK_LATE : L4.CLOCK)) },
   },
   photo: {
-    player: { lookat: async (ctx) => void (await kitSay(ctx, ctx.flag('c4ParcelOpen') ? L4.PHOTO_4 : L4.PHOTO_1)) },
+    player: { lookat: async (ctx) => void (await kitSay(ctx, ctx.flag('c4Grown') ? L4.PHOTO_BIG : ctx.flag('c4ParcelOpen') ? L4.PHOTO_4 : L4.PHOTO_1)) },
   },
-  glass: { player: { lookat: L4.GLASS } },
+  // From the plan on, until Grandpa is big: "ONE drop of water" — not in this glass.
+  glass: {
+    player: {
+      lookat: async (ctx) => void (await kitSay(ctx, dropWanted(ctx.state) ? L4.GLASS_DROP : L4.GLASS)),
+      get pickup() {
+        return dropWanted(engine.state) ? L4.GLASS_DROP : undefined;
+      },
+      get use() {
+        return dropWanted(engine.state) ? L4.GLASS_DROP : undefined;
+      },
+    },
+  },
   homework: { player: { lookat: L4.HOMEWORK } },
   carpet: { player: { lookat: L4.CARPET } },
   '*': {
@@ -2516,6 +2567,19 @@ C4_TABLE.doorleaf = C4_TABLE.door;
  *  or redefines (the desk lamp, the bed's gap, the mouse hole). */
 const C4_DROP = new Set(['box', 'postcard', 'lamp', 'underbed', 'mousehole']);
 
+/** In the parcel's close-up Kit walks to a hotspot no further than `CLOSE_X`. */
+function inCloseUp(h: HotspotDef): HotspotDef {
+  const { walkTo } = h;
+  if (!walkTo || (walkTo.x >= CLOSE_X.min && walkTo.x <= CLOSE_X.max)) return h;
+  const near = P(Math.max(CLOSE_X.min, Math.min(CLOSE_X.max, walkTo.x)), walkTo.y);
+  return {
+    ...h,
+    get walkTo() {
+      return grandpaInParcel(engine.state) ? near : walkTo;
+    },
+  };
+}
+
 /** The chapter-4 hotspots of this room: built once, on first use. */
 let c4Spots: HotspotDef[] | null = null;
 function c4Hotspots(): HotspotDef[] {
@@ -2523,12 +2587,12 @@ function c4Hotspots(): HotspotDef[] {
   const ch1 = (id: string): HotspotDef => HOTSPOTS.find((h) => h.id === id)!;
   const own: HotspotDef[] = [
     { ...ch1('lamp'), visible: deskLamp },
-    at('underbed', t('under the bed', 'unter dem Bett'), R(12, 360, 218, 34), BED_SPOT, 'down', { defaultVerb: 'use', on: {} }),
+    at('underbed', t('gap under the bed', 'Spalt unter dem Bett'), R(12, 360, 218, 34), BED_SPOT, 'down', { defaultVerb: 'use', on: {} }),
     at('mousehole', t('mouse hole', 'Mauseloch'), R(256, 304, 62, 42), HOLE_SPOT, 'left', { defaultVerb: 'use', on: {} }),
     at('floorlamp', t('lamp', 'Lampe'), R(206, 396, 60, 30), LAMP_DOWN, 'left', { visible: (s) => on4(s, 'c4Lamp'), on: {} }),
     at('parcel', t('parcel', 'Paket'), R(452, 226, 92, 78), PARCEL_SPOT, 'up', { on: {} }),
   ];
-  const list = [...HOTSPOTS.filter((h) => !C4_DROP.has(h.id)), ...C2_HOTSPOTS, TENDRIL3_SPOT, ...own];
+  const list = [...HOTSPOTS.filter((h) => !C4_DROP.has(h.id)), ...C2_HOTSPOTS, TENDRIL3_SPOT, ...own].map(inCloseUp);
   c4Spots = [...c4PartyHotspots(), ...withC4('bedroom', list, C4_TABLE)];
   return c4Spots;
 }
@@ -2554,7 +2618,7 @@ function c4Layers(): LayerDef[] {
     { id: 'lamp', depth: Layer.BEHIND, ...LAMP_BOX, svg: lamp(), visible: lamp4 },
     { id: 'lampglow', depth: Layer.BEHIND, ...LAMPGLOW_BOX, svg: lampGlow(), visible: (s) => lampOn && lamp4(s) },
     { id: 'alarmclock', depth: Layer.BEHIND, ...CLOCK_BOX, svg: alarmClock() },
-    { id: 'clock4', depth: Layer.BEHIND, ...CLOCK_BOX, svg: (s) => (on4(s, 'c4PlanKnown') ? clockC2(4, 20) : clockC2(4, 0)) },
+    { id: 'clock4', depth: Layer.BEHIND, ...CLOCK_BOX, svg: (s) => (on4(s, 'c4Grown') ? clockC2(5, 0) : on4(s, 'c4PlanKnown') ? clockC2(4, 20) : clockC2(4, 0)) },
     { id: 'clockhand', depth: Layer.BEHIND, x: CLOCK_BOX.x, y: CLOCK_BOX.y, anim: 'bedroom-second' },
     // The parcel on the desk; once open, its front over tiny Grandpa's feet; the straw of S2.
     { id: 'parcel4', depth: Layer.BEHIND, ...PARCEL_BOX, svg: (s) => parcel4(on4(s, 'c4ParcelOpen')) },
