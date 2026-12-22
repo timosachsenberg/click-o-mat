@@ -227,7 +227,26 @@ export class Engine {
 
   resetBusy(): void {
     this.busyCount = 0;
+    this.roomLoads = 0;
     this.skipping = false;
+  }
+
+  /** How many of the busy count only wait for a room (whileRoomLoads). */
+  private roomLoads = 0;
+
+  /** Hold the input while a room comes in that no scene leads to: a switch, a
+   *  load, a developer jump, the first room. There is nothing in it to
+   *  fast-forward: Esc acts from the moment the new room's own scene runs
+   *  (startSkip), or it would skip that scene before anyone saw it. */
+  async whileRoomLoads(load: () => Promise<void>): Promise<void> {
+    this.beginBusy();
+    this.roomLoads++;
+    try {
+      await load();
+    } finally {
+      this.roomLoads = Math.max(0, this.roomLoads - 1);
+      this.endBusy();
+    }
   }
 
   /** True while fast-forwarding the current cutscene (Esc). Script primitives
@@ -251,9 +270,10 @@ export class Engine {
    *  finish in-flight walks/waits/tweens, and make subsequent primitives
    *  resolve instantly until the busy count returns to zero. Plain and
    *  approach walks (interruptible) and dialogs are deliberately not
-   *  skippable — dialogs stop the fast-forward at their next choice. */
+   *  skippable — dialogs stop the fast-forward at their next choice. Nor is
+   *  the wait for a room, with no scene running (whileRoomLoads). */
   startSkip(): void {
-    if (!this.busy || this.interruptible || this.dialogMode || this.menuOpen) return;
+    if (this.busyCount <= this.roomLoads || this.interruptible || this.dialogMode || this.menuOpen) return;
     this.skipping = true;
     this.events.emit('skipLine'); // dismiss the currently showing speech
     this.events.emit('skipCutscene'); // release in-flight ctx.wait()s
@@ -397,12 +417,7 @@ export class Engine {
     this.state.activeChar = id;
     this.clearSelection();
     if (targetRoom && targetRoom !== fromRoom) {
-      this.beginBusy();
-      try {
-        await this.roomScene.transitionTo(targetRoom);
-      } finally {
-        this.endBusy();
-      }
+      await this.whileRoomLoads(() => this.roomScene.transitionTo(targetRoom));
     } else {
       this.roomScene.retargetPlayer();
     }
@@ -682,12 +697,7 @@ export class Engine {
     if (!this.devMode || !this.canSaveOrLoadNow || !this.devSceneOk(scene)) return false;
     const { room, entry } = this.applyDevScene(scene);
     this.clearSelection();
-    this.beginBusy();
-    try {
-      await this.roomScene.transitionTo(room, entry);
-    } finally {
-      this.endBusy();
-    }
+    await this.whileRoomLoads(() => this.roomScene.transitionTo(room, entry));
     this.events.emit('party');
     this.events.emit('ui');
     return true;
@@ -928,15 +938,12 @@ export class Engine {
     if (!file) return false;
     this.roomScene.stopAmbients();
     this.applyLoaded(file.data);
-    this.beginBusy();
-    try {
-      await this.roomScene.enterRoom(this.state.currentRoom, undefined, {
+    await this.whileRoomLoads(() =>
+      this.roomScene.enterRoom(this.state.currentRoom, undefined, {
         pos: this.state.playerPos ?? undefined,
         facing: this.state.playerFacing,
-      });
-    } finally {
-      this.endBusy();
-    }
+      })
+    );
     return true;
   }
 

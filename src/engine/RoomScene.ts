@@ -116,17 +116,14 @@ export class RoomScene extends Phaser.Scene {
     // Developer mode, ?dev=<scene id>: start right in that scene.
     const devScene = engine.devMode ? engine.devScenes.find((s) => s.id === engine.devStart) : undefined;
     engine.devStart = null;
-    engine.beginBusy();
-    try {
+    await engine.whileRoomLoads(async () => {
       if (devScene && engine.devSceneOk(devScene)) {
         const { room, entry } = engine.applyDevScene(devScene);
         await this.enterRoom(room, entry);
         engine.events.emit('party'); // the scene's party (and pictures) in the strip
       } else if (restore) await this.enterRoom(engine.state.currentRoom, undefined, restore);
       else await this.enterRoom(engine.startRoom, engine.startEntry);
-    } finally {
-      engine.endBusy();
-    }
+    });
   }
 
   /** Load a room's lazy assets, then load the room (no fade). Use this — not
@@ -839,9 +836,10 @@ export class RoomScene extends Phaser.Scene {
   }
 
   /** The player switches to another party member (a portrait, a number key, a
-   *  click on them): at once, also while the active one is walking. */
+   *  click on them): at once, also while the active one is walking. With no
+   *  walk to end, before this returns: two keys in one frame act in turn. */
   async switchToMate(id: string): Promise<void> {
-    await this.endWalk();
+    if (engine.busy) await this.endWalk();
     await engine.switchTo(id);
   }
 

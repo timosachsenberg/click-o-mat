@@ -74,6 +74,11 @@ check("Pia's inventory is separate (empty)", s.invPia.length === 0 && s.invNorb.
 await page.keyboard.press('1');
 await settle();
 check('switched back to Norb', (await S()).active === 'norb');
+await page.evaluate(() => {
+  for (const key of ['2', '1']) for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, code: `Digit${key}`, keyCode: key.charCodeAt(0) }));
+});
+await settle();
+check('keys 2 and 1 within one frame act in turn: Norb again', (await S()).active === 'norb');
 
 // Give canteen to Pia via her hotspot (arm item, click her). She's co-located.
 await page.evaluate(() => window.__engine.roomScene.actors.get('norb').setPosition(1250, 300));
@@ -151,7 +156,8 @@ await page.waitForTimeout(500);
 check('… a click on it a moment later switches to her', (await S()).active === 'pia' && (await sceneRoom()) === 'mountain', `(scene=${await sceneRoom()})`);
 
 // --- keys faster than the fade: each member stays in their own room (a switch
-// into another room holds the input until that room is in)
+// into another room holds the input until that room is in), and Esc finds no
+// scene to skip in it (it would skip the new room's own, unseen)
 const where = () => page.evaluate(() => {
   const e = window.__engine, at = (id) => { const c = e.state.chars[id]; return { room: c.room, x: Math.round(c.pos.x), y: Math.round(c.pos.y) }; };
   return { norb: at('norb'), pia: at('pia'), scene: e.roomScene.roomDef.id, active: e.state.activeChar };
@@ -160,17 +166,21 @@ await page.keyboard.press('1');
 await settle();
 await page.waitForTimeout(500);
 const before = await where();
-await page.evaluate(async () => {
-  for (const key of ['2', '1', '2']) {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key, code: `Digit${key}`, keyCode: key.charCodeAt(0) }));
-    await new Promise((r) => setTimeout(r, 120));
+const escInFade = await page.evaluate(async () => {
+  let esc = null;
+  for (const key of ['2', 'Escape', '1', '2']) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: key === 'Escape' ? 27 : key.charCodeAt(0) }));
+    if (key === 'Escape') esc = { held: window.__engine.busy, skipping: window.__engine.skipping };
+    await new Promise((r) => setTimeout(r, 100));
   }
+  return esc;
 });
 await settle();
 await page.waitForTimeout(800);
 const after = await where();
 check('keys 2, 1, 2 within the fade: both still in their rooms, on their spots', JSON.stringify([after.norb, after.pia]) === JSON.stringify([before.norb, before.pia]) && after.scene === after[after.active].room,
   JSON.stringify({ before, after }));
+check('… and Esc in the fade skips nothing', escInFade.held && !escInFade.skipping, JSON.stringify(escInFade));
 
 // --- a switch while the active member walks to use something: at once, one
 // action; the walk ends there and what it was for is off

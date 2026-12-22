@@ -1362,6 +1362,8 @@ returns, walks teleport to their destinations, tweens and camera zooms jump to
 their end values. Plain walking isn't skippable, and a fast-forward always
 stops at the next dialog choice. Because scripts run to completion (just
 instantly), all flags and state end up exactly as if the scene had played out.
+While the first room, a load, a switch or a developer jump is still bringing a
+room in, Esc does nothing: it acts once that room's own scene has begun.
 
 **`ctx.once(key, script?)`** is the sugar for first-time-only logic — it
 persists as a flag, so it survives save/load:
@@ -1647,7 +1649,9 @@ Once there are 2+ characters:
   you leave behind stay **parked** where you left them.
 - A switch is refused while a scene or a dialog runs. While the active
   character is only walking, it happens at once: the walk ends where they are,
-  and what they walked up to do is off, as with a click on the floor.
+  and what they walked up to do is off, as with a click on the floor. (With a
+  verb or an item chosen, a click on the member in the room uses that on them
+  instead, as on any hotspot; their portrait and number key switch.)
 - Save/load round-trips the whole party (old single-character saves migrate).
 - **Portrait clicks.** `GameContent.onPortraitClick(ctx, id)` runs when the
   player clicks the portrait of the character they already control — a good
@@ -1662,7 +1666,8 @@ Once there are 2+ characters:
   set while in the party (a getter on `textureSet`) emits
   `engine.events.emit('party')` itself, so the strip shows the new picture.
 - With the strip up, **toasts** show beside it at the top of the picture, on a
-  dark panel, instead of above the UI band.
+  dark panel, instead of above the UI band. A line spoken from high up (a voice
+  in the ceiling) keeps below the portraits and a toast that show over it.
 - A developer scene can set up a whole party — see
   [Developer mode](#developer-mode-jump-to-any-scene).
 
