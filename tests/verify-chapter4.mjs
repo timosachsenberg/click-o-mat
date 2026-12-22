@@ -6681,7 +6681,7 @@ const PARTY_TURNS = [
 // ---- item 16: the staging an arrival may start, and nothing else --------------------------------
 /** Every line the kitchen's arrival staging can say (§6.31's climb
  *  outcomes, the banister slide S27, F1, Grandma's wipe-your-feet). */
-const PARTY_STAGED = /With a capsule\? I need my paws|Nice view!|waters MY watering can|Not yet! Grandma's party first|Am I big\?|Cold! On my head|On my head\. Not on the capsule|The drop!|A new drop is coming|Wipe your feet|Wheee|The plant! In the KITCHEN|ONE drop on the leaf|her BIG watering can|POP/;
+const PARTY_STAGED = /With a capsule\? I need my paws|Nice view!|is watering MY watering can|Not yet! Grandma's party first|Am I big\?|Cold! On my head|On my head\. Not on the capsule|The drop!|A new drop is coming|Wipe your feet|Wheee|The plant! In the KITCHEN|ONE drop on the leaf|her BIG watering can|POP/;
 
 // ---- the page side: window.__t.party ---------------------------------------------------------------
 PAGE_EXT.push(function partyLib() {
