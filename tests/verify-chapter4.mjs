@@ -2809,7 +2809,7 @@ const TIMING = {
   J4: { s: 16.4, job: 'timing-8', setup: "Seven's job the third", start: 'its first line', end: 'control' },
   UL: { s: 6.9, job: 'timing-8', setup: 'key 2: Peanut (riding, with the capsule) clicks the shiny spot', start: 'the ambient underLeafPoll', end: 'control' },
   F1: { s: 42.9, job: 'timing-8', setup: 'key 3: the set-up complete', start: 'Seven: Use the pipe', end: 'turn c4PresentCall' },
-  F2a: { s: 23.2, job: 'timing-8', setup: 'after F1, no click (and from c4-present, both camera ends)', start: 'the rest of c4PresentCall', end: 'turn c4Book' },
+  F2a: { s: 25.3, job: 'timing-8', setup: 'after F1, no click (and from c4-present, both camera ends)', start: 'the rest of c4PresentCall', end: 'turn c4Book' },
   F2b: { s: 32.5, job: 'timing-8', setup: 'after F2a, no click (and after F2a at both camera ends, a walk there in the turn)', start: 'the rest of c4Book', end: 'turn c4Hook' },
   F3: { s: 41.7, job: 'timing-8', setup: 'after F2b, no click (and after F2b at both camera ends, a walk there in the turn)', start: 'the rest of c4Hook', end: 'control' },
   S31: { s: 21.6, job: 'timing-9', setup: 'c4-jobs; Kit walks to the camera\'s left (then right) end in the turn', start: 'the rest of c4JobsCall', end: 'control' },
