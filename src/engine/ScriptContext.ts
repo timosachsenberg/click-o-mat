@@ -283,15 +283,31 @@ export class ScriptContext {
       }
     };
     return new Promise((resolve) => {
+      // Over once: completed, stopped or killed. A killed tween (killTweensOf,
+      // destroy) fires nothing — Phaser drops its listeners — so destroy is
+      // wrapped, or the await would never return and its scene would hold the
+      // game busy for good. Stopped or killed, its targets stay where they are
+      // (the one who stopped it decides), and it leaves the skip's list, so a
+      // later Esc doesn't snap them to its end.
+      let over = false;
+      const end = () => {
+        if (over) return;
+        over = true;
+        if (skippable) this.eng.untrackTween(t);
+        resolve();
+      };
       const t = this.eng.roomScene.tweens.add({
         targets,
         duration,
         ...props,
-        onComplete: () => {
-          if (skippable) this.eng.untrackTween(t);
-          resolve();
-        },
+        onComplete: end,
+        onStop: end,
       } as Phaser.Types.Tweens.TweenBuilderConfig);
+      const destroy = t.destroy.bind(t);
+      t.destroy = () => {
+        end();
+        destroy();
+      };
       if (!skippable) return;
       this.eng.trackTween(t, finish);
       if (this.eng.skipping) {

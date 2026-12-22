@@ -151,6 +151,32 @@ await page.waitForTimeout(300);
 const after = await scroll();
 check('a scene that forgot followPlayer: the camera is the player\'s again', !forgot.released && Math.abs(after.x - homeScroll.x) < 2 && Math.abs(after.y - homeScroll.y) < 2, JSON.stringify(after));
 
+// --- a tween killed under the scene awaiting it (killTweensOf destroys it and
+// Phaser drops its listeners): the await returns, the scene ends, and a later
+// Esc leaves the target where it was killed (the dead tween is off the skip's list)
+const killed = await page.evaluate(async () => {
+  const e = window.__engine;
+  const o = { x: 0 };
+  let after = null;
+  const run = e.runScript(async (ctx) => {
+    await ctx.tween(o, { x: 100 }, 5000);
+    after = o.x;
+  }, '');
+  await new Promise((r) => setTimeout(r, 400));
+  e.roomScene.tweens.killTweensOf(o);
+  const done = await Promise.race([run.then(() => true), new Promise((r) => setTimeout(() => r(false), 3000))]);
+  const at = o.x;
+  const busy = e.busy;
+  if (!done) e.resetBusy(); // the rest of the suite still runs
+  const run2 = e.runScript((ctx) => ctx.wait(5000), '');
+  await new Promise((r) => setTimeout(r, 100));
+  e.startSkip();
+  await run2;
+  return { done, busy, after, at, x: o.x };
+});
+check('a killed tween: the scene awaiting it goes on and ends', killed.done && !killed.busy && killed.after === killed.at && killed.at > 0 && killed.at < 100, JSON.stringify(killed));
+check('a killed tween: a later Esc leaves its target where it was killed', killed.x === killed.at, JSON.stringify(killed));
+
 // --- back through the door to the gallery
 await clickWorld(165, 600, { button: 'right' });
 await settle();
