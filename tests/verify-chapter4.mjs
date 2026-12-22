@@ -6482,6 +6482,10 @@ const HINT_JOBS = [
 //                        leaves
 //   party-items          item 10: c4Items mends what is with nobody; the
 //                        capsule never reaches the leaf with Seven
+//   party-stepaside      §9.9: Kit tries the others' jobs (the party box,
+//                        the chair, the gap, the mouse hole); after the
+//                        switch she walks out of the way, and the right
+//                        member's click in the middle of the hotspot works
 // Wherever a job plays a scene or a staged arrival (saves-turns, deadends,
 // arrival), the members who are not active and that it moved are judged
 // where it left them (P.liveCheck, §4.5); every room hook notes
@@ -7649,6 +7653,19 @@ const partyPairs = (tri) => {
   }
   return out;
 };
+/** Where Kit, left there, hides a hotspot another member needs (§4.5: the
+ *  gap, the mouse hole, the ladder, the door; the party box, the pipe, the
+ *  shiny spot, Grandma, Grandpa's chair), by her x, and her parking spot: from
+ *  there she steps aside on a switch, also into another room (stored then). */
+const PARTY_IN_THE_WAY = {
+  bedroom: { park: { x: 600, y: 440 }, x: [[60, 365], [780, 960]] },
+  kitchen: { park: { x: 525, y: 425 }, x: [[560, 770], [810, 1050]] },
+};
+/** Where the member left at `at` in `room` is stored after the switch. */
+const partyLeft = (id, room, at) => {
+  const w = id === 'player' ? PARTY_IN_THE_WAY[room] : null;
+  return w?.x.some(([a, b]) => at.x >= a && at.x <= b) ? { ...w.park, facing: w.park.x > at.x ? 'left' : 'right', aside: true } : at;
+};
 /** Each placement of `ids` (from c4-scrum's state, Kit active): the six
  *  switches of PARTY_ORDER by portrait, then the same by key, each after a
  *  short walk of the member switched from. */
@@ -7662,7 +7679,7 @@ async function partySwitch(tab, ids) {
     tab.ok(`§9.10.15 the four placements together switch in all ${want.length} directions between the five rooms`, lack.length === 0 && all.size === want.length, lack.join(', '));
   }
   const seen = { portrait: new Set(), key: new Set() };
-  let n = 0, walked = 0, entered = 0;
+  let n = 0, walked = 0, entered = 0, aside = 0;
   const bad = [];
   for (const tri of PARTY_TRIANGLES.filter((t) => ids.includes(t.id))) {
     for (const by of ['portrait', 'key']) {
@@ -7681,7 +7698,9 @@ async function partySwitch(tab, ids) {
         if (r.err) probs.push(r.err);
         if (r.after.active !== to || r.shown !== r.before.chars[to].room || r.toRoom !== r.before.chars[to].room) probs.push(`active ${r.after.active} in the ${r.shown}`);
         const A = r.after.chars[r.from];
-        if (!near(A.pos, r.liveA) || A.facing !== r.liveA.facing) probs.push(`${MEMBER_NAME[r.from]} stored ${partyAt(A.pos)} ${A.facing}, stood ${partyAt(r.liveA)} ${r.liveA.facing}`);
+        const left = partyLeft(r.from, r.fromRoom, r.liveA);
+        if (left.aside) aside++;
+        if (!near(A.pos, left) || A.facing !== left.facing) probs.push(`${MEMBER_NAME[r.from]} stored ${partyAt(A.pos)} ${A.facing}, stood ${partyAt(r.liveA)} ${r.liveA.facing}${left.aside ? ` (in the way there: ${partyAt(left)} ${left.facing} expected)` : ''}`);
         const B0 = r.before.chars[to];
         if (!r.liveB || !near(r.liveB, B0.pos) || r.liveB.facing !== B0.facing) probs.push(`${MEMBER_NAME[to]} stands ${partyAt(r.liveB)} ${r.liveB?.facing}, was stored ${partyAt(B0.pos)} ${B0.facing}`);
         if (!partySame(r.after.chars[to], B0)) probs.push(`${MEMBER_NAME[to]}'s record changed: ${JSON.stringify(r.after.chars[to])}`);
@@ -7702,9 +7721,9 @@ async function partySwitch(tab, ids) {
   }
   for (const b of bad) console.log(`    [${tab.name}] ${b}`);
   tab.ok(
-    `§9.10.15 ${n} switches across rooms: the member left stored where it stood (±2 px, its facing), the member switched to stands where it was stored, the third unchanged, one onExit (the old room's) that changed no member, c4Enter ran and no chapter-1–3 helper (§9.7), no arrival, no flag changed`,
+    `§9.10.15 ${n} switches across rooms: the member left stored where it stood (±2 px, its facing; Kit in another member's way: on her parking spot), the member switched to stands where it was stored, the third unchanged, one onExit (the old room's) that changed no member, c4Enter ran and no chapter-1–3 helper (§9.7), no arrival, no flag changed`,
     bad.length === 0 && n === ids.length * 12 && entered === n,
-    `${bad.length} wrong; ${walked} of ${n} after a walk`
+    `${bad.length} wrong; ${walked} of ${n} after a walk; Kit stepped aside ${aside} times`
   );
   tab.ok(`§9.10.15 the walk before each switch moved the member (so a stale stored place would show): at least ${ids.length * 9} of ${n}`, walked >= ids.length * 9, `${walked}`);
   const want = new Set(PARTY_TRIANGLES.filter((t) => ids.includes(t.id)).flatMap(partyPairs));
@@ -8148,6 +8167,80 @@ async function partyItems(tab) {
   tab.ok('§9.10.10 the control: c4-drop as it is (Peanut has the capsule), Use the pipe → Seven climbs (y < 200) and F1 grows Grandpa', ok.minY < 200 && ok.grown, `highest y ${ok.minY}, c4Grown ${ok.grown}${ok.err ? `; ${ok.err}` : ''}`);
 }
 
+/** Kit's own try at another member's job leaves her in front of it (spec
+ *  §9.9, stepAside): `kit` = her try, `who` whose job it is, `verb` theirs,
+ *  `flag`/`room` = what their click in the hotspot's middle leads to, `away` =
+ *  a member in another room: the switch there and back finds Kit moved, too. */
+const PARTY_ASIDE = [
+  {
+    from: 'c4-jobs', id: 'aside: kitchen', flags: [{ c4Jobs: true }],
+    tries: [
+      { kit: ['pickup', 'partybox'], who: 'numberseven', verb: 'pickup', flag: 'c4Napkins' },
+      { kit: ['use', 'gchair'], who: 'peanut', verb: 'use', flag: 'c4Chair' },
+    ],
+  },
+  ...[
+    { kit: ['use', 'underbed'], who: 'peanut', verb: 'use', room: 'underbed' },
+    { kit: ['use', 'mousehole'], who: 'numberseven', verb: 'use', room: 'mousetown' },
+    { kit: ['use', 'underbed'], who: 'peanut', verb: 'use', room: 'underbed', away: 'numberseven' },
+  ].map((tr) => ({
+    from: 'c4-gate', id: `aside: ${tr.kit[1]}${tr.away ? ', Seven in the kitchen' : ''}`, active: 'player',
+    put: { player: { room: 'bedroom', pos: { x: 600, y: 440 } }, peanut: { room: 'bedroom', pos: { x: 422, y: 436 } }, numberseven: tr.away ? { room: 'kitchen', pos: { x: 560, y: 440 } } : { room: 'bedroom', pos: { x: 592, y: 436 } } },
+    tries: [tr],
+  })),
+];
+async function partyStepAside(tab) {
+  await partyOpen(tab, 'c4-jobs');
+  for (const { tries, ...def } of PARTY_ASIDE) {
+    await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), def);
+    for (const tr of tries) {
+      const r = await partyIn(
+        tab,
+        async (tr) => {
+          const T = window.__t, P = T.party, e = window.__engine, KIT = 'player';
+          if (e.state.activeChar !== KIT) await P.switchTo(KIT, { quiet: 1000 });
+          await T.act(tr.kit[0], null, tr.kit[1]);
+          await P.calm(500);
+          const rs = () => e.roomScene;
+          const middle = () => P.centres(rs().roomDef.hotspots.find((h) => h.id === tr.kit[1] && (!h.visible || h.visible(e.state))))[0];
+          const kit = () => rs().actors.get(KIT);
+          const at = () => ({ x: Math.round(kit().x), y: Math.round(kit().y) });
+          const covers = () => {
+            const b = kit().sprite.getBounds(), m = middle();
+            return m.x >= b.x - 6 && m.x <= b.right + 6 && m.y >= b.y - 6 && m.y <= b.bottom + 6;
+          };
+          const out = { tried: at(), covered: covers(), room0: e.state.currentRoom };
+          if (tr.away) {
+            await P.switchTo(tr.away, { quiet: 1000 });
+            out.stored = { ...e.state.chars[KIT].pos };
+          }
+          await P.switchTo(tr.who, { quiet: 700 });
+          // She walks: until she has stood still for half a second.
+          let last = '', since = T.now();
+          await T.must(() => {
+            const now = JSON.stringify(at());
+            if (now !== last) (last = now), (since = T.now());
+            return T.now() - since > 500;
+          }, 'Kit never stood still', { ms: 15000 });
+          Object.assign(out, { stands: at(), saved: { ...e.state.chars[KIT].pos }, free: !covers() && !rs().partyMemberAt(middle()), wanda: rs().actors.get('wanda') ? Math.round(rs().actors.get('wanda').x) : null });
+          // A real click in the middle of the hotspot, as a child makes it.
+          await T.verb(tr.verb);
+          const m = middle(), c = rs().cameras.main, mark = T.mark();
+          T.tap(m.x - c.scrollX, m.y - c.scrollY);
+          const done = () => (tr.flag ? !!e.state.getFlag(tr.flag) : e.state.currentRoom === tr.room && rs().roomDef?.id === tr.room);
+          out.done = await T.until(() => done(), { ms: 60000, skip: true });
+          await P.calm(800);
+          return { ...out, active: e.state.activeChar, room: e.state.currentRoom, lines: T.since(mark).lines.map((l) => l.text) };
+        },
+        tr
+      );
+      const who = MEMBER_NAME[tr.who], label = `${tr.kit.join(' ')}${tr.away ? `, by way of ${MEMBER_NAME[tr.away]} in the kitchen` : ''}`;
+      tab.ok(`§9.9 Kit tries "${label}" and stands in front of it; after the switch to ${who} she has walked out of the way, and her place is saved`, !r.err && r.covered && r.free && near(r.stands, r.saved, 3) && !near(r.stands, r.tried, 60) && (!tr.away || !near(r.stored, r.tried, 60)), `${partyAt(r.tried)} → ${partyAt(r.stands)} (saved ${partyAt(r.saved)}; Wanda at x ${r.wanda})${r.err ? `; ${r.err}` : ''}`);
+      tab.ok(`§9.9 … then ${who}'s click in the middle of the ${tr.kit[1]} does the job (${tr.flag ?? `to the ${tr.room}`}), still ${who}`, r.done && r.active === tr.who, `${r.active} in the ${r.room}; ${r.lines.slice(0, 3).join(' | ')}`);
+    }
+  }
+}
+
 const PARTY_DEAD_1 = ['c4-parcel', 'c4-lost', 'c4-dark', 'c4-light', 'c4-plan', 'c4-phone', 'c4-tin', 'c4-call', 'c4-arrive'];
 const PARTY_DEAD_2 = ['c4-gate', 'c4-shadow', 'c4-scrum', 'c4-referee', 'c4-marble', 'c4-final'];
 const PARTY_DEAD_3 = ['c4-prize', 'c4-handover', 'c4-grandma', 'c4-jobs', 'c4-bald', 'c4-drop', 'c4-present', 'c4-end'];
@@ -8164,6 +8257,7 @@ const PARTY_JOBS = [
   { name: 'party-deadends-2', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_2)) },
   { name: 'party-deadends-3', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_3)) },
   { name: 'party-items', run: partyJob(partyItems) },
+  { name: 'party-stepaside', run: partyJob(partyStepAside) },
 ];
 // ======== END REGION party ========
 

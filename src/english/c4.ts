@@ -212,6 +212,8 @@ let zzzQuietAt = 0;
 let lastSeen: { state: GameState | null; chars: unknown; active: string; room: string } = { state: null, chars: null, active: '', room: '' };
 /** A switch seen by `c4Hello` whose hello waits for a quiet moment. */
 let helloDue: { id: string; prev: string; newRoom: boolean; parked: number } | null = null;
+/** Kit's walk out of the others' way (`stepAside`), while it runs. */
+let aside: Promise<void> | null = null;
 /** The animals' two Look defaults alternate (spec §1.6.6), counted per read. */
 let lookCount = 0;
 /**
@@ -349,6 +351,25 @@ export const C4_PARK: Record<string, Partial<Record<C4Char, Vec2>>> = {
 
 /** A member's parking spot in a room (null: none). */
 export const parkSpot = (room: string, id: string): Vec2 | null => C4_PARK[room]?.[id as C4Char] ?? null;
+
+/**
+ * Where Kit, once she is not the active member, hides a hotspot another
+ * member needs, by the x of her feet (she is about 85 px wide, and taller
+ * than the strip of floor is deep): their click would land on her and switch
+ * back to her. `stepAside` sends her to her parking spot from there.
+ */
+const KIT_IN_THE_WAY: Record<string, Array<[from: number, to: number]>> = {
+  /** The gap under the bed and the mouse hole; the ladder and the door. */
+  bedroom: [
+    [60, 365],
+    [780, 960],
+  ],
+  /** The party box, the pipe and the shiny spot; Grandma and Grandpa's chair. */
+  kitchen: [
+    [560, 770],
+    [810, 1050],
+  ],
+};
 
 /** Under the leaf in the kitchen (spec §4.4: Peanut is "under the leaf" within 36 px). */
 export const UNDER: Vec2 = P(690, 372);
@@ -544,6 +565,7 @@ export async function kitSay(ctx: ScriptContext, line: string): Promise<boolean>
   const s = ctx.state;
   const kitRoom = charRoom(s, KIT);
   if (kitRoom === s.currentRoom && hasActor(ctx, KIT)) {
+    if (aside) await aside; // she stands still first
     await say4(ctx, KIT, line);
     return true;
   }
@@ -2217,6 +2239,33 @@ async function posePlay(ctx: ScriptContext, id: string, pose: string, ms: number
   if (poseExists(ctx, id, pose)) await ctx.animate(id, pose, ms);
 }
 
+/**
+ * After a switch to an animal (spec §9.9): Kit walks to her parking spot if
+ * she was left where she hides what the others need (`KIT_IN_THE_WAY`), as
+ * after her own try at their job. Kit only: the animals are small, and one
+ * waits under the leaf on purpose. The new spot is stored at once, so a save
+ * or a room change on her way (or a switch into another room) finds her there.
+ */
+function stepAside(ctx: ScriptContext): void {
+  const s = ctx.state;
+  const room = charRoom(s, KIT);
+  if (s.activeChar === KIT || !room || on(s, 'c4Grown')) return;
+  const at = memberPos(ctx, KIT);
+  const park = parkSpot(room, KIT);
+  if (!at || !park || !KIT_IN_THE_WAY[room]?.some(([from, to]) => at.x >= from && at.x <= to)) return;
+  // Beside Wanda in the bedroom, never on top of her (`wandaSpot4`).
+  const wanda = room === s.currentRoom && placed(ctx, 'wanda') ? ctx.actor('wanda').x : null;
+  const to = wanda !== null && Math.abs(wanda - park.x) < 50 ? P(wanda + 100, park.y) : park;
+  const facing: Facing = to.x > at.x ? 'left' : 'right';
+  s.chars[KIT].pos = to;
+  s.chars[KIT].facing = facing;
+  if (room !== s.currentRoom) return;
+  const walk = moveMate(ctx, KIT, to, facing).finally(() => {
+    if (aside === walk) aside = null;
+  });
+  aside = walk;
+}
+
 /** A switch to `h.id` seen by `c4Hello`: the tutorial's hello, else the switch-in line; then the "next" toast after a fade. */
 async function hello(ctx: ScriptContext, h: { id: string; prev: string; newRoom: boolean; parked: number }): Promise<void> {
   const s = ctx.state;
@@ -2276,6 +2325,7 @@ const c4Hello: AmbientDef = {
     if (helloDue) {
       const h = helloDue;
       helloDue = null;
+      stepAside(ctx);
       await hello(ctx, h);
       zzzQuietAt = ctx.gameTime; // its own scene (this ambient does not look while it runs)
       return;
