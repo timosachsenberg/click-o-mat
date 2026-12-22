@@ -8,6 +8,7 @@ import {
   type AmbientDef,
   type AssetManifest,
   type DialogDef,
+  type Facing,
   type HotspotDef,
   type LayerDef,
   type Rect,
@@ -70,6 +71,7 @@ import {
   peanutSay4,
   peanutUnderLeaf,
   peanutWater,
+  poseExists,
   say4,
   setArrival,
   sevenSay4,
@@ -2758,8 +2760,15 @@ const SHOOT_START = P(679, 30);
 const GRANDMA_UNDER = P(700, 370);
 /** Where Peanut stops while Grandma stands under the leaf (outside its 36 px). */
 const BESIDE_GRANDMA = P(646, 394);
-/** Where a member talks to Grandma (or looks at her can) while she stands under the leaf: not `BESIDE_GRANDMA`, whose line is the leaf's. */
-const GRANDMA_TALK = P(624, 406);
+/**
+ * Where a member talks to Grandma (or looks at her can) while she stands
+ * under the leaf (not `BESIDE_GRANDMA`, whose line is the leaf's): the
+ * animals to the right of the party box, clear of it; Kit, who would hide
+ * the can there, in front of the box (its baseline is 406).
+ */
+const GRANDMA_TALK = P(664, 414);
+const GRANDMA_TALK_KIT = P(624, 412);
+const grandmaTalkSpot = (): Vec2 => (engine.state?.activeChar === KIT ? GRANDMA_TALK_KIT : GRANDMA_TALK);
 /** Big Grandpa in front of the table (after F1), and in his armchair (after the end). */
 const BIG_GRANDPA = P(760, 426);
 const GRANDPA_SEAT = P(965, 370);
@@ -2767,6 +2776,8 @@ const GRANDPA_SEAT = P(965, 370);
 const PUFF_AT = P(690, 374);
 const CHAIR_SPOT = P(960, 372);
 const BOX_SPOT = P(600, 410);
+/** Peanut at the box: beside it, so that it stays free for Seven, whose job it is (and not under the leaf). */
+const BOX_SPOT_PEANUT = P(680, 412);
 /** Kit lays the table from its front. */
 const TABLE_LAY = P(726, 432);
 /** The banister slide (S27): Peanut's feet at the handrail's top, at the newel, and down on the floor. */
@@ -2792,6 +2803,8 @@ let peanutLast: Vec2 | null = null;
 let besideWas = false;
 /** The fallen drop forms again at this game time (the rain). */
 let dropBackAt = 0;
+/** J1: Kit still carries the plates (`c4Table` is set, but the table is laid only when she is there). */
+let platesInHand = false;
 
 const KITCHEN_ENTRY_STAIRS = P(130, 410);
 
@@ -2953,6 +2966,12 @@ function underSpot(): Vec2 {
   return engine.state && !f4(engine.state, 'c4GrandmaKnows') ? BESIDE_GRANDMA : UNDER;
 }
 
+/** … and which way it faces: Peanut under the leaf looks away from the table (its left chair would hide his trunk). */
+function underFacing(): Facing {
+  const s = engine.state;
+  return s && s.activeChar === PEANUT && f4(s, 'c4GrandmaKnows') ? 'left' : 'up';
+}
+
 /** A layer of the leaf's staging: the leaf and the drop pivot round their anchors. */
 function resetLeaf4(ctx: ScriptContext): void {
   const leaf = ctx.layerObj('leaf4');
@@ -2964,9 +2983,8 @@ function resetLeaf4(ctx: ScriptContext): void {
 
 /**
  * The leaf bends under Seven, the drop wobbles (§6.31: 1.0 s). No wobble
- * while the drop is down: `dropFall` and `dropBack` kill the drop's tweens,
- * and an awaited tween that is killed never ends (the scene would stay busy
- * for good, Esc too); the bend alone takes the same time then.
+ * while the drop is falling or down (it would fight the fall's tween, and
+ * nobody sees it); the bend alone takes the same time then.
  */
 async function bendLeaf(ctx: ScriptContext): Promise<void> {
   const leaf = ctx.layerObj('leaf4');
@@ -2986,7 +3004,9 @@ function unbendLeaf(ctx: ScriptContext): void {
 /** The drop falls onto `to` (plink) and forms again 5 s later (the `dropBack` ambient). */
 async function dropFall(ctx: ScriptContext, to: Vec2): Promise<void> {
   const d = ctx.layerObj('drop4');
-  ctx.scene.tweens.killTweensOf(d); // the twinkle
+  // Whatever still moves it stops half-way (the twinkle, `dropBack`'s growing): the whole drop falls.
+  ctx.scene.tweens.killTweensOf(d);
+  d.setScale(1).setAlpha(1);
   c4Stage.dropFalling = true;
   dropBackAt = ctx.gameTime + 5000;
   await ctx.tween(d, { x: to.x, y: to.y, ease: 'Quad.easeIn' }, 450);
@@ -3076,16 +3096,10 @@ async function liftLanding(ctx: ScriptContext): Promise<void> {
       ctx.face(SEVEN, 'right');
     }
   }
-  // The Lift never starts F1 (§6.30): with all three jobs done Seven can't leave the kitchen.
+  // Unreachable today: with all three jobs done Seven can't leave the kitchen
+  // (§6.30). A net should he ever arrive with row 5 due.
   if (row === 5) return f1(ctx, true);
   await leafOutcome(ctx, row === 1 ? 9 : row);
-}
-
-/** The pose `pose` exists for actor `id`'s set (side or front). */
-function poseExists(ctx: ScriptContext, id: string, pose: string): boolean {
-  if (!hasActor(ctx, id)) return false;
-  const set = ctx.actor(id).def.textureSet;
-  return ctx.scene.anims.exists(`${set}-${pose}-side`) || ctx.scene.anims.exists(`${set}-${pose}-front`);
 }
 
 // ---- the climb (§6.31) ---------------------------------------------------------------------------
@@ -3171,7 +3185,7 @@ async function leafOutcome(ctx: ScriptContext, row: number): Promise<void> {
         // Into her BIG can's filler hole (by her head, if she isn't holding it up just now).
         const g = ctx.actor('grandma');
         await dropFall(ctx, grandmaCanPoint(ctx, P(GCAN_MOUTH[0], GCAN_MOUTH[1])) ?? P(g.x - 18, topOf(ctx, 'grandma') + 14));
-        await say4(ctx, 'grandma', t('Oh! The plant waters MY watering can! How sweet!', 'Oh! Die Pflanze gießt MEINE Gießkanne! Wie süß!'));
+        await say4(ctx, 'grandma', t('Oh! The plant is watering MY watering can! How sweet!', 'Oh! Die Pflanze gießt MEINE Gießkanne! Wie süß!'));
         break;
       }
       case 4:
@@ -3215,6 +3229,9 @@ async function f1(ctx: ScriptContext, onLeaf: boolean): Promise<void> {
   if (hasActor(ctx, 'grandpa')) ctx.place('grandpa', AWAY.x, AWAY.y, 'left');
   engine.events.emit('party');
   const park = parkSpot('kitchen', PEANUT) ?? P(440, 436);
+  void kitAside(ctx);
+  // His trunk clear of the table's left chair.
+  if (hasActor(ctx, PEANUT)) ctx.face(PEANUT, 'left');
   try {
     // 1–2. Up the pipe and out ON the leaf; the camera on the leaf, the table and the stairs' foot. The leaf bends.
     if (!onLeaf) await climbUp(ctx);
@@ -3246,7 +3263,8 @@ async function f1(ctx: ScriptContext, onLeaf: boolean): Promise<void> {
       }
       if (k === 2 && hasActor(ctx, 'grandpa')) {
         ctx.place('grandpa', PUFF_AT.x, PUFF_AT.y, 'left');
-        if (poseExists(ctx, 'grandpa', 'tada')) void ctx.animate('grandpa', 'tada', 1700);
+        // The hat flies while he says "Ta-daaa!"; then he holds it in his hand until row 12.
+        if (poseExists(ctx, 'grandpa', 'tada')) void ctx.animate('grandpa', 'tada', { talk: 'tada' });
       }
       await ctx.wait(450);
     }
@@ -3254,7 +3272,9 @@ async function f1(ctx: ScriptContext, onLeaf: boolean): Promise<void> {
     // 9–11. The finale's music; the bald gag's payoff.
     ctx.playMusic('c4-finale');
     await grandpaSay(ctx, t('Ta-daaa! Grandpa. Normal size!', 'Ta-daaa! Opa. Normalgröße!'));
+    if (hasActor(ctx, 'grandpa') && poseExists(ctx, 'grandpa', 'bald')) void ctx.animate('grandpa', 'bald', { talk: 'bald' });
     await grandpaSay(ctx, t('… OK. A LITTLE bald. Ha ha!', '… Okay. Ein BISSCHEN Glatze. Ha ha!'));
+    if (hasActor(ctx, 'grandpa')) ctx.face('grandpa', 'right');
     await say4(ctx, 'grandma', t('Welcome home, dear!', 'Willkommen zu Hause, Schätzchen!'));
     // 12. The hat back on, a step to the table; Seven hops down.
     if (hasActor(ctx, 'grandpa') && poseExists(ctx, 'grandpa', 'hat')) void ctx.animate('grandpa', 'hat', 500);
@@ -3266,6 +3286,7 @@ async function f1(ctx: ScriptContext, onLeaf: boolean): Promise<void> {
     peanutLook();
     for (const k of [0, 1, 2]) ctx.layerObj(`puff4${k}`).setAlpha(0);
     ctx.layerObj('star4').setAlpha(0);
+    if (hasActor(ctx, 'grandpa')) ctx.animate('grandpa', null);
     placeGrandpa4(ctx);
     if (hasActor(ctx, SEVEN) && ctx.actor(SEVEN).y < 300) await climbDown(ctx);
     await ctx.repaint();
@@ -3465,7 +3486,7 @@ async function grandmaAside(ctx: ScriptContext): Promise<void> {
     await grandpaSay(ctx, t('We need ONE drop. From that leaf!', 'Wir brauchen EINEN Tropfen. Von dem Blatt da!'));
     await say4(ctx, 'grandma', t('ONE drop? Not my watering can?', 'EINEN Tropfen? Nicht meine Gießkanne?'));
     await grandpaSay(ctx, t('NO! Just ONE!', 'NEIN! Nur EINEN!'));
-    await say4(ctx, 'grandma', t('Then first: a party! Grandpa is HOME!', 'Dann zuerst: eine Party! Opa ist ZU HAUSE!'));
+    await say4(ctx, 'grandma', t('But first: a party! Grandpa is HOME!', 'Aber zuerst: eine Party! Opa ist ZU HAUSE!'));
     look();
     await ctx.repaint();
     await grandmaDash(ctx, GRANDMA_CHAIR.x, GRANDMA_CHAIR.y);
@@ -3490,6 +3511,9 @@ async function peanutTalksToGrandma(ctx: ScriptContext): Promise<void> {
     await say4(ctx, 'grandma', t('La la la… Oh! Hello, Peanut!', 'La la la … Oh! Hallo, Peanut!'));
     return;
   }
+  // Kit often still stands where she talked to Grandma: out of Peanut's picture.
+  const k = memberHere(s, KIT) ? memberPos(ctx, KIT) : null;
+  if (k && Math.hypot(k.x - GRANDMA_TALK.x, k.y - GRANDMA_TALK.y) < 90) void kitHome(ctx);
   if (!f4(s, 'c4CodeOn')) {
     tootNext = null;
     await ctx.dialog('c4Toot1');
@@ -3528,6 +3552,22 @@ function stageKitchen(ctx: ScriptContext, speakers: string[]): Promise<void> {
   return Promise.all(walks).then(() => undefined);
 }
 
+/** Kit walks to her parking spot. */
+const kitHome = (ctx: ScriptContext, facing: Facing = 'right'): Promise<void> => moveMate(ctx, KIT, parkSpot('kitchen', KIT) ?? P(525, 425), facing);
+
+/**
+ * The finale's picture (F1–F3): Kit stands in front of the leaf, the table,
+ * big Grandpa and Grandma when the player has walked her there: home with
+ * her. Never awaited by F1 (its 42.9 s are the chapter's longest).
+ */
+function kitAside(ctx: ScriptContext): Promise<void> {
+  const k = memberHere(ctx.state, KIT) ? memberPos(ctx, KIT) : null;
+  return k && k.x > 620 && k.x <= 940 ? kitHome(ctx) : Promise.resolve();
+}
+
+/** The staging of F2a and F3: Kit and Peanut in the picture (`stageKitchen`), Kit not in front of it. */
+const stageFinale = (ctx: ScriptContext): Promise<unknown> => Promise.all([stageKitchen(ctx, [KIT, PEANUT]), kitAside(ctx)]);
+
 /** S31 (§6.26): Grandma's jobs — the rest of `c4JobsCall` with `c4MatchWon`. */
 async function grandmasJobs(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c4Jobs');
@@ -3554,8 +3594,9 @@ async function everybodyHere(ctx: ScriptContext): Promise<void> {
 async function kitsJob(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
   ctx.setFlag('c4Table');
+  platesInHand = true;
   stageKitchen(ctx, [PEANUT]);
-  // 2. She carries the stack to the table (it follows her hands) and lays it.
+  // 2. She carries the stack to the table (on her head) and lays it.
   await ctx.repaint();
   const carry = ctx.layerObj('carry4').setAlpha(1);
   let walking = true;
@@ -3569,13 +3610,17 @@ async function kitsJob(ctx: ScriptContext): Promise<void> {
     await walk;
   } finally {
     carry.setAlpha(0);
+    platesInHand = false;
   }
   ctx.face(KIT, 'up');
   await ctx.repaint();
   await ctx.wait(300);
   await kitSay(ctx, t('Plates. Cups. And a VERY small cup!', 'Teller. Tassen. Und eine SEHR kleine Tasse!'));
+  // 4. The answer; meanwhile she goes back to her spot, out of the finale's picture.
+  const home = kitHome(ctx);
   if (grandpaRides(s) && memberHere(s, PEANUT)) await grandpaSay(ctx, t('Not for long!', 'Nicht mehr lange!'));
   else await say4(ctx, 'grandma', t('For Grandpa. For now!', 'Für Opa. Erst mal!'));
+  await home;
   await everybodyHere(ctx);
 }
 
@@ -3655,6 +3700,7 @@ async function bigBald(ctx: ScriptContext): Promise<void> {
 /** UL (§6.29): Peanut has arrived under the leaf with Grandpa. */
 async function underTheLeaf(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c4UnderLeaf');
+  ctx.face(PEANUT, 'left');
   if (holds(ctx.state, 'xxl', PEANUT)) await grandpaSay(ctx, t('Now we need… somebody ON the leaf!', 'Jetzt brauchen wir … jemanden AUF dem Blatt!'));
   else await grandpaSay(ctx, t('Good! But where is my capsule?', 'Gut! Aber wo ist meine Kapsel?'));
   await easy4(ctx);
@@ -3663,12 +3709,19 @@ async function underTheLeaf(ctx: ScriptContext): Promise<void> {
 
 // ---- F2a, F2b, F3 (§6.30) --------------------------------------------------------------------------
 
+/** Big Grandpa holds the present up, its cover to us (from the side it is edge-on), while he talks, too. */
+function holdPresent(ctx: ScriptContext): void {
+  if (!hasActor(ctx, 'grandpa') || !poseExists(ctx, 'grandpa', 'present')) return;
+  ctx.face('grandpa', 'down');
+  void ctx.animate('grandpa', 'present', { talk: 'present' });
+}
+
 /** F2a: the present — the rest of `c4PresentCall`. Ends with the turn `c4Book`. */
 async function thePresent(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
   ctx.setFlag('c4Present');
-  stageKitchen(ctx, [KIT, PEANUT]);
-  await grandpaSay(ctx, t('First: my taxi money!', 'Erst mal: mein Taxigeld!'));
+  void stageFinale(ctx);
+  await grandpaSay(ctx, t('First: YOUR taxi money, Peanut!', 'Erst mal: DEIN Taxigeld, Peanut!'));
   // 3. A whole bag of peanuts, from Grandpa's hand to Peanut.
   if (memberHere(s, PEANUT) && hasActor(ctx, PEANUT) && hasActor(ctx, 'grandpa')) {
     const g = ctx.actor('grandpa');
@@ -3684,7 +3737,7 @@ async function thePresent(ctx: ScriptContext): Promise<void> {
   }
   await grandpaSay(ctx, t('And now: your present, Kit!', 'Und jetzt: dein Geschenk, Kit!'));
   // 6. He holds up a book: a grey cover with a gold elephant.
-  if (hasActor(ctx, 'grandpa') && poseExists(ctx, 'grandpa', 'present')) void ctx.animate('grandpa', 'present');
+  holdPresent(ctx);
   await ctx.wait(1000);
   await kitSay(ctx, t('English for… ELEPHANTS?', 'Englisch für … ELEFANTEN?'));
   giveTurn(ctx, 'c4Book');
@@ -3694,21 +3747,23 @@ async function thePresent(ctx: ScriptContext): Promise<void> {
 const CLOSE_ZOOM = 2;
 /** The open book on the floor at Peanut's feet: squashed to lie flat (its height, of `BOOK_BOX`). */
 const BOOK_FLAT = 0.5;
+/** The open book's bottom edge: at `CLOSE_ZOOM` its picture stays clear of the bottom edge (two lines of toast fit under it). */
+const BOOK_BOTTOM = 421;
+/** Where Peanut reads: free of the table, right behind the open book. */
+const PAGE_SPOT = P(440, BOOK_BOTTOM - BOOK_BOX.h * BOOK_FLAT - 4);
 
 /**
- * The camera's scroll at `zoom` for a view whose bottom sits just under `at`
- * (Peanut's feet, the book at them) and is centred on `at.x`, inside the room:
- * Peanut, the book and the line above his head all in the picture. The
- * scroll is the camera's (unzoomed) one: its world view is it plus half of
- * what the zoom takes away.
+ * The camera's scroll at `zoom` for a view on the floor at `PAGE_SPOT`,
+ * inside the room: Peanut, the book and the line above his head all in the
+ * picture. The scroll is the camera's (unzoomed) one: its world view is it
+ * plus half of what the zoom takes away.
  */
-function closeUpScroll(ctx: ScriptContext, at: Vec2, zoom: number): Vec2 {
+function closeUpScroll(ctx: ScriptContext, zoom: number): Vec2 {
   const cam = ctx.scene.cameras.main;
   const vw = cam.width / zoom;
   const vh = cam.height / zoom;
-  const vx = Math.max(0, Math.min(KI.w - vw, at.x - vw / 2));
-  const vy = Math.max(0, Math.min(KI.h - vh, at.y + 14 - vh));
-  return P(vx - (cam.width - vw) / 2, vy - (cam.height - vh) / 2);
+  const vx = Math.max(0, Math.min(KI.w - vw, PAGE_SPOT.x - vw / 2));
+  return P(vx - (cam.width - vw) / 2, KI.h - vh - (cam.height - vh) / 2);
 }
 
 /**
@@ -3717,16 +3772,16 @@ function closeUpScroll(ctx: ScriptContext, at: Vec2, zoom: number): Vec2 {
  * room — a pan computed at zoom 1 can't go down at all. The camera is taken
  * off the player first (a pan to where it is); the scene's end gives it back.
  */
-async function closeUp(ctx: ScriptContext, at: Vec2): Promise<void> {
+async function closeUp(ctx: ScriptContext): Promise<void> {
   const cam = ctx.scene.cameras.main;
   await ctx.panCamera(cam.midPoint.x, cam.midPoint.y, 1);
-  const to = closeUpScroll(ctx, at, CLOSE_ZOOM);
+  const to = closeUpScroll(ctx, CLOSE_ZOOM);
   await ctx.tween(cam, { zoom: CLOSE_ZOOM, scrollX: to.x, scrollY: to.y, ease: 'Sine.easeInOut' }, 900);
 }
 
 /** Back out of the close-up to 1:1, over the same spot (inside the room). */
-async function closeUpEnd(ctx: ScriptContext, at: Vec2): Promise<void> {
-  const to = closeUpScroll(ctx, at, 1);
+async function closeUpEnd(ctx: ScriptContext): Promise<void> {
+  const to = closeUpScroll(ctx, 1);
   await ctx.tween(ctx.scene.cameras.main, { zoom: 1, scrollX: to.x, scrollY: to.y, ease: 'Sine.easeInOut' }, 900);
 }
 
@@ -3734,26 +3789,29 @@ async function closeUpEnd(ctx: ScriptContext, at: Vec2): Promise<void> {
 async function pageSeven(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
   ctx.setFlag('c4BookShown');
-  const staged = stageKitchen(ctx, [PEANUT, KIT]);
+  // One picture, wherever the player has left them: Peanut on his spot, with
+  // neither the table nor Kit or Seven in front of him and the book.
+  const staged = Promise.all([
+    moveMate(ctx, PEANUT, PAGE_SPOT, 'right'),
+    kitHome(ctx, 'left'),
+    moveMate(ctx, SEVEN, parkSpot('kitchen', SEVEN) ?? P(645, 440), 'left'),
+  ]);
+  holdPresent(ctx);
   await grandpaSay(ctx, t("It's for Peanut!", 'Es ist für Peanut!'));
   await grandpaSay(ctx, t('Peanut! Open your book at page seven!', 'Peanut! Öffne dein Buch auf Seite sieben!'));
-  if (hasActor(ctx, 'grandpa')) ctx.animate('grandpa', null);
+  if (hasActor(ctx, 'grandpa')) {
+    ctx.animate('grandpa', null);
+    ctx.face('grandpa', 'left');
+  }
   // The close-up is on Peanut's feet: he must stand on his spot first (§9.10.6).
   await staged;
-  const p = memberHere(s, PEANUT) && hasActor(ctx, PEANUT) ? ctx.actor(PEANUT) : null;
-  const feet = p ? P(p.x, p.y) : P(440, 436);
-  // The book opens flat on the floor right in front of his feet: he steps back
-  // first if the room's bottom edge leaves no room for it there.
-  const bookH = BOOK_BOX.h * BOOK_FLAT;
-  const at = P(feet.x, feet.y - Math.max(0, feet.y + 4 + bookH - 449));
+  const p = memberHere(s, PEANUT) && hasActor(ctx, PEANUT);
   const book = ctx.layerObj('book4');
   try {
     // 4. The book at Peanut's feet; he turns the giant pages with his trunk. The camera on the book.
-    book.setOrigin(0.5, 1).setPosition(at.x, at.y + 4 + bookH).setScale(0.85, 0.1).setAlpha(0);
-    const zoom = closeUp(ctx, feet);
-    if (p && at.y !== feet.y) await moveMate(ctx, PEANUT, at, 'down', { ms: 300 });
     if (p) ctx.face(PEANUT, 'down');
-    book.setAlpha(1);
+    const zoom = closeUp(ctx);
+    book.setOrigin(0.5, 1).setPosition(PAGE_SPOT.x, BOOK_BOTTOM).setScale(0.85, 0.1).setAlpha(1);
     void ctx.tween(book, { scaleY: BOOK_FLAT, ease: 'Back.easeOut' }, 400);
     if (p && poseExists(ctx, PEANUT, 'sniff')) void ctx.animate(PEANUT, 'sniff', 1800);
     await zoom;
@@ -3772,7 +3830,7 @@ async function pageSeven(ctx: ScriptContext): Promise<void> {
     const hats = stage4(ctx, 'hatsfly4', KI.table.cx - HATSFLY_BOX.w / 2, KI.table.cy - 40);
     await ctx.repaint();
     void ctx.tween(hats, { y: hats.y - 120, x: hats.x + 60, angle: 25, alpha: 0, ease: 'Quad.easeOut' }, 1300, { skippable: false });
-    await closeUpEnd(ctx, at);
+    await closeUpEnd(ctx);
     await ctx.followPlayer(400);
   } finally {
     book.setAlpha(0);
@@ -3787,7 +3845,7 @@ async function pageSeven(ctx: ScriptContext): Promise<void> {
 async function noMoreWater(ctx: ScriptContext): Promise<void> {
   const grandpaLook = holdLook(ctx, 'grandpa');
   ctx.setFlag('chapter4Done');
-  stageKitchen(ctx, [KIT, PEANUT]);
+  void stageFinale(ctx);
   try {
     // 1–2. Grandma skates under the leaf with her can.
     await grandmaDash(ctx, GRANDMA_UNDER.x, GRANDMA_UNDER.y);
@@ -3881,12 +3939,15 @@ async function frontDoor4(ctx: ScriptContext): Promise<void> {
   if (no) return activeSays(ctx, no);
   if (id === PEANUT) return activeSays(ctx, t('Toot. (Outside? In the RAIN?)', 'Töröö. (Raus? In den REGEN?)'));
   if (id === SEVEN) return activeSays(ctx, t('Squeak! (Rain! No, thank you.)', 'Piep! (Regen! Nein, danke.)'));
+  // Kit may come down before she opens the parcel: nobody is tiny yet.
+  if (!f4(s, 'c4ParcelOpen')) return void (await kitSay(ctx, t('Not now. The parcel!', 'Jetzt nicht. Das Paket!')));
   await kitSay(ctx, t('Not now. Grandpa is TINY!', 'Jetzt nicht. Opa ist WINZIG!'));
 }
 
 // ---- the hotspots and their table (§2.6) ---------------------------------------------------------
 
 const asSeven = () => engine.state?.activeChar === SEVEN;
+const asPeanut = () => engine.state?.activeChar === PEANUT;
 
 const LEAF4: HotspotDef = {
   id: 'leaf4',
@@ -3895,7 +3956,9 @@ const LEAF4: HotspotDef = {
   get walkTo() {
     return asSeven() ? PIPE_SPOT : underSpot();
   },
-  facing: 'up',
+  get facing() {
+    return underFacing();
+  },
   get defaultVerb() {
     return asSeven() ? ('use' as const) : undefined;
   },
@@ -3907,7 +3970,9 @@ const DROP4: HotspotDef = {
   get walkTo() {
     return asSeven() ? PIPE_SPOT : underSpot();
   },
-  facing: 'up',
+  get facing() {
+    return underFacing();
+  },
   visible: () => !c4Stage.dropFalling,
 };
 const SHOOT4: HotspotDef = { id: 'shoot4', name: t('green shoot', 'grüne Ranke'), rect: R(660, 20, 40, 45), walkTo: PIPE_SPOT, facing: 'up' };
@@ -3931,7 +3996,17 @@ const PLATES4: HotspotDef = {
 };
 /** Hidden from `chapter4Done` on: Grandpa sits in it then, and his own hotspot covers it. */
 const GCHAIR: HotspotDef = { id: 'gchair', name: t("Grandpa's chair", 'Opas Sessel'), rect: R(920, 270, 90, 95), walkTo: CHAIR_SPOT, facing: 'up', visible: (s) => !f4(s, 'chapter4Done') };
-const PARTYBOX: HotspotDef = { id: 'partybox', name: t('party box', 'Partykiste'), rect: R(570, 360, 70, 45), walkTo: BOX_SPOT, facing: 'up' };
+const PARTYBOX: HotspotDef = {
+  id: 'partybox',
+  name: t('party box', 'Partykiste'),
+  rect: R(570, 360, 70, 45),
+  get walkTo() {
+    return asPeanut() ? BOX_SPOT_PEANUT : BOX_SPOT;
+  },
+  get facing(): Facing {
+    return asPeanut() ? 'left' : 'up';
+  },
+};
 const DROPSHINE: HotspotDef = {
   id: 'dropshine',
   name: t('shiny spot', 'glänzender Fleck'),
@@ -3939,7 +4014,9 @@ const DROPSHINE: HotspotDef = {
   get walkTo() {
     return underSpot();
   },
-  facing: 'up',
+  get facing() {
+    return underFacing();
+  },
   visible: () => !c4Stage.dropFalling,
   get defaultVerb() {
     return asSeven() ? ('use' as const) : undefined;
@@ -3964,7 +4041,7 @@ const GRANDMA4: HotspotDef = {
   get walkTo() {
     const g = engine.roomScene?.actors.get('grandma');
     if (!g) return undefined;
-    if (!f4(engine.state, 'c4GrandmaKnows')) return GRANDMA_TALK;
+    if (!f4(engine.state, 'c4GrandmaKnows')) return grandmaTalkSpot();
     return P(g.x - 70, Math.max(g.y, 420));
   },
   facing: 'right',
@@ -3976,7 +4053,9 @@ const WATERINGCAN4: HotspotDef = {
   get rect() {
     return grandmaCanRect() ?? NOWHERE;
   },
-  walkTo: GRANDMA_TALK,
+  get walkTo() {
+    return grandmaTalkSpot();
+  },
   facing: 'right',
   visible: (s) => !f4(s, 'c4GrandmaKnows'),
 };
@@ -3996,12 +4075,24 @@ const TOASTLEAF4: HotspotDef = {
   visible: (s) => f4(s, 'chapter4Done'),
 };
 
+const LEAF_LOOK_KIT = t('A leaf! And ONE drop on it. ONE!', 'Ein Blatt! Und EIN Tropfen drauf. EINER!');
 const GRANDMA_LOOK_KIT = t('Grandma. Headphones on. Glasses in her HAIR.', 'Oma. Kopfhörer auf. Brille in den HAAREN.');
 
 /** Kit says a line (as a hotspot script). */
 const kitLine = async (ctx: ScriptContext, line: string): Promise<void> => {
   await kitSay(ctx, line);
 };
+
+/** Peanut at the party box: before the jobs, while the napkins are the mouse's job (a wrong try ends with the easy line), and after them. */
+async function peanutBox(ctx: ScriptContext, kind: 'look' | 'try'): Promise<void> {
+  if (f4(ctx.state, 'c4Napkins')) return peanutSay4(ctx, t('Toot. (A cheese. And one hungry mouse.)', 'Töröö. (Ein Käse. Und eine hungrige Maus.)'));
+  if (!f4(ctx.state, 'c4Jobs')) return peanutSay4(ctx, t('Toot? (A party? For who?)', 'Töröö? (Eine Party? Für wen?)'));
+  if (kind === 'look') return peanutSay4(ctx, L4.napkinsPeanut);
+  await wrong4(L4.napkinsPeanut, 15)(ctx);
+}
+
+/** Grandma has given the jobs, and Kit's is still to do. */
+const kitsTurn = (s: GameState): boolean => f4(s, 'c4Jobs') && !f4(s, 'c4Table');
 
 /** §2.6's table: every hotspot, per member. */
 const C4_TABLE: C4Table = {
@@ -4027,7 +4118,7 @@ const C4_TABLE: C4Table = {
   },
   leaf4: {
     player: {
-      lookat: t('A leaf! And ONE drop on it. ONE!', 'Ein Blatt! Und EIN Tropfen drauf. EINER!'),
+      lookat: LEAF_LOOK_KIT,
       ...Object.fromEntries((['pickup', 'push', 'pull', 'use'] as const).map((v) => [v, t("Too high. And Grandma's rule: no standing on chairs!", 'Zu hoch. Und Omas Regel: Nicht auf Stühle steigen!')])),
       onItem: { use: { xxl: t('No! Grandpa must HOLD the capsule. Then ONE drop on it!', 'Nein! Opa muss die Kapsel HALTEN. Dann EIN Tropfen drauf!') } },
     },
@@ -4036,7 +4127,10 @@ const C4_TABLE: C4Table = {
   },
   drop4: {
     player: {
-      lookat: (ctx) => kitLine(ctx, f4(ctx.state, 'c4Grown') ? t('ONE drop. NO more water!', 'EIN Tropfen. KEIN Wasser mehr!') : t('ONE drop. Just right for Grandpa!', 'EIN Tropfen. Genau richtig für Opa!')),
+      lookat: (ctx) => {
+        if (f4(ctx.state, 'c4Grown')) return kitLine(ctx, t('ONE drop. NO more water!', 'EIN Tropfen. KEIN Wasser mehr!'));
+        return kitLine(ctx, f4(ctx.state, 'c4ParcelOpen') ? t('ONE drop. Just right for Grandpa!', 'EIN Tropfen. Genau richtig für Opa!') : LEAF_LOOK_KIT);
+      },
     },
     peanut: {
       lookat: async (ctx) => {
@@ -4074,13 +4168,14 @@ const C4_TABLE: C4Table = {
           return say4(ctx, 'grandma', t('Yes, dear! Tea?', 'Ja, Schätzchen! Tee?'));
         }
         await kitSay(ctx, t('Grandma! Grandpa is TINY!', 'Oma! Opa ist WINZIG!'));
+        if (kitsTurn(ctx.state)) return say4(ctx, 'grandma', t('I know, dear. First the table, please! The plates!', 'Ich weiß, Schätzchen. Erst den Tisch, bitte! Die Teller!'));
         await say4(ctx, 'grandma', t('I know, dear. ONE drop!', 'Ich weiß, Schätzchen. EIN Tropfen!'));
       },
       ...Object.fromEntries(
         (['pull', 'pickup'] as const).map((v) => [
           v,
           (ctx: ScriptContext) =>
-            f4(ctx.state, 'c4GrandmaSaw') ? kitLine(ctx, engine.strings.defaultResponses[v]) : wrong4(t('No. Grandma LOVES the Singing Vikings.', 'Nein. Oma LIEBT die Singenden Wikinger.'), 14)(ctx),
+            f4(ctx.state, 'c4GrandmaSaw') ? kitLine(ctx, engine.strings.defaultResponses[v]) : wrong4(t('Take her headphones? No! She LOVES the Singing Vikings.', 'Ihre Kopfhörer wegnehmen? Nein! Sie LIEBT die Singenden Wikinger.'), 14)(ctx),
         ])
       ),
     },
@@ -4114,12 +4209,20 @@ const C4_TABLE: C4Table = {
       ...Object.fromEntries(
         (['use', 'push'] as const).map((v) => [
           v,
-          (ctx: ScriptContext) => (f4(ctx.state, 'c4Chair') ? kitLine(ctx, engine.strings.defaultResponses[v]) : wrong4(t("Dust? That's Peanut's job. His trunk!", 'Staub? Das ist Peanuts Aufgabe. Sein Rüssel!'), 15)(ctx)),
+          (ctx: ScriptContext) => {
+            if (f4(ctx.state, 'c4Chair')) return kitLine(ctx, engine.strings.defaultResponses[v]);
+            // Before Grandma gives the jobs nobody has one.
+            if (!f4(ctx.state, 'c4Jobs')) return kitLine(ctx, t('Too dusty for my school skirt!', 'Zu staubig für meinen Schulrock!'));
+            return wrong4(t("Dust? That's Peanut's job. His trunk!", 'Staub? Das ist Peanuts Aufgabe. Sein Rüssel!'), 15)(ctx);
+          },
         ])
       ),
     },
     peanut: {
-      lookat: (ctx) => peanutSay4(ctx, f4(ctx.state, 'c4Chair') ? L4.roomPeanut : t('Toot. (Dusty! … My job!)', 'Töröö. (Staubig! … Meine Aufgabe!)')),
+      lookat: (ctx) => {
+        if (f4(ctx.state, 'c4Chair')) return peanutSay4(ctx, L4.roomPeanut);
+        return peanutSay4(ctx, f4(ctx.state, 'c4Jobs') ? t('Toot. (Dusty! … My job!)', 'Töröö. (Staubig! … Meine Aufgabe!)') : t('Toot. (Dusty! A VERY old chair.)', 'Töröö. (Staubig! Ein SEHR alter Sessel.)'));
+      },
       ...Object.fromEntries(
         (['use', 'push', 'talkto'] as const).map((v) => [
           v,
@@ -4137,11 +4240,19 @@ const C4_TABLE: C4Table = {
       use: (ctx) => (f4(ctx.state, 'c4Chair') ? sevenSay4(ctx, engine.strings.defaultResponses.use) : wrong4(t('Squeak. (Peanut can blow it away!)', 'Piep. (Peanut kann das wegpusten!)'), 15)(ctx)),
     },
   },
+  // Before the jobs nobody knows whose party it is; after J3 only the cheese is left in it.
   partybox: {
-    player: { lookat: t('Napkins. And a cheese!', 'Servietten. Und ein Käse!'), pickup: wrong4(t("Napkins are Seven's job. Grandma's rules!", 'Servietten sind Siebens Aufgabe. Omas Regeln!'), 15) },
-    peanut: { lookat: L4.napkinsPeanut, pickup: wrong4(L4.napkinsPeanut, 15), use: wrong4(L4.napkinsPeanut, 15) },
+    player: {
+      lookat: (ctx) => kitLine(ctx, f4(ctx.state, 'c4Napkins') ? t('A cheese. A very LONELY cheese.', 'Ein Käse. Ein sehr EINSAMER Käse.') : t('Napkins. And a cheese!', 'Servietten. Und ein Käse!')),
+      pickup: (ctx) => {
+        if (f4(ctx.state, 'c4Napkins')) return kitLine(ctx, t('No. Seven is looking at me.', 'Nein. Sieben guckt mich an.'));
+        if (!f4(ctx.state, 'c4Jobs')) return kitLine(ctx, t('Not now. This is for a party.', 'Jetzt nicht. Das ist für eine Party.'));
+        return wrong4(t("Napkins are Seven's job. Grandma's rules!", 'Servietten sind Siebens Aufgabe. Omas Regeln!'), 15)(ctx);
+      },
+    },
+    peanut: { lookat: (ctx) => peanutBox(ctx, 'look'), pickup: (ctx) => peanutBox(ctx, 'try'), use: (ctx) => peanutBox(ctx, 'try') },
     numberseven: {
-      lookat: t('Squeak!! (CHEESE! … And napkins.)', 'Piep!! (KÄSE! … Und Servietten.)'),
+      lookat: (ctx) => sevenSay4(ctx, f4(ctx.state, 'c4Napkins') ? L4.cheeseSigh : t('Squeak!! (CHEESE! … And napkins.)', 'Piep!! (KÄSE! … Und Servietten.)')),
       ...Object.fromEntries(
         (['pickup', 'use'] as const).map((v) => [v, (ctx: ScriptContext) => (f4(ctx.state, 'c4Jobs') && !f4(ctx.state, 'c4Napkins') ? sevensJob(ctx) : sevenSay4(ctx, L4.cheeseSigh))])
       ),
@@ -4149,8 +4260,11 @@ const C4_TABLE: C4Table = {
   },
   table: {
     player: {
-      lookat: (ctx) => kitLine(ctx, f4(ctx.state, 'c4Table') ? t("A table for Grandpa's party!", 'Ein Tisch für Opas Party!') : t('Our kitchen table. The toaster is on it.', 'Unser Küchentisch. Der Toaster steht darauf.')),
-      use: (ctx) => (f4(ctx.state, 'c4Jobs') && !f4(ctx.state, 'c4Table') ? kitsJob(ctx) : kitLine(ctx, engine.strings.defaultResponses.use)),
+      lookat: (ctx) => {
+        if (kitsTurn(ctx.state)) return kitLine(ctx, t('My job: the table. The plates!', 'Meine Aufgabe: der Tisch. Die Teller!'));
+        return kitLine(ctx, f4(ctx.state, 'c4Table') ? t("A table for Grandpa's party!", 'Ein Tisch für Opas Party!') : t('Our kitchen table. The toaster is on it.', 'Unser Küchentisch. Der Toaster steht darauf.'));
+      },
+      use: (ctx) => (kitsTurn(ctx.state) ? kitsJob(ctx) : kitLine(ctx, engine.strings.defaultResponses.use)),
     },
   },
   dropshine: {
@@ -4185,11 +4299,13 @@ const C4_TABLE: C4Table = {
   grandpa: {
     player: { lookat: t('Grandpa. Normal size. Phew!', 'Opa. Normalgröße. Puh!'), talkto: talkToGrandpa4 },
     peanut: {
+      lookat: t('Toot! (Grandpa! BIG again!)', 'Töröö! (Opa! Wieder GROSS!)'),
       talkto: async (ctx) => {
         await grandpaSay(ctx, t('Good boy, Peanut!', 'Braver Junge, Peanut!'));
       },
     },
     numberseven: {
+      lookat: t('Squeak. (Grandpa. VERY big now!)', 'Piep. (Opa. Jetzt SEHR groß!)'),
       talkto: async (ctx) => {
         await grandpaSay(ctx, t('Thank you, Number Seven!', 'Danke, Nummer Sieben!'));
       },
@@ -4342,13 +4458,11 @@ const C4_KITCHEN_AMBIENTS: AmbientDef[] = [
     },
   },
   {
-    // The drop twinkles (1.2 s). Not an awaited tween: a fall kills the drop's
-    // tweens (`dropFall`), and this ambient would never run again.
+    // The drop twinkles (1.2 s).
     every: [200, 600],
     run: async (ctx) => {
       if (c4Stage.dropFalling) return;
-      ctx.scene.tweens.add({ targets: ctx.layerObj('drop4'), alpha: 0.55, duration: 600, yoyo: true });
-      await ctx.wait(1200);
+      await ctx.tween(ctx.layerObj('drop4'), { alpha: 0.55, yoyo: true }, 600, { skippable: false });
     },
   },
   {
@@ -4468,6 +4582,7 @@ function exitKitchen4(): void {
   underWas = false;
   besideWas = false;
   peanutLast = null;
+  platesInHand = false;
 }
 
 /** S13 row 2 in the kitchen: Wanda hurries in through the front door with Seven on her head (2.0 s), to her spot. */
@@ -4540,7 +4655,7 @@ function c4Layers(): LayerDef[] {
     roomLayer('chairdust', GCHAIR_BOX.y + 105, box(GCHAIR_BOX), chairDust(), { visible: (s) => !f4(s, 'c4Chair') }),
     roomLayer('partybox', BOX_BOX.y + 54, box(BOX_BOX), (s) => partyBox(!f4(s, 'c4Napkins'))),
     roomLayer('table', KI.table.feet + 2, R(680, 270, 220, 145), (s) =>
-      table(false, false, false, { laid: f4(s, 'c4Table'), hats: f4(s, 'c4Napkins') && !f4(s, 'c4BookShown') })
+      table(false, false, false, { laid: f4(s, 'c4Table') && !platesInHand, hats: f4(s, 'c4Napkins') && !f4(s, 'c4BookShown') })
     ),
     roomLayer('toastleaf4', KI.table.feet + 3, box(TOASTLEAF_BOX), toastLeaf(), { visible: (s) => f4(s, 'chapter4Done') }),
     roomLayer('dooropen', 340, R(DOOROPEN_BOX.x, DOOROPEN_BOX.y, DOOROPEN_BOX.w, DOOROPEN_BOX.h), doorOpen(), { alpha: 0 }),
