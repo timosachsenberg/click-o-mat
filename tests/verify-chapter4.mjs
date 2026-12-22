@@ -810,9 +810,10 @@ function pageLib() {
     },
     /** The portrait strip (UIScene.rebuildPartyBar): { visible, members: [{
      *  id, key ('1'…), active, highlighted (the green frame), box {x,y,w,h}
-     *  and center {x,y} in game coordinates, texture (the picture's key,
-     *  `<set>-front-idle-0`, or null for a letter), letter, icon (the
-     *  picture's box), fits (inside the frame) }] }. */
+     *  and center {x,y} in game coordinates, texture (the picture's key, the
+     *  actor's `portrait`, or null for a letter), letter, set (the texture
+     *  set the actor's getter names now, §5.3), icon (the picture's box),
+     *  fits (inside the frame) }] }. */
     strip() {
       const e = E(), ui = e.uiScene, bar = ui.partyBar, frames = ui.portraitFrames ?? [];
       const objs = bar?.list ?? [];
@@ -827,7 +828,7 @@ function pageLib() {
           return {
             id, key: String(i + 1), active: id === e.state.activeChar, highlighted: frame.strokeColor === 0x7dff7a,
             box: { x: r(b.x), y: r(b.y), w: r(b.width), h: r(b.height) }, center: { x: r(cx), y: r(b.y + b.height / 2) },
-            texture: icon?.texture?.key ?? null, letter: letter?.text ?? null, icon: ib ? { x: r(ib.x), y: r(ib.y), w: r(ib.width), h: r(ib.height) } : null,
+            texture: icon?.texture?.key ?? null, letter: letter?.text ?? null, set: e.actors[id]?.textureSet ?? null, icon: ib ? { x: r(ib.x), y: r(ib.y), w: r(ib.width), h: r(ib.height) } : null,
             fits: !ib || (ib.x >= b.x - 0.5 && ib.right <= b.right + 0.5 && ib.y >= b.y - 0.5 && ib.bottom <= b.bottom + 0.5),
           };
         }),
@@ -1323,11 +1324,56 @@ const HARNESS_JOBS = [
       const p0 = await tab.partyState();
       tab.ok('jump c4-dark: the party [player, peanut], Peanut active under the bed, Kit in the bedroom', p0.party.join() === 'player,peanut' && p0.active === 'peanut' && p0.roomShown === 'underbed' && p0.chars.player.room === 'bedroom' && !!p0.chars.peanut.live, JSON.stringify(p0));
       const s0 = await tab.strip();
-      tab.ok("the strip: two portraits in party order, Peanut's highlighted, each a picture inside its 46 px box", s0.visible && s0.members.map((m) => m.id).join() === 'player,peanut' && s0.members.every((m) => m.texture && m.fits && m.box.w === 46 && m.highlighted === m.active) && s0.members[1].active, JSON.stringify(s0.members));
+      tab.ok("the strip: two portraits in party order, Peanut's highlighted, each its portrait inside its 46 px box", s0.visible && s0.members.map((m) => m.id).join() === 'player,peanut' && s0.members.every((m) => m.texture === PORTRAIT[m.id] && m.fits && m.box.w === 46 && m.highlighted === m.active) && s0.members[1].active, JSON.stringify(s0.members));
       const k = await tab.switchTo('player', { by: 'key' });
       tab.ok('key 1: Kit active in the bedroom; Peanut stays under the bed where he stood (±2 px)', k.active === 'player' && k.roomShown === 'bedroom' && k.chars.peanut.room === 'underbed' && near(k.chars.peanut.pos, p0.chars.peanut.live) && near(k.chars.player.live, p0.chars.player.pos), JSON.stringify(k));
       const p = await tab.switchTo('peanut', { by: 'portrait' });
       tab.ok("Peanut's portrait: Peanut active under the bed again; Kit stays in the bedroom where she stood (±2 px)", p.active === 'peanut' && p.roomShown === 'underbed' && p.chars.player.room === 'bedroom' && near(p.chars.player.pos, k.chars.player.live) && near(p.chars.peanut.live, p0.chars.peanut.live), JSON.stringify(p));
+
+      // The toasts of a party: at the top between the strip and the corner
+      // buttons, up as long as a line of their length (at most 12 s); c4Toast's
+      // queue: a waiting one after the shortest time, one after a switch at once.
+      const box = await tab.inPage(async () => {
+        const T = window.__t, e = window.__engine, ui = e.uiScene, c4 = await T.c4(), strip = T.strip().members.at(-1).box, out = [];
+        const text = c4.TUTOR.T4, corner = Math.min(...[ui.devButton, ui.glossButton, ui.optionsButton].filter(Boolean).map((b) => b.getBounds().x));
+        for (const on of [false, true]) {
+          e.setGloss(on);
+          ui.toast(text);
+          await T.wait(100);
+          const b = ui.toastText.getBounds();
+          out.push({ on, x: b.x, right: b.right, y: b.y, bottom: b.bottom, ms: ui.toastTimer.delay, line: e.lineTime(text, e.glossOf(text)), short: e.toastTime('OK!', null) });
+        }
+        e.setGloss(false);
+        return { out, strip: strip.x + strip.w, corner };
+      });
+      tab.ok(
+        'a toast with the strip up: at the top (y 10 to at most 90) between the strip and the corner buttons, German help off and on; the longest one up 12 s, a short one 5.4 s',
+        box.out.every((o) => o.x >= box.strip && o.right <= box.corner && o.y === 10 && o.bottom <= 90 && o.line > 12000 && o.ms === 12000 && o.short === 5400),
+        JSON.stringify(box)
+      );
+      const queue = await tab.inPage(async () => {
+        const T = window.__t, e = window.__engine, c4 = await T.c4(), N = c4.NEXT_TOASTS;
+        const m0 = T.mark(), ctx = () => e.makeContext(), t0 = T.now();
+        const since = () => T.since(m0).toasts.map((x) => ({ text: x.text, at: Math.round(x.t - t0) }));
+        await T.wait(6500); // the toast before has had its time
+        c4.c4Toast(ctx(), N.player.bedroom);
+        c4.c4Toast(ctx(), N.numberseven.mousetown);
+        await T.must(() => since().length >= 2, 'the waiting toast never came', { ms: 20000 });
+        c4.c4Toast(ctx(), N.numberseven.attic); // meant for Peanut: a switch drops it
+        const [a, b] = since(), n = since().length;
+        T.key('1');
+        await T.must(() => e.state.activeChar === 'player' && !e.busy && !T.fading(), 'the switch to Kit never came', { ms: 60000 });
+        const in1 = Math.round(T.now() - t0);
+        c4.c4Toast(ctx(), N.peanut.underbed); // the first after the switch: this one, or c4Hello's own
+        await T.wait(400);
+        const first = since()[n] ?? null;
+        await T.quiet(1000, { skip: true });
+        await T.switchTo('peanut');
+        await T.wait(7000);
+        return { gap: b.at - a.at, now: first && { ...first, before: first.at - b.at, wait: first.at - in1 }, all: since(), dropped: !since().some((x) => x.text === N.numberseven.attic) };
+      });
+      tab.ok('c4Toast: a waiting toast comes 5.8 s after the one before', queue.gap >= 5790 && queue.gap < 6700, JSON.stringify(queue.all));
+      tab.ok("… and after a switch the new member's toast comes at once, the old member's waiting one never", !!queue.now && queue.now.wait < 400 && queue.now.before < 5800 && queue.dropped, JSON.stringify(queue.now));
 
       // c4-handover: all three in the bedroom, Seven active with the capsule:
       // Give + capsule + Kit, timed (a stamped click, `measure`).
@@ -1530,7 +1576,9 @@ function playModelRow(sn) {
   return { id: r ? r[0] : 'ALL', who: r ? who(r) : null, open: open.map((x) => x[0]) };
 }
 
-/** §5.3's set getters: a member's picture in the strip, read in the current room. */
+/** Each member's picture in the strip (`ActorDef.portrait`: the head, the same in every state). */
+const PORTRAIT = { player: 'portrait-kit', peanut: 'portrait-peanut', numberseven: 'portrait-seven' };
+/** §5.3's set getters: a member's texture set, read in the current room. */
 function playModelSet(id, sn) {
   const f = sn.flags, room = sn.room, inv = sn.party.chars[id]?.inventory ?? [];
   if (id === 'player') return 'kit-tie-scarf';
@@ -1907,7 +1955,7 @@ PAGE_EXT.push(function playPageExt() {
 // (room), jump (def), key (key).
 // Expectations (at the end, and per snapshot under `snaps`): row [id, 'open
 // rows'], flags, inv, rooms, at [x, y, facing?] (±2 px; PLAY_SPOT's places),
-// party, active, room, strip {member: set}; per step: said (in order;
+// party, active, room, strip {member: texture set}; per step: said (in order;
 // 'who|text' checks the speaker), notSaid, turns {key: open when the step
 // came to it}, restless [turns left alone whose rest must not come], signs
 // [names of PLAY_SIGNS], noToasts [texts that must not show], check (r, ok,
@@ -2208,23 +2256,23 @@ function playCheckSnap(tab, label, sn, want, ctx) {
   const m = playModelRow(sn);
   tab.ok(`${label}: the row (§4.3 model) is ${m.id}${m.who ? ` (${m.who}'s)` : ''}, open [${m.open.join(' ')}]`, sn.row.id === m.id && sn.row.open.join(' ') === m.open.join(' ') && (!m.who || sn.row.who === m.who), `the game: ${sn.row.id} (${sn.row.who}), open [${sn.row.open.join(' ')}]`);
   if (want.row) tab.ok(`${label}: the row is ${want.row[0]}, open [${want.row[1]}] (the table)`, sn.row.id === want.row[0] && sn.row.open.join(' ') === want.row[1], `the game: ${sn.row.id}, open [${sn.row.open.join(' ')}]`);
-  // §5.3 and E3: the strip — shown for two or more, in party order, the active one framed, every picture the getter's and inside its 46 px box.
+  // §5.3 and E3: the strip — shown for two or more, in party order, the active one framed, every picture its member's portrait and inside its 46 px box; and each member's texture set the one of §5.3.
   const st = sn.strip, multi = p.party.length >= 2;
   const stripBad = [];
   if (st.visible !== multi) stripBad.push(`visible ${st.visible} with ${p.party.length} members`);
   if (multi) {
     if (st.members.map((x) => x.id).join() !== p.party.join()) stripBad.push(`order ${st.members.map((x) => x.id).join()}`);
     for (const x of st.members) {
-      const want1 = `${(want.strip?.[x.id] ?? playModelSet(x.id, sn))}-front-idle-0`;
-      const model = `${playModelSet(x.id, sn)}-front-idle-0`;
-      if (x.texture !== model) stripBad.push(`${x.id}: ${x.texture}, the getter (§5.3) says ${model}`);
-      if (x.texture !== want1) stripBad.push(`${x.id}: ${x.texture}, the table says ${want1}`);
+      const model = playModelSet(x.id, sn), want1 = want.strip?.[x.id] ?? model;
+      if (x.texture !== PORTRAIT[x.id]) stripBad.push(`${x.id}: the picture ${x.texture}, not ${PORTRAIT[x.id]}`);
+      if (x.set !== model) stripBad.push(`${x.id}: the set ${x.set}, §5.3 says ${model}`);
+      if (x.set !== want1) stripBad.push(`${x.id}: the set ${x.set}, the table says ${want1}`);
       if (!x.fits || x.box.w !== 46 || x.box.h !== 46) stripBad.push(`${x.id}: picture ${JSON.stringify(x.icon)} in box ${JSON.stringify(x.box)}`);
       if (x.highlighted !== (x.id === p.active)) stripBad.push(`${x.id}: framed ${x.highlighted}`);
     }
   }
   if (multi || want.strip) {
-    tab.ok(`${label}: the strip — ${multi ? st.members.map((x) => `${x.id} ${x.texture}`).join(', ') + ', each inside its 46 px box, the active one framed' : 'not shown (a party of one)'}`, stripBad.length === 0, stripBad.join('; '));
+    tab.ok(`${label}: the strip — ${multi ? st.members.map((x) => `${x.id} ${x.texture} (${x.set})`).join(', ') + ', each inside its 46 px box, the active one framed' : 'not shown (a party of one)'}`, stripBad.length === 0, stripBad.join('; '));
   } else if (st.visible) tab.ok(`${label}: no strip for a party of one`, false, JSON.stringify(st));
   // The state the table names.
   if (want.room && sn.room !== want.room) bad.push(`room ${sn.room}, not ${want.room}`);
@@ -5613,10 +5661,10 @@ PAGE_EXT.push(function hintsLib() {
     return { rows: c4.C4_ROWS.map(row), all: row(c4.C4_ALL_DONE), switchLines: c4.SWITCH_LINES, next: c4.NEXT_TOASTS, you: c4.NEXT_YOU };
   };
   /** The longest gap between two toasts of c4Toast's queue, with a margin:
-   *  the game frees the slot readingTime(1800) + 400 ms after a toast
-   *  (c4.ts showToast), its c4Hello ambient drains the queue every 200 ms,
+   *  a waiting toast comes at the latest toastMin + 400 ms after the one
+   *  before (c4.ts toastFree; one with none waiting stays up longer), its c4Hello ambient drains the queue every 200 ms,
    *  and 600 ms more for a slow frame. */
-  const toastGap = () => E().readingTime(1800) + 400 + 200 + 600;
+  const toastGap = () => E().toastMin + 400 + 200 + 600;
   /** Until no toast can be waiting in c4Toast's queue: no toast has come for
    *  `ms` of game time (default toastGap), so a queued one would have shown. */
   T.hintsToastFree = async (ms = toastGap()) => {
@@ -6467,6 +6515,11 @@ const HINT_JOBS = [
 //   party-switch-a/-b    item 15: four placements that cover the 20
 //                        directions between the five rooms, by portrait
 //                        and by key
+//   party-fastswitch     item 15: several clicks on the pictures (and F5,
+//                        a key, F9) 100–300 ms apart, a key while the first
+//                        room or a jump still loads: nobody ends up in
+//                        another room or on another spot; and switches while
+//                        the active member walks
 //   party-arrival        item 16: c4-drop as it is and with Seven on the
 //                        lift point and Peanut on the stairs' foot: the
 //                        jump, a switch to each, a load; then two real
@@ -7132,6 +7185,67 @@ PAGE_EXT.push(function partyLib() {
         lines: T.since(m).lines.map((l) => `${l.who}: ${l.text}`), err,
       };
     },
+    /** Item 15, clicks faster than the fade: jump to `def` (its party on
+     *  its spots), then do `steps` one after the other, `gap` ms apart ('F5'
+     *  and '1'… are keys, a member's id a click on their picture; F5 gets
+     *  500 ms), and wait until all is over. `auto`: the members' rooms in
+     *  the automatic save written since (null: none was). */
+    async fastRun({ def, steps, gap }) {
+      const T = window.__t, e = E(), real = (ms) => new Promise((r) => setTimeout(r, ms));
+      await P.jump(def, { quiet: 700 });
+      const at = Object.fromEntries(T.strip().members.map((m) => [m.id, m.center]));
+      const autoSave = () => e.listSaves().at(-1);
+      const before = P.snap(), auto0 = autoSave()?.when ?? null, m = T.mark();
+      for (const s of steps) {
+        if (at[s]) T.tap(at[s].x, at[s].y);
+        else T.key(s);
+        await real(s === 'F5' ? 500 : gap);
+      }
+      await T.wait(500);
+      await T.must(() => T.settled() && !T.fading(), `${steps.join(', ')} ${gap} ms apart: it never came to rest`, { ms: 60000, skip: true });
+      await P.calm(700);
+      const auto = autoSave(), data = auto && auto.when !== auto0 ? e.readSlot(e.listSaves().length - 1)?.data : null;
+      return {
+        before, after: P.snap(), live: P.live(), shown: e.roomScene.roomDef.id, busy: e.busy, toasts: T.since(m).toasts.map((x) => x.text),
+        auto: data ? Object.fromEntries(Object.entries(data.chars ?? {}).map(([id, c]) => [id, c.room])) : null,
+      };
+    },
+    /** Item 15, a switch while the active member walks: jump to `def`,
+     *  start a walk (`to`: the floor there; `use`: Use that hotspot; `scene`:
+     *  a scene's walk there), and 400 ms of game time later switch to `id`
+     *  `by` a click on their picture ('portrait'), their number key ('key')
+     *  or a click on them ('room'), or click the walker's own picture
+     *  ('own'). `at`: where the walker was then, `on`: who was active two
+     *  frames after it, `acts`: the actions the click counted as. */
+    async walkRun({ def, to, use, scene, id, by }) {
+      const T = window.__t, e = E(), rs = e.roomScene;
+      await P.jump(def, { quiet: 1500 });
+      const from = e.state.activeChar, a = rs.actors.get(from), strip = T.strip().members;
+      const p0 = { x: r1(a.x), y: r1(a.y) }, before = P.snap(), m = T.mark();
+      if (use) {
+        await T.verb('use');
+        await T.hotspot(use);
+      } else if (scene) void e.runScript((ctx) => ctx.walkTo(from, scene.x, scene.y), '');
+      else await T.floor(to.x, to.y);
+      await T.wait(400);
+      const walking = e.busy && e.interruptible === !scene && Math.hypot(a.x - p0.x, a.y - p0.y) > 8;
+      const at = { x: r1(a.x), y: r1(a.y) }, acts0 = e.playerActs;
+      if (by === 'key') T.key(String(e.state.party.indexOf(id) + 1));
+      else if (by === 'room') {
+        const s = T.mateSpot(id);
+        T.tap(s.sx, s.sy);
+      } else {
+        const p = strip.find((x) => x.id === (by === 'own' ? from : id)).center;
+        T.tap(p.x, p.y);
+      }
+      await raf();
+      await raf();
+      const on = e.state.activeChar, busy = e.busy, acts = e.playerActs - acts0, sel = `${e.selectedVerb ?? ''}|${e.pendingItem ?? ''}`;
+      await T.must(() => T.settled() && !T.fading(), 'a switch in a walk: it never came to rest', { ms: 60000, skip: true });
+      await P.calm(700);
+      const same = e.roomScene.actors.get(from);
+      return { from, p0, at, walking, on, busy, acts, sel, before, after: P.snap(), end: same ? { x: r1(same.x), y: r1(same.y) } : null, shown: e.roomScene.roomDef.id, lines: T.since(m).lines.map((l) => `${l.who}: ${l.text}`) };
+    },
     /** Item 16: run `how` ('jump' to `def`, 'key' to `id`, 'load', or
      *  'exit': the active member uses the exit hotspot `exit`, a real
      *  arrival) and watch the kitchen until it is quiet, then `watchMs` of
@@ -7714,6 +7828,110 @@ async function partySwitch(tab, ids) {
   }
 }
 
+/** Clicks faster than the fade, and switches while the active member walks. */
+async function partyFastSwitch(tab) {
+  const rooms = (p) => Object.entries(p.chars).map(([id, c]) => `${MEMBER_NAME[id]} ${c.room} ${partyAt(c.pos)}`).join(', ');
+  /** Every member where they were (room, spot, facing, things), the shown room the active one's, nobody else drawn into it. */
+  const moved = (r) => {
+    const probs = [];
+    for (const id of r.before.party) if (!partySame(r.after.chars[id], r.before.chars[id])) probs.push(`${MEMBER_NAME[id]} was ${r.before.chars[id].room} ${partyAt(r.before.chars[id].pos)}, is ${r.after.chars[id].room} ${partyAt(r.after.chars[id].pos)}`);
+    if (r.after.party.join() !== r.before.party.join()) probs.push(`the party ${r.after.party}`);
+    if (r.shown !== r.after.room) probs.push(`the ${r.shown} is shown, ${MEMBER_NAME[r.after.active]} is in the ${r.after.room}`);
+    for (const [id, p] of Object.entries(r.live ?? {})) if (!near(p, r.before.chars[id].pos)) probs.push(`${MEMBER_NAME[id]} stands ${partyAt(p)}`);
+    if (r.busy) probs.push('input is still held');
+    for (const [id, room] of Object.entries(r.auto ?? {})) if (room !== r.before.chars[id]?.room) probs.push(`the automatic save has ${MEMBER_NAME[id]} in the ${room}`);
+    return probs;
+  };
+  // Key 1 in every frame while the first room still loads (c4-dark: Peanut under the bed, Kit in the bedroom).
+  const boot = await tab.start('c4-dark', async () => {
+    const T = window.__t, e = () => window.__engine, raf = () => new Promise((r) => requestAnimationFrame(() => r()));
+    let keys = 0;
+    while (!e()?.roomScene?.roomDef) {
+      if (e()?.uiScene?.partyBar) {
+        T.key('1');
+        keys++;
+      }
+      await raf();
+    }
+    await T.started();
+    await T.quiet(1500, { skip: true });
+    return { keys, active: e().state.activeChar, shown: e().roomScene.roomDef.id, ...T.partyState() };
+  });
+  tab.ok(
+    '§9.10.15 key 1 while the first room still loads (c4-dark) does nothing: Peanut active under the bed, Kit in the bedroom',
+    boot.keys > 0 && boot.active === 'peanut' && boot.shown === 'underbed' && boot.chars.peanut.room === 'underbed' && boot.chars.player.room === 'bedroom',
+    `${boot.keys} keys; ${MEMBER_NAME[boot.active]} in the ${boot.shown}; ${rooms(boot)}`
+  );
+  await partyIn(tab, () => window.__t.party.install());
+
+  const KIT = 'player', PEA = 'peanut', SEV = 'numberseven';
+  const SCRUM_P = { id: 'c4-scrum as Peanut', from: 'c4-scrum', active: PEA };
+  const RUNS = [
+    { def: 'c4-dark', steps: [KIT, PEA, KIT] },
+    { def: 'c4-scrum', steps: [KIT, PEA, SEV] },
+    { def: SCRUM_P, steps: ['F5', '1', 'F9'] },
+  ];
+  const bad = [];
+  let n = 0;
+  for (const run of RUNS) {
+    for (const gap of [100, 150, 200, 300]) {
+      const r = await partyIn(tab, (a) => window.__t.party.fastRun(a), { ...run, gap });
+      n++;
+      const probs = moved(r), what = `${run.def.id ?? run.def}: ${run.steps.map((s) => MEMBER_NAME[s] ?? s).join(', ')} ${gap} ms apart`;
+      if (probs.length) bad.push(`${what}: ${probs.join('; ')}`);
+      else console.log(`    [${tab.name}] ok: ${what} → ${MEMBER_NAME[r.after.active]} active${r.toasts.length ? ` (${r.toasts.join(' | ')})` : ''}`);
+    }
+  }
+  for (const b of bad) console.log(`    [${tab.name}] ${b}`);
+  tab.ok(`§9.10.15 ${n} runs of clicks on the pictures (and F5, 1, F9) 100–300 ms apart: every member in their room, on their spot, with their things, the active one's room shown, the automatic save the same`, bad.length === 0, `${bad.length} wrong`);
+  // A key in the fade of a developer jump.
+  const jump = await partyIn(tab, async () => {
+    const T = window.__t, P = T.party, e = window.__engine;
+    await P.jump('c4-scrum', { quiet: 700 });
+    const before = P.snap();
+    await P.jump('c4-dark', { quiet: 700 });
+    const done = e.devJump(e.devScenes.find((s) => s.id === 'c4-scrum'));
+    await new Promise((r) => setTimeout(r, 120));
+    T.key('1');
+    await done;
+    await P.calm(1000);
+    return { before, after: P.snap(), live: P.live(), shown: e.roomScene.roomDef.id, busy: e.busy };
+  });
+  tab.ok("§9.10.15 key 1 in a developer jump's fade: the party as the scene (c4-scrum) names it", moved(jump).length === 0 && jump.after.active === SEV, moved(jump).join('; ') || rooms(jump.after));
+
+  // Walks: all three in the kitchen (c4-end), and across rooms (c4-scrum as Peanut).
+  const W = { x: 250, y: 425 };
+  const SWITCH = [
+    { label: 'a picture', def: 'c4-end', to: W, id: PEA, by: 'portrait' },
+    { label: 'a number key', def: 'c4-end', to: W, id: SEV, by: 'key' },
+    { label: 'a click on the member', def: 'c4-end', to: W, id: PEA, by: 'room' },
+    { label: 'a picture, on the way to use the stairs', def: 'c4-end', use: 'stairs', id: PEA, by: 'portrait' },
+    { label: 'a picture, into another room', def: SCRUM_P, to: { x: 600, y: 440 }, id: KIT, by: 'portrait' },
+  ];
+  for (const w of SWITCH) {
+    const { label, ...arg } = w;
+    const r = await partyIn(tab, (a) => window.__t.party.walkRun(a), arg);
+    const stopped = r.after.chars[r.from], probs = [];
+    if (!r.walking) probs.push('nobody was walking');
+    if (r.on !== w.id || r.after.active !== w.id) probs.push(`${MEMBER_NAME[r.on]} active at once, ${MEMBER_NAME[r.after.active]} in the end`);
+    if (r.acts !== 1) probs.push(`counted as ${r.acts} actions`);
+    if (stopped.room !== r.before.chars[r.from].room || !near(stopped.pos, r.at, 12)) probs.push(`${MEMBER_NAME[r.from]} was at ${partyAt(r.at)}, is in the ${stopped.room} at ${partyAt(stopped.pos)}`);
+    if (r.sel !== '|') probs.push(`still selected: ${r.sel}`);
+    if (w.def === 'c4-end' && (r.busy || r.lines.length)) probs.push(`${r.busy ? 'input held; ' : ''}${r.lines.join(' | ')}`);
+    tab.ok(`§9.10.15 a switch while the active member walks, by ${label}: at once, one action; the walk (and what it was for) ends where the walker is`, probs.length === 0, probs.join('; ') || `${MEMBER_NAME[r.from]} stopped at ${partyAt(stopped.pos)}`);
+  }
+  const own = await partyIn(tab, (a) => window.__t.party.walkRun(a), { def: 'c4-end', to: W, by: 'own' });
+  tab.ok(
+    "§9.10.15 a click on the walker's own picture: the walk ends there and the hint comes",
+    own.walking && own.acts === 1 && own.after.active === KIT && near(own.end, own.at, 12) && own.lines.length > 0,
+    `at ${partyAt(own.at)}, stopped at ${partyAt(own.end)}, ${own.acts} actions; ${own.lines.join(' | ')}`
+  );
+  for (const by of ['portrait', 'key']) {
+    const r = await partyIn(tab, (a) => window.__t.party.walkRun(a), { def: 'c4-end', scene: W, id: PEA, by });
+    tab.ok(`§9.10.15 a walk in a scene goes on: no switch by ${by === 'key' ? 'a number key' : 'a picture'}`, r.walking && r.on === KIT && r.after.active === KIT && r.acts === 0 && near(r.end, W, 4), `${MEMBER_NAME[r.after.active]} active, Kit at ${partyAt(r.end)}`);
+  }
+}
+
 // ---- item 16 -----------------------------------------------------------------------------------------------
 /** What a run without an arrival (P.arrivalRun) must not show in the
  *  kitchen: [] if it staged nothing. `expect`: id → where each member must
@@ -8157,6 +8375,7 @@ const PARTY_JOBS = [
   { name: 'party-park-b', run: partyJob((tab) => partyPark(tab, PARTY_PARK_ROOMS.slice(2))) },
   { name: 'party-switch-a', run: partyJob((tab) => partySwitch(tab, ['T1', 'T2'])) },
   { name: 'party-switch-b', run: partyJob((tab) => partySwitch(tab, ['T3', 'T4'])) },
+  { name: 'party-fastswitch', run: partyJob(partyFastSwitch) },
   { name: 'party-arrival', run: partyJob(partyArrival) },
   { name: 'party-saves-scenes', run: partyJob(partySavesScenes) },
   { name: 'party-saves-turns', run: partyJob(partySavesTurns) },
