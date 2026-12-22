@@ -2259,8 +2259,9 @@ async function emptyTin(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   await reach(ctx);
   await kitSay(ctx, t("Grandpa's tin. And the XXL capsule is… GONE!", 'Opas Dose. Und die XXL-Kapsel ist … WEG!'));
+  // The card as a toast, and Kit reads it aloud (as long as the line needs, and a click goes on).
   c4Toast(ctx, CARD4_TEXT);
-  await ctx.wait(4000);
+  await kitSay(ctx, t('"ONE drop: BIG. TWO drops: VERY BIG."', '„EIN Tropfen: GROSS. ZWEI Tropfen: SEHR GROSS.“'));
   await kitSay(ctx, OH_NO);
   await kitSay(ctx, t('And look: tiny footprints. The MICE!', 'Und schau: winzige Fußspuren. Die MÄUSE!'));
   await kitSay(ctx, t('Mice and capsules. AGAIN!', 'Mäuse und Kapseln. Schon WIEDER!'));
@@ -2416,7 +2417,8 @@ const C4_TABLE: C4Table = {
     player: {
       lookat: tinLook,
       open: tinLook,
-      pickup: async (ctx) => (on4(ctx, 'c4SlotEmpty') ? void (await kitSay(ctx, t("It's empty. The mice have got it.", 'Sie ist leer. Die Mäuse haben sie.'))) : tinLook(ctx)),
+      pickup: async (ctx) =>
+        on4(ctx, 'c4SlotEmpty') && !on4(ctx, 'c4MatchWon') ? void (await kitSay(ctx, t("It's empty. The mice have got the capsule!", 'Sie ist leer. Die Mäuse haben die Kapsel!'))) : tinLook(ctx),
     },
     numberseven: { lookat: t('Squeak. (A tin. No cheese in it.)', 'Piep. (Eine Dose. Kein Käse drin.)') },
   },
