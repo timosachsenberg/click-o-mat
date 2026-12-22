@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { readFileSync, readdirSync, statSync, mkdirSync } from 'fs';
+import { availableParallelism } from 'os';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
 import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
@@ -44,8 +45,9 @@ import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
 // Environment: BASE_URL (the dev server; the suite adds ?game=english&dev
 // itself), SHOT_DIR (failure screenshots, default tests/screenshots),
 // C4_JOBS=<substring,…> (only the jobs whose name contains one of them),
-// C4_PARALLEL=<n> (at most n tabs at once), C4_JOB_MS=<ms> (a job's time
-// limit, default 30 minutes).
+// C4_PARALLEL=<n> (at most n tabs at once; by default as many as the
+// memory holds, and one fewer than the machine has CPUs), C4_JOB_MS=<ms> (a
+// job's time limit, default 30 minutes).
 //
 // ---- for the writers of the regions (the API: window.__t in the page, the
 // `tab` a job gets in node) -------------------------------------------------
@@ -63,13 +65,15 @@ import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
 // region (PLAY_…, playX) or keep them inside its job functions.
 //
 // HARNESS NAMES: chromium, readFileSync, readdirSync, statSync, mkdirSync,
-// join, fileURLToPath, makeSettle, tabLimit, untilClickMayAct,
+// availableParallelism, join, fileURLToPath, makeSettle, tabLimit, untilClickMayAct,
 // BASE, SHOT, SRC, ROOT, gameUrl, readSrc, englishFiles, suiteT0, check,
 // warn, WARNINGS, ALL_LINES, ALL_TOASTS, MISSES, TAB_NAMES, MEASURED,
-// TIME_LIMIT, TIME_WARN, TURN_MS, MEMBER_SPOT, C4_ROOMS, ANIMAL_SOUNDS,
+// TIME_LIMIT, TIME_WARN, TURN_MS, MEMBER_SPOT, MEMBER_NAME, MEMBER_ID, C4_ROOMS,
+// D9_ANSWERS, ANIMAL_SOUNDS,
 // ANIMALS, ANIMALS_C4, animalProblem, PAST_ALLOW, pastWords, tTexts,
 // glossClash, presentScan, PRESENT_FILES, pageLib, PAGE_EXT, CLICK, CONTROL,
-// is, isText, isFlag, isRoom, near, newTab, staticTab, browser, LOST_LINE,
+// is, isText, isFlag, isRoom, near, newTab, staticTab, browser, liveBrowser,
+// launching, LOST_LINE, CPU_TABS,
 // HARNESS_JOBS, STATIC_JOBS, PLAY_JOBS, TIMING_JOBS, SWEEP_JOBS, HINT_JOBS,
 // PARTY_JOBS, JOBS, runJob, postChecks, PREFIX, badNames, only, chosen,
 // tabJobs. (TIMING is free: the timing region keeps §6.32's table under it.)
@@ -132,8 +136,14 @@ const TURN_MS = Number(/export const TURN_MS = (\d+);/.exec(readSrc('c2.ts'))?.[
 /** Each member's party hotspot (c4.ts c4PartyHotspots): the target of a
  *  Give, a Look or a Talk to that member. */
 const MEMBER_SPOT = { player: 'c4kit', peanut: 'c4peanut', numberseven: 'c4seven' };
+/** Each member's name in the suite's messages. */
+const MEMBER_NAME = { player: 'Kit', peanut: 'Peanut', numberseven: 'Seven' };
+/** The members by §4.2/§4.3's letters (K, P, S). */
+const MEMBER_ID = { K: 'player', P: 'peanut', S: 'numberseven' };
 /** The rooms of chapter 4. */
 const C4_ROOMS = ['roof', 'bedroom', 'underbed', 'attic', 'mousetown', 'kitchen'];
+/** D9's right answers, questions 1–5 (§5.5): what a playthrough picks in Grandma's quiz. */
+const D9_ANSWERS = ['Toot toot! (No.)', 'Toot! (Yes.)', 'Toot toot! (No.)', 'Toot! (Yes.)', 'Toot! (Yes.)'];
 /** A chapter-4 helper's warning that it had nobody to say a line (c4.ts say4, voiceAt, …). */
 const LOST_LINE = /^(say4|voiceAt|peanutSay4|sevenSay4|grandpaSay|kitSay):/;
 
@@ -1051,6 +1061,20 @@ const near = (a, b, d = 2) => !!a && !!b && Math.abs(a.x - b.x) <= d && Math.abs
 // ---- a tab and its helpers ---------------------------------------------------------------------
 
 let browser = null;
+let launching = null;
+/** The browser, launched anew if it went away (a crash takes every tab with
+ *  it: the jobs after it get a browser again instead of failing to open). */
+async function liveBrowser() {
+  if (browser?.isConnected()) return browser;
+  launching ??= (async () => {
+    if (browser) console.log('  (note: the browser went away; a new one is launched for the jobs still to run)');
+    browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+    return browser;
+  })().finally(() => {
+    launching = null;
+  });
+  return launching;
+}
 
 /** A job's tab: a new browser context (nothing saved, no settings), one page. */
 async function newTab(name) {
@@ -1490,7 +1514,6 @@ const PLAY_ROWS = (() => {
     ['R33', '*', (f) => f.c4BookShown && !f.chapter4Done],
   ];
 })();
-const PLAY_WHO = { K: 'player', P: 'peanut', S: 'numberseven' };
 
 /** The row §4.3 expects in a snapshot: rule 1 (the first open row whose WHO
  *  is the active member), else rule 2 (the first open row), else ALL. */
@@ -1498,7 +1521,7 @@ function playModelRow(sn) {
   const f = sn.flags, p = sn.party, has = (item, id) => !!p.chars[id]?.inventory.includes(item);
   const who = (r) => {
     const w = typeof r[1] === 'function' ? r[1](f, has, p) : r[1];
-    return w === '*' ? p.active : PLAY_WHO[w];
+    return w === '*' ? p.active : MEMBER_ID[w];
   };
   const open = PLAY_ROWS.filter((r) => r[2](f, has, p));
   const r = open.find((x) => who(x) === p.active) ?? open[0] ?? null;
@@ -1888,7 +1911,7 @@ PAGE_EXT.push(function playPageExt() {
 // ctx, warn) for the rest. Every turn the step takes or leaves alone is
 // timed from the notes (playTurnChecks).
 const playV = (verb, target, more = {}) => ({ do: 'verb', verb, target, ...more });
-const PLAY_D9 = ['Toot toot! (No.)', 'Toot! (Yes.)', 'Toot toot! (No.)', 'Toot! (Yes.)', 'Toot! (Yes.)'].map((text) => ({ do: 'pick', text }));
+const PLAY_D9 = D9_ANSWERS.map((text) => ({ do: 'pick', text }));
 const playSign = (name) => ({ do: 'sign', name, text: PLAY_SIGNS[name][0] });
 const playToast = (name) => ({ do: 'sign', name, text: PLAY_TOASTS[name] });
 const playAtSpot = (name) => PLAY_SPOT[name];
@@ -3573,7 +3596,6 @@ const SWEEP_DEFAULTS = {
   },
 };
 const SWEEP_VERBS = ['give', 'pickup', 'use', 'open', 'lookat', 'push', 'close', 'talkto', 'pull'];
-const SWEEP_NAMES = { player: 'Kit', peanut: 'Peanut', numberseven: 'Seven' };
 
 /** The files chapter 4 added: all their texts are chapter 4's. */
 const SWEEP_C4_FILES = ['c4.ts', 'rooms/underbed.ts', 'rooms/mousetown.ts', 'art/underbed.ts', 'art/mousetown.ts', 'art/c4icons.ts', 'art/cast/grandpa.ts'];
@@ -4514,7 +4536,7 @@ async function sweepScenes(tab, units, budget, extra = null) {
         const part = await tab.inPage((a) => window.__t.sweepUnit(a), { id, member: m.id, quiet: fresh && !from ? 0 : quiet, watch: SWEEP_WATCH, from });
         parts.push(part);
         if (!part.hung) break;
-        console.log(`  [${tab.name}] ${id}: ${SWEEP_NAMES[m.id]}: ${part.hung.what} never ended — the page is loaded again, the sweep goes on after it`);
+        console.log(`  [${tab.name}] ${id}: ${MEMBER_NAME[m.id]}: ${part.hung.what} never ended — the page is loaded again, the sweep goes on after it`);
         if (++hangs > 5) throw new Error(`more than 5 interactions never ended (the last: ${id}, ${part.hung.what})`);
         help = (await sweepBoot(tab, id)) && help;
         fresh = false;
@@ -4525,10 +4547,10 @@ async function sweepScenes(tab, units, budget, extra = null) {
       done.push(u);
       const extraNote = [u.direct && `${u.direct} direct`, u.hungs.length && `${u.hungs.length} never ended`, u.reruns && `${u.reruns} dialog reruns`, u.outside.length && `${u.outside.join(', ')} of an actor outside the room: not acted on`].filter(Boolean).map((x) => `, ${x}`).join('');
       const slow = [...u.recs].sort((a, b) => b.ms - a.ms).slice(0, 3).map((r) => `${r.verb}${r.item ? ' ' + r.item : ''} → ${r.id} ${(r.ms / 1000).toFixed(1)} s`);
-      console.log(`  [${tab.name}] ${new Date().toTimeString().slice(0, 8)} ${id} ${SWEEP_NAMES[m.id]} (${u.room}): ${u.recs.length} interactions (${u.hotspots.length} hotspots; ${u.deduped.length} more defaults deduped; ${u.restores} restores${extraNote}); ${Math.round(u.wall / 1000)} s (${Math.round(u.recs.reduce((a, r) => a + r.ms, 0) / 1000)} s of game time; the longest: ${slow.join(', ')}); JS heap ${u.heap} MB`);
+      console.log(`  [${tab.name}] ${new Date().toTimeString().slice(0, 8)} ${id} ${MEMBER_NAME[m.id]} (${u.room}): ${u.recs.length} interactions (${u.hotspots.length} hotspots; ${u.deduped.length} more defaults deduped; ${u.restores} restores${extraNote}); ${Math.round(u.wall / 1000)} s (${Math.round(u.recs.reduce((a, r) => a + r.ms, 0) / 1000)} s of game time; the longest: ${slow.join(', ')}); JS heap ${u.heap} MB`);
       const full = u.recs.filter((r) => !r.run).length + u.gone.length + u.hungs.length === u.tasks && u.recs.length > 0 && u.deduped.length + u.tasks === u.all;
       tab.ok(
-        `${id}: ${SWEEP_NAMES[m.id]} swept in the ${u.room} (${m.room === order[0].room ? 'the scene\'s room' : 'switched into it'}): every verb on each of the ${u.hotspots.length} visible hotspots (${u.deduped.length} default answers counted, not clicked), each item given to each member there and used on each hotspot (${u.recs.length} interactions)`,
+        `${id}: ${MEMBER_NAME[m.id]} swept in the ${u.room} (${m.room === order[0].room ? 'the scene\'s room' : 'switched into it'}): every verb on each of the ${u.hotspots.length} visible hotspots (${u.deduped.length} default answers counted, not clicked), each item given to each member there and used on each hotspot (${u.recs.length} interactions)`,
         full && u.room === m.room && !u.gone.length,
         `${u.recs.length}/${u.tasks}${u.gone.length ? ` (gone: ${u.gone.slice(0, 4).join(', ')})` : ''}${u.hungs.length ? ` (never ended: ${u.hungs.map((h) => h.what).join(', ')})` : ''}${u.room !== m.room ? ` (in the ${u.room}, not the ${m.room})` : ''}`
       );
@@ -4570,8 +4592,8 @@ function sweepJudge(tab, units) {
   const what = (x) => {
     if (x.who === 'glossMisses') return `[${x.scene}] engine.glossMisses at the end of the unit`;
     const r = recOf(x);
-    if (!r) return `[${x.scene} ${SWEEP_NAMES[x.unit] ?? ''}] the scene's start, its rests or the switch`;
-    const t = `${SWEEP_NAMES[r.member] ?? r.member}: ${r.verb}${r.item ? ' ' + r.item : ''}${r.with ? ' + ' + r.with : ''} → ${r.id}`;
+    if (!r) return `[${x.scene} ${MEMBER_NAME[x.unit] ?? ''}] the scene's start, its rests or the switch`;
+    const t = `${MEMBER_NAME[r.member] ?? r.member}: ${r.verb}${r.item ? ' ' + r.item : ''}${r.with ? ' + ' + r.with : ''} → ${r.id}`;
     return `[${x.scene}] ${x.k === null ? `after ${t} (a quick load or what the room starts)` : t}`;
   };
   const report = (label, bad, fmt, extra = '') => {
@@ -4656,7 +4678,7 @@ function sweepJudge(tab, units) {
   );
 
   // Every interaction ends (a soft lock: busy for good, Esc included; the page was loaded again).
-  report('§9.10.7 every interaction ends: none leaves the game busy for good, Esc included', hung.map((h) => ({ ...h, after: null, unit: h.member })), (x) => `${SWEEP_NAMES[x.member]}: ${x.what}: ${x.msg}`);
+  report('§9.10.7 every interaction ends: none leaves the game busy for good, Esc included', hung.map((h) => ({ ...h, after: null, unit: h.member })), (x) => `${MEMBER_NAME[x.member]}: ${x.what}: ${x.msg}`);
 
   // No exception, no console error.
   const errs = units.flatMap((u) => withUnit(u, 'errs'));
@@ -4664,15 +4686,15 @@ function sweepJudge(tab, units) {
 
   // Every visible hotspot has a point a click reaches.
   const unclick = units.flatMap((u) => u.unclickable.filter((id) => !SWEEP_UNCLICKABLE.has(id)).map((id) => ({ scene: u.scene, unit: u.member, member: u.member, id, away: u.outside.includes(id), k: null, after: null })));
-  report(`§9.10.7 every visible hotspot has a point in the room a click reaches (the room's own hit test, 3 px around too)${SWEEP_UNCLICKABLE.size ? `; the spec's exceptions: ${[...SWEEP_UNCLICKABLE.keys()].join(', ')}` : ''}`, unclick, (x) => `${x.id} (${SWEEP_NAMES[x.member]} active${x.away ? '; its actor stands outside the room' : ''})`);
+  report(`§9.10.7 every visible hotspot has a point in the room a click reaches (the room's own hit test, 3 px around too)${SWEEP_UNCLICKABLE.size ? `; the spec's exceptions: ${[...SWEEP_UNCLICKABLE.keys()].join(', ')}` : ''}`, unclick, (x) => `${x.id} (${MEMBER_NAME[x.member]} active${x.away ? '; its actor stands outside the room' : ''})`);
   const offScreen = recs.filter((r) => r.how === 'direct (off screen)');
-  if (offScreen.length) tab.warn(`${offScreen.length} interactions acted on directly: their hotspot stayed off screen after the walk towards it`, [...new Set(offScreen.map((r) => `${r.scene} ${SWEEP_NAMES[r.member]} ${r.id}`))].join(', '));
+  if (offScreen.length) tab.warn(`${offScreen.length} interactions acted on directly: their hotspot stayed off screen after the walk towards it`, [...new Set(offScreen.map((r) => `${r.scene} ${MEMBER_NAME[r.member]} ${r.id}`))].join(', '));
 
   // Dialogs: every choice shown was picked at least once in its unit.
   const unpicked = [];
   for (const u of units) {
     const picked = new Set(u.recs.flatMap((r) => r.offered.filter((c) => !r.unpicked.includes(c))));
-    for (const c of new Set(u.choices.filter((x) => x.c4).map((x) => x.text))) if (!picked.has(c)) unpicked.push(`${u.scene} ${SWEEP_NAMES[u.member]}: "${c}"`);
+    for (const c of new Set(u.choices.filter((x) => x.c4).map((x) => x.text))) if (!picked.has(c)) unpicked.push(`${u.scene} ${MEMBER_NAME[u.member]}: "${c}"`);
   }
   const shownChoices = new Set(choices.filter((x) => x.c4).map((x) => `${x.scene}|${x.unit}|${x.text}`)).size;
   if (unpicked.length) tab.warn(`§9.10.7 dialogs: ${unpicked.length} of ${shownChoices} choices shown were never picked (an interaction runs again at most 6 times)`, unpicked.slice(0, 12).join('; '));
@@ -4773,10 +4795,10 @@ async function sweepDefaults(tab) {
     const inv = await tab.inv();
     const pair = await tab.ev(() => window.__t.sweepPair());
     if (!inv.length) {
-      tab.warn(`§9.10.9 ${label ?? SWEEP_NAMES[m]}: holds no item here: no effect, not wanted, no combine and the item look not heard`);
+      tab.warn(`§9.10.9 ${label ?? MEMBER_NAME[m]}: holds no item here: no effect, not wanted, no combine and the item look not heard`);
       return;
     }
-    if (!pair) tab.warn(`§9.10.9 ${label ?? SWEEP_NAMES[m]}: no two items without a combine (${inv.join(', ')}): no combine not heard`);
+    if (!pair) tab.warn(`§9.10.9 ${label ?? MEMBER_NAME[m]}: no two items without a combine (${inv.join(', ')}): no combine not heard`);
     const [a, b] = pair ?? [inv[0], null];
     const isp = await spots(a);
     for (const [v, key] of [['use', 'noEffect'], ['give', 'notWanted']]) {
@@ -4818,7 +4840,7 @@ async function sweepDefaults(tab) {
     const id = sp.spots.lookat ?? (await probe(), 'sweepprobe');
     for (let i = 0; i < 3; i++) heard.push((await one({ id, verb: 'lookat' })).first);
     if (id === 'sweepprobe') await unprobe();
-    tab.ok(`§9.10.9 ${SWEEP_NAMES[m]}'s default Look, the 1st, 2nd and 3rd time in a fresh page (Look at ${id === 'sweepprobe' ? 'the probe hotspot: no hotspot here leaves it to the default' : id}): "${L[0]}", "${L[1]}", "${L[0]}"`, heard.join('|') === [L[0], L[1], L[0]].join('|'), heard.join(' | '));
+    tab.ok(`§9.10.9 ${MEMBER_NAME[m]}'s default Look, the 1st, 2nd and 3rd time in a fresh page (Look at ${id === 'sweepprobe' ? 'the probe hotspot: no hotspot here leaves it to the default' : id}): "${L[0]}", "${L[1]}", "${L[0]}"`, heard.join('|') === [L[0], L[1], L[0]].join('|'), heard.join(' | '));
   };
 
   // Seven in Mouse Town (c4-gate: he holds nothing; the lamp is put in by the test), then with the capsule (c4-handover).
@@ -4866,7 +4888,7 @@ async function sweepDefaults(tab) {
   console.log(`  [${tab.name}] the guard's ${dropped.length} lines taken out of the harness's records: ${dropped.join(' | ')}`);
 
   for (const g of got) {
-    const name = g.label ?? SWEEP_NAMES[g.m];
+    const name = g.label ?? MEMBER_NAME[g.m];
     const read = g.how.startsWith('read');
     tab.ok(`§9.10.9 ${name}: ${g.key} — ${g.how}${read ? '' : ' (heard)'}: "${g.want.join('" or "')}"`, g.want.includes(g.text) && g.src === 'default', g.want.includes(g.text) ? (g.src === 'default' ? '' : `the engine took an own answer (${g.src})`) : `said "${g.text}"`);
   }
@@ -5085,7 +5107,6 @@ const HINTS_NEXT = {
 const HINTS_NEXT_YOU = 'Next: YOU!';
 /** §4.3's cuckoo: the chosen row's WHO in one word. */
 const HINTS_CUCKOO = { player: 'CUCKOO! … KIT!', peanut: 'CUCKOO! … ELEPHANT!', numberseven: 'CUCKOO! … MOUSE!', active: 'CUCKOO! … EVERYBODY!' };
-const HINTS_ID = { K: 'player', P: 'peanut', S: 'numberseven' };
 const HINTS_LETTER = { player: 'K', peanut: 'P', numberseven: 'S' };
 /** dev.ts's chain of story states (§9.5), in order. */
 const HINTS_CHAIN = ['CH3_DONE', 'C4', 'C4_LOST', 'C4_FREE', 'C4_LIGHT', 'C4_FOUND', 'C4_PLAN', 'C4_SIGN', 'C4_SEVEN', 'C4_GATE', 'C4_REF', 'C4_WHISTLE', 'C4_MARBLE', 'C4_GOAL', 'C4_WON', 'C4_KNOWS', 'C4_JOBS', 'C4_GROWN', 'C4_END'];
@@ -5226,7 +5247,7 @@ function hintsWho(rowId, ps, active) {
   if (w === 'A') return active;
   if (w === 'R7') return ps.chars.peanut?.room === 'underbed' ? 'peanut' : 'player';
   if (w === 'R18') return ps.chars.player?.inventory.includes('marble') ? 'player' : 'peanut';
-  return HINTS_ID[w];
+  return MEMBER_ID[w];
 }
 /** The "next" toast naming `who`, for `active` (§1.6.9). */
 const hintsNextToast = (who, active, ps) => (who === active ? HINTS_NEXT_YOU : (HINTS_NEXT[who]?.[ps.chars[who]?.room] ?? `(no toast for ${who} in ${ps.chars[who]?.room})`));
@@ -5348,7 +5369,7 @@ function hintsWarnTalk(tab, label, r, want, toasts = []) {
 // (build-reports.md "Tested play sequence"), the expectations §4.3's.
 const hv = (verb, target, more = {}) => ({ do: 'act', verb, target, ...more });
 const hck = (name, K, P, S, open, more = {}) => ({ do: 'check', name, ...(K ? { K } : {}), ...(P ? { P } : {}), ...(S ? { S } : {}), open, ...more });
-const HINTS_D9 = ['Toot toot! (No.)', 'Toot! (Yes.)', 'Toot toot! (No.)', 'Toot! (Yes.)', 'Toot! (Yes.)'].map((text) => ({ do: 'pick', text }));
+const HINTS_D9 = D9_ANSWERS.map((text) => ({ do: 'pick', text }));
 const HINTS_LIVE = {
   // Steps 1–5 (S2 … S9b), from the parcel.
   a: {
@@ -5463,7 +5484,7 @@ const HINTS_LIVE = {
 /** Check one live check record (window.__t.hintsDo) against its action `want`. */
 function hintsCheckLive(tab, rec, want) {
   const L = rec.name;
-  const wantRows = Object.fromEntries(['K', 'P', 'S'].filter((x) => want[x]).map((x) => [HINTS_ID[x], want[x]]));
+  const wantRows = Object.fromEntries(['K', 'P', 'S'].filter((x) => want[x]).map((x) => [MEMBER_ID[x], want[x]]));
   const got = Object.fromEntries(Object.entries(rec.rows).map(([m, x]) => [m, x.id]));
   const fmt = (o) => Object.entries(o).map(([m, x]) => `${HINTS_LETTER[m] ?? m} ${x}`).join(', ');
   tab.ok(`${L}: the row of each member as the active one is ${fmt(wantRows)} (§4.3)`, hintsSame(got, wantRows), `the game: ${fmt(got)} (in the ${rec.room}, ${rec.active} active)`);
@@ -5497,7 +5518,7 @@ function hintsLiveJob(key) {
 /** Every pair (dev scene, member) of HINT_ROWS with a portrait strip (a party of two or more), in story order. */
 const HINTS_PAIRS = Object.entries(HINT_ROWS)
   .filter(([, v]) => !v.none && (v.P || v.S))
-  .flatMap(([scene, v]) => ['K', 'P', 'S'].filter((L) => v[L]).map((L) => [scene, HINTS_ID[L]]));
+  .flatMap(([scene, v]) => ['K', 'P', 'S'].filter((L) => v[L]).map((L) => [scene, MEMBER_ID[L]]));
 /** A job that plays the pairs of the scenes from `first` to `last` (portrait and key switches alternating). */
 function hintsPortraitJob(name, first, last) {
   const ids = Object.keys(HINT_ROWS);
@@ -5988,7 +6009,6 @@ PAGE_EXT.push(function hintsLib() {
   };
 });
 
-const hintsJump = (tab, def, opts) => tab.inPage(({ def, opts }) => window.__t.jump(def, opts), { def, opts });
 const hintsTalkTo = (tab, target, opts) => tab.inPage(({ target, opts }) => window.__t.hintsTalk(target, opts), { target, opts: { watch: HINTS_EASY, ...opts } });
 const hintsSwitch = (tab, id, by) => tab.inPage(({ id, by }) => window.__t.switchTo(id, { by, quiet: 1500 }), { id, by });
 /** window.__t.hintsIdle with every hint text and easy line. */
@@ -6021,7 +6041,7 @@ const HINT_JOBS = [
           bad.push(`${r.id}: not in §4.3`);
           continue;
         }
-        const thought = Object.fromEntries(['K', 'P', 'S'].filter((L) => sp[L]).map((L) => [HINTS_ID[L], sp[L]]));
+        const thought = Object.fromEntries(['K', 'P', 'S'].filter((L) => sp[L]).map((L) => [MEMBER_ID[L], sp[L]]));
         const want = { helper: sp.helper, thought, easy: sp.easy ?? null, kit: sp.kit ?? null, grandpa: sp.grandpa ?? null, who: WHO2[sp.who] };
         for (const k of Object.keys(want)) if (!hintsSame(r[k], want[k])) bad.push(`${r.id}.${k}: ${JSON.stringify(r[k])} (§4.3: ${JSON.stringify(want[k])})`);
       }
@@ -6049,7 +6069,7 @@ const HINT_JOBS = [
       const picked = new Set();
       for (const c of cases) {
         const r = await tab.inPage((def) => window.__t.hintsRows(def), c.def);
-        const want = Object.fromEntries(['K', 'P', 'S'].filter((L) => c[L]).map((L) => [HINTS_ID[L], c[L]]));
+        const want = Object.fromEntries(['K', 'P', 'S'].filter((L) => c[L]).map((L) => [MEMBER_ID[L], c[L]]));
         const got = Object.fromEntries(Object.entries(r.members).map(([m, x]) => [m, x.id]));
         Object.values(got).forEach((x) => picked.add(x));
         tab.ok(`${c.label}: the chosen row for each member as the active one (§4.3)`, hintsSame(got, want), `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
@@ -6107,7 +6127,7 @@ const HINT_JOBS = [
 
       // Kit holds the capsule (R23, Kit's): Kit says her own thought, Grandpa his variant.
       const h2 = { id: 'hints-kit-capsule', from: 'c4-handover', put: { player: { items: ['phone', 'peanuts', 'xxl'] }, numberseven: { items: [] } } };
-      await hintsJump(tab, h2);
+      await tab.jump(h2);
       r = await hintsTalkTo(tab, 'c4kit');
       hintsCheckTalk(tab, "Kit holds the capsule, Seven talks to Kit: Kit is the row's WHO, so she says her thought (R23)", r, ['seven: Squeak!', `kit: ${HINTS_R.R23.K}`]);
       r = await hintsTalkTo(tab, 'wanda');
@@ -6117,24 +6137,24 @@ const HINT_JOBS = [
       hintsCheckTalk(tab, "Kit holds the capsule, D11: Grandpa's own variant (he never names himself)", r, [`grandpa: ${HINTS_R.R23.grandpa}`, 'grandpa: Bye, Kit!']);
 
       // c4-plan after S8 (R10, Kit's): D11 with Grandpa's variant.
-      await hintsJump(tab, 'c4-plan');
+      await tab.jump('c4-plan');
       await hintsSwitch(tab, 'player', 'portrait');
       r = await hintsTalkTo(tab, 'c4peanut', { picks: ['What now, Grandpa?', 'Bye, Grandpa!'] });
       hintsCheckTalk(tab, 'c4-plan (S8 played), D11: Grandpa says R10 in his variant', r, [`grandpa: ${HINTS_R.R10.grandpa}`]);
 
       // Under the bed (R5, Kit's): Kit's eye gives her thought; Grandpa in the dark gives his variant.
-      await hintsJump(tab, 'c4-dark');
+      await tab.jump('c4-dark');
       r = await hintsTalkTo(tab, 'kiteye');
       hintsCheckTalk(tab, "c4-dark, Peanut talks to Kit's eye: Kit is the WHO of R5, her thought", r, [`kit: ${HINTS_R.R5.K}`]);
       await hintsSwitch(tab, 'player', 'portrait');
       r = await hintsTalkTo(tab, 'bed');
       hintsCheckTalk(tab, 'c4-dark, Kit talks to the bed while Grandpa is lost: Grandpa answers with the helper line in his voice', r, ['kit: Grandpa? Are you OK?', "grandpa: I'm fine! But it's DARK here!", `grandpa: ${HINTS_R.R5.grandpa}`]);
-      await hintsJump(tab, 'c4-phone');
+      await tab.jump('c4-phone');
       r = await hintsTalkTo(tab, 'kiteye');
       hintsCheckTalk(tab, "c4-phone, Peanut talks to Kit's eye: R9 in Kit's variant", r, [`kit: ${HINTS_R.R9.kit}`]);
 
       // Mouse Town (R14, Seven's): the floorboards; the attic: Wanda and the cuckoo.
-      await hintsJump(tab, 'c4-gate');
+      await tab.jump('c4-gate');
       r = await hintsTalkTo(tab, 'cracks');
       hintsCheckTalk(tab, 'c4-gate, Seven talks to the floorboards (Kit in the attic): Kit gives the helper line', r, [`kit: ${HINTS_R.R14.helper}`]);
       await hintsSwitch(tab, 'player', 'key');
@@ -6142,36 +6162,36 @@ const HINT_JOBS = [
       hintsCheckTalk(tab, 'c4-gate, Kit talks to the cuckoo (R14): one word for the WHO', r, [`cuckoo: ${HINTS_CUCKOO.numberseven}`]);
       r = await hintsTalkTo(tab, 'wanda', { picks: ['What now, Wanda?', 'Thanks, Wanda!'] });
       hintsCheckTalk(tab, 'c4-gate, Kit in the attic asks Wanda (D10): R14', r, [`wanda: ${HINTS_R.R14.helper}`]);
-      await hintsJump(tab, { id: 'hints-kit-away', from: 'c4-referee', active: 'numberseven' });
+      await tab.jump({ id: 'hints-kit-away', from: 'c4-referee', active: 'numberseven' });
       r = await hintsTalkTo(tab, 'cracks');
       hintsCheckTalk(tab, 'Seven talks to the floorboards with nobody in the attic: no helper line', r, ['seven: Squeak? (Kit? … Nobody there.)']);
 
       // The cuckoo's other words: KIT, ELEPHANT, EVERYBODY; and Seven asking it.
-      await hintsJump(tab, 'c4-tin');
+      await tab.jump('c4-tin');
       r = await hintsTalkTo(tab, 'cuckoo');
       hintsCheckTalk(tab, 'c4-tin, Kit talks to the cuckoo (R10)', r, [`cuckoo: ${HINTS_CUCKOO.player}`]);
-      await hintsJump(tab, 'c4-scrum');
+      await tab.jump('c4-scrum');
       await hintsSwitch(tab, 'player', 'portrait');
       r = await hintsTalkTo(tab, 'cuckoo');
       hintsCheckTalk(tab, 'c4-scrum, Kit talks to the cuckoo (R16)', r, [`cuckoo: ${HINTS_CUCKOO.peanut}`]);
-      await hintsJump(tab, { id: 'hints-party-attic', from: 'c4-jobs', put: { player: { room: 'attic', entry: 'hatch' } } });
+      await tab.jump({ id: 'hints-party-attic', from: 'c4-jobs', put: { player: { room: 'attic', entry: 'hatch' } } });
       r = await hintsTalkTo(tab, 'cuckoo');
       hintsCheckTalk(tab, 'Kit in the attic in state C4_KNOWS (R26, the active one\'s), talks to the cuckoo', r, [`cuckoo: ${HINTS_CUCKOO.active}`]);
-      await hintsJump(tab, { id: 'hints-seven-attic', from: 'c4-gate', put: { numberseven: { room: 'attic', entry: 'mousecorner' } } });
+      await tab.jump({ id: 'hints-seven-attic', from: 'c4-gate', put: { numberseven: { room: 'attic', entry: 'mousecorner' } } });
       r = await hintsTalkTo(tab, 'cuckoo');
       hintsCheckTalk(tab, 'Seven in the attic (R14) talks to the cuckoo', r, [`cuckoo: ${HINTS_CUCKOO.numberseven}`]);
 
       // §2.0: Kit talks to Peanut while he carries nobody — "Peanut, what now?", and his answer. (A
       // member put somewhere by `pos` keeps an entry of that room beside it: the engine takes the pos.)
-      await hintsJump(tab, { id: 'hints-peanut-asked', from: 'c4-light', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
+      await tab.jump({ id: 'hints-peanut-asked', from: 'c4-light', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
       r = await hintsTalkTo(tab, 'c4peanut');
       hintsCheckTalk(tab, 'C4_LIGHT, Peanut beside Kit in the bedroom (R6, Peanut\'s): Kit asks "Peanut, what now?", Peanut thinks R6 (§2.0)', r, ['kit: Peanut, what now?', `peanut: ${HINTS_R.R6.P}`]);
-      await hintsJump(tab, { id: 'hints-peanut-asked-r5', from: 'c4-dark', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
+      await tab.jump({ id: 'hints-peanut-asked-r5', from: 'c4-dark', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
       r = await hintsTalkTo(tab, 'c4peanut');
       hintsCheckTalk(tab, 'C4_FREE, Peanut beside Kit (R5, Kit\'s own): "Peanut, what now?" — Peanut has no thought in R5, so YOU_CAN_KIT (c4.ts mateAnswer, the foundation\'s answer to Kit about her own row)', r, ['kit: Peanut, what now?', 'peanut: Toot! (YOU can do it, Kit!)']);
       // §2.0: Kit talks to Seven with Wanda out of view — the kitchen's right end (the camera at its
       // right stop, Wanda's spot at x 360 outside it): "Seven, what now?", and his answer.
-      await hintsJump(tab, {
+      await tab.jump({
         id: 'hints-seven-asked', from: 'c4-gate', active: 'player',
         put: { player: { room: 'kitchen', entry: 'frontdoor', pos: { x: 1180, y: 425 }, facing: 'left' }, numberseven: { room: 'kitchen', entry: 'frontdoor', pos: { x: 1080, y: 430 }, facing: 'right' } },
       });
@@ -6184,10 +6204,10 @@ const HINT_JOBS = [
 
       // Big Grandpa in the kitchen (D11 on `grandpa`, from F1): R32 in his variant (the talk is the
       // click of the turn c4PresentCall: F2a follows it); after the end his own line (§5.5).
-      await hintsJump(tab, 'c4-present');
+      await tab.jump('c4-present');
       r = await hintsTalkTo(tab, 'grandpa', { picks: ['What now, Grandpa?', 'Bye, Grandpa!'] });
       hintsCheckTalk(tab, 'c4-present, Kit asks big Grandpa "What now, Grandpa?" (D11): R32 in his variant', r, [`grandpa: ${HINTS_R.R32.grandpa}`, 'grandpa: Bye, Kit!']);
-      await hintsJump(tab, 'c4-end');
+      await tab.jump('c4-end');
       r = await hintsTalkTo(tab, 'grandpa', { picks: ['What now, Grandpa?', 'Bye, Grandpa!'] });
       hintsCheckTalk(tab, 'c4-end, D11 after the end: "Now? Tea! And no more water." (§5.5)', r, ['grandpa: Now? Tea! And no more water.', 'grandpa: Bye, Kit!']);
       // c4-end ("all met": the active one's row, which has Peanut's thought): §2.0 "PEANUT the row's thought".
@@ -6213,7 +6233,7 @@ const HINT_JOBS = [
       hintsCheckPair(tab, await pair('c4-arrive', 'player'), { easy: true });
       hintsCheckPair(tab, await pair('c4-present', 'numberseven', 'key'), { easy: true });
       // The people: Wanda (D10, and for an animal), Grandpa (D11), Kit for an animal, Kit's eye.
-      await hintsJump(tab, 'c4-handover');
+      await tab.jump('c4-handover');
       let r = await hintsTalkTo(tab, 'wanda', { toasts: 1 });
       hintsCheckTalk(tab, 'easy: Seven talks to Wanda: the helper line, then the easy line as a toast', r, ['seven: Squeak!', 'wanda: Good mouse!', `wanda: ${HINTS_R.R22.helper}`], [HINTS_R.R22.easy]);
       r = await hintsTalkTo(tab, 'c4kit', { toasts: 1 });
@@ -6223,14 +6243,14 @@ const HINT_JOBS = [
       hintsCheckTalk(tab, 'easy: "What now, Wanda?": the helper line, then Kit says the easy line', r, [`wanda: ${HINTS_R.R22.helper}`, `kit: ${HINTS_R.R22.easy}`]);
       r = await hintsTalkTo(tab, 'c4peanut', { picks: ['What now, Grandpa?', 'Bye, Grandpa!'] });
       hintsCheckTalk(tab, 'easy: "What now, Grandpa?": the helper line, then Kit says the easy line', r, [`grandpa: ${HINTS_R.R22.helper}`, `kit: ${HINTS_R.R22.easy}`]);
-      await hintsJump(tab, 'c4-dark');
+      await tab.jump('c4-dark');
       r = await hintsTalkTo(tab, 'kiteye', { toasts: 1 });
       hintsCheckTalk(tab, "easy: Peanut talks to Kit's eye: Kit's thought (R5), then the easy toast", r, [`kit: ${HINTS_R.R5.K}`], [HINTS_R.R5.easy]);
       // The other two people who give a helper line: Grandpa in the dark, Kit through the floorboards.
       await hintsSwitch(tab, 'player', 'key');
       r = await hintsTalkTo(tab, 'bed');
       hintsCheckTalk(tab, 'easy: Kit talks to the bed (Grandpa lost): his helper line, then Kit says the easy line (§1.6.9 "Easy mode")', r, [`grandpa: ${HINTS_R.R5.grandpa}`, `kit: ${HINTS_R.R5.easy}`]);
-      await hintsJump(tab, 'c4-gate');
+      await tab.jump('c4-gate');
       r = await hintsTalkTo(tab, 'cracks', { toasts: 1 });
       hintsCheckTalk(tab, "easy: Seven talks to the floorboards: Kit's helper line, then the easy toast (§1.6.9 \"Easy mode\")", r, [`kit: ${HINTS_R.R14.helper}`], [HINTS_R.R14.easy]);
       // The cuckoo says its one word and nothing more, in easy mode too (§4.3).
@@ -6239,17 +6259,17 @@ const HINT_JOBS = [
       hintsCheckTalk(tab, 'easy: Kit talks to the cuckoo (R14): only its one word, no easy line', r, [`cuckoo: ${HINTS_CUCKOO.numberseven}`]);
       // Left open by §1.6.9 (its table has no row for them; "Easy mode" says "after the helper line
       // (or the thought)"): the easy line after Wanda's translation and after "Peanut, what now?".
-      await hintsJump(tab, { id: 'hints-easy-kit-asks', from: 'c4-handover', active: 'player' });
+      await tab.jump({ id: 'hints-easy-kit-asks', from: 'c4-handover', active: 'player' });
       r = await hintsTalkTo(tab, 'c4seven');
       hintsWarnTalk(tab, 'easy, c4-handover: Kit talks to Seven, Wanda in view (the translation, the cheese gags seen) — an easy line after Wanda\'s helper line? (§1.6.9 leaves it open: for the spec owner)', r, [`seven: ${HINTS_R.R22.S}`, `wanda: ${HINTS_R.R22.helper}`, `kit: ${HINTS_R.R22.easy}`]);
-      await hintsJump(tab, { id: 'hints-easy-peanut-asked', from: 'c4-light', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
+      await tab.jump({ id: 'hints-easy-peanut-asked', from: 'c4-light', active: 'player', put: { peanut: { room: 'bedroom', entry: 'start', pos: { x: 330, y: 436 }, facing: 'down' } } });
       r = await hintsTalkTo(tab, 'c4peanut');
       hintsWarnTalk(tab, 'easy, C4_LIGHT: "Peanut, what now?" — an easy line after Peanut\'s thought? (§2.0 / §1.6.9 leave it open: for the spec owner)', r, ['kit: Peanut, what now?', `peanut: ${HINTS_R.R6.P}`, `kit: ${HINTS_R.R6.easy}`]);
       // Easy mode off again (the options switch): no easy line anywhere.
       await tab.inPage(() => window.__t.hintsEasy(false));
       tab.ok('easy mode is off again (the options switch)', await tab.ev(() => window.__engine.easyMode === false));
       hintsCheckPair(tab, await pair('c4-light', 'player'), { easy: false });
-      await hintsJump(tab, { id: 'hints-normal-kit', from: 'c4-handover', active: 'player' });
+      await tab.jump({ id: 'hints-normal-kit', from: 'c4-handover', active: 'player' });
       r = await hintsTalkTo(tab, 'wanda', { picks: ['What now, Wanda?', 'Thanks, Wanda!'] });
       hintsCheckTalk(tab, 'easy mode off: "What now, Wanda?" gives the helper line and no easy line', r, [`wanda: ${HINTS_R.R22.helper}`]);
     },
@@ -6266,31 +6286,31 @@ const HINT_JOBS = [
       const wrong = (target, verb, opts = {}) => hintsTalkTo(tab, target, { verb, ...opts });
       // Kit, step 2 (R3): bare hands on the gap under the bed (§4.2 step 2). (A fresh jump before
       // each try: the idle nudge, 25 s after the room came up, must not fall into it.)
-      await hintsJump(tab, 'c4-lost');
+      await tab.jump('c4-lost');
       let r = await wrong('underbed', 'use');
       hintsCheckTalk(tab, 'easy, c4-lost (R3, step 2): Kit uses the gap under the bed with bare hands — the wrong try, then her easy line', r, ["kit: My arm is too short. And I'm too big.", `kit: ${HINTS_R.R3.easy}`]);
       // Kit, step 6 (R10): the mouse corner (§4.2 step 6).
-      await hintsJump(tab, 'c4-tin');
+      await tab.jump('c4-tin');
       r = await wrong('mousetown', 'use');
       hintsCheckTalk(tab, 'easy, c4-tin (R10, step 6): Kit at the mouse corner — the wrong try, then her easy line', r, ["kit: I'm too big for Mouse Town.", `kit: ${HINTS_R.R10.easy}`]);
       // Peanut, step 4 (R6): the red slipper (§4.2 step 4: Grandpa's colour word).
-      await hintsJump(tab, 'c4-light');
+      await tab.jump('c4-light');
       r = await wrong('slipper', 'use', { toasts: 1 });
       hintsCheckTalk(tab, "easy, c4-light (R6, step 4): Peanut tries the red slipper — Grandpa's colour word, then the easy toast", r, ["grandpa: That's RED, Peanut! Red like a tomato!"], [HINTS_R.R6.easy]);
       // Seven, step 9 (R16): the scrum (§4.2 step 9).
-      await hintsJump(tab, 'c4-scrum');
+      await tab.jump('c4-scrum');
       r = await wrong('scrum', 'talkto', { toasts: 1 });
       hintsCheckTalk(tab, 'easy, c4-scrum (R16, step 9): Seven talks to the scrum — the wrong try, then the easy toast', r, ['seven: Squeak?! (STOP! … Nobody hears me.)'], [HINTS_R.R16.easy]);
       // Kit, step 15 (R27): Seven's job (§4.2 step 15).
-      await hintsJump(tab, { id: 'hints-jobs-given', from: 'c4-jobs', flags: [{ c4Jobs: true }] });
+      await tab.jump({ id: 'hints-jobs-given', from: 'c4-jobs', flags: [{ c4Jobs: true }] });
       r = await wrong('partybox', 'pickup');
       hintsCheckTalk(tab, "easy, the jobs given (R27, step 15): Kit picks up the party box — whose job it is, then her easy line", r, ["kit: Napkins are Seven's job. Grandma's rules!", `kit: ${HINTS_R.R27.easy}`]);
       // The wrong try the game does end with the easy line (kitchen.ts): Kit talks to Grandma before S29 (step 14, R24).
-      await hintsJump(tab, { id: 'hints-kit-grandma', from: 'c4-handover', active: 'player', put: { player: { room: 'kitchen', entry: 'stairs' }, peanut: { items: ['xxl'] }, numberseven: { items: [] } } });
+      await tab.jump({ id: 'hints-kit-grandma', from: 'c4-handover', active: 'player', put: { player: { room: 'kitchen', entry: 'stairs' }, peanut: { items: ['xxl'] }, numberseven: { items: [] } } });
       r = await wrong('grandma', 'talkto');
       hintsCheckTalk(tab, 'easy, the capsule with Grandpa (R24, step 14): Kit talks to Grandma — the wrong try, then her easy line', r, ['kit: Grandma! … GRANDMA!', "kit: She can't hear me. Headphones.", `kit: ${HINTS_R.R24.easy}`]);
       // Outside the row's step: the mouse corner (step 6) while the row is R24 — no easy line.
-      await hintsJump(tab, { id: 'hints-kit-attic-late', from: 'c4-handover', active: 'player', put: { player: { room: 'attic', entry: 'hatch' }, peanut: { items: ['xxl'] }, numberseven: { items: [] } } });
+      await tab.jump({ id: 'hints-kit-attic-late', from: 'c4-handover', active: 'player', put: { player: { room: 'attic', entry: 'hatch' }, peanut: { items: ['xxl'] }, numberseven: { items: [] } } });
       r = await wrong('mousetown', 'use');
       hintsCheckTalk(tab, 'easy, R24 (step 14): Kit at the mouse corner, a wrong try of step 6 — no easy line', r, ["kit: I'm too big for Mouse Town."]);
     },
@@ -6440,7 +6460,6 @@ const PARTY_ROOMS = {
   mousetown: ['numberseven'],
   kitchen: ['player', 'peanut', 'numberseven'],
 };
-const PARTY_NAME = { player: 'Kit', peanut: 'Peanut', numberseven: 'Seven' };
 /** Each member's own kitchen job (§4.2 step 15): once it is done, that
  *  member's kitchen exits refuse until `chapter4Done` (§4.5 G, H). */
 const PARTY_JOB = { player: 'c4Table', peanut: 'c4Chair', numberseven: 'c4Napkins' };
@@ -7438,7 +7457,7 @@ function partyLiveAdd(tab, res, where) {
   l.checks++;
   l.judged += res.judged.length;
   for (const b of res.bad) {
-    const k = `${where}, ${res.label}: ${PARTY_NAME[b.m]} left at ${b.at} in the ${res.room} covers ${b.id} (centre ${partyAt(b.c)}) — needed by ${Array.isArray(b.for) ? b.for.map((x) => PARTY_NAME[x]).join('/') : b.for}`;
+    const k = `${where}, ${res.label}: ${MEMBER_NAME[b.m]} left at ${b.at} in the ${res.room} covers ${b.id} (centre ${partyAt(b.c)}) — needed by ${Array.isArray(b.for) ? b.for.map((x) => MEMBER_NAME[x]).join('/') : b.for}`;
     if (!l.bad.includes(k)) l.bad.push(k);
   }
 }
@@ -7491,7 +7510,7 @@ async function partyPark(tab, rooms) {
   const scenes = await partyOpen(tab, 'c4-parcel');
   const spots = await partyIn(tab, () => window.__t.party.spots());
   for (const room of rooms) {
-    const list = Object.entries(spots[room] ?? {}).map(([id, ps]) => `${PARTY_NAME[id]} ${ps.map((p) => `${partyAt(p)} (${p.park ? 'park' : 'dev'}: ${p.src})`).join('; ')}`);
+    const list = Object.entries(spots[room] ?? {}).map(([id, ps]) => `${MEMBER_NAME[id]} ${ps.map((p) => `${partyAt(p)} (${p.park ? 'park' : 'dev'}: ${p.src})`).join('; ')}`);
     console.log(`    [${tab.name}] the spots in the ${room}: ${list.join(' | ')}`);
   }
   const plan = [];
@@ -7539,8 +7558,8 @@ async function partyPark(tab, rooms) {
     g.spec += r.specChecked;
     for (const id of r.missing) g.missing.add(id);
     for (const b of r.bad) {
-      const k = `${PARTY_NAME[b.m]} at ${partyAt(b.p)} covers ${b.id}${b.at ? ` (${b.at})` : ''} (centre ${partyAt(b.c)})`;
-      const v = g.bad.get(k) ?? { facings: new Set(), scenes: new Set(), for: Array.isArray(b.for) ? b.for.map((x) => PARTY_NAME[x]).join('/') : b.for };
+      const k = `${MEMBER_NAME[b.m]} at ${partyAt(b.p)} covers ${b.id}${b.at ? ` (${b.at})` : ''} (centre ${partyAt(b.c)})`;
+      const v = g.bad.get(k) ?? { facings: new Set(), scenes: new Set(), for: Array.isArray(b.for) ? b.for.map((x) => MEMBER_NAME[x]).join('/') : b.for };
       v.facings.add(b.f);
       v.scenes.add(p.scene);
       g.bad.set(k, v);
@@ -7563,7 +7582,7 @@ async function partyPark(tab, rooms) {
   }
   if (rooms.includes('kitchen')) {
     const ks = [];
-    for (const [id, ps] of Object.entries(spots.kitchen ?? {})) for (const q of ps) ks.push({ who: `${PARTY_NAME[id]} (${q.src})`, x: q.x });
+    for (const [id, ps] of Object.entries(spots.kitchen ?? {})) for (const q of ps) ks.push({ who: `${MEMBER_NAME[id]} (${q.src})`, x: q.x });
     for (const w of wanda) ks.push({ who: `Wanda (${w.scene})`, x: w.at.x });
     const out = ks.filter((q) => q.x < 340 || q.x > 940);
     tab.ok(
@@ -7625,13 +7644,13 @@ async function partySwitch(tab, ids) {
         if (r.err) probs.push(r.err);
         if (r.after.active !== to || r.shown !== r.before.chars[to].room || r.toRoom !== r.before.chars[to].room) probs.push(`active ${r.after.active} in the ${r.shown}`);
         const A = r.after.chars[r.from];
-        if (!near(A.pos, r.liveA) || A.facing !== r.liveA.facing) probs.push(`${PARTY_NAME[r.from]} stored ${partyAt(A.pos)} ${A.facing}, stood ${partyAt(r.liveA)} ${r.liveA.facing}`);
+        if (!near(A.pos, r.liveA) || A.facing !== r.liveA.facing) probs.push(`${MEMBER_NAME[r.from]} stored ${partyAt(A.pos)} ${A.facing}, stood ${partyAt(r.liveA)} ${r.liveA.facing}`);
         const B0 = r.before.chars[to];
-        if (!r.liveB || !near(r.liveB, B0.pos) || r.liveB.facing !== B0.facing) probs.push(`${PARTY_NAME[to]} stands ${partyAt(r.liveB)} ${r.liveB?.facing}, was stored ${partyAt(B0.pos)} ${B0.facing}`);
-        if (!partySame(r.after.chars[to], B0)) probs.push(`${PARTY_NAME[to]}'s record changed: ${JSON.stringify(r.after.chars[to])}`);
-        if (!partySame(r.after.chars[third], r.before.chars[third], 0.5)) probs.push(`${PARTY_NAME[third]}'s record changed: ${JSON.stringify(r.before.chars[third])} → ${JSON.stringify(r.after.chars[third])}`);
+        if (!r.liveB || !near(r.liveB, B0.pos) || r.liveB.facing !== B0.facing) probs.push(`${MEMBER_NAME[to]} stands ${partyAt(r.liveB)} ${r.liveB?.facing}, was stored ${partyAt(B0.pos)} ${B0.facing}`);
+        if (!partySame(r.after.chars[to], B0)) probs.push(`${MEMBER_NAME[to]}'s record changed: ${JSON.stringify(r.after.chars[to])}`);
+        if (!partySame(r.after.chars[third], r.before.chars[third], 0.5)) probs.push(`${MEMBER_NAME[third]}'s record changed: ${JSON.stringify(r.before.chars[third])} → ${JSON.stringify(r.after.chars[third])}`);
         if (r.after.party.join() !== r.before.party.join()) probs.push(`the party ${r.after.party}`);
-        for (const id of r.after.party) if (r.after.chars[id].room !== r.before.chars[id].room || r.after.chars[id].inv.join() !== r.before.chars[id].inv.join()) probs.push(`${PARTY_NAME[id]}'s room or things changed`);
+        for (const id of r.after.party) if (r.after.chars[id].room !== r.before.chars[id].room || r.after.chars[id].inv.join() !== r.before.chars[id].inv.join()) probs.push(`${MEMBER_NAME[id]}'s room or things changed`);
         if (ex.length !== 1 || ex[0].room !== r.fromRoom) probs.push(`onExit: ${ex.map((x) => x.room).join(', ') || 'none'} (the ${r.fromRoom}'s expected)`);
         for (const x of ex) if (!same(x.before, x.after)) probs.push(`the ${x.room}'s onExit changed the party: ${JSON.stringify(x.before.chars)} → ${JSON.stringify(x.after.chars)}`);
         if (r.rec.forbidden.length) probs.push(`chapter-1–3 helpers ran: ${r.rec.forbidden.join(', ')} (${r.rec.forbiddenAt.join(' ; ')})`);
@@ -7640,7 +7659,7 @@ async function partySwitch(tab, ids) {
         if (r.arrival !== null || r.rec.hooks.some((h) => h.arr !== null) || partyStale(r.rec.hooks).length) probs.push(`an arrival: ${JSON.stringify(r.arrival)} ${JSON.stringify(r.rec.hooks)}`);
         if (r.changed.length) probs.push(`flags changed: ${r.changed.join(', ')}`);
         seen[by].add(`${r.fromRoom}>${r.toRoom}`);
-        if (probs.length) bad.push(`${tri.id} ${by} ${PARTY_NAME[r.from]} (${r.fromRoom}) → ${PARTY_NAME[to]} (${r.toRoom}): ${probs.join('; ')}`);
+        if (probs.length) bad.push(`${tri.id} ${by} ${MEMBER_NAME[r.from]} (${r.fromRoom}) → ${MEMBER_NAME[to]} (${r.toRoom}): ${probs.join('; ')}`);
       }
     }
   }
@@ -7673,8 +7692,8 @@ function partyNoStaging(r, expect, crossRoom) {
   if (r.arrival !== null) probs.push(`arrival after c4Enter: ${JSON.stringify(r.arrival)}`);
   for (const [id, want] of Object.entries(expect)) {
     const tr = r.tracks.filter((t) => t.id === id).pop();
-    if (!tr) probs.push(`${PARTY_NAME[id]} never seen in the kitchen`);
-    else if (!near({ x: tr.x, y: tr.y }, want) || tr.maxD > 2 || tr.minY < want.y - 2) probs.push(`${PARTY_NAME[id]} came up at ${tr.x0},${tr.y0}, moved ${tr.maxD} px (highest y ${tr.minY}), ends at ${tr.x},${tr.y} (expected to stay at ${partyAt(want)})`);
+    if (!tr) probs.push(`${MEMBER_NAME[id]} never seen in the kitchen`);
+    else if (!near({ x: tr.x, y: tr.y }, want) || tr.maxD > 2 || tr.minY < want.y - 2) probs.push(`${MEMBER_NAME[id]} came up at ${tr.x0},${tr.y0}, moved ${tr.maxD} px (highest y ${tr.minY}), ends at ${tr.x},${tr.y} (expected to stay at ${partyAt(want)})`);
   }
   const staged = r.poses.filter((p) => /climb|slide|walk/.test(String(p[1])));
   if (staged.length) probs.push(`poses: ${staged.map((p) => p.join(' ')).join(', ')}`);
@@ -7735,7 +7754,7 @@ async function partyArrival(tab) {
     partyLiveAdd(tab, r.live, run.label);
     const probs = partyNoStaging(r, run.expect, run.how !== 'key' || !!run.jumpFirst);
     if (probs.length) bad.push(`${run.label}: ${probs.join('; ')}`);
-    else console.log(`    [${tab.name}] ok: ${run.label} (${r.tracks.map((t) => `${PARTY_NAME[t.id]} ${t.x},${t.y}`).join(', ')}; ${r.lines.length} lines; watched ${r.watched} ms)`);
+    else console.log(`    [${tab.name}] ok: ${run.label} (${r.tracks.map((t) => `${MEMBER_NAME[t.id]} ${t.x},${t.y}`).join(', ')}; ${r.lines.length} lines; watched ${r.watched} ms)`);
   }
   // The real arrivals (PARTY-1): c4-handover's state (Grandma under the leaf,
   // no turn of the kitchen open), the mover active.
@@ -7758,7 +7777,7 @@ async function partyArrival(tab) {
     partyLiveAdd(tab, r.live, ra.label);
     const probs = [];
     if (r.err) probs.push(r.err);
-    if (r.room !== 'kitchen' || r.active !== ra.mover) probs.push(`${PARTY_NAME[r.active]} active in the ${r.room}`);
+    if (r.room !== 'kitchen' || r.active !== ra.mover) probs.push(`${MEMBER_NAME[r.active]} active in the ${r.room}`);
     const own = r.hooks.filter((h) => h.room === 'kitchen');
     if (!own.some((h) => h.arr && h.arr.char === ra.mover && h.arr.via === ra.via)) probs.push(`the kitchen's hook got no arrival { ${ra.mover}, ${ra.via} }: ${JSON.stringify(r.hooks)}`);
     const st = partyStale(r.hooks);
@@ -7766,13 +7785,13 @@ async function partyArrival(tab) {
     if (r.arrival !== null) probs.push(`arrival left after the staging: ${JSON.stringify(r.arrival)}`);
     const tr = r.tracks.filter((t) => t.id === ra.mover).pop();
     if (!r.lines.some((l) => ra.line.test(l.replace(/^[^:]*: /, '')))) probs.push(`the staging never said ${ra.line}: ${r.lines.join(' | ')}`);
-    if (!tr || tr.maxD < 20 || (ra.high && tr.minY > ra.high)) probs.push(`${PARTY_NAME[ra.mover]} was not staged: ${JSON.stringify(tr)}`);
+    if (!tr || tr.maxD < 20 || (ra.high && tr.minY > ra.high)) probs.push(`${MEMBER_NAME[ra.mover]} was not staged: ${JSON.stringify(tr)}`);
     if (probs.length) {
       bad.push(`${ra.label}: ${probs.join('; ')}`);
       continue;
     }
     real++;
-    console.log(`    [${tab.name}] ok: ${ra.label}: staged once (${PARTY_NAME[ra.mover]} from ${tr.x0},${tr.y0}, highest y ${tr.minY}, ends ${tr.x},${tr.y}; ${r.lines.length} lines), arrival null after its c4Enter`);
+    console.log(`    [${tab.name}] ok: ${ra.label}: staged once (${MEMBER_NAME[ra.mover]} from ${tr.x0},${tr.y0}, highest y ${tr.minY}, ends ${tr.x},${tr.y}; ${r.lines.length} lines), arrival null after its c4Enter`);
     const here = { [ra.mover]: { x: tr.x, y: tr.y } };
     const follow = [
       { label: `${ra.label}, then F5/F9`, how: 'load', expect: here },
@@ -7788,7 +7807,7 @@ async function partyArrival(tab) {
       if (pr.length) bad.push(`${f.label}: ${pr.join('; ')}`);
       else {
         after++;
-        console.log(`    [${tab.name}] ok: ${f.label} (${q.tracks.map((t) => `${PARTY_NAME[t.id]} ${t.x},${t.y}`).join(', ')}; ${q.lines.length} lines; watched ${q.watched} ms)`);
+        console.log(`    [${tab.name}] ok: ${f.label} (${q.tracks.map((t) => `${MEMBER_NAME[t.id]} ${t.x},${t.y}`).join(', ')}; ${q.lines.length} lines; watched ${q.watched} ms)`);
       }
     }
   }
@@ -7815,12 +7834,12 @@ function partySaveProblems(r, { ch3 = false } = {}) {
   if (a.party.join() !== b.party.join() || a.active !== b.active || a.room !== b.room || r.shown !== b.room) p.push(`party ${a.party}/${a.active} in the ${a.room} → ${b.party}/${b.active} in the ${b.room} (shown ${r.shown})`);
   for (const id of a.party) {
     const x = a.chars[id], y = b.chars[id];
-    if (!y || x.room !== y.room || x.inv.join() !== y.inv.join()) p.push(`${PARTY_NAME[id]}: ${x.room} [${x.inv}] → ${y?.room} [${y?.inv}]`);
-    else if (id !== a.active && (!near(x.pos, y.pos) || x.facing !== y.facing)) p.push(`${PARTY_NAME[id]} stored ${partyAt(x.pos)} ${x.facing} → ${partyAt(y.pos)} ${y.facing}`);
+    if (!y || x.room !== y.room || x.inv.join() !== y.inv.join()) p.push(`${MEMBER_NAME[id]}: ${x.room} [${x.inv}] → ${y?.room} [${y?.inv}]`);
+    else if (id !== a.active && (!near(x.pos, y.pos) || x.facing !== y.facing)) p.push(`${MEMBER_NAME[id]} stored ${partyAt(x.pos)} ${x.facing} → ${partyAt(y.pos)} ${y.facing}`);
   }
   for (const [id, l] of Object.entries(r.live0)) {
     const m = r.live1[id];
-    if (!m || !near(l, m) || l.facing !== m.facing) p.push(`${PARTY_NAME[id]} stood ${partyAt(l)} ${l.facing} → ${m ? `${partyAt(m)} ${m.facing}` : 'not there'}`);
+    if (!m || !near(l, m) || l.facing !== m.facing) p.push(`${MEMBER_NAME[id]} stood ${partyAt(l)} ${l.facing} → ${m ? `${partyAt(m)} ${m.facing}` : 'not there'}`);
   }
   if (Object.keys(r.live0).join() !== Object.keys(r.live1).join()) p.push(`in the room: ${Object.keys(r.live0)} → ${Object.keys(r.live1)}`);
   if (r.changed.length) p.push(`flags changed: ${r.changed.join(', ')}`);
@@ -7867,7 +7886,7 @@ async function partySavesScenes(tab) {
     if (due && !r.open1.includes(due)) p.push(`the turn ${due} not open after the load`);
     if (tab.lost.length > lost0) p.push(`lines lost: ${tab.lost.slice(lost0).join(' | ')}`);
     if (p.length) bad.push(`${sc.id}: ${p.join('; ')}`);
-    else console.log(`    [${tab.name}] ok: ${sc.id} (${r.snap1.party.map((id) => `${PARTY_NAME[id]} ${r.snap1.chars[id].room}`).join(', ')}; open turns ${r.open1.join(', ') || 'none'})`);
+    else console.log(`    [${tab.name}] ok: ${sc.id} (${r.snap1.party.map((id) => `${MEMBER_NAME[id]} ${r.snap1.chars[id].room}`).join(', ')}; open turns ${r.open1.join(', ') || 'none'})`);
   }
   for (const b of bad) console.log(`    [${tab.name}] ${b}`);
   tab.ok(
@@ -7954,16 +7973,16 @@ async function partyDeadEnds(tab, ids) {
       );
       runs++;
       const p = [];
-      const who = `${sc.id} ${PARTY_NAME[member]}`;
+      const who = `${sc.id} ${MEMBER_NAME[member]}`;
       partyLiveAdd(tab, r.liveLook, who);
       partyLiveAdd(tab, r.liveExit, who);
       if (!r.inRoom) p.push(`did not switch in (active ${r.after?.active}, the ${r.room})`);
-      if (r.fail) p.push(`a dead end: row ${r.row} (${PARTY_NAME[r.who] ?? r.who}): ${r.fail}`);
+      if (r.fail) p.push(`a dead end: row ${r.row} (${MEMBER_NAME[r.who] ?? r.who}): ${r.fail}`);
       let how = r.why;
       if (r.target) {
         const q = r.reach ?? {};
         if (r.cantReach) p.push(`can't reach ${r.target} (${r.why}): ${r.lookLines.join(' | ')}`);
-        else if (q.left) p.push(`Look at ${r.target} took ${PARTY_NAME[member]} out of the ${r.room} (to the ${q.left})`);
+        else if (q.left) p.push(`Look at ${r.target} took ${MEMBER_NAME[member]} out of the ${r.room} (to the ${q.left})`);
         else if (q.none) {
           noWalk++;
           how = `${r.target} needs no walk (no walkTo; ${r.why})`;
@@ -7978,7 +7997,7 @@ async function partyDeadEnds(tab, ids) {
       if (!r.exit) p.push(`no way out of the ${r.room2} shown (${(PARTY_EXITS[r.room2]?.[member] ?? []).join(', ')})`);
       else if (r.room2 === 'kitchen' && !r.flags.done && r.flags[{ c4Table: 'table', c4Chair: 'chair', c4Napkins: 'napkins' }[job]]) {
         // §2.6: after its own job a member's kitchen exits refuse until the party.
-        if (r.after.room !== 'kitchen' || !r.after.lines.some((l) => /^(Not now|Toot! \(Not now|Squeak! \(Not now)/.test(l))) p.push(`the kitchen's ${r.exit} after ${job} let ${PARTY_NAME[member]} go (to the ${r.after.room}): ${r.after.lines.join(' | ')}`);
+        if (r.after.room !== 'kitchen' || !r.after.lines.some((l) => /^(Not now|Toot! \(Not now|Squeak! \(Not now)/.test(l))) p.push(`the kitchen's ${r.exit} after ${job} let ${MEMBER_NAME[member]} go (to the ${r.after.room}): ${r.after.lines.join(' | ')}`);
         else refused++;
       } else if (r.after.room !== PARTY_EXIT_TO[r.room2][r.exit] || r.after.active !== member || r.after.shown !== r.after.room || !r.after.built) {
         p.push(`${r.exit} of the ${r.room2} led to the ${r.after.room} (shown ${r.after.shown}, active ${r.after.active}): ${r.after.lines.join(' | ')}`);
@@ -7990,7 +8009,7 @@ async function partyDeadEnds(tab, ids) {
       }
       if (r.items0.length || r.items1.length) p.push(`items: ${[...r.items0, ...r.items1].join('; ')}`);
       if (p.length) bad.push(`${who}: ${p.join('; ')}`);
-      else console.log(`    [${tab.name}] ok: ${who} — row ${r.row} (${PARTY_NAME[r.who] ?? r.who}), ${how}; ${r.after.room === r.room2 ? `${r.exit} refused after ${job} (§2.6): "${r.after.lines.join(' ')}"` : `out by ${r.exit} → ${r.after.room}`}`);
+      else console.log(`    [${tab.name}] ok: ${who} — row ${r.row} (${MEMBER_NAME[r.who] ?? r.who}), ${how}; ${r.after.room === r.room2 ? `${r.exit} refused after ${job} (§2.6): "${r.after.lines.join(' ')}"` : `out by ${r.exit} → ${r.after.room}`}`);
     }
   }
   for (const b of bad) console.log(`    [${tab.name}] ${b}`);
@@ -8029,7 +8048,7 @@ async function partyItems(tab) {
     const holders = Object.entries(r.inv).filter(([, c]) => c.inv.includes(m.item)).map(([id]) => id);
     const strays = Object.entries(r.inv).flatMap(([id, c]) => (m.also ?? []).filter((x) => c.inv.includes(x)).map((x) => `${x} with ${id}`));
     tab.ok(
-      `§9.10.10 c4Items: ${m.label} → the ${m.item} ${m.who ? `with ${PARTY_NAME[m.who]} only` : `and ${(m.also ?? []).join(', ')} with nobody (§3.1 rule 7)`}, no item with nobody, none stray`,
+      `§9.10.10 c4Items: ${m.label} → the ${m.item} ${m.who ? `with ${MEMBER_NAME[m.who]} only` : `and ${(m.also ?? []).join(', ')} with nobody (§3.1 rule 7)`}, no item with nobody, none stray`,
       holders.join() === m.who && strays.length === 0 && r.items.length === 0,
       `with ${holders.join(', ') || 'nobody'}; ${[...strays, ...r.items].join('; ')}`
     );
@@ -8113,12 +8132,21 @@ const PARTY_JOBS = [
 
 // ---- run ------------------------------------------------------------------------------------------
 
+/** The default tab count's CPU bound (see the runner). */
+const CPU_TABS = Math.max(1, availableParallelism() - 1);
 const JOBS = [...HARNESS_JOBS, ...STATIC_JOBS, ...PLAY_JOBS, ...TIMING_JOBS, ...SWEEP_JOBS, ...HINT_JOBS, ...PARTY_JOBS];
 
 /** Run one job in a tab of its own; anything it throws is one FAIL, with a screenshot. */
 async function runJob(job) {
   const t0 = Date.now();
-  const tab = job.browser === false ? staticTab(job.name) : await newTab(job.name);
+  let tab;
+  try {
+    tab = job.browser === false ? staticTab(job.name) : (await liveBrowser(), await newTab(job.name));
+  } catch (err) {
+    check(`[${job.name}] its tab opened`, false, err?.message ?? String(err));
+    console.log(`  (job ${job.name}: ${Math.round((Date.now() - t0) / 1000)} s)`);
+    return;
+  }
   const limit = Number(process.env.C4_JOB_MS ?? 30 * 60 * 1000);
   let timer = null;
   try {
@@ -8183,8 +8211,15 @@ if (only?.length) console.log(`  (C4_JOBS: ${chosen.map((j) => j.name).join(', '
 for (const job of chosen.filter((j) => j.browser === false)) await runJob(job);
 const tabJobs = chosen.filter((j) => j.browser !== false);
 if (tabJobs.length) {
-  browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
-  const limit = tabLimit(tabJobs.length, 'C4_PARALLEL');
+  await liveBrowser();
+  // A tab of this game keeps about one CPU busy: more tabs than CPUs (one
+  // kept for the browser, Vite and node) slow every game clock, and the
+  // stopwatch limits of the waits run out (the canvas takes 20 s to come up).
+  let limit = tabLimit(tabJobs.length, 'C4_PARALLEL');
+  if (!(Number(process.env.C4_PARALLEL) > 0) && limit > CPU_TABS) {
+    limit = CPU_TABS;
+    console.log(`  (at most ${CPU_TABS} at a time: ${availableParallelism()} CPUs, one kept for the browser, Vite and node; C4_PARALLEL=<n> sets it)`);
+  }
   console.log(`  (${tabJobs.length} tab jobs, at most ${limit} at a time)`);
   let next = 0;
   await Promise.all(
@@ -8192,7 +8227,7 @@ if (tabJobs.length) {
       while (next < tabJobs.length) await runJob(tabJobs[next++]);
     })
   );
-  await browser.close();
+  await browser?.close().catch(() => {});
   postChecks();
 }
 if (MEASURED.length) {
