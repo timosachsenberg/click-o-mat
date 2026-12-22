@@ -2043,7 +2043,7 @@ const PLAY_MAIN = [
     id: 'M8', step: 8, who: 'S',
     do: [{ do: 'switch', id: 'numberseven' }, playToast('T4_HELLO'), playV('lookat', 'micesign'), playSign('mice'), playV('use', 'mousetown', { go: 'mousetown' }), { do: 'snap', name: 'town' }, playV('lookat', 'score'), playSign('score77'), playV('talkto', 'guard'), { do: 'pick', text: 'Squeak squeak squeak.' }, { do: 'pick', text: "Squeak! (I'm Number Seven.)" }],
     expect: {
-      said: ["numberseven|Squeak? (A sign. I can't read. Can YOU?)", 'numberseven|Squeak. (Seven to seven. MY number!)', "guard|STOP! Mice only! What's the password?", "Correct! … And what's your name?", 'NUMBER SEVEN?! THE Number Seven?!', 'In you go, Number Seven!'],
+      said: ["numberseven|Squeak? (A sign. I can't read. Can YOU?)", 'numberseven|Squeak. (Seven and seven. MY number!)', "guard|STOP! Mice only! What's the password?", "Correct! … And what's your name?", 'NUMBER SEVEN?! THE Number Seven?!', 'In you go, Number Seven!'],
       signs: ['mice', 'score77'],
       snaps: { town: { room: 'mousetown', strip: { peanut: 'peanut-rider', numberseven: 'seven-big' }, row: ['R14', 'R14 R24'] } },
       room: 'mousetown', active: 'numberseven', flags: { c4GateOpen: true }, row: ['R15', 'R15 R24'],
@@ -2073,7 +2073,7 @@ const PLAY_MAIN = [
       snaps: { S19: { flags: { c4BallWanted: true }, row: ['R18', 'R18 R24'] } },
       room: 'mousetown', active: 'numberseven', row: ['R18', 'R18 R24'],
       check: (r, ok) => {
-        const i = r.lines.findIndex((l) => l.text === 'Squeak. (Seven to seven. MY number!)');
+        const i = r.lines.findIndex((l) => l.text === 'Squeak. (Seven and seven. MY number!)');
         const j = r.lines.findIndex((l) => l.text === 'We need a NEW ball. SMALL and ROUND.');
         ok("S20 is the turn's rest: it comes after the click's own line (the score)", i >= 0 && j > i, `score line at ${i}, S20 at ${j}`);
       },
@@ -2763,9 +2763,9 @@ const TIMING = {
   'D2 UNDER': { s: 17.7, job: 'timing-2', setup: "Peanut's portrait; a click on the teddy: D2's menu", start: '"Toot! (UNDER the teddy!)"', end: "D2's menu" },
   'D2 IN FRONT OF': { s: 21.4, job: 'timing-2', setup: "D2's menu", start: '"Toot! (IN FRONT OF the teddy!)"', end: "D2's menu" },
   S7: { s: 33.9, job: 'timing-2', setup: "D2's menu", start: '"Toot! (BEHIND the teddy!)"', end: 'control' },
-  S9: { s: 29.2, job: 'timing-2', setup: 'after S7', start: 'Peanut: Pick up the phone', end: 'control' },
-  S9b: { s: 6.7, job: 'timing-2', setup: 'after S9', start: "Peanut: Give the phone to Kit's eye", end: 'control' },
-  S10: { s: 35.3, job: 'timing-3', setup: 'c4-tin with once:wordKind off', start: 'Kit: Look at the tray', end: 'control' },
+  S9: { s: 30.3, job: 'timing-2', setup: 'after S7', start: 'Peanut: Pick up the phone', end: 'control' },
+  S9b: { s: 6.9, job: 'timing-2', setup: 'after S9', start: "Peanut: Give the phone to Kit's eye", end: 'control' },
+  S10: { s: 37.1, job: 'timing-3', setup: 'c4-tin with once:wordKind off', start: 'Kit: Look at the tray', end: 'control' },
   S11: { s: 36.5, job: 'timing-3', setup: 'after S10', start: "Kit: Look at the mice's sign", end: 'control' },
   'D3 Wanda, open': { s: 9.5, job: 'timing-3', setup: 'after S11: Use the phone', start: 'the contact "Wanda"', end: "the Wanda call's menu" },
   S12: { s: 30.7, job: 'timing-3', setup: "the Wanda call's menu", start: '"Wanda, I need a mouse!"', end: 'turn c4Arrive' },
@@ -2777,10 +2777,10 @@ const TIMING = {
   'D12 sock': { s: 18.4, job: 'timing-4', setup: "after S15: Talk to the guard, D12's menu", start: '"Squeak? (Where are you from?)"', end: "D12's menu" },
   S17: { s: 15.9, job: 'timing-4', setup: 'key 2: Peanut in the bedroom, before c4RefNeeded', start: 'Peanut: Talk to the mouse hole', end: 'control' },
   S16: { s: 24.2, job: 'timing-4', setup: 'key 3: Seven on the pitch', start: 'Seven: Talk to the coach', end: 'control' },
-  S18: { s: 32.0, job: 'timing-5', setup: 'c4-referee with once:c4BallTold off', start: 'Peanut: Talk to the hole (under the bed)', end: 'control' },
+  S18: { s: 33.4, job: 'timing-5', setup: 'c4-referee with once:c4BallTold off', start: 'Peanut: Talk to the hole (under the bed)', end: 'control' },
   S19: { s: 26.3, job: 'timing-5', setup: "key 3: Seven: Talk to the coach, D5's menu", start: '"Squeak. (No. I want your purple ball.)"', end: 'turn c4Ball' },
   S20: { s: 22.2, job: 'timing-5', setup: 'after S19, no click', start: 'the rest of c4Ball', end: 'control' },
-  S21: { s: 13.2, job: 'timing-5', setup: 'key 2: Peanut under the bed', start: 'Peanut: Use the marble with the hole', end: 'control' },
+  S21: { s: 16.3, job: 'timing-5', setup: 'key 2: Peanut under the bed', start: 'Peanut: Use the marble with the hole', end: 'control' },
   S22: { s: 31.5, job: 'timing-5', setup: 'key 3: Seven', start: 'Seven: Talk to the coach', end: "D6's menu" },
   'D6 LEFT': { s: 17.6, job: 'timing-5', setup: "D6's menu", start: '"Squeak! (I kick LEFT!)"', end: "D6's menu" },
   'D6 MIDDLE': { s: 16.0, job: 'timing-5', setup: "D6's menu", start: '"Squeak! (I kick in the MIDDLE!)"', end: "D6's menu" },
@@ -2849,7 +2849,7 @@ const TIMING_PROOF = {
   F2a: { flag: 'c4Present', line: 'English for… ELEPHANTS?' },
   F2b: { flag: 'c4BookShown', line: '… Very good, Peanut.' },
   F3: { flag: 'chapter4Done', line: '… All part of my plan?' },
-  S33: { flag: 'once:c4Shadow', line: "Squeak! (… Oh. That's me.)", lines: ["Toot. (… I'm not afraid. Never.)"] },
+  S33: { flag: 'once:c4Shadow', line: "Squeak! (… Oh. That's me.)", lines: ['Toot. (… Afraid? ME? Never.)'] },
 };
 /** The stretches each timing job measured: job → [{ id, label, game, wall, expect }]. */
 const TIMING_RESULTS = new Map();
@@ -6482,6 +6482,10 @@ const HINT_JOBS = [
 //                        leaves
 //   party-items          item 10: c4Items mends what is with nobody; the
 //                        capsule never reaches the leaf with Seven
+//   party-holefree-underbed
+//                        §4.5 with two members under the bed: after a wrong
+//                        try and after S18 and S21 neither stands on what the
+//                        other clicks next
 // Wherever a job plays a scene or a staged arrival (saves-turns, deadends,
 // arrival), the members who are not active and that it moved are judged
 // where it left them (P.liveCheck, §4.5); every room hook notes
@@ -8148,6 +8152,67 @@ async function partyItems(tab) {
   tab.ok('§9.10.10 the control: c4-drop as it is (Peanut has the capsule), Use the pipe → Seven climbs (y < 200) and F1 grows Grandpa', ok.minY < 200 && ok.grown, `highest y ${ok.minY}, c4Grown ${ok.grown}${ok.err ? `; ${ok.err}` : ''}`);
 }
 
+/** Two members under the bed at once: neither leaves his picture on what the
+ *  other clicks next, though no switch or dev scene parks him — Seven at the
+ *  marble he can't lift (its walkTo is his own), Peanut at the hole after his
+ *  toot (S18) and his roll (S21), who walks back to his parking spot. */
+async function partyHoleFree(tab) {
+  await partyOpen(tab, 'c4-marble');
+  /** What a click on the centre of hotspot `id` reaches with nothing chosen: the hotspot, and the member over it. */
+  const reach = (id) =>
+    partyIn(
+      tab,
+      (id) => {
+        const T = window.__t, P = T.party, rs = window.__engine.roomScene;
+        const c = P.centres(rs.roomDef.hotspots.find((h) => h.id === id))[0];
+        const at = (m) => {
+          const a = rs.actors.get(m);
+          return a ? { x: Math.round(a.x), y: Math.round(a.y) } : null;
+        };
+        return { c, room: rs.roomDef.id, active: window.__engine.state.activeChar, hotspot: rs.hotspotAt(c)?.id ?? null, mate: rs.partyMemberAt(c)?.def.id ?? null, peanut: at('peanut'), seven: at('numberseven') };
+      },
+      id
+    );
+  const show = (r) => `at (${r.c.x}, ${r.c.y}): ${r.hotspot}, over it ${r.mate ?? 'nobody'}; Peanut ${JSON.stringify(r.peanut)}, Seven ${JSON.stringify(r.seven)}`;
+  const seven = { room: 'underbed', pos: { x: 640, y: 410 }, facing: 'right' };
+
+  // Seven tries the marble (it lies on the floor), then Peanut wants it.
+  await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), {
+    id: 'hole free: the marble', from: 'c4-scrum', active: 'numberseven',
+    put: { peanut: { room: 'underbed', entry: 'front', items: [] }, numberseven: seven },
+  });
+  const try1 = await tab.verbOn('pickup', 'marble');
+  await tab.switchTo('peanut', { by: 'portrait' });
+  let r = await reach('marble');
+  tab.ok(
+    "§4.5 Seven picks up the marble under the bed (too heavy), then Peanut: the marble's centre is free (Seven's picture beside it)",
+    try1.lines.length > 0 && r.room === 'underbed' && r.active === 'peanut' && r.hotspot === 'marble' && r.mate === null,
+    `${try1.lines.map((l) => l.text).join(' | ')}; ${show(r)}`
+  );
+  await tab.verbOn('pickup', 'marble');
+  tab.ok('§4.5 … and Peanut picks it up', (await tab.partyState()).chars.peanut.inventory.includes('marble'));
+
+  // Peanut's two scenes at the hole, with Seven under the bed: Seven's way to Mouse Town stays free.
+  for (const [label, from, act] of [
+    ['S18, the toot', 'c4-referee', ['talkto', null, 'hole']],
+    ['S21, the marble', 'c4-marble', ['use', 'marble', 'hole']],
+  ]) {
+    await partyIn(tab, (def) => window.__t.party.jump(def, { quiet: 1500 }), { id: `hole free: ${label}`, from, put: { numberseven: seven } });
+    await partyIn(tab, (a) => window.__t.act(...a), act);
+    await tab.switchTo('numberseven', { by: 'portrait' });
+    r = await reach('hole');
+    const spot = await partyIn(tab, async () => (await window.__t.c4()).C4_PARK.underbed.peanut);
+    tab.ok(
+      `§4.5 under the bed after ${label}: Peanut is back on his parking spot, and the hole's centre is free for Seven`,
+      r.room === 'underbed' && r.active === 'numberseven' && r.hotspot === 'hole' && r.mate === null && near(r.peanut, spot, 2),
+      show(r)
+    );
+  }
+  const go = await tab.verbOn('use', 'hole');
+  const s = await tab.partyState();
+  tab.ok('§4.5 … and Seven walks through it into Mouse Town', s.roomShown === 'mousetown' && s.active === 'numberseven', `${s.active} in the ${s.roomShown}; ${go.lines.map((l) => l.text).join(' | ')}`);
+}
+
 const PARTY_DEAD_1 = ['c4-parcel', 'c4-lost', 'c4-dark', 'c4-light', 'c4-plan', 'c4-phone', 'c4-tin', 'c4-call', 'c4-arrive'];
 const PARTY_DEAD_2 = ['c4-gate', 'c4-shadow', 'c4-scrum', 'c4-referee', 'c4-marble', 'c4-final'];
 const PARTY_DEAD_3 = ['c4-prize', 'c4-handover', 'c4-grandma', 'c4-jobs', 'c4-bald', 'c4-drop', 'c4-present', 'c4-end'];
@@ -8164,6 +8229,7 @@ const PARTY_JOBS = [
   { name: 'party-deadends-2', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_2)) },
   { name: 'party-deadends-3', run: partyJob((tab) => partyDeadEnds(tab, PARTY_DEAD_3)) },
   { name: 'party-items', run: partyJob(partyItems) },
+  { name: 'party-holefree-underbed', run: partyJob(partyHoleFree) },
 ];
 // ======== END REGION party ========
 
