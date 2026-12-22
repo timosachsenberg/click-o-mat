@@ -8215,8 +8215,8 @@ async function partyFinalePicture(tab) {
       await tab.switchTo('numberseven');
       const r = await partyIn(tab, async () => {
         const T = window.__t, e = window.__engine, rs = e.roomScene;
-        await T.reveal('partybox');
         await T.verb('pickup');
+        await T.camStill();
         const box = rs.roomDef.hotspots.find((h) => h.id === 'partybox').rect, cam = rs.cameras.main, p = rs.actors.get('peanut'), n = T.mark().lines;
         T.tap(box.x + box.w / 2 - cam.scrollX, box.y + box.h / 2 - cam.scrollY);
         await T.wait(300);
