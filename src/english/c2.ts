@@ -479,8 +479,9 @@ export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
     actor: 'wanda',
     defaultVerb: 'talkto',
     // Chapter 3: from the kitchen door on (chapter3-spec.md §9.6).
-    // Chapter 4: from `c4SevenFree` (chapter4-spec.md §1.6.8).
-    visible: (s) => (on(s, 'c4Started') ? on(s, 'c4SevenFree') : (on(s, 'c2Started') && !on(s, 'chapter2Done')) || on(s, 'c3WandaHere')),
+    // Chapter 4: from `c4SevenFree`, and only where she stands — in Kit's
+    // room (chapter4-spec.md §1.6.8; elsewhere her actor waits at AWAY).
+    visible: (s) => (on(s, 'c4Started') ? !!wandaSpot4(s, s.currentRoom) : (on(s, 'c2Started') && !on(s, 'chapter2Done')) || on(s, 'c3WandaHere')),
     on: { lookat: lookAtWanda, talkto: talkToWanda, pickup: t('Ha! No.', 'Ha! Nein.') },
     onItem: { give: { ...WANDA_ITEMS } },
   };

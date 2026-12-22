@@ -19,6 +19,7 @@ import {
   c4Toast,
   charRoom,
   easy4,
+  wrong4,
   entryOf,
   hasActor,
   holds,
@@ -1035,6 +1036,8 @@ async function cracksLook(ctx: ScriptContext): Promise<void> {
 async function cracksTalk(ctx: ScriptContext): Promise<void> {
   if (charRoom(ctx.state, KIT) !== 'attic') return sevenSay4(ctx, L.NOBODY);
   await kitSay(ctx, helperFor(ctx.state, c4Row(ctx.state), 'kit'));
+  // §1.6.9 "Easy mode": after the helper line, the row's easy line.
+  await easy4(ctx);
 }
 
 // ---- the hotspots (spec §2.5) ---------------------------------------------------------------
@@ -1172,7 +1175,7 @@ const HOTSPOTS: HotspotDef[] = [
 const S7 = SEVEN;
 const TABLE: C4Table = {
   tunnel: { [S7]: { lookat: L.TUNNEL, use: tunnelExit } },
-  lift: { [S7]: { lookat: liftLook, use: liftExit, pull: L.LIFT_PULL } },
+  lift: { [S7]: { lookat: liftLook, use: liftExit, pull: L.LIFT_PULL, onItem: { use: { xxl: L.NO_PAWS } } } },
   houses: { [S7]: { lookat: L.HOUSES, open: L.HOUSES_OPEN, talkto: housesTalk } },
   hammock: { [S7]: { lookat: L.HAMMOCK, use: L.HAMMOCK_USE } },
   reeltable: { [S7]: { lookat: L.TABLE, pickup: L.TABLE_TAKE } },
@@ -1187,7 +1190,8 @@ const TABLE: C4Table = {
   goalleft: { [S7]: { lookat: L.GOAL, use: goalUse } },
   score: { [S7]: { lookat: scoreLook } },
   fans: { [S7]: { lookat: fansLook, talkto: fansTalk } },
-  scrum: { [S7]: { lookat: L.SCRUM, talkto: L.SCRUM_STOP, use: L.SCRUM_STOP, push: L.SCRUM_STOP } },
+  // §4.2 step 9's wrong try.
+  scrum: { [S7]: { lookat: L.SCRUM, talkto: wrong4(L.SCRUM_STOP, 9), use: wrong4(L.SCRUM_STOP, 9), push: wrong4(L.SCRUM_STOP, 9) } },
   ball: { [S7]: { lookat: L.BALL, pickup: L.BALL_TAKE } },
   marble4: { [S7]: { lookat: L.MARBLE } },
   cracks: { [S7]: { lookat: cracksLook, talkto: cracksTalk } },
