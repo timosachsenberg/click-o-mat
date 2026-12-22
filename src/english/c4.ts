@@ -212,6 +212,8 @@ let zzzQuietAt = 0;
 let lastSeen: { state: GameState | null; chars: unknown; active: string; room: string } = { state: null, chars: null, active: '', room: '' };
 /** A switch seen by `c4Hello` whose hello waits for a quiet moment. */
 let helloDue: { id: string; prev: string; newRoom: boolean; parked: number } | null = null;
+/** Kit's walk out of the others' way (`stepAside`), while it runs. */
+let aside: Promise<void> | null = null;
 /** The animals' two Look defaults alternate (spec §1.6.6), counted per read. */
 let lookCount = 0;
 /**
@@ -353,6 +355,26 @@ export const C4_PARK: Record<string, Partial<Record<C4Char, Vec2>>> = {
 /** A member's parking spot in a room (null: none). */
 export const parkSpot = (room: string, id: string): Vec2 | null => C4_PARK[room]?.[id as C4Char] ?? null;
 
+/**
+ * Where Kit, once she is not the active member, hides a hotspot another
+ * member needs, by the x of her feet (she is about 85 px wide, and taller
+ * than the strip of floor is deep): their click would land on her and switch
+ * back to her. `stepAside` sends her to her parking spot from there. Keep the
+ * ranges in step with the rooms: an animal's new or moved hotspot belongs here.
+ */
+const KIT_IN_THE_WAY: Record<string, Array<[from: number, to: number]>> = {
+  /** The gap under the bed and the mouse hole; the ladder and the door. */
+  bedroom: [
+    [60, 365],
+    [780, 960],
+  ],
+  /** The party box, the pipe and the shiny spot; Grandma and Grandpa's chair. */
+  kitchen: [
+    [560, 770],
+    [810, 1050],
+  ],
+};
+
 /** Under the leaf in the kitchen (spec §4.4: Peanut is "under the leaf" within 36 px). */
 export const UNDER: Vec2 = P(690, 372);
 
@@ -386,7 +408,7 @@ export const C4_LINES = {
 export const TUTOR = {
   /** T0 (S4, the bedroom): Peanut, behind Kit's back. */
   T0: t('Toot! (Psst! Up there! Click on MY picture!)', 'Töröö! (Pssst! Da oben! Klick auf MEIN Bild!)'),
-  T0_TOAST: t("Click on Peanut's picture (top left): now YOU are Peanut!", 'Klick oben links auf Peanuts Bild: Jetzt bist DU Peanut!'),
+  T0_TOAST: t("Click on Peanut's picture (top left). Then YOU are Peanut!", 'Klick oben links auf Peanuts Bild. Dann bist DU Peanut!'),
   /** T0a: the rest of the turn `c4Switch` if Kit is still active (`once:c4SwitchNudge`). */
   T0A: t('Toot? (Hello? … MY picture! Up there!)', 'Töröö? (Hallo? … MEIN Bild! Da oben!)'),
   /** T1: the first switch to Peanut (`once:c4Switched`, by `c4Hello`). */
@@ -547,6 +569,7 @@ export async function kitSay(ctx: ScriptContext, line: string): Promise<boolean>
   const s = ctx.state;
   const kitRoom = charRoom(s, KIT);
   if (kitRoom === s.currentRoom && hasActor(ctx, KIT)) {
+    if (aside) await aside; // she stands still first
     await say4(ctx, KIT, line);
     return true;
   }
@@ -734,7 +757,7 @@ export function peanutUnderLeaf(ctx: ScriptContext): boolean {
  */
 export async function easy4(ctx: ScriptContext, row?: C4Row | string | null): Promise<void> {
   if (!ctx.easyMode) return;
-  const line = typeof row === 'string' ? row : (row ?? c4Row(ctx.state)).easy;
+  const line = typeof row === 'string' ? row : easyLine(ctx.state, row ?? c4Row(ctx.state));
   if (!line) return;
   if (ctx.state.activeChar === KIT) await kitSay(ctx, line);
   else c4Toast(ctx, line);
@@ -852,6 +875,11 @@ export function c4KitX(ctx: ScriptContext): number {
 /** WHO acts in a row: a member, or "the active one". */
 export type C4Who = C4Char | 'active';
 
+/** A row's text: one line, or a line by state (where somebody is, who holds
+ *  what). Read it through `helperFor` and `easyLine`, never directly. */
+export type C4RowText = string | ((s: GameState) => string);
+const rowText = (s: GameState, line: C4RowText): string => (typeof line === 'function' ? line(s) : line);
+
 /** One row of `C4_ROWS` (spec §4.3). */
 export interface C4Row {
   /** 'R1' … 'R33'; 'ALL' when every row is met. */
@@ -860,11 +888,11 @@ export interface C4Row {
   open: (s: GameState) => boolean;
   who: (s: GameState) => C4Who;
   /** Said by a person: Wanda, Grandpa on Peanut, Grandma, or Kit as the channel. */
-  helper: string;
+  helper: C4RowText;
   /** In the WHO's own voice (for "the active one", per member). */
   thought: Partial<Record<C4Char, string>>;
   /** Kit says it in easy mode; a toast while an animal is active (R5). */
-  easy?: string;
+  easy?: C4RowText;
   /** The helper line in Kit's mouth, where `helper` names her (`helperFor`). */
   kit?: string;
   /** The helper line in Grandpa's mouth, where `helper` names him (`helperFor`). */
@@ -882,6 +910,11 @@ const all =
     ps.every((p) => p(s));
 const f = (k: string) => (s: GameState) => on(s, k);
 
+const R14_EASY: Record<string, string> = {
+  bedroom: t('Seven: into the mouse hole. At the gate, squeak THREE times!', 'Sieben: ins Mauseloch. Am Stadiontor DREIMAL piepen!'),
+  attic: t('Seven: go to the mouse town. At the gate, squeak THREE times!', 'Sieben: Geh in die Mäusestadt. Am Stadiontor DREIMAL piepen!'),
+  mousetown: t('Seven: at the gate, squeak THREE times!', 'Sieben: Am Stadiontor DREIMAL piepen!'),
+};
 const R17_EASY = t('Seven: talk to the coach.', 'Sieben: Rede mit dem Trainer.');
 const R33_HELPER = t('Hooray! Grandpa is big again!', 'Hurra! Opa ist wieder groß!');
 const R33_THOUGHT: Partial<Record<C4Char, string>> = { player: R33_HELPER, peanut: t('Toot! (Hooray!)', 'Töröö! (Hurra!)'), numberseven: t('Squeak! (Hooray!)', 'Piep! (Hurra!)') };
@@ -915,8 +948,9 @@ export const C4_ROWS: C4Row[] = [
     easy: t('Kit: use Peanut with the bed.', 'Kit: Benutze Peanut mit dem Bett.'),
   },
   {
+    // Open again once the lamp shines while Peanut is out: the teddy is under the bed, not in Kit's room.
     id: 'R4',
-    open: all(f('c4PeanutFree'), not('once:c4Under')),
+    open: (s) => on(s, 'c4PeanutFree') && (!on(s, 'once:c4Under') || (on(s, 'c4Lamp') && !on(s, 'c4GrandpaFound') && charRoom(s, PEANUT) !== 'underbed')),
     who: PN,
     helper: t('Peanut, go UNDER the bed!', 'Peanut, geh UNTER das Bett!'),
     thought: { peanut: t('Toot? (Under the bed. Grandpa!)', 'Töröö? (Unter das Bett. Opa!)') },
@@ -984,7 +1018,7 @@ export const C4_ROWS: C4Row[] = [
     open: all(f('c4SlotEmpty'), not('c4SignRead')),
     who: K,
     helper: t('Tiny footprints… to the mouse corner!', 'Winzige Fußspuren … zur Mäuseecke!'),
-    thought: { player: t('The footprints go to the mouse corner…', 'Die Fußspuren gehen zur Mäuseecke …') },
+    thought: { player: t('The footprints go to the mouse corner…', 'Die Fußspuren führen zur Mäuseecke …') },
     easy: t('Kit: look at the little sign in the mouse corner.', 'Kit: Schau dir das kleine Schild in der Mäuseecke an.'),
   },
   {
@@ -1008,7 +1042,8 @@ export const C4_ROWS: C4Row[] = [
     who: S7,
     helper: t("Seven, go to Mouse Town! The password is on the mice's sign.", 'Sieben, geh in die Mäusestadt! Das Passwort steht auf dem Schild der Mäuse.'),
     thought: { numberseven: t('Squeak. (Mouse Town! The password…)', 'Piep. (Mäusestadt! Das Passwort …)') },
-    easy: t('Seven: into the mouse hole. At the gate, squeak THREE times!', 'Sieben: ins Mauseloch. Am Tor DREIMAL piepen!'),
+    // By the way in from Seven's room: the attic has no mouse hole, its mouse corner is called "mouse town".
+    easy: (s) => R14_EASY[charRoom(s, SEVEN) ?? ''] ?? R14_EASY.bedroom,
   },
   {
     id: 'R15',
@@ -1038,12 +1073,22 @@ export const C4_ROWS: C4Row[] = [
     id: 'R18',
     open: all(f('c4BallWanted'), not('c4MarbleIn')),
     who: (s) => (holds(s, 'marble', KIT) ? KIT : PEANUT),
-    helper: t('A SMALL, ROUND, BLUE ball… The marble under the bed!', 'Ein KLEINER, RUNDER, BLAUER Ball … Die Murmel unter dem Bett!'),
+    helper: (s) =>
+      holds(s, 'marble', KIT)
+        ? t('A SMALL, ROUND, BLUE ball… Kit has got a marble!', 'Ein KLEINER, RUNDER, BLAUER Ball … Kit hat eine Murmel!')
+        : holds(s, 'marble', PEANUT)
+          ? t('A SMALL, ROUND, BLUE ball… Peanut has got a marble!', 'Ein KLEINER, RUNDER, BLAUER Ball … Peanut hat eine Murmel!')
+          : t('A SMALL, ROUND, BLUE ball… The marble under the bed!', 'Ein KLEINER, RUNDER, BLAUER Ball … Die Murmel unter dem Bett!'),
     thought: {
       peanut: t('Toot! (The blue marble! IN the hole!)', 'Töröö! (Die blaue Murmel! IN das Loch!)'),
       player: t('My blue marble! IN the mouse hole!', 'Meine blaue Murmel! IN das Mauseloch!'),
     },
-    easy: t('Peanut: pick up the marble. Use it with the mouse hole.', 'Peanut: Nimm die Murmel. Benutze sie mit dem Mauseloch.'),
+    easy: (s) =>
+      holds(s, 'marble', KIT)
+        ? t('Kit: use the marble with the mouse hole.', 'Kit: Benutze die Murmel mit dem Mauseloch.')
+        : holds(s, 'marble', PEANUT)
+          ? t('Peanut: use the marble with the mouse hole.', 'Peanut: Benutze die Murmel mit dem Mauseloch.')
+          : t('Peanut: pick up the marble. Use it with the mouse hole.', 'Peanut: Nimm die Murmel. Benutze sie mit dem Mauseloch.'),
   },
   {
     id: 'R19',
@@ -1073,7 +1118,7 @@ export const C4_ROWS: C4Row[] = [
     id: 'R22',
     open: (s) => holds(s, 'xxl', SEVEN),
     who: S7,
-    helper: t('Seven, give the capsule to KIT, please!', 'Sieben, gib die Kapsel KIT, bitte!'),
+    helper: t('Seven, give the capsule to KIT, please!', 'Sieben, gib KIT die Kapsel, bitte!'),
     kit: t('Seven, give the capsule to ME, please!', 'Sieben, gib MIR die Kapsel, bitte!'),
     thought: { numberseven: t('Squeak. (The capsule to KIT!)', 'Piep. (Die Kapsel zu KIT!)') },
     easy: t('Seven: go to Kit. "Give", the capsule, then Kit.', 'Sieben: Geh zu Kit. „Gib“, die Kapsel, dann Kit.'),
@@ -1185,10 +1230,14 @@ export function rowWho(s: GameState, row: C4Row): C4Char {
  * Grandpa his (`grandpa`).
  */
 export function helperFor(s: GameState, row: C4Row, speaker: 'wanda' | 'kit' | 'grandpa'): string {
-  if (speaker === 'kit') return rowWho(s, row) === KIT ? (row.thought.player ?? row.kit ?? row.helper) : (row.kit ?? row.helper);
-  if (speaker === 'grandpa') return row.grandpa ?? row.helper;
-  return row.helper;
+  const helper = rowText(s, row.helper);
+  if (speaker === 'kit') return rowWho(s, row) === KIT ? (row.thought.player ?? row.kit ?? helper) : (row.kit ?? helper);
+  if (speaker === 'grandpa') return row.grandpa ?? helper;
+  return helper;
 }
+
+/** A row's easy line now, or null (it has none). */
+export const easyLine = (s: GameState, row: C4Row): string | null => (row.easy === undefined ? null : rowText(s, row.easy));
 
 /**
  * The row for a question (spec §4.3): the first open row whose WHO is the
@@ -1205,9 +1254,9 @@ export function c4Row(s: GameState): C4Row {
  * helper line (as `wanda`), its easy line (as `kit`), and the row. Pure: the
  * tests use it too.
  */
-export function c4GoalLines(s: GameState, _room?: string): { wanda: string; kit: string | null; row: C4Row } {
+export function c4GoalLines(s: GameState): { wanda: string; kit: string | null; row: C4Row } {
   const row = c4Row(s);
-  return { wanda: row.helper, kit: row.easy ?? null, row };
+  return { wanda: helperFor(s, row, 'wanda'), kit: easyLine(s, row), row };
 }
 
 /** The switch line of `from` naming `to` (§1.6.9), or null for the same member. */
@@ -1244,6 +1293,8 @@ export function cuckooLine(s: GameState): string {
  * The active member's own hint (the portrait click, E2, and the idle nudge):
  * its thought if it acts; else (Kit first thinks the helper line, on the
  * portrait click) its switch line and the "next" toast. Then the easy line.
+ * Kit with the capsule while Peanut and Grandpa are still under the bed (R23)
+ * gets his "next" toast too: he has to come out first.
  */
 async function selfHint(ctx: ScriptContext, portrait: boolean): Promise<void> {
   const s = ctx.state;
@@ -1253,6 +1304,7 @@ async function selfHint(ctx: ScriptContext, portrait: boolean): Promise<void> {
   if (who === act) {
     const line = c4Thought(s, row, act);
     if (line) await activeSays(ctx, line);
+    if (row.id === 'R23' && charRoom(s, PEANUT) === 'underbed') c4Toast(ctx, NEXT_TOASTS.peanut.underbed);
   } else {
     if (portrait && act === KIT) await kitSay(ctx, helperFor(s, row, 'kit'));
     const sw = switchLine(act, who);
@@ -1276,7 +1328,7 @@ export async function c4Hint(ctx: ScriptContext, id: string): Promise<void> {
 /** "What now, Wanda?" in chapter 4 (D10; chapter 2's `goalHint` hands over): Wanda's helper line, then the easy line. */
 export async function c4WandaHint(ctx: ScriptContext): Promise<void> {
   const row = c4Row(ctx.state);
-  await say4(ctx, 'wanda', row.helper);
+  await say4(ctx, 'wanda', helperFor(ctx.state, row, 'wanda'));
   await easy4(ctx, row);
 }
 
@@ -1320,17 +1372,17 @@ const asActive = (line: ScriptOrLine): ScriptOrLine => (typeof line === 'string'
  *   }),
  */
 export function withC4(room: string, hotspots: HotspotDef[], table: C4Table = {}): HotspotDef[] {
-  return hotspots.map((h) => (OWN_TABLE.has(h) ? h : wrapHotspot(room, h, table)));
+  return hotspots.map((h) => (OWN_TABLE.has(h) ? h : wrapHotspot(h, table)));
 }
 
-function wrapHotspot(room: string, h: HotspotDef, table: C4Table): HotspotDef {
+function wrapHotspot(h: HotspotDef, table: C4Table): HotspotDef {
   const out = {} as HotspotDef;
   for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(h))) {
     if (k !== 'on' && k !== 'onItem') Object.defineProperty(out, k, d);
   }
   const c4On: Partial<Record<VerbId, ScriptOrLine>> = {};
   for (const verb of VERBS) {
-    Object.defineProperty(c4On, verb, { enumerable: true, get: () => c4Verb(room, h, table, verb) });
+    Object.defineProperty(c4On, verb, { enumerable: true, get: () => c4Verb(h, table, verb) });
   }
   const itemMap = (kind: 'use' | 'give'): Record<string, ScriptOrLine> =>
     new Proxy({} as Record<string, ScriptOrLine>, {
@@ -1343,7 +1395,7 @@ function wrapHotspot(room: string, h: HotspotDef, table: C4Table): HotspotDef {
   return out;
 }
 
-function c4Verb(room: string, h: HotspotDef, table: C4Table, verb: VerbId): ScriptOrLine | undefined {
+function c4Verb(h: HotspotDef, table: C4Table, verb: VerbId): ScriptOrLine | undefined {
   const who = engine.state.activeChar as C4Char;
   const own = table[h.id]?.[who]?.[verb];
   if (own !== undefined) return asActive(own);
@@ -1354,7 +1406,6 @@ function c4Verb(room: string, h: HotspotDef, table: C4Table, verb: VerbId): Scri
   }
   const any = table['*']?.[who]?.[verb];
   if (any !== undefined) return asActive(any);
-  void room;
   return undefined;
 }
 
@@ -1600,7 +1651,7 @@ async function kitTalksToSeven(ctx: ScriptContext): Promise<void> {
   if (thought) await sevenSay4(ctx, thought);
   if (await ctx.once('c4Cheese1')) await say4(ctx, 'wanda', t('Seven says… "cheese".', 'Sieben sagt … „Käse“.'));
   else if (await ctx.once('c4Cheese2')) await say4(ctx, 'wanda', t('Seven says… "MORE cheese".', 'Sieben sagt … „MEHR Käse“.'));
-  else await say4(ctx, 'wanda', row.helper);
+  else await say4(ctx, 'wanda', helperFor(s, row, 'wanda'));
   // §1.6.9 "Easy mode": after the helper line (or the thought), the row's easy line.
   await easy4(ctx, row);
 }
@@ -2012,11 +2063,6 @@ async function parcelRings(ctx: ScriptContext): Promise<void> {
   }
 }
 
-/**
- * The `phone` item's chapter-4 `use` (D3; chapter 2's `phoneUse` hands over):
- * Kit's phone book, then the call after it has closed, then what the call
- * set off (S12's lines, then the turn `c4Arrive`). Peanut cannot phone.
- */
 /** Chapter 2's `call` (the voice beside Kit while `run` plays) for a voice
  *  this room lists; a room without it (not yet on `withC4Actors`) plays
  *  `run` without placing it (its lines then say nothing, with a dev warning)
@@ -2027,6 +2073,11 @@ async function call4(ctx: ScriptContext, voice: string, run: () => Promise<void>
   await run();
 }
 
+/**
+ * The `phone` item's chapter-4 `use` (D3; chapter 2's `phoneUse` hands over):
+ * Kit's phone book, then the call after it has closed, then what the call
+ * set off (S12's lines, then the turn `c4Arrive`). Peanut cannot phone.
+ */
 export async function phone4Use(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
   if (s.activeChar === PEANUT) {
@@ -2185,13 +2236,23 @@ function kindReady(ctx: ScriptContext): boolean {
   );
 }
 
+/** Actor `id` turns to actor `to`, if both are in this room. */
+function faceTo(ctx: ScriptContext, id: string, to: string): void {
+  if (hasActor(ctx, id) && hasActor(ctx, to)) ctx.face(id, ctx.actor(to).x < ctx.actor(id).x ? 'left' : 'right');
+}
+
 /** S14 (spec §6.14): the Kind gag, once (`once:wordKind`). */
 async function kindGag(ctx: ScriptContext): Promise<void> {
   await ctx.once('wordKind', async () => {
     if (ctx.state.currentRoom === 'kitchen') c4Hooks.stageKitchen?.(ctx, [KIT, 'wanda', PEANUT]);
+    // They look at Grandpa, on Peanut, then at each other.
+    faceTo(ctx, KIT, PEANUT);
+    faceTo(ctx, 'wanda', PEANUT);
     await kitSay(ctx, t('Wanda, this is my grandpa.', 'Wanda, das ist mein Opa.'));
     await say4(ctx, 'wanda', t('Your grandpa is so small! Like a Kind!', 'Dein Opa ist so klein! Wie ein Kind!'));
-    await kitSay(ctx, t("Yes. He's very kind.", 'Ja. Er ist sehr nett.'));
+    faceTo(ctx, KIT, 'wanda');
+    faceTo(ctx, 'wanda', KIT);
+    await kitSay(ctx, t("Yes. He's very kind.", 'Ja. Er ist sehr nett. (Auf Englisch heißt „kind“: NETT!)'));
     await say4(ctx, 'wanda', t('No, a KIND! A child!', 'Nein, ein KIND! Ein kleines Kind!'));
     await grandpaSay(ctx, t("A child? I'm EIGHTY!", 'Ein Kind? Ich bin ACHTZIG!'));
   });
@@ -2230,6 +2291,33 @@ async function posePlay(ctx: ScriptContext, id: string, pose: string, ms: number
   if (poseExists(ctx, id, pose)) await ctx.animate(id, pose, ms);
 }
 
+/**
+ * After a switch to an animal (spec §9.9): Kit walks to her parking spot if
+ * she was left where she hides what the others need (`KIT_IN_THE_WAY`), as
+ * after her own try at their job. Kit only: the animals are small, and one
+ * waits under the leaf on purpose. The new spot is stored at once, so a save
+ * or a room change on her way (or a switch into another room) finds her there.
+ */
+function stepAside(ctx: ScriptContext): void {
+  const s = ctx.state;
+  const room = charRoom(s, KIT);
+  if (s.activeChar === KIT || !room || on(s, 'c4Grown')) return;
+  const at = memberPos(ctx, KIT);
+  const park = parkSpot(room, KIT);
+  if (!at || !park || !KIT_IN_THE_WAY[room]?.some(([from, to]) => at.x >= from && at.x <= to)) return;
+  // Beside Wanda in the bedroom, never on top of her (`wandaSpot4`).
+  const wanda = room === s.currentRoom && placed(ctx, 'wanda') ? ctx.actor('wanda').x : null;
+  const to = wanda !== null && Math.abs(wanda - park.x) < 50 ? P(wanda + 100, park.y) : park;
+  const facing: Facing = to.x > at.x ? 'left' : 'right';
+  s.chars[KIT].pos = to;
+  s.chars[KIT].facing = facing;
+  if (room !== s.currentRoom) return;
+  const walk = moveMate(ctx, KIT, to, facing).finally(() => {
+    if (aside === walk) aside = null;
+  });
+  aside = walk;
+}
+
 /** A switch to `h.id` seen by `c4Hello`: the tutorial's hello, else the switch-in line; then the "next" toast after a fade. */
 async function hello(ctx: ScriptContext, h: { id: string; prev: string; newRoom: boolean; parked: number }): Promise<void> {
   const s = ctx.state;
@@ -2257,10 +2345,11 @@ async function hello(ctx: ScriptContext, h: { id: string; prev: string; newRoom:
 
 /**
  * `c4Hello` (spec §1.6.3), every 200 ms in every chapter-4 room: compares the
- * active member with the last one seen; on a switch it greets once nothing
- * runs (T1, the switch back T2, T4, the switch-in gag, the "next" toast
- * after a fade); a parked Peanut in the picture says `Zzz…` after 45 s; the
- * queued toasts follow each other. A load or a developer jump greets nobody.
+ * active member with the last one seen; on a switch, once nothing runs, it
+ * sends Kit out of the animals' way (`stepAside`) and greets (T1, the switch
+ * back T2, T4, the switch-in gag, the "next" toast after a fade); a parked
+ * Peanut in the picture says `Zzz…` after 45 s; the queued toasts follow each
+ * other. A load or a developer jump does neither.
  */
 const c4Hello: AmbientDef = {
   every: [200, 200],
@@ -2289,6 +2378,7 @@ const c4Hello: AmbientDef = {
     if (helloDue) {
       const h = helloDue;
       helloDue = null;
+      stepAside(ctx);
       await hello(ctx, h);
       zzzQuietAt = ctx.gameTime; // its own scene (this ambient does not look while it runs)
       return;
@@ -2422,7 +2512,7 @@ export const C4_ITEMS: Record<string, ItemDef> = {
     icon: 'icon-xxl',
     lookAt: byMember({
       player: t("Grandpa's XXL capsule. ONE drop. Not two!", 'Opas XXL-Kapsel. EIN Tropfen. Nicht zwei!'),
-      peanut: t('Toot. (Grandpa holds it UP. Like a prize!)', 'Töröö. (Opa hält sie HOCH. Wie einen Preis!)'),
+      peanut: t("Toot. (Grandpa's holding it UP. Like a prize!)", 'Töröö. (Opa hält sie HOCH. Wie einen Preis!)'),
       numberseven: t('Squeak. (The purple sausage. It rolls funny.)', 'Piep. (Die lila Wurst. Sie rollt komisch.)'),
     }),
     use: byMember({
@@ -2434,12 +2524,17 @@ export const C4_ITEMS: Record<string, ItemDef> = {
 };
 
 /** Chapter 4's looks of the chapter-1–3 items it keeps (spec §3). */
-const ITEM_LOOKS: Record<string, (s: GameState) => Partial<Record<C4Char, string>> | null> = {
+const ITEM_LOOKS: Record<string, (s: GameState) => Partial<Record<C4Char, string>>> = {
   phone: () => ({
     player: t("My phone! Phew. It's OK.", 'Mein Handy! Puh. Alles gut.'),
     peanut: t("Toot! (Kit's phone. It talks to people!)", 'Töröö! (Kits Handy. Es redet mit Leuten!)'),
   }),
-  peanut: (s) => (on(s, 'c4GrandpaLost') ? { player: t("Peanut. On my head. He's worried about Grandpa.", 'Peanut. Auf meinem Kopf. Er macht sich Sorgen um Opa.') } : null),
+  // A week old by now (chapter 1's look says "one day old").
+  peanut: (s) => ({
+    player: on(s, 'c4GrandpaLost')
+      ? t("Peanut. On my head. He's worried about Grandpa.", 'Peanut. Auf meinem Kopf. Er macht sich Sorgen um Opa.')
+      : t("This is Peanut. He's ONE WEEK old! He likes peanuts. He doesn't like mice.", 'Das ist Peanut. Er ist EINE WOCHE alt! Er mag Erdnüsse. Er mag keine Mäuse.'),
+  }),
   peanuts: () => ({ player: t('A bag of peanuts. For Peanut.', 'Eine Tüte Erdnüsse. Für Peanut.') }),
 };
 
@@ -2478,11 +2573,7 @@ export function withC4ItemLooks(items: Record<string, ItemDef>): Record<string, 
     if (looks) {
       Object.defineProperty(copy, 'lookAt', {
         enumerable: true,
-        get: () => {
-          const s = engine.state;
-          const l = s && c4(s) ? looks(s) : null;
-          return l ? byMember(l) : orig.lookAt;
-        },
+        get: () => (engine.state && c4(engine.state) ? byMember(looks(engine.state)) : orig.lookAt),
       });
     }
     if (pairs) {
@@ -2580,7 +2671,7 @@ const ANIMAL_DEFAULTS: Record<'peanut' | 'numberseven', Record<string, string>> 
     pickup: t('Toot! (Too big for my trunk!)', 'Töröö! (Zu groß für meinen Rüssel!)'),
     push: t("Toot! (Hnnng! … I'm a SMALL elephant.)", 'Töröö! (Hmmpf! … Ich bin ein KLEINER Elefant.)'),
     pull: t('Toot! (Pull, pull… Now my trunk is LONG!)', 'Töröö! (Zieh, zieh … Jetzt ist mein Rüssel LANG!)'),
-    open: t("Toot. (I can't open it. KIT can!)", 'Töröö. (Ich kann das nicht öffnen. KIT kann das!)'),
+    open: t("Toot. (I can't open it. No hands!)", 'Töröö. (Ich kann das nicht öffnen. Keine Hände!)'),
     close: t("Toot? (Close it? It isn't open.)", 'Töröö? (Zumachen? Es ist nicht offen.)'),
     give: t("Toot. (No. It's MINE now.)", 'Töröö. (Nein. Das ist jetzt MEINS.)'),
     cantReach: t('Toot? (Too far for my little legs.)', 'Töröö? (Zu weit für meine kleinen Beine.)'),
@@ -2596,8 +2687,8 @@ const ANIMAL_DEFAULTS: Record<'peanut' | 'numberseven', Record<string, string>> 
     use: t('Squeak. (My paws are too small. … But CUTE.)', 'Piep. (Meine Pfoten sind zu klein. … Aber SÜSS.)'),
     pickup: t("Squeak! (Too heavy! I'm a MOUSE!)", 'Piep! (Zu schwer! Ich bin eine MAUS!)'),
     push: t('Squeak! (Push… push… I need a BIGGER mouse.)', 'Piep! (Schieb … schieb … Ich brauche eine GRÖSSERE Maus.)'),
-    pull: t('Squeak! (I pull with my teeth! … No.)', 'Piep! (Ich zieh mit den Zähnen! … Nein.)'),
-    open: t("Squeak. (I can't open it. KIT can!)", 'Piep. (Ich kann das nicht öffnen. KIT kann das!)'),
+    pull: t("Squeak! (I'm pulling with my teeth! … No.)", 'Piep! (Ich zieh mit den Zähnen! … Nein.)'),
+    open: t("Squeak. (I can't open it. Tiny paws!)", 'Piep. (Ich kann das nicht öffnen. Winzige Pfoten!)'),
     close: t('Squeak? (Close it? Mice never close things.)', 'Piep? (Zumachen? Mäuse machen nie was zu.)'),
     give: t('Squeak! (No! Mice keep things!)', 'Piep! (Nein! Mäuse behalten alles!)'),
     cantReach: t('Squeak? (Too far for a little mouse.)', 'Piep? (Zu weit für eine kleine Maus.)'),

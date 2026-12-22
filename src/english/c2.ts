@@ -660,7 +660,7 @@ const CANAL_ROWS: Goal[] = [
  * own (`c3GoalLines` in `c3.ts`, chapter3-spec.md §4.4).
  */
 export function goalLines(s: GameState, room: string): { wanda: string; kit: string | null } {
-  if (on(s, 'c4Started')) return c4GoalLines(s, room);
+  if (on(s, 'c4Started')) return c4GoalLines(s);
   if (on(s, 'c3Started')) return c3GoalLines(s, room);
   const rows = [...CLASS_ROWS, ...(room === 'market' ? MARKET_ROWS : []), ...HOUSE_ROWS, ...MARKET_ROWS, ...CANAL_ROWS];
   for (const g of rows) {

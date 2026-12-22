@@ -538,8 +538,10 @@ const sevenKitchen = (items: string[] = []): DevPartyMember => ({ id: SEVEN, roo
 export const C4_DEV_SCENES: DevScene[] = [
   // Kit beside Grandma's tomato pots: the roof puts her there on any jump
   // to its `window` entry (spec §9.5 "its entry"), so the scene names the spot.
-  c4Scene('c4-seam', "C4 · roof: chapter 3's end", CH3_DONE, KIT, [{ id: KIT, room: 'roof', pos: AT.roofAside, facing: 'right', items: I3END }]),
-  c4Scene('c4-parcel', 'C4 · bedroom: the parcel', C4, KIT, [
+  // Chapter 4's once keys are fresh here and in the next scene, as at the end
+  // of chapter 3: whoever plays on from there gets the tutorial.
+  c4Scene('c4-seam', "C4 · roof: chapter 3's end", { ...CH3_DONE, ...C4_FRESH }, KIT, [{ id: KIT, room: 'roof', pos: AT.roofAside, facing: 'right', items: I3END }]),
+  c4Scene('c4-parcel', 'C4 · bedroom: the parcel', { ...C4, ...C4_FRESH }, KIT, [
     { id: KIT, room: 'bedroom', pos: AT.desk, facing: 'up', items: ['phone', 'peanut', 'peanuts'] },
   ]),
   c4Scene('c4-lost', 'C4 · bedroom: Grandpa is lost', C4_LOST, KIT, [kitBed(['peanut', 'peanuts'])]),

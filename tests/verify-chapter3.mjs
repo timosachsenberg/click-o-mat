@@ -1190,14 +1190,16 @@ const GO = {
  *  already (the foundation's decision; §4.4 has one line). */
 const GO_KITCHEN_DOWN = 'Your dad! Down to the kitchen, Kit!';
 const HOORAY = 'Hooray! The plant is asleep!';
+/** Once the rain has come (chapter 4 waits behind the window): the way in. */
+const RAIN_IN = "It's raining! Go in, Kit! The round window!";
 /** §4.4's two-pass search: the first unmet row of this room, else the go
- *  line of the first unmet row, else Hooray. */
+ *  line of the first unmet row, else Hooray — in the rain, the way in. */
 const modelHint = (f, here) => {
   for (const [, room, when, normal] of ROWS) if (room === here && normal && when(f)) return normal;
   for (const [, room, when] of ROWS) {
     if (when(f)) return room === 'kitchen' && (here === 'bedroom' || here === 'attic') ? GO_KITCHEN_DOWN : GO[room];
   }
-  return HOORAY;
+  return f.chapter3Done && f['once:c3Rain'] ? RAIN_IN : HOORAY;
 };
 const bandComplete = (f) => f.c3DadReady && f.c3BellowsVoice && f.c3BellowsHair && f.c3TwiggJoined;
 
@@ -1242,8 +1244,9 @@ function reachableStates() {
     [{ c3PlantAsleep: true }, (f) => f.c3HighNoteFailed],
     [{ c3Tagged: true }, (f) => f.c3PlantAsleep],
     [{ chapter3Done: true }, (f) => f.c3Tagged],
+    [{ 'once:c3Rain': true }, (f) => f.chapter3Done],
   ];
-  const start = { c3Started: true, c3Verse: 0 };
+  const start = { c3Started: true, c3Verse: 0, 'once:c3Rain': false };
   const key = (f) => JSON.stringify(Object.keys(f).sort().map((k) => [k, f[k]]));
   const seen = new Map([[key(start), start]]);
   const queue = [start];
@@ -2125,20 +2128,21 @@ async function devScenesAndHints(d) {
     { states, rooms }
   );
   const wrong = [];
-  let hooray = 0, roofGo = 0;
+  let hooray = 0, rainIn = 0, roofGo = 0;
   states.forEach((f, i) =>
     rooms.forEach((r, k) => {
       const got = game[i][k], want = modelHint(f, r);
       if (got !== want && wrong.length < 8) wrong.push(`${r} ${JSON.stringify(Object.keys(f).filter((x) => f[x] && x !== 'c3Started'))}: "${got}" (want "${want}")`);
-      if (got === HOORAY && !f.c3PlantAsleep) wrong.push(`Hooray without c3PlantAsleep in the ${r}`);
+      if ((got === HOORAY || got === RAIN_IN) && !f.c3PlantAsleep) wrong.push(`"${got}" without c3PlantAsleep in the ${r}`);
       if (got === HOORAY) hooray++;
+      if (got === RAIN_IN) rainIn++;
       if (bandComplete(f) && !f.c3RoofArrived && r !== 'roof') {
         roofGo++;
         if (got !== GO.roof) wrong.push(`the band complete, not on the roof, in the ${r}: "${got}"`);
       }
     })
   );
-  ok(`"What now?" in every room and reachable state (${states.length} states × ${rooms.length} rooms): the row of §4.4 by its two-pass search; Hooray only with c3PlantAsleep (${hooray}); the roof's line whenever the band is complete before the roof (${roofGo})`, wrong.length === 0, wrong.slice(0, 8).join(' || '));
+  ok(`"What now?" in every room and reachable state (${states.length} states × ${rooms.length} rooms): the row of §4.4 by its two-pass search; Hooray only with c3PlantAsleep (${hooray}), then, in the rain, the way in (${rainIn}); the roof's line whenever the band is complete before the roof (${roofGo})`, wrong.length === 0 && hooray > 0 && rainIn > 0, wrong.slice(0, 8).join(' || '));
 
   // --- "What now, Wanda?" in the dialog itself, one state per room; the cuckoo's in the attic
   const WHAT_NOW = [
