@@ -107,18 +107,23 @@ export class RoomScene extends Phaser.Scene {
     void this.bootFirstRoom();
   }
 
+  /** Input is held until the first room is in, as in a load (Engine.load): a
+   *  portrait or a number key while a saved game still loads would put the
+   *  member switched to into the saved room, at the spot of the one saved. */
   private async bootFirstRoom(): Promise<void> {
     const restore = engine.pendingRestore;
     engine.pendingRestore = null;
     // Developer mode, ?dev=<scene id>: start right in that scene.
     const devScene = engine.devMode ? engine.devScenes.find((s) => s.id === engine.devStart) : undefined;
     engine.devStart = null;
-    if (devScene && engine.devSceneOk(devScene)) {
-      const { room, entry } = engine.applyDevScene(devScene);
-      await this.enterRoom(room, entry);
-      engine.events.emit('party'); // the scene's party (and pictures) in the strip
-    } else if (restore) await this.enterRoom(engine.state.currentRoom, undefined, restore);
-    else await this.enterRoom(engine.startRoom, engine.startEntry);
+    await engine.whileRoomLoads(async () => {
+      if (devScene && engine.devSceneOk(devScene)) {
+        const { room, entry } = engine.applyDevScene(devScene);
+        await this.enterRoom(room, entry);
+        engine.events.emit('party'); // the scene's party (and pictures) in the strip
+      } else if (restore) await this.enterRoom(engine.state.currentRoom, undefined, restore);
+      else await this.enterRoom(engine.startRoom, engine.startEntry);
+    });
   }
 
   /** Load a room's lazy assets, then load the room (no fade). Use this — not
@@ -675,7 +680,7 @@ export class RoomScene extends Phaser.Scene {
         return;
       }
       if (!engine.pendingItem && !engine.selectedVerb) {
-        void engine.switchTo(mate.def.id);
+        void this.switchToMate(mate.def.id);
         return;
       }
     }
@@ -815,6 +820,27 @@ export class RoomScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.stopFollow();
     cam.startFollow(player.sprite, false, 0.12, 0.12);
+  }
+
+  /** End the player's own walk under way (the interruptible part of an
+   *  interaction), as a click on the floor does: what they walked up to do is
+   *  off, and they stay where they are. Waits until the interaction has let
+   *  go of the input: a few promise steps, so nothing else (a frame, an
+   *  ambient, another click) comes in between. Not for a scene's walks: ask
+   *  engine.canSkipLine first. */
+  async endWalk(): Promise<void> {
+    if (!engine.busy) return;
+    this.player?.stop();
+    engine.interruptible = false;
+    for (let i = 0; i < 10 && engine.busy; i++) await Promise.resolve();
+  }
+
+  /** The player switches to another party member (a portrait, a number key, a
+   *  click on them): at once, also while the active one is walking. With no
+   *  walk to end, before this returns: two keys in one frame act in turn. */
+  async switchToMate(id: string): Promise<void> {
+    if (engine.busy) await this.endWalk();
+    await engine.switchTo(id);
   }
 
   /** Re-point camera + state to the newly active character (same-room switch;

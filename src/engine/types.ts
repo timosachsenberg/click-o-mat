@@ -87,6 +87,11 @@ export interface ActorDef {
   talkColor: string;
   /** Prefix of the generated texture/animation set (e.g. 'guy', 'tent'). */
   textureSet: string;
+  /** Texture key of this actor's picture in the party's portrait strip (e.g.
+   *  a head, an `svgImages` entry of `GameContent.assets`); without one, or
+   *  while its texture isn't loaded, the strip shows the whole figure (the
+   *  front idle frame). */
+  portrait?: string;
   baseScale?: number;
   /** Walk speed in px/sec at scale 1. */
   speed?: number;

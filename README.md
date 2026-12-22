@@ -1117,8 +1117,10 @@ export const CONTENT: GameContent = {
   (`engine.lineTime(text, gloss)` gives a line's time). The speaker's mouth
   keeps the engine's own timing (pace 1, without the translation), and once
   the line is said a steady **▼** beside it (in a duller shade of the
-  speaker's colour) shows that a click goes on. Toasts stay up `readingPace`
-  times as long (`engine.readingTime(ms)`); a timed title card
+  speaker's colour) shows that a click goes on. A toast stays up `readingPace`
+  times its 1.8 s, and above pace 1 as long as a line of its length, at most
+  12 s (`engine.toastTime(text, gloss)`; `engine.toastMin` is the shortest);
+  a timed title card
   (`ctx.showTitle(text, ms)`) at least as long as its text takes to read,
   with a blinking **▼** under it once its scripted `ms` is over. The
   English game sets 3 (about 5 letters a second at the default text speed,
@@ -1360,6 +1362,8 @@ returns, walks teleport to their destinations, tweens and camera zooms jump to
 their end values. Plain walking isn't skippable, and a fast-forward always
 stops at the next dialog choice. Because scripts run to completion (just
 instantly), all flags and state end up exactly as if the scene had played out.
+While the first room, a load, a switch or a developer jump is still bringing a
+room in, Esc does nothing: it acts once that room's own scene has begun.
 
 **`ctx.once(key, script?)`** is the sugar for first-time-only logic — it
 persists as a flag, so it survives save/load:
@@ -1640,18 +1644,30 @@ Once there are 2+ characters:
   exchange), else just transfers it. `ctx.giveTo(char, item)` does it from a
   script. Where members overlap, the click (and the sentence line) goes to
   the one drawn on top, not the first in party order.
-- Switching to someone in **another room** fades there; characters you leave
-  behind stay **parked** where you left them.
+- Switching to someone in **another room** fades there, with the input held
+  until that room is in (clicks and keys in the fade do nothing); characters
+  you leave behind stay **parked** where you left them.
+- A switch is refused while a scene or a dialog runs. While the active
+  character is only walking, it happens at once: the walk ends where they are,
+  and what they walked up to do is off, as with a click on the floor. (With a
+  verb or an item chosen, a click on the member in the room uses that on them
+  instead, as on any hotspot; their portrait and number key switch.)
 - Save/load round-trips the whole party (old single-character saves migrate).
 - **Portrait clicks.** `GameContent.onPortraitClick(ctx, id)` runs when the
   player clicks the portrait of the character they already control — a good
   place for "what now?". It runs like an item look (input locked until it is
-  done); without it such a click does nothing. Portraits are scaled to fit
-  their 46 px box by both sides, so a wide figure (a mouse) fits too.
-- The portrait strip redraws on the `party` event (`addToParty`, a switch, a
-  load, a developer jump). A game whose actors change their texture set
-  while in the party (a getter on `textureSet`) emits
+  done; a walk under way ends first); without it such a click does nothing.
+- **Portrait pictures.** The strip shows the texture `ActorDef.portrait` names
+  — a head, say, as an `svgImages` entry of `GameContent.assets` (square, so it
+  fills the 46 px box) —, else the whole figure (its front idle frame), scaled
+  to fit by both sides, so a wide figure (a mouse) fits too.
+- The strip follows the `party` event (`addToParty`, a switch, a load, a
+  developer jump). A game without portraits whose actors change their texture
+  set while in the party (a getter on `textureSet`) emits
   `engine.events.emit('party')` itself, so the strip shows the new picture.
+- With the strip up, **toasts** show beside it at the top of the picture, on a
+  dark panel, instead of above the UI band. A line spoken from high up (a voice
+  in the ceiling) keeps below the portraits and a toast that show over it.
 - A developer scene can set up a whole party — see
   [Developer mode](#developer-mode-jump-to-any-scene).
 
@@ -1715,7 +1731,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.flash(color?, ms?)` / `ctx.shake(ms?, intensity?)` | Camera effects |
 | `ctx.zoomCamera(zoom, ms?)` | Tween camera zoom (cutscene-scoped; rooms reset to 1) |
 | `ctx.panCamera(x, y?, ms?)` / `ctx.followPlayer(ms?)` | Pan a scrolling room's camera to centre on a world point (bounds allowing; it stops following the player), and back to the player, following again. Cutscene-scoped: the end of the scene and every room entry hand the camera back to the player |
-| `ctx.toast(text)` | Short notice above the UI band that fades by itself (after 1.8 s × `readingPace`) |
+| `ctx.toast(text)` | Short notice that fades by itself (after 1.8 s; longer with a `readingPace`), above the UI band, or beside the portrait strip once there is a party. A new one replaces the one on screen |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
 | `ctx.gameTime` | The game clock in ms (`engine.gameTime`): the sum of the room scene's frame times — the clock its timers (ambients, `ctx.wait`), tweens and lines run on, Phaser's smoothed frame time, so a stalled frame stretches it less than the wall clock. Take differences of it to time something as the game's own timers do. Never reset, not saved |

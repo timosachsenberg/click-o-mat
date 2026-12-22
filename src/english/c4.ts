@@ -220,7 +220,10 @@ let lookCount = 0;
  * or a load drops it (a tip for Peanut must not show once Kit plays).
  */
 const toastQueue: Array<{ text: string; active: string; state: GameState }> = [];
+/** When a waiting toast may take the place of the one on screen, and the
+ *  member who was active when that one came up. */
 let toastFreeAt = 0;
+let toastFor = '';
 /** The idle nudge's clock: the player's last action. */
 let idleSince = 0;
 let idleActs = -1;
@@ -764,17 +767,27 @@ export function wrong4(line: string, ...steps: number[]): Script {
 
 /**
  * A toast that waits for the one on screen (the engine shows one at a time):
- * shown now if the last one of these has had its time, else queued and shown
- * by the `c4Hello` ambient after it.
+ * shown now if it may take its place (`toastFree`), else queued and shown by
+ * the `c4Hello` ambient once it may.
  */
 export function c4Toast(ctx: ScriptContext, text: string): void {
-  if (!toastQueue.length && ctx.gameTime >= toastFreeAt) showToast(ctx, text);
+  if (!toastQueue.length && toastFree(ctx)) showToast(ctx, text);
   else toastQueue.push({ text, active: ctx.state.activeChar, state: ctx.state });
 }
 
+/**
+ * Whether the next toast may take the place of the one on screen: once that
+ * one has had the shortest time a toast stays up (a long one stays longer,
+ * `engine.toastTime`, but only while no other waits: the next would come too
+ * late), and at once after a switch (a tip for the member before: "Click on
+ * Peanut's picture" is out of date the moment the player does).
+ */
+const toastFree = (ctx: ScriptContext): boolean => ctx.gameTime >= toastFreeAt || toastFor !== ctx.state.activeChar;
+
 function showToast(ctx: ScriptContext, text: string): void {
   ctx.toast(text);
-  toastFreeAt = ctx.gameTime + engine.readingTime(1800) + 400;
+  toastFreeAt = ctx.gameTime + engine.toastMin + 400;
+  toastFor = ctx.state.activeChar;
 }
 
 /** Member `id` holds `item` (no `chars` entry is made for a non-member, as `state.hasItem` would). */
@@ -2289,11 +2302,11 @@ const c4Hello: AmbientDef = {
   },
 };
 
-/** Show the next queued toast once the one before has had its time. */
+/** Show the next queued toast once it may take the place of the one before. */
 function drainToasts(ctx: ScriptContext): void {
   const s = ctx.state;
   while (toastQueue.length && (toastQueue[0].state !== s || toastQueue[0].active !== s.activeChar)) toastQueue.shift();
-  if (toastQueue.length && ctx.gameTime >= toastFreeAt) showToast(ctx, toastQueue.shift()!.text);
+  if (toastQueue.length && toastFree(ctx)) showToast(ctx, toastQueue.shift()!.text);
 }
 
 /**

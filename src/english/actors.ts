@@ -38,9 +38,7 @@ const holds = (id: string, item: string): boolean => {
 };
 /**
  * Whether a whole texture set is in (its anims are registered after all its
- * frames; the cast's `setReady`). Not `loaded()`: the party sets' portraits
- * (`<set>-front-idle-0`) are global, so that test is true in rooms that never
- * loaded the set.
+ * frames; the cast's `setReady`). `loaded()` asks for the first frame only.
  */
 const ready = (set: string): boolean => setReady(engine.roomScene, set);
 /** The first of `sets` that is in, else `fallback` (so a room without the art never shows a missing texture). */
@@ -69,6 +67,7 @@ export const ACTORS: Record<string, ActorDef> = {
       const s = engine.state;
       return `kit${s.getFlag('tieOn') ? '-tie' : ''}${s.getFlag('scarfOn') ? '-scarf' : ''}`;
     },
+    portrait: 'portrait-kit',
     baseScale: KIT_BASE_SCALE,
     /** Kit's frame has ~40 px of air above her hair (room for Peanut), so
      *  her lines start at the hair — or above Peanut while `peanutonkit`
@@ -101,6 +100,7 @@ export const ACTORS: Record<string, ActorDef> = {
       if (cap) sets.push(sets[0].replace('-cap', ''));
       return firstReady(sets, 'peanut');
     },
+    portrait: 'portrait-peanut',
     get headroom() {
       return PEANUT_HEADROOM[this.textureSet as string] ?? 15;
     },
@@ -314,6 +314,7 @@ export const ACTORS: Record<string, ActorDef> = {
       const sets = room === 'mousetown' || room === 'underbed' ? ['seven-big', 'seven'] : ['seven'];
       return firstReady(sets, 'mouse');
     },
+    portrait: 'portrait-seven',
     get headroom() {
       const set = this.textureSet;
       return set === 'seven-big' ? 20 : set === 'seven' ? 7 : 6;
