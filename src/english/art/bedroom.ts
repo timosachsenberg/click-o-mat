@@ -2044,13 +2044,13 @@ export function duvetLump4(): string {
   return box(DUVET_BOX.x, DUVET_BOX.y, s.join(''));
 }
 
-/** S3: Kit's phone skidding from her pocket under the bed (transient). */
+/** S3: Kit's phone skidding from her pocket under the bed (transient): pink, as in the inventory and under the bed. */
 export const SKID_BOX = { x: 500, y: 386, w: 34, h: 16 };
 export function skid4(): string {
   return box(SKID_BOX.x, SKID_BOX.y, [
     path('M520 392h12M522 397h10', { stroke: '#fffaf0', sw: 1.4, opacity: 0.8 }),
-    inked('M502 390h16v9h-16z', '#2a2a3a', 1.2),
-    rect(504, 391.5, 12, 6, { fill: '#5ad0ff' }),
+    inked('M502 390h16v9h-16z', '#f27aa8', 1.2),
+    rect(504, 391.5, 12, 6, { fill: '#4a6a9a' }),
     path('M505 393l4 -1', { stroke: '#ffffff', sw: 1 }),
   ].join(''));
 }

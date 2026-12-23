@@ -2215,11 +2215,18 @@ export function bookOpen(): string {
   s.push(inked('M4 10L62 16L120 10V66L62 70L4 66Z', '#8a8a92', 2.2));
   s.push(inked('M8 8L62 13V67L8 62Z', '#fbf6e4', 1.6) + inked('M116 8L62 13V67L116 62Z', '#fffaf0', 1.6));
   s.push(path('M62 13V67', { stroke: '#c8b898', sw: 2 }));
-  // Left page: an elephant tooting (a little cousin of Peanut).
-  s.push(ellipse(34, 44, 15, 10, { fill: '#b8c4d8', stroke: INK, sw: 1.4 }) + circle(22, 36, 8, { fill: '#b8c4d8', stroke: INK, sw: 1.4 }));
-  s.push(path('M15 38q-6 -2 -6 -10q0 -4 3 -6', { stroke: INK, sw: 4.6 }) + path('M15 38q-6 -2 -6 -10q0 -4 3 -6', { stroke: '#b8c4d8', sw: 2.6 }));
-  s.push(circle(21, 34, 1.2, { fill: INK }) + path('M26 52v6M42 52v6', { stroke: INK, sw: 3 }));
-  s.push(path('M6 18l-4 -4M8 24h-6M10 14l-2 -6', { stroke: '#d8352a', sw: 1.4 }));
+  // Left page: an elephant tooting (a little cousin of Peanut), the toot and all.
+  s.push(
+    group(
+      [
+        ellipse(34, 44, 15, 10, { fill: '#b8c4d8', stroke: INK, sw: 1.4 }) + circle(22, 36, 8, { fill: '#b8c4d8', stroke: INK, sw: 1.4 }),
+        path('M15 38q-6 -2 -6 -10q0 -4 3 -6', { stroke: INK, sw: 4.6 }) + path('M15 38q-6 -2 -6 -10q0 -4 3 -6', { stroke: '#b8c4d8', sw: 2.6 }),
+        circle(21, 34, 1.2, { fill: INK }) + path('M26 52v6M42 52v6', { stroke: INK, sw: 3 }),
+        path('M6 18l-4 -4M8 24h-6M10 14l-2 -6', { stroke: '#d8352a', sw: 1.4 }),
+      ],
+      'translate(9 0)'
+    )
+  );
   // Right page: TOOT, and the page number.
   s.push(text(89, 47, 'TOOT', { size: 17, fill: '#d8352a', stroke: INK, sw: 1, rotate: -4 }));
   s.push(text(102, 62, '7', { size: 8, fill: INK, weight: 700, family: HAND }));

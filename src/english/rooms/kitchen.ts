@@ -3841,6 +3841,13 @@ async function pageSeven(ctx: ScriptContext): Promise<void> {
   giveTurn(ctx, 'c4Hook');
 }
 
+/** Everybody who is in the kitchen (but Grandpa) turns to `x`. */
+function allTurnTo(ctx: ScriptContext, x: number): void {
+  for (const id of [KIT, PEANUT, SEVEN, 'grandma', 'wanda']) {
+    if (hasActor(ctx, id) && ctx.actor(id).x > -100 && (!ctx.state.party.includes(id) || memberHere(ctx.state, id))) ctx.face(id, ctx.actor(id).x < x ? 'right' : 'left');
+  }
+}
+
 /** F3: NO MORE WATER! — the rest of `c4Hook`. Ends with control; the house stays playable. */
 async function noMoreWater(ctx: ScriptContext): Promise<void> {
   const grandpaLook = holdLook(ctx, 'grandpa');
@@ -3849,6 +3856,7 @@ async function noMoreWater(ctx: ScriptContext): Promise<void> {
   try {
     // 1–2. Grandma skates under the leaf with her can.
     await grandmaDash(ctx, GRANDMA_UNDER.x, GRANDMA_UNDER.y);
+    allTurnTo(ctx, GRANDMA_UNDER.x); // from the book (`pageSeven`)
     ctx.face('grandma', 'left');
     grandmaCanOut = true;
     await say4(ctx, 'grandma', t('And now: the poor plant! So thirsty!', 'Und jetzt: die arme Pflanze! So durstig!'));
@@ -3880,12 +3888,7 @@ async function noMoreWater(ctx: ScriptContext): Promise<void> {
     await ctx.tween(v, { alpha: 1 }, 1100);
     // 9–10. Everybody turns and looks at Grandpa.
     await everybodySay(ctx, t('OH NO.', 'OH NEIN.'));
-    if (hasActor(ctx, 'grandpa')) {
-      const gx = ctx.actor('grandpa').x;
-      for (const id of [KIT, PEANUT, SEVEN, 'grandma', 'wanda']) {
-        if (hasActor(ctx, id) && ctx.actor(id).x > -100 && (id === 'grandma' || id === 'wanda' || memberHere(ctx.state, id))) ctx.face(id, ctx.actor(id).x < gx ? 'right' : 'left');
-      }
-    }
+    if (hasActor(ctx, 'grandpa')) allTurnTo(ctx, ctx.actor('grandpa').x);
     await grandpaSay(ctx, t('… All part of my plan?', '… Alles nach Plan?'));
     // 11. TO BE CONTINUED…; meanwhile Grandpa sits down in his clean armchair, Grandma at the table.
     const card = ctx.showTitle(L4.tbcCard, 6000);

@@ -145,8 +145,8 @@ function layer(ctx: ScriptContext, id: string): ReturnType<ScriptContext['layerO
 
 // ---- spots --------------------------------------------------------------------------------
 
-/** Where Peanut peeks behind the teddy (S7). */
-const PEEK = P(700, 344);
+/** Where Peanut peeks behind the teddy (S7): his trunk leaves Grandpa and the present on his knees in sight. */
+const PEEK = P(716, 344);
 /** Where a member stands at the mouse hole, its mat and its sign (beside it: his
  *  picture leaves the hole's middle free for the next one), and its mouth on the floor. */
 const BY_HOLE = P(745, 330);
