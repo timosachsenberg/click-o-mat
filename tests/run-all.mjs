@@ -85,6 +85,7 @@ console.log(`Starting dev server on :${PORT} …`);
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', PORT, '--strictPort'], {
   cwd: root,
   stdio: 'ignore',
+  env: { ...process.env, E2E: '1' }, // no reload when a page's connection drops (vite.config.ts)
 });
 
 const up = await (async () => {
