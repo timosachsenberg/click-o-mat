@@ -19,6 +19,7 @@ import {
 } from '../../engine/types';
 import { group } from '../../game/art/toon';
 import { t } from '../lang';
+import { stepIn, wandaFollows, wandaSettled } from '../moves';
 import type { RoomModule } from '../module';
 import { BEDROOM_DONE, C2_SCHOOL, C3_ATTIC, C3_DAD, C3_DADREADY, C3_KITCHEN, I2, I3A, I3D, I3K, IEND, devScene } from '../dev';
 import {
@@ -675,10 +676,11 @@ async function flyBird(ctx: ScriptContext, skippable = false): Promise<void> {
 // ---- Grandma's check at the front door ----------------------------------------------------------
 
 async function goOut(ctx: ScriptContext): Promise<void> {
+  wandaFollows(ctx, 'market', DOORSTEP);
   await ctx.walkTo('player', DOORSTEP.x, DOORSTEP.y);
   ctx.face('player', 'up');
   ctx.sfx('open');
-  await ctx.goToRoom('market', 'home');
+  await ctx.goToRoom('market', 'home', { ownScene: true });
 }
 
 async function frontDoor(ctx: ScriptContext): Promise<void> {
@@ -939,6 +941,7 @@ async function downStairs(ctx: ScriptContext): Promise<void> {
   if (Math.abs(p.x - entry.x) > 2 || Math.abs(p.y - entry.y) > 2) return;
   p.setPosition(STAIRS_TOP.x, STAIRS_TOP.y);
   ctx.face('player', 'right');
+  await ctx.roomShown();
   void ctx.animate('player', 'walk');
   await ctx.tween(p.sprite, { x: STAIRS_SPOT.x, y: STAIRS_SPOT.y }, 800);
   ctx.animate('player', null);
@@ -947,11 +950,12 @@ async function downStairs(ctx: ScriptContext): Promise<void> {
 
 async function climbStairs(ctx: ScriptContext): Promise<void> {
   // Up the stairs, behind the banister.
+  wandaFollows(ctx, 'bedroom', STAIRS_SPOT);
   ctx.face('player', 'left');
   void ctx.animate('player', 'walk');
   await ctx.tween(ctx.player.sprite, { x: STAIRS_TOP.x, y: STAIRS_TOP.y }, 900);
   ctx.animate('player', null);
-  await ctx.goToRoom('bedroom', 'door');
+  await ctx.goToRoom('bedroom', 'door', { ownScene: true });
 }
 
 async function openFridge(ctx: ScriptContext): Promise<void> {
@@ -1012,6 +1016,7 @@ async function c2Arrival(ctx: ScriptContext, byFrontDoor: boolean): Promise<void
   await ctx.say('dadvoice', t("La la la… Kit? Is that you? Why aren't you at school?", 'La la la … Kit? Bist du das? Warum bist du nicht in der Schule?'));
   await ctx.playerSay(t('Elephant problem, Dad!', 'Elefantenproblem, Papa!'));
   await ctx.say('dadvoice', t('An elephant? Ha ha! Very funny, Kit!', 'Ein Elefant? Ha ha! Sehr lustig, Kit!'));
+  await wandaSettled();
   const toWanda = ctx.actor('wanda').x < ctx.player.x;
   ctx.face('player', toWanda ? 'left' : 'right');
   ctx.face('wanda', toWanda ? 'right' : 'left');
@@ -3039,6 +3044,7 @@ async function downStairs4(ctx: ScriptContext, id: string): Promise<void> {
   const a = ctx.actor(id);
   a.setPosition(STAIRS_TOP.x, STAIRS_TOP.y);
   ctx.face(id, 'right');
+  await ctx.roomShown();
   void ctx.animate(id, 'walk');
   try {
     await ctx.tween(a.sprite, { x: STAIRS_SPOT.x, y: STAIRS_SPOT.y }, id === SEVEN ? 600 : 800);
@@ -3061,6 +3067,7 @@ async function banisterSlide(ctx: ScriptContext): Promise<void> {
   ban.setDepth(SLIDE_TOP.y - 40);
   p.setPosition(SLIDE_TOP.x, SLIDE_TOP.y);
   ctx.face(PEANUT, 'right');
+  await ctx.roomShown();
   if (ctx.scene.anims.exists(`${p.def.textureSet}-slide-side`)) void ctx.animate(PEANUT, 'slide');
   try {
     await ctx.tween(p.sprite, { x: SLIDE_NEWEL.x, y: SLIDE_NEWEL.y, ease: 'Quad.easeIn' }, 1600);
@@ -3089,6 +3096,7 @@ async function liftLanding(ctx: ScriptContext): Promise<void> {
   const row = climbRow(ctx);
   a.setPosition(SHOOT_START.x, SHOOT_START.y);
   ctx.face(SEVEN, 'right');
+  await ctx.roomShown();
   const climbPose = poseExists(ctx, SEVEN, 'climb');
   if (climbPose) void ctx.animate(SEVEN, 'climb');
   try {
@@ -3930,12 +3938,13 @@ async function stairsUp4(ctx: ScriptContext): Promise<void> {
   const no = partyRefusal(s);
   if (no) return activeSays(ctx, no);
   const id = s.activeChar;
+  wandaFollows(ctx, 'bedroom', STAIRS_SPOT);
   ctx.face(id, 'left');
   void ctx.animate(id, 'walk');
   await ctx.tween(ctx.player.sprite, { x: STAIRS_TOP.x, y: STAIRS_TOP.y }, id === SEVEN ? 700 : id === PEANUT ? 1100 : 900);
   ctx.animate(id, null);
   setArrival(id, 'stairs');
-  await ctx.goToRoom('bedroom', 'door');
+  await ctx.goToRoom('bedroom', 'door', { ownScene: true });
 }
 
 /** The front door: not now (Grandpa is tiny; it rains), the party, or — after the end — to be continued. */
@@ -4849,11 +4858,12 @@ const room: RoomDef = {
     if (ch3) placeC3(ctx);
     if (ch3) {
       // The first time, Grandma greets Kit while she is still on the stairs.
-      const down = downStairs(ctx);
+      const down = byFrontDoor ? stepIn(ctx, DOORSTEP, room.entries.frontdoor) : downStairs(ctx);
       if (on3(ctx.state, 'once:c3Kitchen')) await down;
       return startC3(ctx, down);
     }
     await downStairs(ctx);
+    if (byFrontDoor) await stepIn(ctx, DOORSTEP, room.entries.frontdoor);
     // The intro loses the coin: without it there is no K1 (and the dev
     // scenes of the bedroom mark every intro as seen).
     if (!ctx.flag('coinLost')) ctx.setFlag('once:kitchenIntro', false);

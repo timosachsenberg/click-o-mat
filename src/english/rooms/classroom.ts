@@ -3,6 +3,7 @@ import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomActorPlacement, type RoomDef, type Script, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
 import { t } from '../lang';
+import { stepIn } from '../moves';
 import type { RoomModule } from '../module';
 import { C2, C2_FRESH, CANTEEN_DONE, I1, I2, devScene } from '../dev';
 import { EASY, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, talkToWanda, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
@@ -158,6 +159,9 @@ function placeActors(ctx: ScriptContext): void {
 }
 
 // ---- R1: "Sorry, I'm late." ---------------------------------------------------------------
+
+/** In front of the door from the corridor, where Kit comes in. */
+const IN_DOOR = { x: 58, y: 324 };
 
 async function arrival(ctx: ScriptContext): Promise<void> {
   await ctx.once('classroomIntro');
@@ -766,7 +770,7 @@ async function useDoor(ctx: ScriptContext): Promise<void> {
   ctx.face('twigg', 'left');
   await ctx.say('twigg', t("Quickly! And DON'T RUN!", 'Schnell! Und NICHT RENNEN!'));
   ctx.sfx('open');
-  await ctx.goToRoom('canteen', 'corridor');
+  await ctx.goToRoom('canteen', 'corridor', { ownScene: true });
 }
 
 async function talkToTwigg(ctx: ScriptContext): Promise<void> {
@@ -1757,6 +1761,7 @@ const room: RoomDef = {
     await ctx.repaint();
     if (c2(s) && !on(s, 'once:c2Opening') && !on(s, 'wandaJoined')) giveTurn(ctx, OPENING_TURN);
     if (fishStaged) giveTurn(ctx, WANDA_TURN);
+    await stepIn(ctx, IN_DOOR, room.entries.door);
     if (!on(s, 'lateSaid')) return arrival(ctx);
     if (on(s, 'talkDone') && !on(s, 'chapterDone')) return finale(ctx);
     if (on(s, 'peanutBig') && !on(s, 'talkDone')) return runTalk(ctx, true);

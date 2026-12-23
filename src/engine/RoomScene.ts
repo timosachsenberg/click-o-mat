@@ -132,6 +132,7 @@ export class RoomScene extends Phaser.Scene {
   async enterRoom(roomId: string, entryId?: string, restore?: RestoreInfo): Promise<void> {
     await this.ensureRoomAssets(roomId);
     await this.prepareSvgLayers(roomId);
+    this.endShowing();
     this.loadRoom(roomId, entryId, restore);
   }
 
@@ -524,7 +525,7 @@ export class RoomScene extends Phaser.Scene {
     this.walkArea = new WalkArea(boundary, holes);
   }
 
-  async transitionTo(roomId: string, entryId?: string): Promise<void> {
+  async transitionTo(roomId: string, entryId?: string, ownScene = false): Promise<void> {
     // The room being left starts nothing more (stopAmbients): a developer
     // jump has put its scene's flags in place already.
     this.stopAmbients();
@@ -537,9 +538,45 @@ export class RoomScene extends Phaser.Scene {
     await this.fade(1);
     await this.ensureRoomAssets(roomId); // lazy per-room assets, under the fade
     await this.prepareSvgLayers(roomId); // vector art rasterizes under it too
-    this.loadRoom(roomId, entryId);
-    engine.autosave(); // every room transition refreshes the AUTO slot
-    await this.fade(0);
+    // From here to the end of the fade-in the room is not on screen yet: what
+    // its onEnter wants the player to see waits for `shown` (ctx.roomShown).
+    let done!: () => void;
+    const shown = new Promise<void>((resolve) => (done = resolve));
+    this.endShowing(); // (a scene of the last room's that went on to this one)
+    this.showing = { shown, done };
+    if (ownScene) engine.skipping = false;
+    try {
+      this.loadRoom(roomId, entryId);
+      this.fadeRect.setAlpha(1); // black until the fade-in begins
+      engine.autosave(); // every room transition refreshes the AUTO slot
+      // Building a room takes a long frame or two; a fade started in one of
+      // them would be half over in its first picture.
+      for (let k = 0; k < 2 && !engine.skipping; k++) await this.nextFrame();
+      await this.fade(0);
+    } finally {
+      done();
+      if (this.showing?.shown === shown) this.showing = null;
+    }
+  }
+
+  /** The room coming in, until its fade-in has ended. */
+  private showing: { shown: Promise<void>; done: () => void } | null = null;
+
+  private endShowing(): void {
+    this.showing?.done();
+    this.showing = null;
+  }
+
+  /** Resolves when the room is on screen, the transition's fade-in over (at
+   *  once if none runs: after a load, a developer jump, the first room) —
+   *  or when another room takes its place. */
+  roomShown(): Promise<void> {
+    return this.showing?.shown ?? Promise.resolve();
+  }
+
+  /** The next rendered frame. */
+  private nextFrame(): Promise<void> {
+    return new Promise((resolve) => this.game.events.once(Phaser.Core.Events.POST_RENDER, () => resolve()));
   }
 
   private fade(to: number): Promise<void> {
@@ -1086,8 +1123,12 @@ export class RoomScene extends Phaser.Scene {
       obj.tilePositionX -= sx * dt;
       obj.tilePositionY -= sy * dt;
     }
+    // Walkers move by the frame's own length, never more: after a long frame
+    // (a room just built) Phaser's smoothed delta stays high for a while, and
+    // they would jump ahead in the first pictures of a new room.
+    const step = Math.min(this.game.loop.rawDelta, delta);
     for (const actor of this.actors.values()) {
-      actor.update(delta, this.roomDef.scaling);
+      actor.update(step, this.roomDef.scaling);
     }
     this.checkRegions();
     // Hover tracking for the sentence line (screen → world for hit-testing).

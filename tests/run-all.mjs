@@ -51,6 +51,7 @@ const ALL_SUITES = [
   'playthrough.mjs',
   'verify-outdoor.mjs',
   'verify-english.mjs',
+  'verify-moves.mjs',
   'verify-chapter2.mjs',
   'verify-chapter3.mjs',
   'verify-chapter4.mjs',

@@ -1724,7 +1724,8 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.place(actorId, x, y, facing?)` | Put an actor somewhere instantly (cutscene staging) |
 | `ctx.cutscene(script)` | Run a script with input locked — for timers/ambients that need a real cutscene |
 | `ctx.wait(ms)` | Pause |
-| `ctx.goToRoom(id, entry?)` | Fade to another room at a named entry |
+| `ctx.goToRoom(id, entry?, { ownScene? })` | Fade to another room at a named entry. `ownScene: true`: an Esc on the way out ends at the door — the next room's `onEnter` plays normally instead of being fast-forwarded too (for ordinary exits; leave it out where the scene goes on in the next room) |
+| `ctx.roomShown()` | In an `onEnter`: wait until the new room's fade-in is over. `onEnter` starts while the picture is still black, so await this before a motion the player should see (coming down a ladder). Returns at once when the room is already shown or during a fast-forward |
 | `ctx.dialog(id)` | Run a dialog tree |
 | `ctx.flag(key)` / `ctx.setFlag(key, val?)` | Read / write world state |
 | `ctx.once(key, script?)` | Run something only the first time (persisted); returns whether it ran |
@@ -1974,6 +1975,8 @@ first chapter — the slowest suite, about 9 minutes) and its second chapter
 chapter played through with the German help on, the phone in every room, the
 player's turns and how long the long scenes take, and that Kit and Wanda are
 in the picture for every line of theirs; its parts side by side in eight tabs)
+the ways between its rooms (`verify-moves`: in every frame of them, that Kit's
+way in is seen and Wanda comes in after her)
 and its third chapter (`verify-chapter3`: the seam from the evening attic, the
 chapter played through twice — in the design's order with the German help on,
 and with the canal before the market and Esc in every scene —, the wrong tries
@@ -2048,7 +2051,7 @@ main (`.github/workflows/test.yml`), in five parts side by side (about half an
 hour): the engine and the adventure, chapters 1 to 3 of the English game, and
 its chapter 4 in three parts. The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english`, `verify-chapter2`, `verify-chapter3` and `verify-chapter4` to the English game). To
+`verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3` and `verify-chapter4` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG
