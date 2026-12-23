@@ -221,7 +221,9 @@ let lookCount = 0;
  * each with the active member and the game state it was meant for: a switch
  * or a load drops it (a tip for Peanut must not show once Kit plays).
  */
-const toastQueue: Array<{ text: string; active: string; state: GameState }> = [];
+const toastQueue: Array<{ text: string; active: string; state: GameState; row?: C4Row }> = [];
+/** The easy line on screen as a toast, and its row: it goes once the row's step is done (`drainToasts`). */
+let easyUp: { text: string; row: C4Row } | null = null;
 /** When a waiting toast may take the place of the one on screen, and the
  *  member who was active when that one came up. */
 let toastFreeAt = 0;
@@ -755,12 +757,12 @@ export function peanutUnderLeaf(ctx: ScriptContext): boolean {
  * (The spec's `ctx.toast(line, 7000)`: the engine's toast has no duration;
  * it stays for the learners' reading time.)
  */
-export async function easy4(ctx: ScriptContext, row?: C4Row | string | null): Promise<void> {
+export async function easy4(ctx: ScriptContext, row = c4Row(ctx.state)): Promise<void> {
   if (!ctx.easyMode) return;
-  const line = typeof row === 'string' ? row : easyLine(ctx.state, row ?? c4Row(ctx.state));
+  const line = easyLine(ctx.state, row);
   if (!line) return;
   if (ctx.state.activeChar === KIT) await kitSay(ctx, line);
-  else c4Toast(ctx, line);
+  else c4Toast(ctx, line, row);
 }
 
 /** The step of §4.2 each hint row of §4.3 belongs to (its "Hints:" line). */
@@ -791,11 +793,11 @@ export function wrong4(line: string, ...steps: number[]): Script {
 /**
  * A toast that waits for the one on screen (the engine shows one at a time):
  * shown now if it may take its place (`toastFree`), else queued and shown by
- * the `c4Hello` ambient once it may.
+ * the `c4Hello` ambient once it may. `row`: the hint row of an easy line.
  */
-export function c4Toast(ctx: ScriptContext, text: string): void {
-  if (!toastQueue.length && toastFree(ctx)) showToast(ctx, text);
-  else toastQueue.push({ text, active: ctx.state.activeChar, state: ctx.state });
+export function c4Toast(ctx: ScriptContext, text: string, row?: C4Row): void {
+  if (!toastQueue.length && toastFree(ctx)) showToast(ctx, text, row);
+  else toastQueue.push({ text, active: ctx.state.activeChar, state: ctx.state, row });
 }
 
 /**
@@ -807,8 +809,9 @@ export function c4Toast(ctx: ScriptContext, text: string): void {
  */
 const toastFree = (ctx: ScriptContext): boolean => ctx.gameTime >= toastFreeAt || toastFor !== ctx.state.activeChar;
 
-function showToast(ctx: ScriptContext, text: string): void {
+function showToast(ctx: ScriptContext, text: string, row?: C4Row): void {
   ctx.toast(text);
+  easyUp = row ? { text, row } : null;
   toastFreeAt = ctx.gameTime + engine.toastMin + 400;
   toastFor = ctx.state.activeChar;
 }
@@ -915,6 +918,8 @@ const R14_EASY: Record<string, string> = {
   attic: t('Seven: go to the mouse town. At the gate, squeak THREE times!', 'Sieben: Geh in die Mäusestadt. Am Stadiontor DREIMAL piepen!'),
   mousetown: t('Seven: at the gate, squeak THREE times!', 'Sieben: Am Stadiontor DREIMAL piepen!'),
 };
+/** Kit is up in the attic, where Peanut can't follow her (R9, R10). */
+const kitUp = (s: GameState): boolean => charRoom(s, KIT) === 'attic';
 const R17_EASY = t('Seven: talk to the coach.', 'Sieben: Rede mit dem Trainer.');
 const R33_HELPER = t('Hooray! Grandpa is big again!', 'Hurra! Opa ist wieder groß!');
 const R33_THOUGHT: Partial<Record<C4Char, string>> = { player: R33_HELPER, peanut: t('Toot! (Hooray!)', 'Töröö! (Hurra!)'), numberseven: t('Squeak! (Hooray!)', 'Piep! (Hurra!)') };
@@ -996,13 +1001,21 @@ export const C4_ROWS: C4Row[] = [
     easy: t('Peanut: pick up the phone under the bed.', 'Peanut: Nimm das Handy unter dem Bett.'),
   },
   {
+    // Kit up in the attic: Peanut can't climb the ladder, so it is her turn to
+    // come down; not before she has read the sign (her own steps up there first).
     id: 'R9',
-    open: (s) => holds(s, 'phone', PEANUT),
-    who: PN,
+    open: (s) => holds(s, 'phone', PEANUT) && (!kitUp(s) || on(s, 'c4SignRead')),
+    who: (s) => (kitUp(s) ? KIT : PEANUT),
     helper: t("Peanut has got Kit's phone. Give it to Kit!", 'Peanut hat Kits Handy. Gib es Kit!'),
     kit: t('Peanut has got my phone. Give it to me, Peanut!', 'Peanut hat mein Handy. Gib es mir, Peanut!'),
-    thought: { peanut: t('Toot! (The phone! For Kit!)', 'Töröö! (Das Handy! Für Kit!)') },
-    easy: t('Peanut: click "Give", the phone, then Kit.', 'Peanut: Klick auf „Gib“, das Handy, dann auf Kit.'),
+    thought: {
+      peanut: t('Toot! (The phone! For Kit!)', 'Töröö! (Das Handy! Für Kit!)'),
+      player: t('Peanut has got my phone. DOWN the ladder!', 'Peanut hat mein Handy. Die Leiter RUNTER!'),
+    },
+    easy: (s) =>
+      kitUp(s)
+        ? t('Kit: down the ladder, to Peanut.', 'Kit: die Leiter runter, zu Peanut.')
+        : t('Peanut: click "Give", the phone, then Kit.', 'Peanut: Klick auf „Gib“, das Handy, dann auf Kit.'),
   },
   {
     id: 'R10',
@@ -1011,7 +1024,8 @@ export const C4_ROWS: C4Row[] = [
     helper: t("The XXL capsule! In Grandpa's tin. In the attic!", 'Die XXL-Kapsel! In Opas Dose. Auf dem Dachboden!'),
     grandpa: t('The XXL capsule! In my tin. In the attic!', 'Die XXL-Kapsel! In meiner Dose. Auf dem Dachboden!'),
     thought: { player: t('The XXL capsule… In the attic!', 'Die XXL-Kapsel … Auf dem Dachboden!') },
-    easy: t('Kit: up the ladder. Look at the tin.', 'Kit: die Leiter hoch. Schau dir die Dose an.'),
+    easy: (s) =>
+      kitUp(s) ? t("Kit: look at Grandpa's tin.", 'Kit: Schau dir Opas Dose an.') : t('Kit: up the ladder. Look at the tin.', 'Kit: die Leiter hoch. Schau dir die Dose an.'),
   },
   {
     id: 'R11',
@@ -1683,14 +1697,16 @@ function approachSpot(target: string): Vec2 | undefined {
   if (!scene || !me || !to) return undefined;
   const off = APPROACH[active as C4Char] ?? { dx: 0, dy: 0 };
   const gap = 55 * to.sprite.scale + 25 + off.dx;
-  const spot = (side: number): Vec2 => P(to.x + side * gap, to.y + off.dy);
+  // Kit on her way out of the animals' way (`stepAside`): where she is going.
+  const at: Vec2 = (target === KIT && aside && engine.state.chars[KIT].pos) || to;
+  const spot = (side: number): Vec2 => P(at.x + side * gap, at.y + off.dy);
   const taken = (v: Vec2): boolean =>
     engine.state.party.some((id) => {
       if (id === active || id === target) return false;
       const a = scene.actors.get(id);
       return !!a && Math.hypot(a.x - v.x, a.y - v.y) < 40;
     });
-  const side = me.x <= to.x ? -1 : 1;
+  const side = me.x <= at.x ? -1 : 1;
   const near = spot(side);
   return taken(near) && !taken(spot(-side)) ? spot(-side) : near;
 }
@@ -2297,8 +2313,10 @@ async function posePlay(ctx: ScriptContext, id: string, pose: string, ms: number
  * after her own try at their job. Kit only: the animals are small, and one
  * waits under the leaf on purpose. The new spot is stored at once, so a save
  * or a room change on her way (or a switch into another room) finds her there.
+ * On a room entry (`walk` false: `c4Enter`) she simply stands there: a switch
+ * into another room is saved before `c4Hello` sees it, and a load is no switch.
  */
-function stepAside(ctx: ScriptContext): void {
+function stepAside(ctx: ScriptContext, walk = true): void {
   const s = ctx.state;
   const room = charRoom(s, KIT);
   if (s.activeChar === KIT || !room || on(s, 'c4Grown')) return;
@@ -2312,10 +2330,11 @@ function stepAside(ctx: ScriptContext): void {
   s.chars[KIT].pos = to;
   s.chars[KIT].facing = facing;
   if (room !== s.currentRoom) return;
-  const walk = moveMate(ctx, KIT, to, facing).finally(() => {
-    if (aside === walk) aside = null;
+  if (!walk) return ctx.place(KIT, to.x, to.y, facing);
+  const going = moveMate(ctx, KIT, to, facing).finally(() => {
+    if (aside === going) aside = null;
   });
-  aside = walk;
+  aside = going;
 }
 
 /** A switch to `h.id` seen by `c4Hello`: the tutorial's hello, else the switch-in line; then the "next" toast after a fade. */
@@ -2392,11 +2411,23 @@ const c4Hello: AmbientDef = {
   },
 };
 
-/** Show the next queued toast once it may take the place of the one before. */
+/**
+ * Show the next queued toast once it may take the place of the one before. An
+ * easy line whose step is done meanwhile goes: no toast asks for the dark gap
+ * once Peanut is under the bed.
+ */
 function drainToasts(ctx: ScriptContext): void {
   const s = ctx.state;
-  while (toastQueue.length && (toastQueue[0].state !== s || toastQueue[0].active !== s.activeChar)) toastQueue.shift();
-  if (toastQueue.length && toastFree(ctx)) showToast(ctx, toastQueue.shift()!.text);
+  const done = (row?: C4Row) => !!row && !row.open(s);
+  if (easyUp && done(easyUp.row)) {
+    if (engine.uiScene.dropToast(easyUp.text)) toastFreeAt = ctx.gameTime;
+    easyUp = null;
+  }
+  while (toastQueue.length && (toastQueue[0].state !== s || toastQueue[0].active !== s.activeChar || done(toastQueue[0].row))) toastQueue.shift();
+  if (toastQueue.length && toastFree(ctx)) {
+    const next = toastQueue.shift()!;
+    showToast(ctx, next.text, next.row);
+  }
 }
 
 /**
@@ -2768,7 +2799,8 @@ export const C4_DIALOGS: Record<string, DialogDef> = { phone4, phone4Wanda, c4Wa
  *   onEnter: async (ctx) => { dropTurn(); if (c4(ctx.state)) return c4Enter(ctx, 'bedroom'); … }
  *
  * It takes the `arrival` (and clears it), resets the visit's module state,
- * mends the items (`c4Items`), puts the actors that are not there at
+ * mends the items (`c4Items`), stands a Kit who is in the animals' way on her
+ * parking spot (`stepAside`), puts the actors that are not there at
  * `AWAY` (`mouse`, `seven`, `dad`, the voices, `peanutonkit` once Peanut is
  * free, the `peanut` / `numberseven` NPCs while they are not members) and
  * the state actors on their spots (tiny Grandpa, big Grandpa), places
@@ -2792,6 +2824,7 @@ export async function c4Enter(ctx: ScriptContext, room: string): Promise<void> {
   idleActs = ctx.playerActs;
   idleState = s;
   c4Items(ctx);
+  stepAside(ctx, false);
   const away = (id: string) => {
     if (hasActor(ctx, id)) ctx.place(id, AWAY.x, AWAY.y);
   };

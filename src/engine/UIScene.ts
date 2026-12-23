@@ -34,6 +34,8 @@ export class UIScene extends Phaser.Scene {
   private verbGlosses = new Map<VerbId, Phaser.GameObjects.Text>();
   private toastText!: Phaser.GameObjects.Text;
   private toastTimer: Phaser.Time.TimerEvent | null = null;
+  /** The notice last shown (dropToast). */
+  private toastMessage = '';
   private verbTexts = new Map<VerbId, Phaser.GameObjects.Text>();
   private hoverName: string | null = null;
   /** With GameContent.blankSentenceInScenes: whether a scene runs that the
@@ -1362,12 +1364,24 @@ export class UIScene extends Phaser.Scene {
    *  it takes to read (engine.toastTime), then fades. */
   toast(message: string): void {
     const gloss = engine.glossOf(message);
+    this.toastMessage = message;
     this.tweens.killTweensOf(this.toastText); // the one before, fading out
     this.toastText.setText(gloss ? `${message}\n${gloss}` : message).setAlpha(1);
     this.placeToast();
     this.toastTimer?.remove();
-    this.toastTimer = this.time.delayedCall(engine.toastTime(message, gloss), () => {
-      this.tweens.add({ targets: this.toastText, alpha: 0, duration: 400 });
-    });
+    this.toastTimer = this.time.delayedCall(engine.toastTime(message, gloss), () => this.fadeToast());
+  }
+
+  /** The notice `message` fades at once if none has replaced it (a hint whose
+   *  step is done). Returns whether it was the last one shown. */
+  dropToast(message: string): boolean {
+    if (message !== this.toastMessage) return false;
+    this.toastTimer?.remove();
+    this.fadeToast();
+    return true;
+  }
+
+  private fadeToast(): void {
+    this.tweens.add({ targets: this.toastText, alpha: 0, duration: 400 });
   }
 }
