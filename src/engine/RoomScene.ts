@@ -240,6 +240,7 @@ export class RoomScene extends Phaser.Scene {
     // entering a room never starts with a camera swoosh.
     cam.startFollow(player.sprite, false, 0.12, 0.12);
     cam.centerOn(px, py);
+    this.syncView();
     this.cameraReleased = false;
 
     // Regions: seed containment from the spawn position — standing inside a
@@ -820,6 +821,21 @@ export class RoomScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.stopFollow();
     cam.startFollow(player.sprite, false, 0.12, 0.12);
+    this.syncView();
+  }
+
+  /** The camera has jumped (or a pan or zoom has just ended): what it shows,
+   *  `worldView`, is right at once. Phaser works it out only as a frame is
+   *  drawn, so a script asking in the same frame whether something is in the
+   *  picture would still be told of the picture before the jump. */
+  syncView(): void {
+    const cam = this.cameras.main;
+    const w = cam.width / cam.zoomX;
+    const h = cam.height / cam.zoomY;
+    // (Zoomed, the room's edges may hold the picture off the camera's own place.)
+    const x = cam.useBounds ? cam.clampX(cam.scrollX) : cam.scrollX;
+    const y = cam.useBounds ? cam.clampY(cam.scrollY) : cam.scrollY;
+    cam.worldView.setTo(x + (cam.width - w) / 2, y + (cam.height - h) / 2, w, h);
   }
 
   /** End the player's own walk under way (the interruptible part of an
@@ -852,6 +868,7 @@ export class RoomScene extends Phaser.Scene {
     cam.stopFollow();
     cam.startFollow(player.sprite, false, 0.12, 0.12);
     cam.centerOn(player.x, player.y);
+    this.syncView();
     this.cameraReleased = false;
     engine.state.currentRoom = this.roomDef.id;
     engine.state.playerPos = { x: player.x, y: player.y };

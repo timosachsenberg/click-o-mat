@@ -337,9 +337,10 @@ export class ScriptContext {
    *  room). Cutscene-scoped: rooms always start at zoom 1, and transitions
    *  snap back. The room must be at least viewport/zoom large (960×450 at
    *  zoom 0.5 needs a 1920×900 room) or the camera runs out of world. */
-  zoomCamera(zoom: number, duration = 900): Promise<void> {
-    const cam = this.eng.roomScene.cameras.main;
-    return this.tween(cam, { zoom, ease: 'Sine.easeInOut' }, duration);
+  async zoomCamera(zoom: number, duration = 900): Promise<void> {
+    const rs = this.eng.roomScene;
+    await this.tween(rs.cameras.main, { zoom, ease: 'Sine.easeInOut' }, duration);
+    rs.syncView();
   }
 
   /** Pan the camera of a scrolling room to centre on a world point (as far
@@ -353,6 +354,7 @@ export class ScriptContext {
     rs.releaseCamera();
     const to = cam.getScroll(x, y ?? cam.midPoint.y);
     await this.tween(cam, { scrollX: to.x, scrollY: to.y, ease: 'Sine.easeInOut' }, duration);
+    rs.syncView();
   }
 
   /** Pan the camera back to the active player and follow them again. */
