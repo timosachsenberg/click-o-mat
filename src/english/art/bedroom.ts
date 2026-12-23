@@ -1955,7 +1955,7 @@ export function straw4(): string {
 
 /** The elephant lamp on its side at the foot of the bed (`c4Lamp`, depth
  *  421), shining into the gap under the bed. */
-export const FLOORLAMP_BOX = { x: 178, y: 384, w: 100, h: 48 };
+export const FLOORLAMP_BOX = { x: 178, y: 384, w: 104, h: 48 };
 export function floorLamp4(): string {
   const s: string[] = [];
   s.push(ellipse(234, 425, 40, 4, { fill: '#2a1a18', opacity: 0.35 }));

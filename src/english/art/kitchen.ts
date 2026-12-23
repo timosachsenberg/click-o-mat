@@ -2002,7 +2002,7 @@ export function dropShine(): string {
 }
 
 /** A stack of plates and cups on the counter, beside the bowl (the party things). */
-export const PLATES_BOX = { x: 526, y: 232, w: 44, h: 48 };
+export const PLATES_BOX = { x: 526, y: 232, w: 46, h: 48 };
 export function plates4(): string {
   const s: string[] = [];
   const top = KI.counter.top;
@@ -2020,7 +2020,7 @@ export function plates4(): string {
 
 /** The party box on the floor by the counter: paper napkins and, on top, a
  *  round cheese in red wax (until Seven's job, the napkins). */
-export const BOX_BOX = { x: 566, y: 352, w: 78, h: 56 };
+export const BOX_BOX = { x: 566, y: 352, w: 84, h: 56 };
 export function partyBox(napkins: boolean): string {
   const s: string[] = [];
   const x = 574;
@@ -2248,7 +2248,7 @@ export function splosh4(): string {
 }
 
 /** After the end: a green leaf out of the Turbo-Toaster's slot. */
-export const TOASTLEAF_BOX = { x: 744, y: 258, w: 50, h: 50 };
+export const TOASTLEAF_BOX = { x: 740, y: 250, w: 54, h: 58 };
 export function toastLeaf(): string {
   const { x: tx, y: ty } = KI.toaster;
   return [
@@ -2266,7 +2266,7 @@ export function vines4(): string {
 }
 
 /** Tinny music from Grandma's headphones: two little notes. */
-export const NOTES_BOX = { w: 40, h: 34 };
+export const NOTES_BOX = { w: 46, h: 34 };
 export function musicNotes(): string {
   return note(10, 26, -10) + note(26, 18, 14);
 }

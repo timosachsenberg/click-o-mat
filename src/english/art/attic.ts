@@ -2357,7 +2357,7 @@ export function mouseDoor4(): string {
 
 /** The new pale shoot (`shoot4`): out of the bucket's side and down through
  *  a crack in the floorboards — the top of Mouse Town's Green Lift. */
-export const SHOOT4_BOX = B(780, 322, 46, 70);
+export const SHOOT4_BOX = B(780, 322, 54, 70);
 export function shoot4(): string {
   const PALE = '#a8e28a';
   const s: string[] = [];

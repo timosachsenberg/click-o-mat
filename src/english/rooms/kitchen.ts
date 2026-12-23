@@ -4073,7 +4073,7 @@ const GRANDPA4: HotspotDef = {
 const TOASTLEAF4: HotspotDef = {
   id: 'toastleaf',
   name: t('leaf', 'Blatt'),
-  rect: R(TOASTLEAF_BOX.x + 8, TOASTLEAF_BOX.y, TOASTLEAF_BOX.w - 16, TOASTLEAF_BOX.h - 12),
+  rect: R(TOASTLEAF_BOX.x + 12, TOASTLEAF_BOX.y + 8, 34, 38),
   walkTo: P(770, 432),
   facing: 'up',
   visible: (s) => f4(s, 'chapter4Done'),
