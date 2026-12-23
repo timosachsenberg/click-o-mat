@@ -896,6 +896,48 @@ export function sky(): string {
 
 export const PIGEON = { w: 36, h: 30 };
 
+// ---- Kit's thought bubble in the opening: Grandpa's capsule, and her glass of water --------------
+
+/** The cloud (its little bubbles lead down to the left, to Kit's head). */
+export const THOUGHT = { w: 206, h: 146 };
+/** In the cloud: where the capsule rests, where it drops to, and the glass. */
+export const THOUGHT_CAPSULE = { w: 84, h: 44, x: 74, y: 44 };
+export const THOUGHT_GLASS = { w: 64, h: 78, x: 84, y: 24 };
+
+export function thoughtCloud(): string {
+  return [
+    inked('M52 104q-26 0 -26 -24q0 -18 18 -22q-2 -30 28 -32q12 -22 40 -18q26 -10 40 12q32 -2 32 26q18 6 16 26q-2 24 -30 24q-10 16 -32 10q-18 14 -36 2q-22 12 -50 -4z', '#ffffff', 2.4),
+    inked(blob([[24, 112], [34, 106], [44, 112], [40, 120], [28, 120]]), '#ffffff', 2),
+    inked(blob([[8, 132], [14, 128], [20, 132], [17, 138], [10, 138]]), '#ffffff', 1.8),
+  ].join('');
+}
+
+/** One magic capsule: half yellow, half cream, with a little elephant on it, and it glitters. */
+export function thoughtCapsule(): string {
+  return [
+    inked('M14 12h56q12 0 12 11t-12 11h-56q-12 0 -12 -11t12 -11z', '#fff4d0', 2.2),
+    inked('M42 12h28q12 0 12 11t-12 11h-28z', '#f8c030', 2.2),
+    path('M12 17h24M48 17h20', { stroke: '#ffffff', sw: 2.4, opacity: 0.9 }),
+    // The elephant: body, ear, trunk, legs.
+    inked('M13 28q-1 -11 9 -11q10 0 10 11z', '#8a9ab4', 1.4),
+    path('M14 21q-6 0 -6 7', { stroke: '#6a7a94', sw: 2.4 }),
+    path('M17 20q5 -2 5 3t-5 1z', { fill: '#b8c4d8', stroke: INK, sw: 0.9 }),
+    circle(14.6, 20.6, 0.9, { fill: INK }),
+    path('M60 2l2 5l5 2l-5 2l-2 5l-2 -5l-5 -2l5 -2z', { fill: '#fff07a', stroke: '#c88a10', sw: 1 }),
+    path('M8 36l1.4 3l3 1.4l-3 1.4l-1.4 3l-1.4 -3l-3 -1.4l3 -1.4z', { fill: '#fff07a', stroke: '#c88a10', sw: 0.8 }),
+  ].join('');
+}
+
+/** The glass, with water in it, or empty the next morning with a big "?". */
+export function thoughtGlass(full: boolean): string {
+  const s: string[] = [];
+  if (full) s.push(path('M12 34q10 -4 20 0t20 0l-4 38h-32z', { fill: '#7ac4f0', opacity: 0.85 }));
+  s.push(inked('M8 8h48l-7 66h-34z', full ? 'rgba(220,240,255,0.25)' : 'rgba(220,240,255,0.5)', 2.2));
+  s.push(path('M16 16l4 44', { stroke: '#ffffff', sw: 3, opacity: 0.9 }));
+  if (!full) s.push(text(32, 56, '?', { size: 40, fill: '#c8302a' }));
+  return s.join('');
+}
+
 /** A London pigeon, side view, facing right (feet at the bottom middle). */
 export function pigeon(): string {
   return [

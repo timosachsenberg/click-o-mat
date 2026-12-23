@@ -823,7 +823,7 @@ const DIALOGS: Record<string, DialogDef> = {
           },
           {
             text: t('Why are you on skates?', 'Warum fährst du Inliner?'),
-            script: (ctx) => grandma(ctx, t("In-line skating is my sport, dear! I'm in a club!", 'Inlineskaten ist mein Sport, Schätzchen! Ich bin in einem Verein!')),
+            script: (ctx) => grandma(ctx, t("In-line skating is my sport, dear! I'm in a club!", 'Inlineskaten ist mein Sport, Schätzchen! Ich bin in einem Klub!')),
           },
           {
             text: t('Bye!', 'Tschüss!'),
@@ -2558,7 +2558,7 @@ const HOTSPOTS: HotspotDef[] = [
     walkTo: BASKET_SPOT,
     facing: 'up',
     on: {
-      lookat: t("Grandma's trophy. She's number one in her skating club!", 'Omas Pokal. Sie ist die Nummer eins in ihrem Inliner-Verein!'),
+      lookat: t("Grandma's trophy. She's number one in her skating club!", 'Omas Pokal. Sie ist die Nummer eins in ihrem Inliner-Klub!'),
       pickup: t("No. It's Grandma's.", 'Nein. Der gehört Oma.'),
     },
   },

@@ -560,7 +560,7 @@ const expectedOf = (name) => {
 };
 const TIMING = {
   '6.1 the seam and the opening (the hatch to the turn)': [42.7, 44.4],
-  '6.2 the cuckoo wakes (after the turn)': [22.3, 21.2],
+  '6.2 the cuckoo wakes (after the turn)': [22.3, 29.1],
   '6.3 the card': [38.3, 42.7],
   "6.4a Dad's box": [21.1, 14.5],
   '6.4b the photo unfolds': [38.5, 43.7],

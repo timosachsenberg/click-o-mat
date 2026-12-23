@@ -359,7 +359,17 @@ async function talkToWandaWithPeanuts(ctx: ScriptContext): Promise<void> {
 
 async function showPeanutToWanda(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(L.thisIsPeanut());
+  await wandaMeetsPeanut(ctx);
+}
+
+/** Wanda sees Peanut; the first time she asks about him. */
+async function wandaMeetsPeanut(ctx: ScriptContext): Promise<void> {
   await ctx.say('wanda', L.wandaPeanut());
+  await ctx.once('wandaCapsule', async () => {
+    await ctx.say('wanda', t('Why is he so small?', 'Warum ist er so klein?'));
+    await ctx.playerSay(t("He's from a magic capsule! From my grandpa.", 'Er kommt aus einer Zauberkapsel! Von meinem Opa.'));
+    await ctx.say('wanda', t('Has he got a mouse capsule too?', 'Hat er auch eine Mäuse-Kapsel?'));
+  });
 }
 
 async function toClassroom(ctx: ScriptContext): Promise<void> {
@@ -765,7 +775,7 @@ function wandaNodes(back: 'main' | 'end'): Record<string, DialogNode> {
         {
           text: L.thisIsPeanut(),
           if: (s) => s.hasItem('peanut', s.activeChar) || s.hasItem('peanutcase', s.activeChar),
-          script: (ctx) => ctx.say('wanda', L.wandaPeanut()),
+          script: wandaMeetsPeanut,
         },
         {
           text: L.canIHaveStraw(),

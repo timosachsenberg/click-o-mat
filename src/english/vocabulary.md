@@ -53,6 +53,15 @@ German spellings are corrected here.
 | market, stall, shop, high street, canal, crowd, bus stop, underground station, the London Underground, place, way | Markt, Marktstand, Laden, Hauptstraße, Kanal, Menschenmenge, Bushaltestelle, U-Bahn-Station, die Londoner U-Bahn, Ort/Platz, Weg/Art und Weise |
 | chocolate, sun, mouse/mice, a noise, help, football, in-line skating, elephant, animal | Schokolade, Sonne, Maus/Mäuse, ein Geräusch/Krach, Hilfe, Fußball, Inlineskaten, Elefant, Tier |
 
+## Words of the game (not in the class's list)
+
+| English | Deutsch |
+|---|---|
+| magic capsule | Zauberkapsel |
+
+Explained in the opening by a picture (Kit's thought bubble) and used the same
+way in every chapter.
+
 ## Prepositions
 
 in the room (im Zimmer) · on the table (auf dem Tisch) · under the bed (unter

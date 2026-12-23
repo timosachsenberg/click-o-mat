@@ -1,4 +1,4 @@
-import { Layer, type AmbientDef, type DialogDef, type Facing, type HotspotDef, type ItemDef, type LayerDef, type RoomDef, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
+import { Layer, type AmbientDef, type DialogChoice, type DialogDef, type Facing, type HotspotDef, type ItemDef, type LayerDef, type RoomDef, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
 import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
@@ -445,13 +445,51 @@ async function openTin(ctx: ScriptContext): Promise<void> {
   await readLabels(ctx);
 }
 
+/** The labels read in `tinCards` (the dialog plays once, right after the tin
+ *  opens, and can't be saved). SMALL-AGAIN comes last. */
+const cardsRead = new Set<string>();
+const card = (id: string, text: string, line: string): DialogChoice => ({
+  text,
+  say: false,
+  if: () => !cardsRead.has(id),
+  script: async (ctx) => {
+    cardsRead.add(id);
+    await kit(ctx, line);
+  },
+});
+const tinCards: DialogDef = {
+  id: 'tinCards',
+  start: 'root',
+  nodes: {
+    root: {
+      choices: [
+        card('pet', t('Look at GROW-A-PET.', 'GROW-A-PET ansehen.'), t("GROW-A-PET: empty. That's Peanut!", 'GROW-A-PET: leer. Das ist Peanut!')),
+        card('xxl', t('Look at GROW-A-PET XXL.', 'GROW-A-PET XXL ansehen.'), t('GROW-A-PET XXL: "Add MORE water!" … NO, thank you!', 'GROW-A-PET XXL: „Gib MEHR Wasser dazu!“ … NEIN, danke!')),
+        card('plant', t('Look at SINGING PLANT and TURBO HAIR.', 'SINGENDE PFLANZE und TURBO-HAARE ansehen.'), t('SINGING PLANT. TURBO HAIR. … No, thank you!', 'SINGENDE PFLANZE. TURBO-HAARE. … Nein, danke!')),
+        { text: t('Look at SMALL-AGAIN.', 'WIEDER-KLEIN ansehen.'), say: false, if: () => cardsRead.size >= 3, end: true },
+      ],
+    },
+  },
+};
+
 /** After the tin (spec §4.2 A3c): Kit reads the slots; the footprints. */
 async function readLabels(ctx: ScriptContext): Promise<void> {
-  await kit(ctx, t("GROW-A-PET: empty. That's Peanut!", 'GROW-A-PET: leer. Das ist Peanut!'));
-  await kit(ctx, t('GROW-A-PET XXL: "Add MORE water!" … NO, thank you!', 'GROW-A-PET XXL: „Gib MEHR Wasser dazu!“ … NEIN, danke!'));
-  await kit(ctx, t('SINGING PLANT. TURBO HAIR. … No, thank you!', 'SINGENDE PFLANZE. TURBO-HAARE. … Nein, danke!'));
+  // The tin close up, on the side of the picture away from Kit. Which labels
+  // to read is the player's choice (dialog `tinCards`), so this long scene
+  // comes in two parts with clicks between them.
+  const close = layer(ctx, 'tinclose');
+  const sx = ctx.scene.cameras.main.scrollX;
+  const kitLeft = ctx.player.x - sx < 480;
+  close.setPosition(Math.round(sx + (kitLeft ? 960 - A.TIN_CLOSE.w - 20 : 20)), kitLeft ? 46 : 20).setAlpha(0);
+  await ctx.tween(close, { alpha: 1 }, 300);
+  await wanda(ctx, t('So many magic capsules! Where does he get them?', 'So viele Zauberkapseln! Woher hat er die?'));
+  await kit(ctx, t('He MAKES them! One capsule, one crazy thing!', 'Er MACHT sie selbst! Eine Kapsel, eine verrückte Sache!'));
+  cardsRead.clear();
+  await ctx.dialog('tinCards');
   await kit(ctx, t('TALK-A-LOT: empty. Hmm.', 'QUASSEL-VIEL: leer. Hm.'));
   await kit(ctx, t('And SMALL-AGAIN… EMPTY!', 'Und WIEDER-KLEIN … LEER!'));
+  await ctx.tween(close, { alpha: 0 }, 300);
+  close.setAlpha(0);
   await ctx.say('wanda', t('Look! A little hole in the tin. And tiny footprints!', 'Schau! Ein kleines Loch in der Dose. Und winzige Fußspuren!'));
   await kit(ctx, t('Mouse footprints. To the corner!', 'Mausspuren. Bis in die Ecke!'));
   await easy(ctx, EASY.A3_TRAY);
@@ -699,7 +737,7 @@ async function sting(ctx: ScriptContext): Promise<void> {
   await ctx.tween(c, { x: A.AT.bucket.x, y: A.AT.bucket.top - 18, angle: -800, ease: 'Quad.easeOut' }, 220);
   await ctx.tween(c, { y: A.AT.bucket.top + 6, alpha: 0, ease: 'Quad.easeIn' }, 220);
   c.setOrigin(0).setAngle(0);
-  await kit(ctx, t('… Plop?', '… Plopp?'));
+  await kit(ctx, t('A capsule? … Plop?', 'Eine Kapsel? … Plopp?'));
   // The sprout's art is the grown plant (the evening attic keeps it); until
   // the drop it shows smaller, scaled from its bottom.
   const sp = layer(ctx, 'sprout');
@@ -1024,6 +1062,10 @@ async function cuckooWakes(ctx: ScriptContext): Promise<void> {
   await kit(ctx, t('The clock… TALKS?!', 'Die Uhr … REDET?!'));
   await cuckooSay(ctx, CUCKOO_LINE);
   await cuckooIn(ctx);
+  // It all began with a capsule in the drip bucket (chapter 2's evening).
+  ctx.face('player', 'right');
+  await kit(ctx, t('One capsule. A bit of rain. And now THIS!', 'Eine Kapsel. Ein bisschen Regen. Und jetzt DAS!'));
+  ctx.face('player', 'left');
   await nextEasy(ctx);
   if (panned) await ctx.followPlayer(900);
 }
@@ -1231,7 +1273,7 @@ async function trayLookC3(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
   if (!on(s, 'c3CardRead')) return readCard(ctx);
   if (!on(s, 'c3TalkALot')) return kit(ctx, t('TALK-A-LOT: empty. And the cuckoo talks… Hmm!', 'QUASSEL-VIEL: leer. Und der Kuckuck redet … Hm!'));
-  if (!on(s, 'c3HairTaken')) return kit(ctx, t('TURBO HAIR. GROW-A-PET XXL. And three empty slots.', 'TURBO-HAARE. GROW-A-PET XXL. Und drei leere Fächer.'));
+  if (!on(s, 'c3HairTaken')) return kit(ctx, t('TURBO HAIR. GROW-A-PET XXL. And four empty slots.', 'TURBO-HAARE. GROW-A-PET XXL. Und vier leere Fächer.'));
   await kit(ctx, t('GROW-A-PET XXL. … NO. Never.', 'GROW-A-PET XXL. … NEIN. Niemals.'));
 }
 
@@ -1643,6 +1685,7 @@ const LAYERS: LayerDef[] = [
   stage('fetchpaper', A.FETCH_SIZE.w, A.FETCH_SIZE.h, A.fetchPaper()),
   stage('ballroll', A.BALLROLL_SIZE, A.BALLROLL_SIZE, A.ballRoll()),
   stage('capsuleroll', A.CAPSULE_SIZE.w, A.CAPSULE_SIZE.h, A.capsuleRoll()),
+  stage('tinclose', A.TIN_CLOSE.w, A.TIN_CLOSE.h, A.tinClose()),
   // Chapter 3: the hatch's twinkle (the idle nudge), the band photo close-up
   // (folded, its right half, open), and the black of the seam (last).
   { ...stage('hatchtwinkle', A.HATCHTWINKLE_BOX.w, A.HATCHTWINKLE_BOX.h, A.hatchTwinkle()), x: A.HATCHTWINKLE_BOX.x, y: A.HATCHTWINKLE_BOX.y },
@@ -2879,7 +2922,7 @@ const TRUNK_OPEN = { ...C2_LIT, knowsAge: true, trunkFound: true, trunkOpen: tru
 export const ATTIC: RoomModule = {
   room,
   items: ITEMS,
-  dialogs: { album, lock, tinlock, fetch: fetchDialog, mice: miceDialog, cuckoo: cuckooDialog },
+  dialogs: { album, lock, tinlock, tinCards, fetch: fetchDialog, mice: miceDialog, cuckoo: cuckooDialog },
   icons: A.ATTIC_ICONS,
   devScenes: [
     devScene('c2-attic', 'Ch2 · attic, dark', 'attic', 'hatch', { ...C2_HOUSE, 'once:c2Attic': false }, I2),

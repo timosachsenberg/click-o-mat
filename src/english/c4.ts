@@ -1938,6 +1938,14 @@ const c4Grandpa: DialogDef = {
           },
         },
         {
+          text: t('How do you make your capsules?', 'Wie machst du deine Kapseln?'),
+          once: true,
+          script: async (ctx) => {
+            await grandpaSay(ctx, t('A bit of magic. A bit of chocolate. And NO plan!', 'Ein bisschen Zauberei. Ein bisschen Schokolade. Und KEIN Plan!'));
+            await kitSay(ctx, t("Chocolate? That's why mice love them!", 'Schokolade? Deshalb lieben Mäuse sie!'));
+          },
+        },
+        {
           text: t("What's my present?", 'Was ist mein Geschenk?'),
           if: (s) => !on(s, 'c4Present'),
           script: async (ctx) => void (await grandpaSay(ctx, t('ME! … And a little something. LATER!', 'ICH! … Und eine Kleinigkeit. SPÄTER!'))),
