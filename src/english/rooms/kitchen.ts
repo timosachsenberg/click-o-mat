@@ -2758,8 +2758,9 @@ const PIPE_TOP = P(656, 116);
 const SHOOT_START = P(679, 30);
 /** Grandma under the leaf, her watering can held up (before she knows). */
 const GRANDMA_UNDER = P(700, 370);
-/** Where Peanut stops while Grandma stands under the leaf (outside its 36 px). */
-const BESIDE_GRANDMA = P(646, 394);
+/** Where Peanut stops while Grandma stands under the leaf (outside its 36 px,
+ *  and right of the party box, which would hide him). */
+const BESIDE_GRANDMA = P(664, 402);
 /**
  * Where a member talks to Grandma (or looks at her can) while she stands
  * under the leaf (not `BESIDE_GRANDMA`, whose line is the leaf's): the
@@ -2775,6 +2776,10 @@ const GRANDPA_SEAT = P(965, 370);
 /** Where F1's big Grandpa appears (in the third puff), under the leaf. */
 const PUFF_AT = P(690, 374);
 const CHAIR_SPOT = P(960, 372);
+/** Chapter 4: right of Grandpa's chair, for the things behind it: their own
+ *  spots are hidden by the chair, and in front of it Kit would cover Grandpa. */
+const BY_GCHAIR = P(1040, 372);
+const BEHIND_GCHAIR = new Set(['grandmachair', 'sampler', 'trophy']);
 const BOX_SPOT = P(600, 410);
 /** Peanut at the box: beside it, so that it stays free for Seven, whose job it is (and not under the leaf). */
 const BOX_SPOT_PEANUT = P(680, 412);
@@ -4347,6 +4352,9 @@ function c4Hotspots(): HotspotDef[] {
       const d = Object.getOwnPropertyDescriptors(h);
       delete d.visible;
       list.push(Object.defineProperties({}, d) as HotspotDef);
+    } else if (BEHIND_GCHAIR.has(h.id)) {
+      const d = Object.getOwnPropertyDescriptors(h);
+      list.push(Object.defineProperties({}, { ...d, walkTo: { value: BY_GCHAIR, enumerable: true } }) as HotspotDef);
     } else list.push(h);
     list.push(...(C4_AFTER[h.id] ?? []));
   }
@@ -4670,9 +4678,9 @@ function c4Layers(): LayerDef[] {
     ...[0, 1].map((k) => stageLayer(`gspray4${k}`, 371, GCAN.w, GCAN.h, bigCanSpray(k))),
     stageLayer('carry4', 449, PLATES_BOX.w, PLATES_BOX.h, group(plates4(), `translate(${-PLATES_BOX.x} ${-PLATES_BOX.y})`)),
     stageLayer('cheese4', 445, CHEESE_BOX.w, CHEESE_BOX.h, cheese4()),
-    ...[0, 1, 2].map((k) => stageLayer(`puff4${k}`, 449, PUFF_BOX.w, PUFF_BOX.h, purplePuff(k))),
+    ...[0, 1, 2].map((k) => stageLayer(`puff4${k}`, 449, PUFF_BOX.w, PUFF_BOX.h + 4, purplePuff(k))),
     stageLayer('star4', 449, STAR_BOX.w, STAR_BOX.h, pingStar()),
-    stageLayer('cloud4', 449, CLOUD_BOX.w, CLOUD_BOX.h, dustCloud()),
+    stageLayer('cloud4', 449, CLOUD_BOX.w + 10, CLOUD_BOX.h, dustCloud()),
     stageLayer('bag4', 449, BAG_BOX.w, BAG_BOX.h, peanutBag()),
     stageLayer('book4', 448, BOOK_BOX.w, BOOK_BOX.h, bookOpen()),
     stageLayer('hatsfly4', 449, HATSFLY_BOX.w, HATSFLY_BOX.h, hatsFly()),
@@ -4810,7 +4818,7 @@ const room: RoomDef = {
     stairs: { x: 130, y: 410, facing: 'right' },
     frontdoor: { x: 1180, y: 410, facing: 'left' },
     // Chapter 4: where the Green Lift puts Seven before his landing on the leaf is staged.
-    lift: { x: 640, y: 380, facing: 'right' },
+    lift: { x: 665, y: 380, facing: 'right' },
   },
 
   get actors() {

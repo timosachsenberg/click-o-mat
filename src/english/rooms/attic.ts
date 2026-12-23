@@ -1837,7 +1837,7 @@ const HOTSPOTS: HotspotDef[] = [
       pickup: t("I'm not a Viking. I'm an elephant girl!", 'Ich bin kein Wikinger. Ich bin ein Elefantenmädchen!'),
     },
   }),
-  spot('horse', t('rocking horse', 'Schaukelpferd'), [910, 232, 90, 100], P(955, 380), 'up', {
+  spot('horse', t('rocking horse', 'Schaukelpferd'), [908, 206, 92, 126], P(955, 380), 'up', {
     visible: lit,
     on: {
       lookat: t("Dad's old rocking horse. His name is Biscuit.", 'Papas altes Schaukelpferd. Es heißt Biscuit.'),

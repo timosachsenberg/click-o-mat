@@ -815,8 +815,8 @@ async function finale(ctx: ScriptContext): Promise<void> {
   ctx.flash();
   const photo = ctx.layerObj('polaroid');
   const cam = ctx.scene.cameras.main;
-  photo.setPosition(cam.scrollX + (960 - POLAROID.w) / 2, 70).setAngle(-3).setAlpha(0);
-  await ctx.tween(photo, { alpha: 1, y: 60 }, 400);
+  photo.setPosition(cam.scrollX + (960 - POLAROID.w) / 2, 62).setAngle(-3).setAlpha(0);
+  await ctx.tween(photo, { alpha: 1, y: 52 }, 400);
   await ctx.wait(1600);
   await ctx.tween(photo, { alpha: 0 }, 400);
   photo.setAlpha(0);
@@ -1869,7 +1869,7 @@ function c3Layers(): LayerDef[] {
     { id: 'pot3', depth: POT_SEAT.y - 1, ...boxed(POT3), svg: c3Svg(pot3Art), visible: (s) => inC3(s) && !joined(s) },
     // Staging (alpha 0 at rest).
     { id: 'pigeonfly', depth: Layer.FRONT, x: PIGEON_AT.x, y: PIGEON_AT.y, anim: 'canal-pigeonfly', alpha: 0 },
-    { id: 'dust', depth: 420, x: 0, y: 0, w: DUST.w, h: DUST.h, svg: c3Svg(dustArt), alpha: 0 },
+    { id: 'dust', depth: 420, x: 0, y: 0, w: DUST.w, h: DUST.h + 4, svg: c3Svg(dustArt), alpha: 0 },
     { id: 'hit', depth: Layer.FRONT, x: 0, y: 0, w: HIT.w, h: HIT.h, svg: c3Svg(hitArt), alpha: 0 },
     { id: 'toycarry', depth: 420, x: 0, y: 0, w: CARRY.w, h: CARRY.h, svg: c3Svg(carryArt), alpha: 0 },
     { id: 'photo3', depth: Layer.FRONT, x: 0, y: 0, w: PHOTO_W, h: PHOTO_H, svg: c3Svg(() => photoClose(true)), alpha: 0 },

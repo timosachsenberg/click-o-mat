@@ -510,13 +510,13 @@ async function show(ctx: ScriptContext, step: number): Promise<void> {
 /** Fish and Chips fly out of the tank in a long arc, into the elephant mug. */
 async function fishFly(ctx: ScriptContext): Promise<void> {
   const fj = ctx.layerObj('fishjump');
-  const from = P(CL.tank.x + 26, CL.tank.y + 4);
-  const to = P(MUG_BOX.x + 2, MUG_BOX.y + 8);
+  const from = P(CL.tank.x + 26, CL.tank.y - 1);
+  const to = P(MUG_BOX.x + 2, MUG_BOX.y + 3);
   fj.setPosition(from.x, from.y).setAlpha(1);
   await Promise.all([
     ctx.tween(fj, { x: to.x }, 1500),
     (async () => {
-      await ctx.tween(fj, { y: 30, ease: 'Sine.easeOut' }, 750);
+      await ctx.tween(fj, { y: 25, ease: 'Sine.easeOut' }, 750);
       await ctx.tween(fj, { y: to.y, ease: 'Sine.easeIn' }, 750);
     })(),
   ]);

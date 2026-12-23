@@ -915,7 +915,7 @@ export function pigeon(): string {
 
 // ---- state layers -------------------------------------------------------------------------
 
-export const POSTER_BOX = { x: 290, y: 126, w: 110, h: 140 };
+export const POSTER_BOX = { x: 276, y: 126, w: 124, h: 140 };
 
 /** "ELEPHANTS ARE MY FAVOURITE ANIMALS" — crooked after Peanut's toot. */
 export function poster(crooked: boolean): string {
@@ -1302,7 +1302,7 @@ export function doorClosed(): string {
   return box(DOOR_BOX.x, DOOR_BOX.y, doorLeaf(back, front, back + 6));
 }
 
-export const BAG_BOX = { x: 900, y: 256, w: 52, h: 70 };
+export const BAG_BOX = { x: 900, y: 256, w: 54, h: 76 };
 
 /** Kit's red school bag on the hook, with an elephant key ring. */
 export function schoolBag(): string {
@@ -1645,7 +1645,7 @@ export function clockC2(h: number, m: number): string {
 /** Dad's cameo in the doorway (B2's "Bless you!"): up the stairs in his
  *  white bathrobe, a pink shower cap, foam on his ears, the shower head as a
  *  microphone. Two frames: mouth shut, mouth open (he sings). */
-export const DADPEEK_BOX = { x: 846, y: 176, w: 66, h: 178 };
+export const DADPEEK_BOX = { x: 846, y: 176, w: 78, h: 178 };
 export function dadPeek(open: boolean): string {
   const s: string[] = [];
   const cx = 874;
@@ -1955,7 +1955,7 @@ export function straw4(): string {
 
 /** The elephant lamp on its side at the foot of the bed (`c4Lamp`, depth
  *  421), shining into the gap under the bed. */
-export const FLOORLAMP_BOX = { x: 178, y: 384, w: 104, h: 48 };
+export const FLOORLAMP_BOX = { x: 170, y: 384, w: 112, h: 48 };
 export function floorLamp4(): string {
   const s: string[] = [];
   s.push(ellipse(234, 425, 40, 4, { fill: '#2a1a18', opacity: 0.35 }));
@@ -2100,7 +2100,7 @@ export function marble4(): string {
 }
 
 /** S18 in the bedroom: dust puffing out of the mouse hole (transient). */
-export const HOLEDUST4_BOX = { x: 226, y: 280, w: 120, h: 84 };
+export const HOLEDUST4_BOX = { x: 226, y: 280, w: 124, h: 84 };
 export function holeDust4(): string {
   const s: string[] = [];
   s.push(path(puff(286, 330, 44, 18, 9, 91, 0.35), { fill: '#d9cfc2', stroke: '#8a7f74', sw: 1.4, opacity: 0.9 }));

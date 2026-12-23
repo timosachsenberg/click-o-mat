@@ -367,7 +367,7 @@ export function bob(lit: boolean): string {
 }
 
 /** Kit's phone on the floor (270, 405, 60, 20). */
-export const PHONE4_BOX = { x: 262, y: 396, w: 76, h: 36 };
+export const PHONE4_BOX = { x: 262, y: 396, w: 86, h: 36 };
 export function phone4(lit: boolean): string {
   const p = pal(lit);
   const s: string[] = [];
@@ -401,7 +401,7 @@ function phoneBody(x: number, y: number, ring: boolean): string {
 }
 
 /** The yellow Lego brick: across the walk line (400, 396, 40, 26), or pushed to the front (`away`). */
-export const LEGO_BOX = { x: 270, y: 386, w: 180, h: 64 };
+export const LEGO_BOX = { x: 270, y: 386, w: 188, h: 64 };
 export const LEGO_AT = { x: 400, y: 396 };
 export const LEGO_AWAY = { x: 344, y: 422 };
 export function lego(lit: boolean, away: boolean): string {
@@ -417,7 +417,7 @@ export function lego(lit: boolean, away: boolean): string {
 }
 
 /** Mr Bellows' old peanut in its shell (600, 410, 30, 20). */
-export const OLDPEANUT_BOX = { x: 596, y: 404, w: 40, h: 28 };
+export const OLDPEANUT_BOX = { x: 596, y: 404, w: 48, h: 28 };
 export function oldPeanut(lit: boolean): string {
   const p = pal(lit);
   const s: string[] = [];
@@ -428,7 +428,7 @@ export function oldPeanut(lit: boolean): string {
 }
 
 /** The blue marble (745, 380, 30, 30), feet (760, 395): grey in the dark. */
-export const MARBLE_BOX = { x: 742, y: 376, w: 36, h: 36 };
+export const MARBLE_BOX = { x: 742, y: 376, w: 44, h: 36 };
 export function marble(lit: boolean, id = 'ubMarble'): string {
   const p = pal(lit);
   const s: string[] = [castShadow(p, lit, 760, 406, 14)];
@@ -455,7 +455,7 @@ export function marbleGo(): string {
 }
 
 /** S18 under the bed: dust puffing out of the mouse hole (transient). */
-export const UBDUST_BOX = { x: 800, y: 196, w: 130, h: 110 };
+export const UBDUST_BOX = { x: 794, y: 196, w: 148, h: 110 };
 export function holeDust(): string {
   const s: string[] = [];
   s.push(path(puff(865, 262, 54, 28, 10, 61, 0.35), { fill: '#d9cfc2', stroke: '#8a7f74', sw: 1.4, opacity: 0.9 }));
