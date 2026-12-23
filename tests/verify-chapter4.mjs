@@ -8224,7 +8224,7 @@ async function partyArrival(tab) {
     const e = window.__engine, k = e.rooms.kitchen.entries;
     return { lift: { x: k.lift.x, y: k.lift.y }, stairs: { x: k.stairs.x, y: k.stairs.y }, under: (await window.__t.c4()).UNDER, leafFoot: (await window.__t.c4()).C4_PARK.kitchen.numberseven };
   });
-  tab.ok('the points of item 16: LEAF_FOOT (645, 440), the lift entry (640, 380), the stairs entry (130, 410), UNDER (690, 372)', near(at.leafFoot, { x: 645, y: 440 }, 0) && near(at.lift, { x: 640, y: 380 }, 0) && near(at.stairs, { x: 130, y: 410 }, 0) && near(at.under, { x: 690, y: 372 }, 0), JSON.stringify(at));
+  tab.ok('the points of item 16: LEAF_FOOT (645, 440), the lift entry (665, 380), beside the party box, the stairs entry (130, 410), UNDER (690, 372)', near(at.leafFoot, { x: 645, y: 440 }, 0) && near(at.lift, { x: 665, y: 380 }, 0) && near(at.stairs, { x: 130, y: 410 }, 0) && near(at.under, { x: 690, y: 372 }, 0), JSON.stringify(at));
   const watchMs = TURN_MS + 1000;
   const V = { id: 'arrival: lift and stairs', from: 'c4-drop', flags: [{ 'once:c4Slide': false, 'once:c4WipeFeet': false }], put: { numberseven: { pos: at.lift }, peanut: { pos: at.stairs } } };
   const kitAway = (def) => ({ ...def, id: `${def.id} (Kit in the bedroom)`, active: 'player', put: { ...(def.put ?? {}), player: { room: 'bedroom', pos: { x: 600, y: 440 } } } });
