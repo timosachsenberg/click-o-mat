@@ -547,7 +547,7 @@ export function mouseTownBg(): string {
  * attic), and Wanda's trainers beside them when she is up there too: the
  * soles' shadows, Kit's plain with a heel, Wanda's with a zigzag tread.
  */
-export const FEET_BOX = B(1262, 0, 80, 40);
+export const FEET_BOX = B(1250, 0, 104, 84);
 export function feet(wanda: boolean): string {
   const sole = (x: number, rx: number) => ellipse(x, 17, rx, 6, { fill: '#2a1a24', opacity: 0.85 });
   const s = [rect(1266, 0, 72, 34, { fill: DAY }), glow('mtFeet', 1302, 30, 50, '#fff2c0', 0.4)];
@@ -716,7 +716,7 @@ export function marble4(where: 'feet' | 'spot' | 'net'): string {
 
 /** The lolly-stick fence along the front of the pitch, with the gate's gap. */
 export const GATE_GAP = { x0: 858, x1: 906 };
-export const FENCE_BOX = B(640, 364, 620, 34);
+export const FENCE_BOX = B(640, 338, 620, 60);
 export function fence(): string {
   const s: string[] = [];
   const stick = (x: number) => inked(`M${x} 396v-19q3.5 -4 7 0v19z`, STICK, 1.1) + path(`M${x + 5} 394v-16`, { stroke: STICK_SHADE, sw: 1 });
@@ -749,7 +749,7 @@ export function gateArt(open: boolean): string {
 }
 
 /** The running mice past the DON'T RUN! sign (`runners`, an ambient moves them). */
-export const RUNNERS_BOX = B(0, 340, 120, 70);
+export const RUNNERS_BOX = B(-12, 340, 138, 70);
 export function runners(): string {
   const swap1: Record<string, string> = { '#8a5a3c': '#9a9aa6', '#66402a': '#74748a', '#a87250': '#bcbcc8', '#d9b28c': '#e2e2ea' };
   return boxed(RUNNERS_BOX, [

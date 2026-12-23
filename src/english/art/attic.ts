@@ -1000,7 +1000,7 @@ export function atticBg(): string {
 const sheetDefs = (id: string, x0: number, x1: number) => defs(linear(id, x0, 0, x1, 0, [[0, '#ffffff'], [0.55, SHEET], [1, SHEET_SHADE]]));
 
 /** Sheet A: a tall shape under a white sheet, two horns poking through. */
-export const SHEETA_BOX = B(826, 172, 92, 166);
+export const SHEETA_BOX = B(826, 172, 106, 166);
 export function sheetA(): string {
   const s: string[] = [sheetDefs('atSheetA', 836, 908)];
   s.push(shadow(872, 331, 40, 4));
@@ -1063,7 +1063,7 @@ export function viking(helmet = true): string {
 }
 
 /** Biscuit, Dad's old rocking horse (it rocks round the rockers' middle). */
-export const HORSE_BOX = B(904, 222, 102, 114);
+export const HORSE_BOX = B(904, 202, 102, 134);
 export function horse(): string {
   const s: string[] = [];
   // The rockers.
@@ -1514,7 +1514,7 @@ export function beamDust(): string {
 
 // ---- the mice (animation frames) ----------------------------------------------------------
 
-export const MICE_BOX = B(1276, 296, 160, 96);
+export const MICE_BOX = B(1276, 296, 170, 96);
 
 /** One of the mice: the cast's own mouse puppet, feet at (x, y). */
 function miceMouse(x: number, y: number, pose: string, f: number, left: boolean, variant: 'side' | 'front' = 'side'): string {
@@ -1556,15 +1556,17 @@ export const MICEGOLD_FRAMES: SvgImageAsset[] = [0, 1, 2, 3].map((f) => ({ key: 
  *  drop (`SPROUT_GROW` times as tall, from the frame's bottom), so the evening
  *  attic shows it the same after a reload. The sting shows it smaller until
  *  the drop (a transient scale, tweened back to 1). */
-export const SPROUT_BOX = B(762, 230, 60, 144);
+export const SPROUT_BOX = B(756, 220, 72, 154);
 export const SPROUT_GROW = 1.15;
+/** The height of the plant's own drawing, its stalk's foot at the bottom. */
+const SPROUT_DRAWN_H = 124;
 
 function sproutFrame(f: number): string {
-  const grown = (x: string) => group(x, `translate(0 ${SPROUT_BOX.h}) scale(1 ${SPROUT_GROW}) translate(0 ${-SPROUT_BOX.h + 20})`);
+  const grown = (x: string) => group(x, `translate(6 ${SPROUT_BOX.h}) scale(1 ${SPROUT_GROW}) translate(0 ${-SPROUT_DRAWN_H})`);
   return grown(sproutDrawing(f));
 }
 
-/** The plant at its first size, in a 60×124 box. */
+/** The plant at its first size, 60×SPROUT_DRAWN_H (its petals reach a little past that; the frame has room for them). */
 function sproutDrawing(f: number): string {
   const s: string[] = [];
   const cx = 30;
@@ -1906,7 +1908,7 @@ function plantNote(x: number, y: number, sc = 1, rot = 0, double = false): strin
 /** The giant plant (BEHIND, chapter 3): out of the drip bucket, once round
  *  the chimney like a scarf, up through a new hole in the roof; leaves the
  *  size of umbrellas; the flower head is outside, on the roof. */
-export const PLANT3_BOX = B(700, 0, 190, 380);
+export const PLANT3_BOX = B(678, 0, 212, 380);
 export function plant3(): string {
   const { s0, s1, x1 } = AT.chimney;
   const { x, top } = AT.bucket;
@@ -1945,8 +1947,7 @@ export function plant3(): string {
   s.push(stalk('M748 46C751 24 751 8 755 -24', 20, 'p3Up'));
   s.push(bigLeaf(750, 22, 32, -128, 0.38, 317));
   // The stack's left edge, in front of the stalk where it comes out from behind.
-  s.push(rect(s0, 92, 7, 88, { fill: BRICK }) + path(`M${s0 + 1} 100h6M${s0 + 1} 112h6M${s0 + 1} 124h6M${s0 + 1} 136h6M${s0 + 1} 148h6M${s0 + 1} 160h6M${s0 + 1} 172h6`, { stroke: '#e8b090', sw: 1, opacity: 0.7 }));
-  s.push(path(`M${s0} 90V182`, { stroke: INK, sw: 2.2 }));
+  s.push(path(`M${s0} 90V178`, { stroke: INK, sw: 2.2 }));
   // The leaves (umbrellas), and the scarf's loose end over the right edge.
   s.push(bigLeaf(786, 292, 70, 166, 0.4, 311));
   s.push(bigLeaf(x1 - 4, 226, 54, 70, 0.36, 312));

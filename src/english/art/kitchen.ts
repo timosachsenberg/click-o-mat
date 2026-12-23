@@ -1034,6 +1034,8 @@ export function kitchenBg(rainy = false): string {
 export function fridgeOpen(): string {
   const { x, w } = KI.fridge;
   const s: string[] = [];
+  // Over the top edge of the closed door (its magnets and papers).
+  s.push(rect(x + 6, 238, w - 12, 10, { fill: CREAM }));
   // The inside.
   s.push(inked(`M${x + 6} 246H${x + w - 6}V${BASE - 8}H${x + 6}Z`, '#f8fbff', 2));
   s.push(glow('kiFridgeLight', x + w / 2, 256, 70, '#e8f8ff', 0.8, 40));
@@ -1126,7 +1128,7 @@ export function lamp(): string {
 }
 
 /** The toast, stuck to the ceiling next to the lamp, seen from below. */
-export const TOAST_BOX = { x: KI.toast.x - 34, y: 0, w: 70, h: 54 };
+export const TOAST_BOX = { x: KI.toast.x - 40, y: 0, w: 82, h: 54 };
 export function toastOnCeiling(): string {
   const { x, y } = KI.toast;
   return group(
@@ -1236,7 +1238,7 @@ function crumbs(): string {
 
 /** The knitting basket: the long red-and-yellow scarf (its end trailing
  *  over the rim, needles in it) — or, once it's Kit's, only balls of wool. */
-export const BASKET_BOX = { x: 968, y: 262, w: 136, h: 108 };
+export const BASKET_BOX = { x: 968, y: 262, w: 144, h: 118 };
 export function basket(scarfTaken: boolean): string {
   const { x, y } = KI.basket;
   const s: string[] = [];
@@ -2046,7 +2048,7 @@ export function partyBox(napkins: boolean): string {
 
 /** Grandpa's old armchair, carried down from the attic: in the corner by the
  *  clock, in front of Grandma's chair (feet at y 365). */
-export const GCHAIR_BOX = { x: 912, y: 262, w: 106, h: 108 };
+export const GCHAIR_BOX = { x: 912, y: 262, w: 114, h: 108 };
 export function grandpaChair(): string {
   const s: string[] = [];
   const x = 922;
@@ -2162,14 +2164,14 @@ export function cheese4(): string {
 }
 
 /** A purple puff (POP! — the capsule grows Grandpa), seeded so the three differ. */
-export const PUFF_BOX = { w: 130, h: 110 };
+export const PUFF_BOX = { w: 142, h: 110 };
 export function purplePuff(seed: number): string {
-  return [
+  return group([
     path(puff(65, 58, 52, 42, 9, seed, 0.26), { fill: PURPLE, stroke: INK, sw: 2.6 }),
     path(puff(56, 48, 34, 24, 7, seed + 3, 0.24), { fill: PURPLE_LIGHT, opacity: 0.8 }),
     path(puff(74, 74, 30, 14, 6, seed + 5, 0.2), { fill: PURPLE_SHADE, opacity: 0.5 }),
     circle(40, 38, 4, { fill: '#ffffff', opacity: 0.8 }),
-  ].join('');
+  ].join(''), 'translate(6 0)');
 }
 
 /** PING! A white star where the drop hits the capsule. */

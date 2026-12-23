@@ -1956,7 +1956,8 @@ const C2_HOTSPOTS: HotspotDef[] = [
   {
     id: 'crowdsteps',
     name: t('people', 'Leute'),
-    rect: { x: CROWD_STEPS.x, y: CROWD_STEPS.y, w: CROWD_STEPS.w, h: CROWD_STEPS.h },
+    // Not the layer's box: raised phones reach up in front of the people on the bridge.
+    rect: { x: 1040, y: 250, w: 180, h: 150 },
     walkTo: { x: 1004, y: 404 },
     facing: 'right',
     visible: (s) => c2(s) && !on(s, 'stepsFree'),
@@ -2413,7 +2414,8 @@ const hotspots: HotspotDef[] = [
     // The main group, left of the station's door (the two on the right are
     // just part of the bridge).
     rect: { x: BRIDGE_PEOPLE.x + 8, y: 212, w: 140, h: 52 },
-    walkTo: { x: 1180, y: 366 },
+    // Right of the crowd on the towpath steps (chapter 2), which would hide Kit.
+    walkTo: { x: 1226, y: 366 },
     facing: 'up',
     visible: (s) => !!s.getFlag('crowdParted'),
     on: {

@@ -1286,8 +1286,8 @@ const runnersAmb: AmbientDef = {
   run: async (ctx) => {
     if (!c4(ctx.state) || !idle(ctx) || !xInView(ctx, 300, -200)) return;
     const r = ctx.layerObj('runners');
-    r.setPosition(-130, HOME.runners.y).setAlpha(1);
-    await ctx.tween(r, { x: 700 }, 3200, NOSKIP);
+    r.setPosition(-142, HOME.runners.y).setAlpha(1);
+    await ctx.tween(r, { x: 688 }, 3200, NOSKIP);
     r.setAlpha(0).setPosition(HOME.runners.x, HOME.runners.y);
   },
 };

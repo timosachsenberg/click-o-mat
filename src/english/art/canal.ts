@@ -29,7 +29,7 @@ import { KIT_CAST, KIT_H, KIT_W } from './cast/kit';
 import { PEANUT_ON_KIT } from './cast/peanut';
 import { TWIGG_ACTOR, TWIGG_BARE_ACTOR } from './cast/twigg';
 import { WANDA_MOUSE_CAST } from './cast/wanda';
-import { TWIGG_FLY, peanutGiant, tube, tubeRings } from './classroom';
+import { CL, TWIGG_FLY, peanutGiant, tube, tubeRings } from './classroom';
 
 /**
  * The canal lock behind the Underground station, sunny London at twelve
@@ -726,7 +726,7 @@ function bollard(): string {
 
 /** "DON'T SWIM IN THE CANAL." — an enamel sign on a post (a layer of its
  *  own: it stands in front of the boat's stern). */
-export const SIGN_BOX = { x: CN.sign.x - 6, y: CN.sign.y - 6, w: CN.sign.w + 18, h: CN.path + 8 - CN.sign.y };
+export const SIGN_BOX = { x: CN.sign.x - 6, y: CN.sign.y - 6, w: CN.sign.w + 18, h: CN.path + 12 - CN.sign.y };
 export function signArt(): string {
   return cut(SIGN_BOX.x, SIGN_BOX.y, sign());
 }
@@ -909,7 +909,7 @@ export function boatArt(awake = false): string {
 }
 
 /** The dog awake on the cushion (boat moved): a transient layer over the sleeping one. */
-export const DOGUP = { x: CN.cushion.x + CN.boat.moved - 6, y: 196, w: CN.cushion.w + 22, h: 64 };
+export const DOGUP = { x: CN.cushion.x + CN.boat.moved - 6, y: 188, w: CN.cushion.w + 22, h: 74 };
 export function dogUpArt(): string {
   return cut(DOGUP.x, DOGUP.y, cushionDog(CN.cushion.x + CN.boat.moved + CN.cushion.w / 2, CN.cushion.y, true));
 }
@@ -945,7 +945,7 @@ export const ROPE_ENDS = {
 // ---- giant Peanut in the lock --------------------------------------------------------------
 
 /** The giant's layer box: chapter 1's classroom giant, mirrored (he faces the bridge). */
-export const GIANT = { x: 560, y: 0, w: 530, h: 340 };
+export const GIANT = { x: 554, y: 0, w: 536, h: 340 };
 /** Classroom x → canal x for the mirrored giant. */
 const mx = (x: number) => GIANT.x + GIANT.w - (x - 430);
 /** The tip of his trunk (the fountain comes out of it). */
@@ -995,7 +995,7 @@ export function hatArt(): string {
  *  Once she is down, her umbrella sits on his head like a hat. */
 export function giantLockArt(twiggDown: boolean): string {
   const s: string[] = [];
-  s.push(group(peanutGiant(false, false, { outdoor: true }), `translate(${GIANT.w} 0) scale(-1 1)`));
+  s.push(group(peanutGiant(false, false, { outdoor: true }), `translate(${GIANT.w} ${CL.giant.y}) scale(-1 1)`));
   const extra: string[] = [];
   // Wet: drops running down his side and his ear.
   for (const [x, y, k] of [[1002, 196, 0.9], [960, 252, 0.8], [700, 260, 0.8], [880, 300, 0.7], [1030, 120, 0.8]] as Array<[number, number, number]>) extra.push(drop(x, y, k));
@@ -1050,7 +1050,7 @@ export const FOUNTAIN_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `canal
 /** The lock's water, in front of his legs (2 frames): see-through, ripples
  *  round him (`calm`: he is out, no rings), the near coping and the
  *  black-and-white balance beams. */
-export const LOCKWATER = { x: 556, y: 274, w: 510, h: 80 };
+export const LOCKWATER = { x: 546, y: 274, w: 520, h: 80 };
 function lockWater(f: number, calm = false): string {
   const s: string[] = [];
   const { top, bottom } = CN.water;
@@ -1187,7 +1187,7 @@ export const CLASSFAR_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `canal
  *  six classmates gliding left to right behind the crate. At the ends of the
  *  half ring (where the near half, not drawn, would bring them in front of
  *  the actors) a skater is left out, never drawn see-through. */
-export const SKATERING = { x: 1076, y: 280, w: 312, h: 76 };
+export const SKATERING = { x: 1068, y: 280, w: 320, h: 76 };
 function skateRing(f: number): string {
   const s: string[] = [];
   const cx = 1232;
@@ -1244,7 +1244,7 @@ function tiptoeLeg(top: Pt, tw: number, foot: Pt, fw: number, col: string): stri
 /** Giant Peanut on tiptoe on the lone fruit crate, ears spread, trunk curled
  *  up, the toy elephant under his chin, the umbrella on his head, dripping —
  *  startled, not panicked. An occluder (in front of the skating ring). */
-export const GIANTCRATE = { x: 1060, y: 0, w: 340, h: 360 };
+export const GIANTCRATE = { x: 1044, y: 0, w: 356, h: 360 };
 export function giantCrateArt(): string {
   const s: string[] = [];
   const top = CN.crate.y;
@@ -1306,7 +1306,7 @@ export function giantCrateArt(): string {
 }
 
 /** After the third POP: the umbrella and the toy elephant on the towpath by the crate. */
-export const LEFTOVERS = { x: 1236, y: 300, w: 100, h: 62 };
+export const LEFTOVERS = { x: 1234, y: 300, w: 104, h: 80 };
 export function leftoversArt(): string {
   const s: string[] = [];
   s.push(shadow(1290, 356, 34, 4, 0.25));
@@ -1317,8 +1317,8 @@ export function leftoversArt(): string {
 
 // ---- staging: a splash, a POP, the bus on the bridge, the photo -----------------------------
 
-/** A burst of canal water (local, 120×80): drops flying up and out. */
-export const SPLASH = { w: 120, h: 80 };
+/** A burst of canal water (local, 140×80): drops flying up and out. */
+export const SPLASH = { w: 140, h: 80 };
 export function splashArt(): string {
   const s: string[] = [];
   s.push(path('M20 80Q30 40 44 56Q50 20 60 50Q70 16 76 56Q90 36 100 80Z', { fill: '#9adcf4', stroke: INK, sw: 2, opacity: 0.9 }));
@@ -1329,7 +1329,7 @@ export function splashArt(): string {
     const d = 20 + r() * 30;
     s.push(drop(60 - Math.cos(a) * d * 1.6, 50 - Math.sin(a) * d, 0.7 + r() * 0.5));
   }
-  return s.join('');
+  return group(s, 'translate(10 0)');
 }
 
 /** The capsule peanut in his trunk (local, 26×18): a peanut shell with Kit's red X. */
@@ -1382,8 +1382,8 @@ export function busBridgeArt(): string {
   return s.join('');
 }
 
-/** The photo: everybody, and Peanut small again (a polaroid, 360×300). */
-export const POLAROID = { w: 360, h: 300 };
+/** The photo: everybody, and Peanut small again (a polaroid, 360×300, its tape 8 px above it). */
+export const POLAROID = { w: 360, h: 308 };
 export function polaroidArt(): string {
   const s: string[] = [];
   const ph = { x: 18, y: 18, w: 324, h: 220 };
@@ -1436,13 +1436,13 @@ export function polaroidArt(): string {
   inner.push(fig(kit.draw('front', 'talk', 1), KIT_W, KIT_H, ph.x + 168, by + 14, 1));
   inner.push(fig(PEANUT_ON_KIT.draw('front', 'idle', 0), PEANUT_ON_KIT.width, PEANUT_ON_KIT.height, ph.x + 168, by + 14, 1));
   s.push(group([
-    rect(4, 6, POLAROID.w - 8, POLAROID.h - 8, { fill: '#000000', opacity: 0.25 }, 2),
-    rect(0, 0, POLAROID.w - 6, POLAROID.h - 6, { fill: '#fffdf6', stroke: INK, sw: 2.4 }, 2),
+    rect(4, 6, POLAROID.w - 8, POLAROID.h - 16, { fill: '#000000', opacity: 0.25 }, 2),
+    rect(0, 0, POLAROID.w - 6, POLAROID.h - 14, { fill: '#fffdf6', stroke: INK, sw: 2.4 }, 2),
     group(inner, undefined, 'clip-path="url(#poClip)"'),
     rect(ph.x, ph.y, ph.w, ph.h, { stroke: INK, sw: 1.6 }),
     text(POLAROID.w / 2, ph.y + ph.h + 38, 'MY FAVOURITE ANIMAL', { size: 20, fill: '#2a4ab8', family: HAND, weight: 700, rotate: -2 }),
     rect(POLAROID.w / 2 - 30, -10, 60, 18, { fill: '#f4ecb0', opacity: 0.85 }),
-  ], `translate(3 3)`));
+  ], `translate(3 11)`));
   return s.join('');
 }
 
