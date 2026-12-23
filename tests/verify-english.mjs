@@ -85,6 +85,9 @@ await page.screenshot({ path: `${SHOT}/english-01-title.png` });
 await click(480, 300);
 await page.waitForTimeout(2000);
 await settleAll();
+// (the opening's rest plays by itself after the player's turn)
+await until(() => flag('once:introGlass'), 20000);
+await settleAll();
 check('a new game starts in the bedroom', (await room()) === 'bedroom');
 check('Kit has her mobile phone', (await inv()).join(',') === 'phone');
 
@@ -808,9 +811,16 @@ try {
   await settle();
   await step('the opening scene plays: Kit wakes up in her bedroom with her phone', (await room()) === 'bedroom' && (await flag('once:intro')) === true && (await inv()).join(',') === 'phone' && (await saidAny(0)));
   await shot('10-awake');
+  // The opening's rest comes after the player's turn (here by itself): the
+  // thought bubble with Grandpa's magic capsule.
+  let m = await mark();
+  await until(() => flag('once:introGlass'), 20000);
+  await settle();
+  const bubble = await ev(() => ['thoughtcloud', 'thoughtcapsule', 'thoughtwater', 'thoughtempty'].map((id) => window.__engine.roomScene.layerObj(id).alpha));
+  await step('the rest after the turn: a magic capsule from Grandpa, the bubble gone again', (await said(/a magic capsule! "Just add water!"/, m)) && (await said(/now the glass is empty!/, m)) && (await said(/Come down for breakfast!/, m)) && bubble.every((a) => a === 0), bubble.join(','));
 
   // --- B1: six elephants on the shelf — one is Peanut
-  let m = await mark();
+  m = await mark();
   await doVerb('lookat', 'shelf');
   await step('B1 the shelf: Kit counts her elephants', (await said(/elephant/i, m)));
   await doVerb('talkto', 'greyelephant');

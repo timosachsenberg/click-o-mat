@@ -431,11 +431,15 @@ async function firstEntry(ctx: ScriptContext): Promise<void> {
   void splash(ctx, p.x, p.y - 110);
   await ctx.say('peanutvoice', TOOOOT);
   await ctx.playerSay(NO_WATER);
-  await twiggSays(ctx, t("Kit Plum! Your elephant is VERY big. … DON'T drink the canal, Peanut!", 'Kit Plum! Dein Elefant ist SEHR groß. … Trink NICHT den Kanal leer, Peanut!'));
+  await twiggSays(ctx, t('Kit Plum! Your elephant is VERY big!', 'Kit Plum! Dein Elefant ist SEHR groß!'));
   await ctx.playerSay(t('Mrs Twigg! Please come down!', 'Frau Twigg! Bitte kommen Sie runter!'));
   await twiggSays(ctx, FAVOURITE);
-  await ctx.playerSay(t("Grandma's plan: When you need help, phone the school!", 'Omas Plan: Wenn du Hilfe brauchst, ruf in der Schule an!'));
-  await easy(ctx, EASY.CANAL);
+  // Why everybody has to come: no capsule in the water, so he must get out,
+  // and then somebody must catch him. (Wanda stands beside Kit here. The easy
+  // line is Wanda's hint's: here it would run over the minute.)
+  await ctx.playerSay(t('No capsule in the water! He comes out first!', 'Keine Kapsel im Wasser! Zuerst muss er raus!'));
+  await ctx.say('wanda', t('But then he can run away!', 'Aber dann kann er ja weglaufen!'));
+  await ctx.playerSay(t("Grandma's club can catch him! Let's phone the school!", 'Omas Klub kann ihn fangen! Rufen wir in der Schule an!'));
 }
 
 // ---- F1: the club arrives (spec §5.11) ------------------------------------------------------
@@ -474,10 +478,10 @@ async function clubArrives(ctx: ScriptContext): Promise<void> {
   await ctx.say('dollop', t("I'm here too, dear!", 'Ich bin auch da, Schätzchen!'));
   await ctx.say('bellows', t("WHERE'S MY BEST CUSTOMER?", 'WO IST MEIN BESTER KUNDE?'));
   ctx.sfx('toot');
-  await ctx.say('grandma', t('The In-line Skating Club is ready, Kit!', 'Der Inliner-Klub ist bereit, Kit!'));
+  await ctx.say('grandma', t("My club is here, Kit! Now Peanut can't run away!", 'Mein Klub ist da, Kit! Jetzt kann Peanut nicht weglaufen!'));
   if (!ctx.flag('twiggDown')) {
     await twiggSays(ctx, t("My class?! Why aren't you at school?", 'Meine Klasse?! Warum seid ihr nicht in der Schule?'));
-    await ctx.say('classvoice', t('Hello, Mrs Twigg!', 'Hallo, Frau Twigg!'));
+    await ctx.say('classvoice', t("We're helping Kit, Mrs Twigg!", 'Wir helfen Kit, Frau Twigg!'));
   } else {
     await twiggClass(ctx);
   }
@@ -871,7 +875,7 @@ async function talkToGiant(ctx: ScriptContext): Promise<void> {
   ctx.sfx('toot');
   void splash(ctx, ctx.player.x, ctx.player.y - 110);
   await ctx.say('peanutvoice', TOOOOT);
-  await ctx.playerSay(NO_WATER);
+  await ctx.playerSay(t("He likes the water. He doesn't want to come out!", 'Er mag das Wasser. Er will nicht rauskommen!'));
   if (ctx.flag('clubHere') && ctx.flag('twiggDown')) await easy(ctx, EASY.F3);
 }
 
@@ -2195,7 +2199,7 @@ const hotspots: HotspotDef[] = [
     on: {
       lookat: t('Grandma. On skates, of course.', 'Oma. Auf Inlinern, natürlich.'),
       talkto: async (ctx) =>
-        ctx.say('grandma', ctx.flag('peanutOut') ? t('Nobody gets away from my club!', 'Vor meinem Klub läuft keiner weg!') : t('My club is ready, Kit!', 'Mein Klub ist bereit, Kit!')),
+        ctx.say('grandma', ctx.flag('peanutOut') ? t('Nobody gets away from my club!', 'Vor meinem Klub läuft keiner weg!') : t('First Peanut comes out. Then we make a circle!', 'Zuerst kommt Peanut raus. Dann machen wir einen Kreis!')),
     },
     onItem: { use: { peanuts: async (ctx) => ctx.say('grandma', t('Peanuts? Not now, dear!', 'Erdnüsse? Jetzt nicht, Schätzchen!')) } },
   },
@@ -2514,9 +2518,10 @@ const school2: DialogDef = {
         {
           text: t("There's an elephant in the canal.", 'Im Kanal ist ein Elefant.'),
           script: async (ctx) => {
+            await ctx.playerSay(t('We need Grandma and her club, please!', 'Wir brauchen bitte Oma und ihren Klub!'));
             await ctx.say(
               'dollopvoice',
-              t('An ELEPHANT? Oh, I LOVE elephants! I can tell Grandma Plum. Bye, dear!', 'Ein ELEFANT? Oh, ich LIEBE Elefanten! Ich sage es Oma Plum. Tschüss, Schätzchen!')
+              t("An ELEPHANT? Oh, I LOVE elephants! We're all coming! Bye, dear!", 'Ein ELEFANT? Oh, ich LIEBE Elefanten! Wir kommen alle! Tschüss, Schätzchen!')
             );
             ctx.setFlag('clubCalled');
           },

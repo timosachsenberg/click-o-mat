@@ -1192,6 +1192,74 @@ function capsuleTin(open: boolean, singing: boolean): string {
   return s.join('');
 }
 
+/** The open tin, close up (chapter 2): six slots, each with its name, a little
+ *  picture of what the capsule does, and the capsule itself, or none. */
+export const TIN_CLOSE = { w: 384, h: 226 };
+export function tinClose(): string {
+  const s: string[] = [];
+  const mini = (x: number, y: number, k: number) =>
+    group(
+      [
+        inked('M-13 10q-2 -20 14 -20q16 0 15 20h-6v-5h-14v5z', '#8a9ab4', 1.6 / Math.sqrt(k)),
+        path('M-11 -3q-11 0 -10 12', { stroke: '#6a7a94', sw: 4 }),
+        path('M-6 -7q10 -4 10 6t-10 3z', { fill: '#b8c4d8', stroke: INK, sw: 1.2 }),
+        circle(-10, -4, 1.3, { fill: INK }),
+      ],
+      `translate(${x} ${y}) scale(${k})`
+    );
+  const pictures: string[] = [
+    // A small elephant.
+    mini(0, 3, 0.62),
+    // A HUGE one.
+    mini(2, 0, 1.3),
+    // A flower that sings.
+    path('M0 16v-12', { stroke: '#3a8a3a', sw: 3 }) +
+      [0, 72, 144, 216, 288].map((a) => group([ellipse(0, -8, 4.6, 6.4, { fill: '#f08ac0', stroke: INK, sw: 1 })], `translate(0 -3) rotate(${a})`)).join('') +
+      circle(0, -3, 5, { fill: '#f8d848', stroke: INK, sw: 1.2 }) +
+      ellipse(0, -2, 1.8, 2.4, { fill: '#7a1a14' }) +
+      path('M17 4v-13l8 -2v12M17 4a3 2.4 0 1 1 -0.1 -1M25 1a3 2.4 0 1 1 -0.1 -1', { stroke: INK, sw: 1.8, fill: 'none' }),
+    // A head with a lot of hair.
+    inked('M-15 10q-10 -16 -2 -20q-2 -8 7 -7q4 -7 10 -2q8 -5 10 3q9 0 6 9q6 5 0 17z', '#f2902a', 1.6) +
+      circle(0, 5, 8.6, { fill: '#f6cfa8', stroke: INK, sw: 1.4 }) + circle(-3, 4, 1, { fill: INK }) + circle(3, 4, 1, { fill: INK }) + path('M-3 8q3 3 6 0', { stroke: INK, sw: 1.2 }),
+    // Somebody talks and talks.
+    inked('M-20 -12h40v20h-24l-8 8v-8h-8z', '#ffffff', 1.6) + print(0, 2, 'BLA BLA', 8, INK, 32),
+    // A big elephant gets small.
+    mini(-9, 0, 0.95) + path('M8 0h9M13 -4l4 4l-4 4', { stroke: '#c8302a', sw: 2 }) + mini(26, 6, 0.36),
+  ];
+  const slots: Array<[string, string | null]> = [
+    ['GROW-A-PET', null],
+    ['GROW-A-PET XXL', '#9a5ad8'],
+    ['SINGING PLANT', '#5ac85a'],
+    ['TURBO HAIR', '#f2902a'],
+    ['TALK-A-LOT', null],
+    ['SMALL-AGAIN', null],
+  ];
+  s.push(inked('M10 40q182 -44 364 0v170q0 12 -12 12h-340q-12 0 -12 -12z', RED, 3));
+  s.push(path('M20 48v156', { stroke: '#ff8a6a', sw: 4, opacity: 0.6 }));
+  s.push(rect(92, 14, 200, 24, { fill: '#f6ecd2', stroke: INK, sw: 2 }) + print(192, 32, 'CAPSULES', 17, RED, 150));
+  slots.forEach(([label, cap], k) => {
+    const x = 26 + (k % 3) * 113;
+    const y = 48 + Math.floor(k / 3) * 84;
+    // The label with its picture, and the slot under it.
+    s.push(rect(x, y, 106, 46, { fill: '#fffaf0', stroke: INK, sw: 1.4 }));
+    s.push(group([pictures[k]], `translate(${x + 50} ${y + 17})`));
+    s.push(print(x + 53, y + 43, label, 9.4, '#8a1a14', Math.min(98, label.length * 7.6)));
+    s.push(rect(x, y + 47, 106, 28, { fill: '#5a1a14', stroke: INK, sw: 1.8 }));
+    if (cap) {
+      const w = k === 1 ? 44 : 34;
+      const h = k === 1 ? 11 : 9;
+      const cy = y + 61;
+      s.push(inked(`M${x + 53 - w + h} ${cy - h}h${2 * (w - h)}q${h} 0 ${h} ${h}t${-h} ${h}h${-2 * (w - h)}q${-h} 0 ${-h} ${-h}t${h} ${-h}z`, cap, 1.8));
+      s.push(path(`M${x + 53 - w + h} ${cy - h + 4}h${w - h}`, { stroke: '#ffffff', sw: 2.6, opacity: 0.8 }) + path(`M${x + 53} ${cy - h + 1}v${2 * h - 2}`, { stroke: INK, sw: 1.2, opacity: 0.5 }));
+    } else if (k !== 5) {
+      s.push(path(`M${x + 30} ${y + 61}h46`, { stroke: '#8a4a40', sw: 2, extra: 'stroke-dasharray="5 5"' }));
+    }
+  });
+  // The mouse's hole, in the SMALL-AGAIN slot.
+  s.push(path('M338 218q-2 -18 10 -20q14 -2 16 10q2 6 -2 12z', { fill: '#1a0c08', stroke: INK, sw: 1.6 }));
+  return s.join('');
+}
+
 /** The trunk open: sun hat, snow globe, the German book — and the tin on top. */
 function trunkOpenArt(tin: string): string {
   const s: string[] = [];
@@ -2049,7 +2117,8 @@ export function roofBeam(): string {
   ].join(''));
 }
 
-/** The chapter-3 capsule tin: five slots in a row (spec §2.3) — SMALL-AGAIN,
+/** The chapter-3 capsule tin: six slots in a row — GROW-A-PET (Peanut's,
+ *  empty), SMALL-AGAIN,
  *  SINGING PLANT (its card still in the slot), TALK-A-LOT (a pink ring where
  *  the pink-and-white capsule was), TURBO HAIR (orange, until taken),
  *  GROW-A-PET XXL (huge, purple). */
@@ -2066,32 +2135,33 @@ function capsuleTinC3(hair: boolean, xxl = true): string {
   s.push(path(`M${x0 + 4} ${y - 4}v16`, { stroke: '#ff8a6a', sw: 2, opacity: 0.6 }));
   s.push(inked(`M${x0 + 2} ${y - 12}h${w - 4}l-3 6h${-w + 10}z`, '#f6ecd2', 1.2));
   const slots: Array<{ label: string; cap?: string }> = [
+    { label: 'GROW-A-PET' },
     { label: 'SMALL-AGAIN' },
     { label: 'PLANT' },
     { label: 'TALK-A-LOT' },
     { label: 'TURBO HAIR', cap: hair ? '#f2902a' : undefined },
     { label: 'XXL', cap: '#9a5ad8' },
   ];
-  const sw = 14.4;
+  const sw = 11.8;
   slots.forEach((sl, k) => {
     const sx = x0 + 4 + k * (sw + 0.6);
     const sy = y - 4;
     s.push(rect(sx, sy, sw, 9, { fill: '#5a1a14', stroke: INK, sw: 0.6 }));
     s.push(print(sx + sw / 2, sy + 13.6, sl.label, 2.6, '#f6ecd2', sw - 2));
-    if (k === 2) s.push(ellipse(sx + sw / 2, sy + 4.5, 5, 2.4, { fill: 'none', stroke: '#ff9ac8', sw: 0.9, opacity: 0.8 }));
+    if (k === 3) s.push(ellipse(sx + sw / 2, sy + 4.5, 4.6, 2.4, { fill: 'none', stroke: '#ff9ac8', sw: 0.9, opacity: 0.8 }));
   });
   const slotX = (k: number) => x0 + 4 + k * (sw + 0.6) + sw / 2;
   // The SINGING PLANT card, sticking up out of its slot.
-  s.push(group([inked('M-5 0v-13h10v13z', '#fffaf0', 1), path('M-3 -10h6M-3 -7.4h6M-3 -4.8h4', { stroke: '#7a8aa8', sw: 0.6 }), path('M2 -3q-2 -3 0 -5q2 2 0 5z', { fill: PLANT })], `translate(${n1(slotX(1))} ${y - 1}) rotate(-8)`));
+  s.push(group([inked('M-5 0v-13h10v13z', '#fffaf0', 1), path('M-3 -10h6M-3 -7.4h6M-3 -4.8h4', { stroke: '#7a8aa8', sw: 0.6 }), path('M2 -3q-2 -3 0 -5q2 2 0 5z', { fill: PLANT })], `translate(${n1(slotX(2))} ${y - 1}) rotate(-8)`));
   if (hair) {
-    const hx = slotX(3);
-    s.push(ellipse(hx, y + 0.6, 6, 3, { fill: '#f2902a', stroke: INK, sw: 0.9 }) + path(`M${n1(hx - 3.4)} ${y - 0.6}h4`, { stroke: '#ffe0b0', sw: 0.9 }));
+    const hx = slotX(4);
+    s.push(ellipse(hx, y + 0.6, 5.2, 3, { fill: '#f2902a', stroke: INK, sw: 0.9 }) + path(`M${n1(hx - 3.4)} ${y - 0.6}h4`, { stroke: '#ffe0b0', sw: 0.9 }));
     s.push(path(`M${n1(hx + 2)} ${y - 1.6}q2 -4 0 -6M${n1(hx + 4)} ${y - 1}q3 -3 2 -6`, { stroke: '#e86a1a', sw: 0.9 }));
   }
   // GROW-A-PET XXL: too big for its slot. In chapter 4 (`xxl` false) the
   // slot is empty, and Grandpa's little white card with a purple elephant
   // stands in it.
-  const gx = slotX(4);
+  const gx = slotX(5);
   if (xxl) s.push(group([inked('M-9 -4q0 -5 5 -5h8q5 0 5 5v1q0 5 -5 5h-8q-5 0 -5 -5z', '#9a5ad8', 1.2), path('M-6 -6h6', { stroke: '#e8c8ff', sw: 1.2 }), path('M0 -9v11', { stroke: '#6a2aa8', sw: 0.8 })], `translate(${n1(gx)} ${y - 1}) rotate(-14)`));
   else s.push(xxlCard(gx, y));
   s.push(path(`M${x0 + w} ${y + 4}q-4 0 -5 3q1 3 -1 5h6z`, { fill: '#1a0c08', stroke: INK, sw: 0.8 }));

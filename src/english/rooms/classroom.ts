@@ -259,7 +259,7 @@ async function startTalk(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(t("He isn't a mouse! He's an elephant!", 'Er ist keine Maus! Er ist ein Elefant!'));
   await ctx.say('classvoice', t("An elephant? We can't see! He's very small!", 'Ein Elefant? Wir können nichts sehen! Er ist sehr klein!'));
   await ctx.say('twigg', t('Well, Kit?', 'Na, Kit?'));
-  await ctx.playerSay(t("Hmm. Peanut is too small. \"Just add water.\" But only a little bit… One drop!", 'Hm. Peanut ist zu klein. „Einfach Wasser dazugeben.“ Aber nur ein bisschen … Ein Tropfen!'));
+  await ctx.playerSay(t("Hmm. Peanut is too small. But he's from a magic capsule. \"Just add water!\" Only a little bit… One drop!", 'Hm. Peanut ist zu klein. Aber er kommt aus einer Zauberkapsel. „Einfach Wasser dazugeben!“ Nur ein bisschen … Ein Tropfen!'));
   await dropHint(ctx);
 }
 
@@ -346,9 +346,10 @@ async function ask(ctx: ScriptContext, n: number, again = false): Promise<void> 
   }
 }
 
-/** A right answer: Mrs Twigg writes it on the board. */
+/** A right answer: Mrs Twigg writes it on the board (`extra`: what is said
+ *  about it before she asks Kit to go on). */
 const right =
-  (n: number): Script =>
+  (n: number, extra?: Script): Script =>
   async (ctx) => {
     ctx.face('twigg', 'up');
     ctx.sfx('step');
@@ -357,6 +358,7 @@ const right =
     await ctx.wait(350);
     ctx.sfx('step');
     ctx.face('twigg', 'right');
+    if (extra) await extra(ctx);
     if (n < 7) {
       await ctx.say('twigg', t('Good! Please go on.', 'Gut! Bitte mach weiter.'));
       await ask(ctx, n + 1);
@@ -365,6 +367,12 @@ const right =
       ctx.setFlag('talkDone');
     }
   };
+
+/** Round 4: India, and out of a capsule. */
+const capsuleFact: Script = async (ctx) => {
+  await ctx.playerSay(t("And he's from a magic capsule. From my grandpa!", 'Und er kommt aus einer Zauberkapsel. Von meinem Opa!'));
+  await ctx.say('twigg', t("A magic capsule? Hmm. I haven't got a rule for that.", 'Eine Zauberkapsel? Hm. Dafür habe ich keine Regel.'));
+};
 
 /** A wrong answer: a laugh or a toot, then the same question again. */
 const wrong =
@@ -454,7 +462,7 @@ const talk: DialogDef = {
     r4: {
       choices: [
         { text: t("He's from the fridge.", 'Er kommt aus dem Kühlschrank.'), script: wrong(4, classLaughs(haha)) },
-        { text: t("He's from India.", 'Er kommt aus Indien.'), script: right(4), next: 'r5' },
+        { text: t("He's from India.", 'Er kommt aus Indien.'), script: right(4, capsuleFact), next: 'r5' },
         { text: t("He's from Crumpet Street.", 'Er kommt aus der Crumpet Street.'), script: wrong(4, async (ctx) => ctx.playerSay(t('Well… now, yes. But no.', 'Na ja … jetzt schon. Aber nein.'))) },
         pause(),
       ],
@@ -698,7 +706,7 @@ async function finale(ctx: ScriptContext): Promise<void> {
   await ctx.wait(900);
   ctx.place('grandpavoice', ctx.player.x - 34, ctx.player.y);
   await intoPhone(ctx, t("Well… Grandpa? We've got a problem.", 'Tja … Opa? Wir haben ein Problem.'));
-  await ctx.say('grandpavoice', t("Oh dear. Er… there's a SMALL-AGAIN capsule. In my old box. In your attic.", 'Oje. Äh … es gibt eine WIEDER-KLEIN-Kapsel. In meiner alten Kiste. Auf deinem Dachboden.'));
+  await ctx.say('grandpavoice', t("Oh dear. Er… I've got a capsule for that! SMALL-AGAIN! In my old box. In your attic.", 'Oje. Äh … dafür habe ich eine Kapsel! WIEDER-KLEIN! In meiner alten Kiste. Auf deinem Dachboden.'));
   await ctx.say('grandpavoice', t('Somewhere! Bye!', 'Irgendwo! Tschüss!'));
   ctx.sfx('deny');
   await ctx.say('grandpavoice', t('Click.', 'Klick.'));
@@ -923,6 +931,7 @@ const OPENING_TURN = 'c2Opening';
 /** The opening (spec §1.4), up to the player's turn: it sets no flags. */
 async function opening(ctx: ScriptContext): Promise<void> {
   await classSay(ctx, t('ELEPHANT! ELEPHANT! ELEPHANT!', 'ELEFANT! ELEFANT! ELEFANT!'));
+  await classSay(ctx, t("He's in the canal! We want to see him!", 'Er ist im Kanal! Wir wollen ihn sehen!'), true);
   faceTo(ctx, 'player', 'grandma');
   faceTo(ctx, 'grandma', 'player');
   await ctx.say('grandma', t('Twenty-five children and no teacher! Kit, help me!', 'Fünfundzwanzig Kinder und keine Lehrerin! Kit, hilf mir!'));
@@ -1108,12 +1117,12 @@ async function classLeaves(ctx: ScriptContext): Promise<void> {
   await ctx.say('grandma', t("Kit! You're a teacher!", 'Kit! Du bist ja eine Lehrerin!'));
   await ctx.playerSay(t("No, Grandma. I'm a girl with a very big problem.", 'Nein, Oma. Ich bin ein Mädchen mit einem sehr großen Problem.'));
   ctx.face('grandma', 'up');
-  await ctx.say('grandma', t('OK, children! In-line skating!', 'Okay, Kinder! Inlineskaten!'));
+  await ctx.say('grandma', t("OK, children! You're my skating club now!", 'Okay, Kinder! Ihr seid jetzt mein Inliner-Klub!'));
   // The class cheers while she turns back to Kit (the cheer at the desks,
   // her line over her head: side by side).
   const cheer = ctx.say('classvoice', t('YAAAAY!', 'JAAAA!'));
   faceTo(ctx, 'grandma', 'player');
-  await ctx.say('grandma', t('Kit, you find the capsule. When you need help, phone the school!', 'Kit, du suchst die Kapsel. Wenn du Hilfe brauchst, ruf in der Schule an!'));
+  await ctx.say('grandma', t('Kit, find the capsule. Then go to the canal and phone the school!', 'Kit, such die Kapsel. Dann geh zum Kanal und ruf in der Schule an!'));
   await cheer;
   // She skates to the door as she says it; the class follows her out.
   await sayWalking(ctx, 'grandma', t('My club and I can catch an elephant!', 'Mein Klub und ich können einen Elefanten fangen!'), GRANDMA_DOOR);
