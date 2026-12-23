@@ -2,12 +2,13 @@ import { engine } from '../engine/Engine';
 import { GAME_W } from '../engine/constants';
 import type { GameState } from '../engine/GameState';
 import type { ScriptContext } from '../engine/ScriptContext';
-import type { AssetManifest, DialogChoice, DialogDef, DialogNode, HotspotDef, RoomActorPlacement, Script, ScriptOrLine, Vec2 } from '../engine/types';
+import type { AssetManifest, DialogChoice, DialogDef, DialogNode, Facing, HotspotDef, RoomActorPlacement, Script, ScriptOrLine, Vec2 } from '../engine/types';
 import { KIT_PHONE_CAST } from './art/cast/kit';
 import { WANDA_CAST, WANDA_MOUSE_CAST } from './art/cast/wanda';
 import { c3GoalLines, peanutSay } from './c3';
 import { c4GoalLines, c4KitX, c4TalkToWanda, c4WandaHint, kitSay, phone4Use, placeWanda4, wandaInView4, wandaSpot4 } from './c4';
 import { t } from './lang';
+import { takeFollow, wandaComesIn, wandaComesTo, wandaSettled } from './moves';
 
 /**
  * Chapter 2, "A Very Big Problem": what every chapter-2 room shares (spec
@@ -273,16 +274,23 @@ function entryOfKit(ctx: ScriptContext): string {
 
 /** Put Wanda on her spot for this room (call it in `onEnter`), facing Kit;
  *  off-screen where she is not there. Without `entry`, the entry Kit stands
- *  at (the one she came in by). */
-export function placeWanda(ctx: ScriptContext, entry?: string): void {
+ *  at (the one she came in by); `at`: this spot instead of the table's. If
+ *  she comes along with Kit (`wandaFollows` in the last room's exit), she
+ *  walks in behind her and gets to her spot a little later: `wandaSettled`
+ *  before a line of hers. */
+export function placeWanda(ctx: ScriptContext, entry?: string, at?: Vec2): void {
   // Chapter 4: Wanda follows Kit, never the active member (chapter4-spec.md §1.6.8).
   if (on(ctx.state, 'c4Started')) return placeWanda4(ctx);
-  const spot = wandaSpot(ctx.state, ctx.state.currentRoom, entry ?? entryOfKit(ctx));
+  const follows = takeFollow(ctx);
+  const own = wandaSpot(ctx.state, ctx.state.currentRoom, entry ?? entryOfKit(ctx));
+  const spot = own && (at ?? own);
   if (!spot) {
     ctx.place('wanda', AWAY.x, AWAY.y);
     return;
   }
-  ctx.place('wanda', spot.x, spot.y, ctx.player.x < spot.x ? 'left' : 'right');
+  const facing = (): Facing => (ctx.player.x < spot.x ? 'left' : 'right');
+  if (follows) wandaComesIn(ctx, spot, facing);
+  else ctx.place('wanda', spot.x, spot.y, facing());
 }
 
 /** Where `id`'s own lines appear (the bottom of the text): just above the head. */
@@ -297,6 +305,7 @@ function lineBottom(ctx: ScriptContext, id: string): number {
  *  holder's own lines do. */
 export async function sevenSay(ctx: ScriptContext, text: string = SQUEAK): Promise<void> {
   const holder = ctx.hasItem('numberseven') ? ctx.state.activeChar : 'wanda';
+  if (holder === 'wanda') await wandaSettled();
   const h = ctx.actor(holder);
   const seven = ctx.actor('seven');
   // A voice's line starts at the top of its blank 120 px frame.
@@ -339,6 +348,7 @@ const WANDA_PAN_MS = 800;
  * (`wordGag`, `wandaInView`).
  */
 export async function wandaSay(ctx: ScriptContext, text: string): Promise<void> {
+  await wandaSettled();
   const w = ctx.actor('wanda');
   if (w.x < 0 || wandaInView(ctx)) {
     await ctx.say('wanda', text);
@@ -478,6 +488,12 @@ export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
     name: t('Wanda', 'Wanda'),
     actor: 'wanda',
     defaultVerb: 'talkto',
+    // Clicked while she is still coming in after Kit: to where she goes.
+    get walkTo() {
+      const to = wandaComesTo();
+      const p = engine.roomScene.actors.get(engine.state.activeChar);
+      return to && p ? { x: to.x + (p.x <= to.x ? -85 : 85), y: to.y } : undefined;
+    },
     // Chapter 3: from the kitchen door on (chapter3-spec.md §9.6).
     // Chapter 4: from `c4SevenFree`, and only where she stands — in Kit's
     // room (chapter4-spec.md §1.6.8; elsewhere her actor waits at AWAY).

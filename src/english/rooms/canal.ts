@@ -124,6 +124,7 @@ import {
 import { C3_EASY, c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
 import { C2_CANAL, C3_BELLOWS, C3_FLASK, I2, I3, I3F, I4, devScene } from '../dev';
 import { t } from '../lang';
+import { alongWay, hopTo, wandaFollows } from '../moves';
 import type { RoomModule } from '../module';
 
 /**
@@ -160,6 +161,8 @@ const on = (k: string): boolean => !!engine.state?.getFlag(k);
 // ---- spots ---------------------------------------------------------------------------------
 
 const STEPS_SPOT = P(200, 404);
+/** Down the steps from the street: their top, their foot on the landing, the towpath. */
+const DOWN_STEPS = [P(40, 140), P(130, 336), STEPS_SPOT];
 /** Kit in front of the lock / the crate (the giant's walk-to spots). */
 const LOCK_SPOT = P(760, 404);
 const CRATE_SPOT = P(1110, 410);
@@ -455,12 +458,14 @@ async function clubArrives(ctx: ScriptContext): Promise<void> {
   await ctx.repaint();
   const walks: Promise<void>[] = [ctx.tween(far, { alpha: 1 }, 900), ctx.say('classvoice', WHEEE)];
   for (const [id, spot] of [['grandma', GRANDMA_SPOT], ['dollop', DOLLOP_SPOT], ['bellows', BELLOWS_SPOT]] as Array<[string, Vec2]>) {
-    ctx.place(id, STEPS_SPOT.x, STEPS_SPOT.y, 'right');
-    const s = ctx.actor(id).sprite;
-    s.setAlpha(0);
-    await ctx.tween(s, { alpha: 1 }, 300);
-    walks.push(ctx.walkTo(id, spot.x, spot.y).then(() => ctx.face(id, 'right')));
-    await ctx.wait(350);
+    walks.push(
+      (async () => {
+        await alongWay(ctx, id, DOWN_STEPS, { appear: true });
+        await ctx.walkTo(id, spot.x, spot.y);
+        ctx.face(id, 'right');
+      })()
+    );
+    await ctx.wait(650);
   }
   await Promise.all(walks);
   for (const id of ['grandma', 'dollop', 'bellows']) ctx.actor(id).sprite.setAlpha(1);
@@ -578,7 +583,7 @@ async function twiggSlides(ctx: ScriptContext): Promise<void> {
   slide.setAlpha(0);
   ctx.setFlag('boatMoved');
   ctx.setFlag('twiggDown');
-  ctx.place('twigg', cushion.x, 404, 'left');
+  ctx.place('twigg', cushion.x, cushion.y, 'left');
   await ctx.repaint();
   boat.setX(BOAT_BOX.x);
   head.setAlpha(1);
@@ -587,6 +592,7 @@ async function twiggSlides(ctx: ScriptContext): Promise<void> {
   ctx.layerObj('ropepull').setAlpha(0);
   placeVoices(ctx);
   void ctx.tween(dog, { alpha: 0 }, 900);
+  await hopTo(ctx, 'twigg', P(cushion.x, 404), 350, 26, 'left');
   // Off to school at a trot… "DON'T RUN!"
   void ctx.walkTo('twigg', 300, 404);
   await ctx.wait(700);
@@ -1215,6 +1221,11 @@ function resetC3Staging(ctx: ScriptContext): void {
 }
 
 // ---- §6.13 the arrival ----
+
+/** Kit comes down the steps (not after a load elsewhere on the towpath). */
+async function comeDownSteps(ctx: ScriptContext): Promise<void> {
+  if (near(ctx.player, STEPS_SPOT, 4)) await alongWay(ctx, ctx.state.activeChar, DOWN_STEPS);
+}
 
 /** Kit steps off the stairs, clear of the RULES board (entry 'steps') and of
  *  Mrs Twigg puffing beside it. */
@@ -1907,6 +1918,7 @@ async function c3Enter(ctx: ScriptContext): Promise<void> {
   // Twigg's jog). The arrival goes by `c3TwiggSeen`, which it sets and the
   // chalk needs: a state that has seen its once key without it (a dev
   // scene) still gets it.
+  await comeDownSteps(ctx);
   if (ctx.flag('c3TwiggSeen')) return stepOffStairs(ctx);
   ctx.setFlag('once:c3Canal');
   await canalArrival(ctx);
@@ -1948,7 +1960,10 @@ const hotspots: HotspotDef[] = [
           await ctx.say('wanda', t('My mouse, please!', 'Meine Maus, bitte!'));
           await mouseBack(ctx);
         }
-        await ctx.goToRoom('market', 'steps');
+        wandaFollows(ctx, 'market', STEPS_SPOT);
+        const p = ctx.player;
+        await alongWay(ctx, ctx.state.activeChar, [P(p.x, p.y), DOWN_STEPS[1], DOWN_STEPS[0]], { fade: true });
+        await ctx.goToRoom('market', 'steps', { ownScene: true });
       },
     },
   },
@@ -2435,6 +2450,7 @@ const room: RoomDef = {
     // Called, but the club not here yet (a reload, or back from the market):
     // a new turn, then the club.
     if (ctx.flag('clubCalled') && !ctx.flag('clubHere')) giveTurn(ctx, CLUB_TURN);
+    await comeDownSteps(ctx);
     await ctx.once('c2Canal', firstEntry);
   },
 };

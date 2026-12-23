@@ -384,7 +384,8 @@ async function liftExit(ctx: ScriptContext): Promise<void> {
   if (holds(ctx.state, 'xxl', SEVEN)) return sevenSay4(ctx, L.NO_PAWS);
   const sp = ctx.actor(SEVEN).sprite;
   // Into the matchbox car…
-  ctx.place(SEVEN, 151, 389, 'up');
+  ctx.face(SEVEN, 'up');
+  await ctx.tween(sp, { x: 151, y: 389 }, 250);
   if (await ctx.once('c4LiftRide')) await sevenSay4(ctx, L.WHEEE);
   // …and down the shoot, through the floor.
   ctx.sfx('zap');
@@ -1232,6 +1233,7 @@ async function enterTown(ctx: ScriptContext, arr: C4Arrival | null): Promise<voi
     // Out of the tunnel from Kit's room.
     ctx.place(SEVEN, 24, 420, 'right');
     sp.setAlpha(0);
+    await ctx.roomShown();
     void ctx.tween(sp, { alpha: 1 }, 350);
     await ctx.walkTo(SEVEN, 96, 420);
     return;
@@ -1240,6 +1242,7 @@ async function enterTown(ctx: ScriptContext, arr: C4Arrival | null): Promise<voi
     // Down the matchstick ladder from the attic, then down the stairs.
     ctx.place(SEVEN, 1396, 56, 'up');
     sp.setAlpha(0);
+    await ctx.roomShown();
     void ctx.animate(SEVEN, 'climb');
     await ctx.tween(sp, { y: 238, alpha: 1 }, 800);
     ctx.face(SEVEN, 'left');

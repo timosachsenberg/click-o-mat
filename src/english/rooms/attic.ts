@@ -32,6 +32,7 @@ import {
 } from '../c4';
 import { C2_CANAL, C2_HOUSE, C2_LIT, C3, C3_FRESH, I2, I3A, IEND, devScene } from '../dev';
 import { t } from '../lang';
+import { type FloorHatch, hatchDown, hatchUp, wandaFollows } from '../moves';
 import type { RoomModule } from '../module';
 
 /**
@@ -80,6 +81,9 @@ const evening = (s: GameState) => on(s, 'peanutSmall') && !on(s, 'c3Started');
 const noWanda = (s: GameState) => evening(s) || (on(s, 'c3Started') && !on(s, 'c3WandaHere'));
 
 const HATCH_SPOT = P(316, 404);
+/** The way through the hatch: the middle of the opening, the floor beside it,
+ *  and its near edge, which hides who is below it. */
+const HATCH: FloorHatch = { middle: P((A.AT.hole.x0 + A.AT.hole.x1) / 2, 394), beside: HATCH_SPOT, edge: A.AT.hole.y1 };
 const SOCKET_SPOT = P(326, 390);
 const MICE_SPOT = P(1240, 404);
 const TREE_SPOT = P(1157, 380);
@@ -920,7 +924,7 @@ async function startChapter3(ctx: ScriptContext): Promise<void> {
   const p = ctx.player.sprite;
   // She sinks into the hatch while the picture goes black.
   const black = layer(ctx, 'blackout');
-  await Promise.all([ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500), ctx.tween(black, { alpha: 1 }, 1000)]);
+  await Promise.all([hatchDown(ctx, 'player', HATCH), ctx.tween(black, { alpha: 1 }, 1200)]);
   await ctx.showTitle(t('JUST ADD WATER!\nChapter 3: A Very Loud Problem', 'Kapitel 3: Ein sehr lautes Problem'), 3500);
   ctx.setFlag('c3Started');
   c3Items(ctx);
@@ -941,10 +945,7 @@ async function startChapter3(ctx: ScriptContext): Promise<void> {
   ]);
   await ctx.showTitle(t('Saturday morning…', 'Samstagmorgen …'), 2000);
   // The morning comes up while she rises out of the hatch.
-  ctx.place('player', 300, 430, 'right');
-  p.setAlpha(0);
-  await Promise.all([ctx.tween(black, { alpha: 0 }, 600), ctx.tween(p, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 700)]);
-  p.setAlpha(1);
+  await Promise.all([ctx.tween(black, { alpha: 0 }, 600), hatchUp(ctx, 'player', HATCH)]);
   await ctx.say('sprout', LA_LOUD);
   // Dad sings in the shower downstairs, every morning… She looks down the
   // hatch, then goes to see (the walk under the end of her line).
@@ -1392,9 +1393,9 @@ async function leaveC3(ctx: ScriptContext): Promise<void> {
     await kit(ctx, gate);
     return nextEasy(ctx, gate);
   }
-  const p = ctx.player.sprite;
-  await ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500);
-  await ctx.goToRoom('bedroom', 'ladder');
+  wandaFollows(ctx, 'bedroom', HATCH_SPOT);
+  await hatchDown(ctx, 'player', HATCH);
+  await ctx.goToRoom('bedroom', 'ladder', { ownScene: true });
 }
 
 // -- chapter-3 reactions over the chapter-2 hotspots (spec §2.3 table) --
@@ -1984,9 +1985,9 @@ async function leave(ctx: ScriptContext): Promise<void> {
   // is over at once), and the sting follows.
   if (evening(ctx.state)) return;
   // Down she goes: the reverse of the rise-in.
-  const p = ctx.player.sprite;
-  await ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500);
-  await ctx.goToRoom('bedroom', 'ladder');
+  wandaFollows(ctx, 'bedroom', HATCH_SPOT);
+  await hatchDown(ctx, 'player', HATCH);
+  await ctx.goToRoom('bedroom', 'ladder', { ownScene: true });
 }
 
 async function pullBulb(ctx: ScriptContext): Promise<void> {
@@ -2305,17 +2306,15 @@ async function cuckooWho(ctx: ScriptContext): Promise<void> {
 
 /** Kit down the hatch (§2.4's exits; the bedroom stages the arrival). */
 async function kitDown(ctx: ScriptContext): Promise<void> {
-  const p = ctx.actor(KIT).sprite;
-  await ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500);
+  wandaFollows(ctx, 'bedroom', HATCH_SPOT);
+  await hatchDown(ctx, KIT, HATCH);
   setArrival(KIT, 'hatch');
-  await ctx.goToRoom('bedroom', entryOf('bedroom', 'ladder'));
+  await ctx.goToRoom('bedroom', entryOf('bedroom', 'ladder'), { ownScene: true });
 }
 
-/** Seven down the hatch: he climbs down the ladder's rails. */
+/** Seven down the hatch. */
 async function sevenDown(ctx: ScriptContext): Promise<void> {
-  const a = ctx.actor(SEVEN);
-  await ctx.animate(SEVEN, 'climb');
-  await ctx.tween(a.sprite, { x: 296, y: 426, alpha: 0, ease: 'Sine.easeIn' }, 700);
+  await hatchDown(ctx, SEVEN, HATCH);
   setArrival(SEVEN, 'hatch');
   await ctx.goToRoom('bedroom', entryOf('bedroom', 'ladder'));
 }
@@ -2339,15 +2338,11 @@ async function enterAttic4(ctx: ScriptContext, arr: C4Arrival | null): Promise<v
   if (!arr) return;
   const a = ctx.actor(arr.char);
   if (arr.via === 'hatch' && (arr.char === KIT || arr.char === SEVEN)) {
-    ctx.place(arr.char, 300, 430, 'right');
-    a.sprite.setAlpha(0);
-    if (arr.char === SEVEN) await ctx.animate(SEVEN, 'climb');
-    await ctx.tween(a.sprite, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, arr.char === SEVEN ? 700 : 600);
-    if (arr.char === SEVEN) await ctx.animate(SEVEN, null);
-    a.sprite.setAlpha(1);
+    await hatchUp(ctx, arr.char, HATCH);
   } else if (arr.via === 'atticstairs' && arr.char === SEVEN) {
     ctx.place(SEVEN, A.MOUSEDOOR.x - 2, A.MOUSEDOOR.y + 8, 'left');
     a.sprite.setAlpha(0);
+    await ctx.roomShown();
     await ctx.tween(a.sprite, { y: A.MOUSEDOOR.y + 1, alpha: 1, ease: 'Sine.easeOut' }, 350);
     await ctx.animate(SEVEN, 'walk');
     await ctx.tween(a.sprite, { x: CORNER_STEP.x, y: CORNER_STEP.y }, 450);
@@ -2361,11 +2356,7 @@ async function enterAttic4(ctx: ScriptContext, arr: C4Arrival | null): Promise<v
 async function wandaUpHatch(ctx: ScriptContext): Promise<void> {
   const cam = ctx.scene.cameras.main;
   if (HATCH_SPOT.x < cam.worldView.x + 60 || HATCH_SPOT.x > cam.worldView.right - 60) await ctx.panCamera(480, undefined, 800);
-  const w = ctx.actor('wanda');
-  ctx.place('wanda', 300, 430, 'right');
-  w.sprite.setAlpha(0);
-  await ctx.tween(w.sprite, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 600);
-  w.sprite.setAlpha(1);
+  await hatchUp(ctx, 'wanda', HATCH);
   await ctx.walkTo('wanda', 640, 410);
   const kit = ctx.actor(KIT);
   ctx.face('wanda', kit.x < 640 ? 'left' : 'right');
@@ -2701,13 +2692,7 @@ const room: RoomDef = {
     // Kit rises in out of the hatch (not after loading a save elsewhere, nor
     // while the leaf of chapter 3 lies on it).
     const leafOn = c3(ctx.state) && !on(ctx.state, 'c3HatchFree');
-    if (atHatch(ctx) && !leafOn) {
-      ctx.place('player', 300, 430, 'right');
-      const p = ctx.player.sprite;
-      p.setAlpha(0);
-      await ctx.tween(p, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 600);
-      p.setAlpha(1);
-    }
+    if (atHatch(ctx) && !leafOn) await hatchUp(ctx, 'player', HATCH);
     // Chapter 3: the cuckoo's turn again after a load in the opening (turns
     // aren't saved), then the trip to the roof if it is due.
     if (c3(ctx.state)) {

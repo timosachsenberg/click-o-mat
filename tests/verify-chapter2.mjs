@@ -486,7 +486,7 @@ const TIMING = {
   'the market arrival (the door to the turn)': 53.3,
   'the market arrival (after the turn)': 28.1,
   'makeWay ("Steve can watch your stall!" to control)': 52.4,
-  'the canal arrival (the steps to control)': 47.1,
+  'the canal arrival (the steps to control)': 50.5,
   'the school call (its last answer to the turn)': 39.0,
   'clubArrives (Mrs Twigg still up)': 44.4,
   'clubArrives (Mrs Twigg down: with twiggClass)': 53.3,
@@ -745,6 +745,8 @@ async function newDriver(name) {
     // busy it can still be gliding after settle()).
     await settle();
     await camSettle();
+    // (Wanda, still on her way in behind Kit, can stand in front of it a moment.)
+    await until(async () => !!(await spot(id)), 5000, 100);
     const p0 = await spot(id);
     if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label})`);
     if (!p0.onScreen) await bringOnScreen(p0.x);

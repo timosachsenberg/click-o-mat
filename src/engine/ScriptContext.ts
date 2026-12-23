@@ -142,7 +142,9 @@ export class ScriptContext {
   // ---- staging -----------------------------------------------------------
 
   async say(actorId: string, text: string): Promise<void> {
-    await this.actor(actorId).say(text, this.lineOpts);
+    const actor = this.actor(actorId);
+    if (actor.entrance) await actor.entrance; // still coming in: first there, then the line
+    await actor.say(text, this.lineOpts);
   }
 
   async playerSay(text: string): Promise<void> {
@@ -223,8 +225,29 @@ export class ScriptContext {
     return true;
   }
 
-  async goToRoom(roomId: string, entryId?: string): Promise<void> {
-    await this.eng.roomScene.transitionTo(roomId, entryId);
+  /** To another room, at a named entry. `ownScene`: the way there is over
+   *  once the room is in — an Esc that shortened it doesn't also skip what
+   *  the new room begins with (a door the player used). Without it a
+   *  fast-forward goes on there (a scene that leads through both rooms). */
+  async goToRoom(roomId: string, entryId?: string, opts: { ownScene?: boolean } = {}): Promise<void> {
+    await this.eng.roomScene.transitionTo(roomId, entryId, opts.ownScene);
+  }
+
+  /** Wait until the room is on screen: `onEnter` starts under the black of
+   *  the transition, so a movement the player should see (down a ladder, in
+   *  through a door) is placed first and starts after this. Over at once
+   *  without a transition (a load, a developer jump, the first room), during
+   *  a fast-forward (Esc also ends a wait), and once another room comes. */
+  roomShown(): Promise<void> {
+    if (this.eng.skipping) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        this.eng.events.off('skipCutscene', done);
+        resolve();
+      };
+      this.eng.events.on('skipCutscene', done);
+      void this.eng.roomScene.roomShown().then(done);
+    });
   }
 
   async dialog(dialogId: string): Promise<void> {

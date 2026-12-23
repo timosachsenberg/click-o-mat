@@ -150,6 +150,15 @@ export class Actor {
     return this.sprite.y;
   }
 
+  /** An entrance this actor is still making, set by the content (e.g. a
+   *  companion who comes in after the player): `ctx.say` waits for it. */
+  entrance: Promise<void> | null = null;
+
+  /** On the way somewhere (walkTo). */
+  get walking(): boolean {
+    return this.path !== null;
+  }
+
   setPosition(x: number, y: number): void {
     this.sprite.setPosition(x, y);
   }
