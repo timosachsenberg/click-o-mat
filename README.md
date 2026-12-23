@@ -323,12 +323,49 @@ attic, Kit's bedroom, the kitchen, the market and the canal again, and the new
 roof: eight rooms in all. Until Wanda rings at the kitchen door, the attic's
 talking **cuckoo clock** gives the hints ("What now?").
 
+Chapter 4, *"A Very Small Grandpa"*, starts on the roof after TO BE
+CONTINUED…: **open the round window** (a save from the end of chapter 3
+continues there). Monday, four o'clock, rain, and a parcel from India with air
+holes on Kit's desk. In it is Grandpa, back from India and **tiny**: his new
+capsule, FLY-SMALL (small people fly for free). A moment after "SURPRISE!"
+he bounces off Kit's bed into the dark under it, and Kit's phone goes with
+him. To be big again he must hold the last big capsule of his attic
+tin, **GROW-A-PET XXL**, while exactly ONE drop of water falls on it. But the
+attic mice have the capsule: it is the ball of their football final in Mouse
+Town. And there is only ONE good drop: on a leaf of the plant in the kitchen.
+Grandma stands right under it, with her headphones on and a full watering can.
+Kit is too big for under the bed and for Mouse Town, so this time the player
+plays **three characters**: **Kit** (only she speaks English, reads and
+phones), **Peanut** (he fits under the bed and can TOOT) and, from the middle
+of the chapter, **Number Seven**, Wanda's mouse (he goes through mouse holes
+and climbs). Their pictures are top left: **click a picture** or press **1**,
+**2** or **3** to play that character; the others wait where they are (only
+Kit steps aside if she stands in the animals' way). A click on **your own
+picture** asks for a hint. The rooms are Kit's bedroom, the old attic and the
+kitchen again, and two new ones, **under the bed** and **Mouse Town**: five
+rooms (the roof is only the way in). Peanut toots and Seven squeaks, with what
+they mean in brackets: *"Toot! (BEHIND the teddy!)"*.
+Once Wanda has come, *"What now, Wanda?"* gives the next step; *"What now,
+Grandpa?"* asks Grandpa on Peanut's back, and in the attic the cuckoo clock
+calls who acts next (*"CUCKOO! … MOUSE!"*).
+
 - **German help:** the **DE** button next to the options gear (or the G key, or
   the options panel) shows the German under every English text — speech, the
   sentence line, verbs, dialog choices, toasts and title cards. It is off by
   default and remembered.
 - **Easy mode** (options ⚙, the row *Hints · Tipps*): Kit says much more clearly
   what to do next.
+- **Three characters** (chapter 4): a click on another picture top left, the
+  keys **1** (Kit), **2** (Peanut) and **3** (Number Seven), or a click on a
+  team member in the same room switches to them, into their room if they are
+  somewhere else, also while the character is still walking. Each has their
+  own things: **Give** an item to a team member in the same room. A click on
+  your own picture asks for a hint: the character's own idea if it is their
+  turn, else who can do it (*"Peanut can do it! Press 2."*) and a toast
+  **"Next: …"** that says who and where (*Next: Seven, in Mouse Town*). A
+  toast also comes with every switch into another room (*Next: YOU!* if it is
+  that character's turn), and after 40 seconds without a click (25 in easy
+  mode) the character says the hint by itself.
 - **Time to read:** lines stay up about three times as long as in the other
   games (about five letters a second at the default text speed, a bit over
   three and a half at the slowest; the German under a line gets less extra
@@ -517,6 +554,102 @@ everybody goes up to the roof, wherever Kit is, after a moment.
 4. A big, loud end: **use Peanut with the drum** — TOOOOOOT through the empty
    elephant, and the plant falls asleep. Then Mum, ten out of ten, Grandpa's
    call from India, the rain… TO BE CONTINUED… The roof stays playable.
+
+**Chapter 4 — Kit's bedroom.** **Open the round window** on the roof:
+Monday, four o'clock, and a parcel from India with holes on Kit's desk. Who
+acts is named first: Kit, Peanut or Seven.
+1. Kit: **open the parcel**. SURPRISE! Grandpa, tiny. After Kit's next click
+   he jumps onto the bed — Wheee! — and lands in the dark at the back under
+   it, with Kit's phone. Kit's arm is too short.
+2. Kit: **use Peanut with the bed** and choose **"Peanut, go UNDER the bed!
+   Please?"**. Peanut hops down and joins the team: his picture comes up top
+   left. **Click on Peanut's picture** (or press 2).
+3. Peanut: **use the "gap under the bed"**. It's dark: "Then we need
+   LIGHT. Kit has got a lamp!" Kit (press 1): **pick up the lamp** on the
+   desk and **use it with the bed**.
+
+**Under the bed** (Peanut, in the light).
+1. Grandpa is "BEHIND something BLUE and SOFT" (the red slipper is soft but
+   not blue, the marble blue but hard…). **Use the blue teddy** and choose
+   **"Toot! (BEHIND the teddy!)"**: Grandpa climbs onto Peanut's back.
+2. **Pick up the phone** (in the dark: "something flat"): it rings, it's Mum.
+   **Give the phone to Kit** — to her big face at the edge of the bed, or to
+   Kit in her room.
+3. Back **out** to Kit: with Kit and Peanut in one room Grandpa tells his
+   plan — the **XXL capsule** in the attic, and ONE drop of water. ONE!
+
+**The old attic** (Kit; Peanut doesn't climb ladders).
+1. **Use the ladder** and **look at the capsule tin**: the XXL capsule is
+   gone, and the card says *ONE drop: BIG. TWO drops: VERY BIG. THREE drops:
+   OH NO.*
+2. **Look at the sign** in the mouse corner: *Password: squeak squeak
+   squeak.* Kit is too big for Mouse Town — "I need a mouse… NUMBER SEVEN!"
+3. **Use the phone**: **Wanda**, **"Wanda, I need a mouse!"** (She has a RAT
+   for Kit: German for a tip.) After Kit's next click, ten minutes later,
+   Wanda comes in wherever Kit is, and Number Seven joins the team: press 3.
+
+**Mouse Town** (Seven: in through **the mouse hole** in Kit's room, the one
+under the bed or the mouse corner in the attic; the tunnel leads back to Kit's
+room, the Attic Stairs up to the attic, the **Green Lift** down to the
+kitchen).
+1. Seven: the stadium is MICE ONLY. **Talk to the guard**: **"Squeak squeak
+   squeak."**, then **"Squeak! (I'm Number Seven.)"** — THE Number Seven?!
+2. Seven: **talk to the coach**. The players are one big ball of mice, and
+   his whistle only goes "pfff": "A BIG, LOUD referee!" — "Big and loud…
+   PEANUT!"
+3. Peanut: **talk to the mouse hole** in Kit's room (or the one under the
+   bed): TOOOOOOOOT! — "The REFEREE!"
+4. Seven: **talk to the coach** again and answer **yes** or **no** (not the
+   cheese question). Their purple ball "rolls funny. It's a SAUSAGE!" After a
+   click they want a new ball: SMALL, ROUND and BLUE.
+5. Peanut: under the bed, **pick up the marble** and **use it with the mouse
+   hole** (under the bed or in Kit's room) — "A BLUE BALL!". If Peanut has
+   given it to Kit, she can roll it into her room's mouse hole.
+6. Seven: **talk to the coach**: the final, and a penalty. The goalkeeper
+   says it himself: "I ALWAYS jump to YOUR left! … Oops." So kick
+   **"Squeak! (I kick RIGHT!)"** — GOAL! — and ask for the prize:
+   **"Squeak! (The purple sausage, please.)"**. It is Grandpa's XXL capsule.
+7. Peanut is afraid of mice (if Seven gives him the capsule: TOOOOOOOOT!,
+   and he runs). Seven: **give the capsule to Kit**. Kit: **give it to
+   Peanut** — Grandpa takes it: "All part of my plan!" — "Grandpa. You
+   haven't GOT a plan."
+
+**The kitchen** (Peanut does the toot code once Grandpa rides on him; Kit and
+Seven come for the party).
+1. Peanut, with Grandpa: **use the door** of Kit's room and slide down the
+   banister. Grandma dances right under the leaf with her headphones on and
+   can't hear Kit. **Talk to Grandma** (any toot; she hears tea, a train, a
+   dance), and Grandpa makes a code: "ONE toot: YES. TWO toots: NO." Answer
+   her five questions **no, yes, no, yes, yes** (*Is it about Kit? … about
+   Grandpa? … Is Grandpa in India? … Is he HERE? … Is he ON you?*):
+   "GRANDPA?! You're TINY!" After a click she goes to the table: "But first:
+   a party! Grandpa is HOME!"
+2. Once the capsule is won, Grandma gives three jobs, each for one character
+   in the kitchen, in any order: Kit **picks up the plates** (or uses the
+   table), Peanut **uses Grandpa's chair** (A-a-a-TOOT! The dust!), Seven
+   **picks up the party box** (the napkins — and ONE piece of cheese). After
+   their job, a character won't leave the kitchen any more. When all three are
+   done: "Everybody is here! Now: the drop!"
+3. Peanut, with the capsule: **walk to the shiny spot** under the leaf. Seven:
+   **use the pipe** (or the leaf) and climb ON the leaf: ONE drop on the
+   capsule — POP! POP! POP! — Grandpa, normal size. Then, each after a
+   click: his present, a book, *ENGLISH FOR ELEPHANTS* (page seven: TOOT), and
+   Grandma's whole watering can for the poor, thirsty plant: NO MORE WATER! …
+   OH NO. TO BE CONTINUED… The kitchen stays playable.
+
+Other orders work too: Kit may bring the lamp before Peanut goes under the
+bed, Peanut may pick up the phone any time after he has joined (even in the
+dark), and the toot code in the kitchen may come any time after Grandpa rides
+on Peanut. A climb before everything is ready costs nothing (a new drop
+comes). And for fun:
+- Peanut **talks to the mouse hole** before Seven has talked to the coach:
+  the mice behind the wall — "GOAL! … No! … YES! … NO!"
+- Seven by the mouse hole in Kit's room once the lamp is on the floor: a GIANT
+  MOUSE on the wall — "… Oh. That's me."
+- Seven **talks to the goalkeeper** in the stadium before the final: "I
+  ALWAYS jump to YOUR left! … Oops. Don't tell anybody!"
+- After the end: **talk to Grandpa** in his armchair, and Seven **looks at the
+  singing plant** at the window: it has opened an eye, and it winks.
 
 </details>
 
@@ -890,8 +1023,17 @@ src/
     actors.ts          Everybody (outfits that change with the story via getters)
     art/cast.ts        The cast loaded at boot (Kit, Peanut, Grandma, the mouse);
                        people of one room come with that room (art/cast/*.ts)
-    art/<room>.ts      Each room's art and its items' icons
-    rooms/<room>.ts    bedroom, kitchen, market, canteen, classroom
+    art/cast/grandpa.ts  Grandpa (chapter 4): tiny in the parcel, small under
+                       the bed and on Peanut's head, normal size after the drop
+    art/<room>.ts      Each room's art and its items' icons (art/underbed.ts,
+                       art/mousetown.ts: chapter 4's new rooms; art/c4icons.ts:
+                       its new items)
+    rooms/<room>.ts    bedroom, kitchen, market, canteen, classroom (chapter 1),
+                       attic, canal (2), roof (3), underbed, mousetown (4)
+    c2.ts, c3.ts       What the rooms of chapters 2 and 3 share (Wanda, the
+                       phone, the hints, the player's turns)
+    c4.ts              Chapter 4's party of three: the rules every room keeps,
+                       the hints, the toasts, the shared scenes and dialogs
     dev.ts             Dev scenes on a BASE of all story flags switched off
     music.ts           Procedural tracks (home, market, school, finale)
 public/
@@ -976,8 +1118,10 @@ export const CONTENT: GameContent = {
   (`engine.lineTime(text, gloss)` gives a line's time). The speaker's mouth
   keeps the engine's own timing (pace 1, without the translation), and once
   the line is said a steady **▼** beside it (in a duller shade of the
-  speaker's colour) shows that a click goes on. Toasts stay up `readingPace`
-  times as long (`engine.readingTime(ms)`); a timed title card
+  speaker's colour) shows that a click goes on. A toast stays up `readingPace`
+  times its 1.8 s, and above pace 1 as long as a line of its length, at most
+  12 s (`engine.toastTime(text, gloss)`; `engine.toastMin` is the shortest);
+  a timed title card
   (`ctx.showTitle(text, ms)`) at least as long as its text takes to read,
   with a blinking **▼** under it once its scripted `ms` is over. The
   English game sets 3 (about 5 letters a second at the default text speed,
@@ -1063,10 +1207,38 @@ export const DEV_SCENES: DevScene[] = [
   whatever was jumped to before, let every scene start from one shared set of
   switched-off flags (the adventure's `BASE`) and turn on what it shows.
 - A game that defines no `devScenes` gets one row per room.
+- **Dev scenes with a party.** A scene may name its whole party:
+  `party: { active?, members }` (`DevPartyMember`). Each member names its
+  `room`, an `entry` of that room (its point and facing) or a `pos` (feet;
+  wins over `entry`), a `facing` (default: the entry's, else `'down'`) and its
+  whole inventory `items`. The jump makes the party exactly that — the
+  members in order (the portrait strip's order and the keys 1–n), nobody
+  else, each in its room at its spot with its things — and enters the active
+  member's room (default: the first member) at its spot; members in that room
+  stand parked at theirs. The scene's `room` must be the active member's room;
+  its `entry` and `items` are ignored. A party with an unknown room, entry,
+  actor, item or active member, a member named twice or no members is
+  refused with an error in the console naming the scene, before any of it is
+  applied, also for `?dev=<id>` (which then starts the game as usual). Without `party` a jump
+  sets flags and gives `items` to the active character, as before.
+
+  ```ts
+  { id: 'two-rooms', label: 'Pia in the lab, Norb on the mountain', room: 'lab',
+    party: { active: 'pia', members: [
+      { id: 'norb', room: 'mountain', entry: 'fromDoor', items: ['canteen'] },
+      { id: 'pia', room: 'lab', pos: { x: 360, y: 410 }, facing: 'left' },
+    ] } }
+  ```
+
+  The English game gives every scene a party: its chapter-1–3 scenes Kit
+  alone (`devScene()` in `src/english/dev.ts`, with `party4(active, members)`),
+  so a jump into an older scene never keeps another member.
 - A jump is a room transition like any other: the leaving room's `onExit` and
   the new room's `onEnter` run (intros included — Esc skips them), and the
   AUTO slot is refreshed. Like loading a save, it is refused while a scene or
-  a dialog runs.
+  a dialog runs. The leaving room's `onExit` already sees the scene's state
+  (with a `party`, the new active character: don't read `ctx.player` or the
+  current room there).
 - The adventure's ids: `start`, `neckar`, `neckar-kahn`, `epplehaus`,
   `epplehaus-tauben`, `doener`, `picasso`, `picasso-schlaf`, `turmtuer`,
   `turmtuer-offen`, `turm`, `turm-1987`, `turm-film`, `waldrand`,
@@ -1093,6 +1265,10 @@ export const DEV_SCENES: DevScene[] = [
   is a `UIStrings` field (`engine/strings.ts`, English defaults).
   `GameContent.strings` overrides any subset; `src/goa/strings.ts` is the
   complete German set (Gib · Nimm · Benutze · Öffne · Schau an · …).
+  **Strings with getters:** a game's `strings` may define getters (e.g.
+  default responses that depend on the active character); the engine keeps
+  them as getters, read on every use, not evaluated once. (Hand the object
+  over as it is: spreading it into another object would read them once.)
 
 ### A room (`src/game/rooms/*.ts`)
 
@@ -1187,6 +1363,8 @@ returns, walks teleport to their destinations, tweens and camera zooms jump to
 their end values. Plain walking isn't skippable, and a fast-forward always
 stops at the next dialog choice. Because scripts run to completion (just
 instantly), all flags and state end up exactly as if the scene had played out.
+While the first room, a load, a switch or a developer jump is still bringing a
+room in, Esc does nothing: it acts once that room's own scene has begun.
 
 **`ctx.once(key, script?)`** is the sugar for first-time-only logic — it
 persists as a flag, so it survives save/load:
@@ -1465,10 +1643,34 @@ Once there are 2+ characters:
 - Clicking a **co-located party member** switches to them; **giving** them an
   item runs their hotspot's `onItem.give` handler if they have one (a scripted
   exchange), else just transfers it. `ctx.giveTo(char, item)` does it from a
-  script.
-- Switching to someone in **another room** fades there; characters you leave
-  behind stay **parked** where you left them.
+  script. Where members overlap, the click (and the sentence line) goes to
+  the one drawn on top, not the first in party order.
+- Switching to someone in **another room** fades there, with the input held
+  until that room is in (clicks and keys in the fade do nothing); characters
+  you leave behind stay **parked** where you left them.
+- A switch is refused while a scene or a dialog runs. While the active
+  character is only walking, it happens at once: the walk ends where they are,
+  and what they walked up to do is off, as with a click on the floor. (With a
+  verb or an item chosen, a click on the member in the room uses that on them
+  instead, as on any hotspot; their portrait and number key switch.)
 - Save/load round-trips the whole party (old single-character saves migrate).
+- **Portrait clicks.** `GameContent.onPortraitClick(ctx, id)` runs when the
+  player clicks the portrait of the character they already control — a good
+  place for "what now?". It runs like an item look (input locked until it is
+  done; a walk under way ends first); without it such a click does nothing.
+- **Portrait pictures.** The strip shows the texture `ActorDef.portrait` names
+  — a head, say, as an `svgImages` entry of `GameContent.assets` (square, so it
+  fills the 46 px box) —, else the whole figure (its front idle frame), scaled
+  to fit by both sides, so a wide figure (a mouse) fits too.
+- The strip follows the `party` event (`addToParty`, a switch, a load, a
+  developer jump). A game without portraits whose actors change their texture
+  set while in the party (a getter on `textureSet`) emits
+  `engine.events.emit('party')` itself, so the strip shows the new picture.
+- With the strip up, **toasts** show beside it at the top of the picture, on a
+  dark panel, instead of above the UI band. A line spoken from high up (a voice
+  in the ceiling) keeps below the portraits and a toast that show over it.
+- A developer scene can set up a whole party — see
+  [Developer mode](#developer-mode-jump-to-any-scene).
 
 In the demo: climb the mountain, talk to **Pia** at the summit to recruit her,
 then switch with the portraits / number keys, and hand her the meadow
@@ -1524,13 +1726,13 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.hasItem(id)` / `ctx.addItem(id)` / `ctx.removeItem(id)` | Inventory |
 | `ctx.repaint()` | Redraw paint/svg layers, re-check layer visibility, rebuild walk area (await it to wait for new SVG variants) |
 | `ctx.layerObj(id)` | Live Phaser object of a layer (transient cutscene tweens only) |
-| `ctx.tween(obj, props, ms?, { skippable? })` | Tween any game object and await completion; ambient motion passes `skippable: false` so a fast-forward elsewhere doesn't snap it |
+| `ctx.tween(obj, props, ms?, { skippable? })` | Tween any game object and await completion; ambient motion passes `skippable: false` so a fast-forward elsewhere doesn't snap it. A tween stopped or killed (`ctx.scene.tweens.killTweensOf(obj)`) is over too: the await returns with its targets where they are, and a later Esc leaves them there |
 | `ctx.sfx(name)` | Play a sound effect (loaded key, or a built-in bleep: `pickup`/`open`/`zap`/`deny`/`win`/`step`/`thunder`/`toot`) |
 | `ctx.playMusic(key)` / `ctx.stopMusic()` | Start/switch or fade out background music |
 | `ctx.flash(color?, ms?)` / `ctx.shake(ms?, intensity?)` | Camera effects |
 | `ctx.zoomCamera(zoom, ms?)` | Tween camera zoom (cutscene-scoped; rooms reset to 1) |
 | `ctx.panCamera(x, y?, ms?)` / `ctx.followPlayer(ms?)` | Pan a scrolling room's camera to centre on a world point (bounds allowing; it stops following the player), and back to the player, following again. Cutscene-scoped: the end of the scene and every room entry hand the camera back to the player |
-| `ctx.toast(text)` | Short notice above the UI band that fades by itself (after 1.8 s × `readingPace`) |
+| `ctx.toast(text)` | Short notice that fades by itself (after 1.8 s; longer with a `readingPace`), above the UI band, or beside the portrait strip once there is a party. A new one replaces the one on screen |
 | `ctx.easyMode` | The player picked the easy mode (games with `GameContent.easyMode`) — give more hints |
 | `ctx.skipping` | The running cutscene is being fast-forwarded (Esc) — check it to hold back a scene the player should actually see |
 | `ctx.gameTime` | The game clock in ms (`engine.gameTime`): the sum of the room scene's frame times — the clock its timers (ambients, `ctx.wait`), tweens and lines run on, Phaser's smoothed frame time, so a stalled frame stretches it less than the wall clock. Take differences of it to time something as the game's own timers do. Never reset, not saved |
@@ -1752,7 +1954,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (29 suites in
+The engine ships with an end-to-end Playwright harness (31 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -1774,7 +1976,26 @@ and the song's falling score, "What now?" in every reachable state, every turn
 given again after a save and a load, the time of every long scene (a warning
 above 45 s or more than 15 % off the suite's own baseline, a failure above
 60 s), every speaker in the picture, every chapter-3 dev scene and the phone
-in every part of the chapter; fourteen tabs side by side, about 8 minutes).
+in every part of the chapter; fourteen tabs side by side, about 8 minutes)
+and its fourth chapter (`verify-chapter4`: the seam from the roof, the chapter
+played through with switches by picture and by key, in the design's order and
+in the other orders it allows, the party after every join (who is in it,
+where, with what) and the pictures in the strip, the time of every long scene
+(a failure above 45 s, a warning above 110 % of the design's time), that
+Peanut and Seven only toot and squeak, every speaker in the picture, every
+hotspot with every character, the hint for every member in every dev scene,
+the default answers, no dead ends, a save and a load at every turn, the German
+help, the present tense, the parking spots and that nobody is left standing in
+front of what another member needs, switches between every two rooms (also
+faster than the fade), that a switch, a load or a jump stages no arrival, and
+that the parcel's close-up and the finale's picture show what they should;
+about 80 minutes on four CPUs, three tabs at a time, by far the slowest
+suite). The jobs of the three chapter suites run side by side in as many tabs
+as the free memory holds (`tabLimit` in `tests/helpers.mjs`);
+`C2_PARALLEL=<n>`, `C3_PARALLEL=<n>` and `C4_PARALLEL=<n>` set the number,
+`C2_JOBS=<names>`, `C3_JOBS=<names>` and `C4_JOBS=<names>` run only some jobs,
+and `C4_SHARD=<k>/<n>` runs the `k`-th of `n` parts of `verify-chapter4` (what
+the CI does).
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
@@ -1810,16 +2031,19 @@ them, and the long stretches take about one and a half times as long.
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~42 min)
+npm test                               # all suites (~2 hours)
 node tests/run-all.mjs ink title       # just the suites matching those names
+node tests/run-all.mjs '!verify-chapter'  # all but the suites matching that name
 ```
 
 The runner starts its own Vite dev server (suites need the dev-only
 `window.__engine` debug hook) and writes failure screenshots to
-`tests/screenshots/` (git-ignored). The same suite runs in CI on every push
-(`.github/workflows/test.yml`). The suites drive the demo, so their URL
+`tests/screenshots/` (git-ignored). The same suites run in CI on every push to
+main (`.github/workflows/test.yml`), in five parts side by side (about half an
+hour): the engine and the adventure, chapters 1 to 3 of the English game, and
+its chapter 4 in three parts. The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english`, `verify-chapter2` and `verify-chapter3` to the English game). To
+`verify-english`, `verify-chapter2`, `verify-chapter3` and `verify-chapter4` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG

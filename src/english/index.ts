@@ -1,9 +1,11 @@
 import type { GameContent } from '../engine/Engine';
 import { UI_IMAGES, UI_THEME } from '../game/art/ui';
 import { ACTORS } from './actors';
-import { EN_CAST } from './art/cast';
+import { C4_PORTRAITS, EN_CAST } from './art/cast';
 import { C2_DIALOGS } from './c2';
 import { C3_ICONS, C3_ITEMS } from './c3';
+import { C4_DIALOGS, C4_ICONS, C4_ITEMS, c4Hint, withC4ItemLooks } from './c4';
+import { C4_DEV_SCENES, START_ITEMS } from './dev';
 import { german } from './lang';
 import { mergeModules } from './module';
 import { EN_MUSIC } from './music';
@@ -16,6 +18,8 @@ import { CLASSROOM } from './rooms/classroom';
 import { ATTIC } from './rooms/attic';
 import { CANAL } from './rooms/canal';
 import { ROOF } from './rooms/roof';
+import { UNDERBED } from './rooms/underbed';
+import { MOUSETOWN } from './rooms/mousetown';
 // The UI font, bundled (OFL) rather than fetched from a font CDN.
 import '@fontsource/fredoka/500.css';
 import '@fontsource/fredoka/700.css';
@@ -32,8 +36,12 @@ import '@fontsource/fredoka/700.css';
  * share (Wanda, the phone, "What now?") lives in `c2.ts`. Chapter 3, "A
  * Very Loud Problem", revisits the attic, bedroom, kitchen, market and canal
  * and adds the roof; its shared code and its eight new items are in `c3.ts`.
+ * Chapter 4, "A Very Small Grandpa", revisits the bedroom, attic and kitchen
+ * and adds the world under the bed and Mouse Town, with a party of three
+ * playable characters (Kit, Peanut, Number Seven); its shared code, items,
+ * dialogs and dev scenes are in `c4.ts` and `dev.ts`.
  */
-const MODULES = mergeModules([BEDROOM, KITCHEN, MARKET, CANTEEN, CLASSROOM, ATTIC, CANAL, ROOF]);
+const MODULES = mergeModules([BEDROOM, KITCHEN, MARKET, CANTEEN, CLASSROOM, ATTIC, CANAL, ROOF, UNDERBED, MOUSETOWN]);
 
 for (const id of Object.keys(C2_DIALOGS)) {
   if (id in MODULES.dialogs) throw new Error(`english: dialog "${id}" is defined twice`);
@@ -41,27 +49,36 @@ for (const id of Object.keys(C2_DIALOGS)) {
 for (const id of Object.keys(C3_ITEMS)) {
   if (id in MODULES.items) throw new Error(`english: item "${id}" is defined twice`);
 }
+for (const id of Object.keys(C4_ITEMS)) {
+  if (id in MODULES.items || id in C3_ITEMS) throw new Error(`english: item "${id}" is defined twice`);
+}
+for (const id of Object.keys(C4_DIALOGS)) {
+  if (id in MODULES.dialogs || id in C2_DIALOGS) throw new Error(`english: dialog "${id}" is defined twice`);
+}
+for (const scene of C4_DEV_SCENES) {
+  if (MODULES.devScenes.some((d) => d.id === scene.id)) throw new Error(`english: dev scene "${scene.id}" is defined twice`);
+}
 
 export const CONTENT: GameContent = {
   id: 'english',
   rooms: MODULES.rooms,
-  items: { ...MODULES.items, ...C3_ITEMS },
+  // Chapter 4's looks of the phone and the peanuts are getters (they depend
+  // on the active member): withC4ItemLooks copies those items with them.
+  items: withC4ItemLooks({ ...MODULES.items, ...C3_ITEMS, ...C4_ITEMS }),
   actors: { ...ACTORS, ...MODULES.actors },
-  dialogs: { ...MODULES.dialogs, ...C2_DIALOGS },
-  assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...C3_ICONS, ...UI_IMAGES] },
+  dialogs: { ...MODULES.dialogs, ...C2_DIALOGS, ...C4_DIALOGS },
+  assets: { svgActors: [...EN_CAST, ...MODULES.cast], svgImages: [...MODULES.icons, ...C3_ICONS, ...C4_ICONS, ...UI_IMAGES, ...C4_PORTRAITS] },
   theme: UI_THEME,
-  strings: {
-    ...EN_STRINGS,
-    // The title screen shows no German help (and the help starts off), so
-    // the tagline itself tells where to find it.
-    tagline: 'Just Add Water! – an adventure in English · Deutsche Hilfe: DE-Knopf oder Taste G',
-  },
+  // As it is, not spread into a new object: a spread would freeze its
+  // getters (strings that depend on the active character; the engine keeps
+  // them alive).
+  strings: EN_STRINGS,
   gloss: { lookup: german, button: 'DE' },
   music: EN_MUSIC,
   playerId: 'player',
   startRoom: 'bedroom',
   startEntry: 'start',
-  startItems: ['phone'],
+  startItems: [...START_ITEMS],
   easyMode: true,
   forgivingItems: true,
   // A child reading slowly through a long scene shouldn't see "Use pointer
@@ -72,7 +89,10 @@ export const CONTENT: GameContent = {
   // slowest timed one. The German help under a line (their own language)
   // gets less extra time: the engine stretches it by the pace's square root.
   readingPace: 3,
-  devScenes: MODULES.devScenes,
+  devScenes: [...MODULES.devScenes, ...C4_DEV_SCENES],
+  // Chapter 4: a click on the active member's own portrait says what they
+  // could do next (spec §1.6.9).
+  onPortraitClick: c4Hint,
 };
 
 for (const id of Object.keys(ACTORS)) {

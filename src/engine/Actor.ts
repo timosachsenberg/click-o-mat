@@ -91,6 +91,8 @@ export class Actor {
   private speech: Phaser.GameObjects.Text | null = null;
   /** The translation under the line, while glosses are on. */
   private speechGloss: Phaser.GameObjects.Text | null = null;
+  /** The line keeps this far below the picture's top edge. */
+  private speechTop = 0;
   private glossHandler: (() => void) | null = null;
   private speechTimer: Phaser.Time.TimerEvent | null = null;
   private speechResolve: (() => void) | null = null;
@@ -270,6 +272,7 @@ export class Actor {
       .setOrigin(0.5, 1)
       .setDepth(9000);
     this.speechLastW = lastLineWidth(this.speech);
+    this.speechTop = 30;
     engine.lastLineAt = performance.now(); // (a click right now won't skip it)
     this.showGloss(text);
     // Said while a click would skip it (a scene, a dialog), the line may wait
@@ -485,7 +488,14 @@ export class Actor {
     // A translation goes under the line, so the pair moves up as one block.
     const top = this.sprite.displayHeight - (this.def.headroom ?? 0) * this.sprite.scaleY;
     const glossH = gloss ? gloss.height + 2 : 0;
-    const bottom = Math.max(view.y + 30 + this.speech.height + glossH, this.y - top - 4);
+    // A line from high up (a voice in the ceiling) keeps below the top edge,
+    // and below the portraits and a toast if they show over it (there it stays
+    // when the toast goes: a line being read doesn't jump back). They are in
+    // the UI's picture, not in the zoomed one.
+    const zoom = this.scene.cameras.main.zoom;
+    const taken = engine.uiScene?.topTaken((x - halfW - view.x) * zoom, (x + rightW - view.x) * zoom) ?? 0;
+    this.speechTop = Math.max(this.speechTop, (taken + 4) / zoom);
+    const bottom = Math.max(view.y + this.speechTop + this.speech.height + glossH, this.y - top - 4);
     this.speech.setPosition(x, bottom - glossH);
     gloss?.setPosition(x, bottom);
     cue?.setPosition(x + lastW / 2 + CUE_GAP, bottom - 2);

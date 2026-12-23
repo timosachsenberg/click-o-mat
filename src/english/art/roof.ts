@@ -1578,3 +1578,28 @@ export function cuckooArt(): string {
   s.push(path('M14 22q6 4 12 0', { stroke: '#d89a6a', sw: 2 }));
   return s.join('');
 }
+
+// ---- chapter 4's seam (chapter4-spec.md §1.3, §2.1) ------------------------------------
+
+/** The soft yellow ring that twinkles round the round window (the nudge). */
+export const TWINKLE_BOX: Box = B(RF.window.cx - 80, RF.window.cy - 80, 160, 160);
+
+export function windowTwinkleArt(): string {
+  const c = 80;
+  const r = RF.window.r;
+  const s: string[] = [];
+  s.push(defs(radial('rfTwinkle', c, c, r + 30, [[0, '#fff2a8', 0], [0.62, '#fff2a8', 0], [0.8, '#ffe066', 0.75], [0.9, '#ffd23a', 0.35], [1, '#ffd23a', 0]])));
+  s.push(circle(c, c, r + 30, { fill: 'url(#rfTwinkle)' }));
+  s.push(circle(c, c, r + 3, { stroke: '#ffe680', sw: 7, opacity: 0.85 }));
+  s.push(circle(c, c, r + 3, { stroke: '#fffbe6', sw: 2.2 }));
+  // Four little stars on the ring.
+  const star = (x: number, y: number, k: number) =>
+    path(`M${x} ${y - k}Q${x + k * 0.18} ${y - k * 0.18} ${x + k} ${y}Q${x + k * 0.18} ${y + k * 0.18} ${x} ${y + k}Q${x - k * 0.18} ${y + k * 0.18} ${x - k} ${y}Q${x - k * 0.18} ${y - k * 0.18} ${x} ${y - k}Z`, { fill: '#fffbe6', stroke: '#ffd23a', sw: 1.4 });
+  for (const [a, k] of [[-0.8, 11], [0.55, 8], [2.3, 10], [3.6, 7]] as const) {
+    s.push(star(c + Math.cos(a) * (r + 5), c + Math.sin(a) * (r + 5), k));
+  }
+  return s.join('');
+}
+
+/** `startChapter4` fades this in before the title card (alpha 0 otherwise). */
+export const blackoutArt = () => rect(0, 0, W, H, { fill: '#000000' });

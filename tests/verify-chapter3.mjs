@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import { makeSettle, untilClickMayAct } from './helpers.mjs';
+import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!", chapter 3 (chapter3-spec.md §9.8, items 1–11; item 12,
 // chapters 1 and 2 unchanged, is verify-english.mjs and verify-chapter2.mjs):
@@ -19,8 +19,9 @@ import { makeSettle, untilClickMayAct } from './helpers.mjs';
 //
 // As verify-chapter2.mjs: the jobs below run side by side, each in a tab of
 // its own (a new browser context: no saves, no settings, easy mode off);
-// C3_PARALLEL=<n> runs at most n at a time, C3_JOBS=<names> only the jobs
-// named (see JOBS at the end). What has to land at a moment of the game (a
+// as many at a time as the memory holds (`tabLimit` in helpers.mjs;
+// C3_PARALLEL=<n> runs at most n), C3_JOBS=<names> only the jobs named
+// (see JOBS at the end). What has to land at a moment of the game (a
 // click in a player's turn, F5/F9, Esc) is done in the page (pageLib, its
 // `window.__t`), and so is every click on the room (a hotspot or the floor,
 // its point found and clicked in one go: Grandma skates onto a point found a
@@ -440,8 +441,8 @@ function pageLib() {
       const items = typeof def.items === 'string' ? dev[def.items] : def.items ?? [];
       return dev.devScene(def.id, def.id, def.room, def.entry, flags, items);
     },
-    /** Jump to a developer scene with an empty inventory (a jump only adds
-     *  the scene's items), then let what it starts play out, lines skipped,
+    /** Jump to a developer scene (its party replaces the inventory with
+     *  exactly the scene's items), then let what it starts play out, lines skipped,
      *  until nothing runs: the frame a turn its room gives on entry opens
      *  (or the song's words are up). */
     async jump(def) {
@@ -450,8 +451,6 @@ function pageLib() {
       const id = sc?.id ?? def;
       if (!sc) throw new Error(`no developer scene ${id}`);
       await T.must(() => T.settled(), `the jump to ${id}: the scene before never ended`, { ms: 90000, skip: true });
-      e.state.inventory = [];
-      e.events.emit('ui');
       if (!(await e.devJump(sc))) throw new Error(`the jump to ${id} was refused`);
       await T.must(() => e.roomScene?.roomDef?.id === sc.room && e.state.currentRoom === sc.room, `the jump to ${id} never arrived`, { ms: 15000 });
       await T.must(() => T.settled(true) && !T.selfStarting(), `the scene of ${id} never ended`, { ms: 120000, skip: true });
@@ -1191,14 +1190,16 @@ const GO = {
  *  already (the foundation's decision; §4.4 has one line). */
 const GO_KITCHEN_DOWN = 'Your dad! Down to the kitchen, Kit!';
 const HOORAY = 'Hooray! The plant is asleep!';
+/** Once the rain has come (chapter 4 waits behind the window): the way in. */
+const RAIN_IN = "It's raining! Go in, Kit! The round window!";
 /** §4.4's two-pass search: the first unmet row of this room, else the go
- *  line of the first unmet row, else Hooray. */
+ *  line of the first unmet row, else Hooray — in the rain, the way in. */
 const modelHint = (f, here) => {
   for (const [, room, when, normal] of ROWS) if (room === here && normal && when(f)) return normal;
   for (const [, room, when] of ROWS) {
     if (when(f)) return room === 'kitchen' && (here === 'bedroom' || here === 'attic') ? GO_KITCHEN_DOWN : GO[room];
   }
-  return HOORAY;
+  return f.chapter3Done && f['once:c3Rain'] ? RAIN_IN : HOORAY;
 };
 const bandComplete = (f) => f.c3DadReady && f.c3BellowsVoice && f.c3BellowsHair && f.c3TwiggJoined;
 
@@ -1243,8 +1244,9 @@ function reachableStates() {
     [{ c3PlantAsleep: true }, (f) => f.c3HighNoteFailed],
     [{ c3Tagged: true }, (f) => f.c3PlantAsleep],
     [{ chapter3Done: true }, (f) => f.c3Tagged],
+    [{ 'once:c3Rain': true }, (f) => f.chapter3Done],
   ];
-  const start = { c3Started: true, c3Verse: 0 };
+  const start = { c3Started: true, c3Verse: 0, 'once:c3Rain': false };
   const key = (f) => JSON.stringify(Object.keys(f).sort().map((k) => [k, f[k]]));
   const seen = new Map([[key(start), start]]);
   const queue = [start];
@@ -2126,20 +2128,21 @@ async function devScenesAndHints(d) {
     { states, rooms }
   );
   const wrong = [];
-  let hooray = 0, roofGo = 0;
+  let hooray = 0, rainIn = 0, roofGo = 0;
   states.forEach((f, i) =>
     rooms.forEach((r, k) => {
       const got = game[i][k], want = modelHint(f, r);
       if (got !== want && wrong.length < 8) wrong.push(`${r} ${JSON.stringify(Object.keys(f).filter((x) => f[x] && x !== 'c3Started'))}: "${got}" (want "${want}")`);
-      if (got === HOORAY && !f.c3PlantAsleep) wrong.push(`Hooray without c3PlantAsleep in the ${r}`);
+      if ((got === HOORAY || got === RAIN_IN) && !f.c3PlantAsleep) wrong.push(`"${got}" without c3PlantAsleep in the ${r}`);
       if (got === HOORAY) hooray++;
+      if (got === RAIN_IN) rainIn++;
       if (bandComplete(f) && !f.c3RoofArrived && r !== 'roof') {
         roofGo++;
         if (got !== GO.roof) wrong.push(`the band complete, not on the roof, in the ${r}: "${got}"`);
       }
     })
   );
-  ok(`"What now?" in every room and reachable state (${states.length} states × ${rooms.length} rooms): the row of §4.4 by its two-pass search; Hooray only with c3PlantAsleep (${hooray}); the roof's line whenever the band is complete before the roof (${roofGo})`, wrong.length === 0, wrong.slice(0, 8).join(' || '));
+  ok(`"What now?" in every room and reachable state (${states.length} states × ${rooms.length} rooms): the row of §4.4 by its two-pass search; Hooray only with c3PlantAsleep (${hooray}), then, in the rain, the way in (${rainIn}); the roof's line whenever the band is complete before the roof (${roofGo})`, wrong.length === 0 && hooray > 0 && rainIn > 0, wrong.slice(0, 8).join(' || '));
 
   // --- "What now, Wanda?" in the dialog itself, one state per room; the cuckoo's in the attic
   const WHAT_NOW = [
@@ -2430,7 +2433,7 @@ const JOBS = [
   ['phone', phoneCalls],
   ['market-canal', marketCanal],
 ].filter(([name]) => !only?.length || only.includes(name));
-const limit = Math.max(1, Number(process.env.C3_PARALLEL ?? JOBS.length));
+const limit = tabLimit(JOBS.length, 'C3_PARALLEL');
 let next = 0;
 await Promise.all(
   Array.from({ length: limit }, async () => {

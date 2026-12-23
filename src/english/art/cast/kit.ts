@@ -67,8 +67,8 @@ export interface KitOpts {
 }
 
 type KitMouth = 'grin' | 'ee' | 'a' | 'o';
-/** The rig's poses: the engine's three and `reach`. */
-type KitPose = ActorPose | 'reach';
+/** The rig's poses: the engine's three, `reach` and `crouch`. */
+type KitPose = ActorPose | 'reach' | 'crouch';
 
 /** An arm: shoulder, elbow, and the sleeve's end (`hand`). Raised high
  *  (`reach`), the big sleeve slides back down the arm: `wrist` is then the
@@ -84,7 +84,10 @@ interface KitArm {
 interface KitRig {
   hipY: number;
   /** [far, near] in the side view, [left, right] (screen) from the front. */
-  legs: Array<{ hip: Pt; knee: Pt; ankle: Pt; footRot: number; lift: number }>;
+  /** `crouch`: `kneel` — the knee on the floor (from the front its shoe is
+   *  hidden behind it); `over` — the knee up in front of the skirt (drawn
+   *  after it, from halfway down the thigh). */
+  legs: Array<{ hip: Pt; knee: Pt; ankle: Pt; footRot: number; lift: number; kneel?: boolean; over?: boolean }>;
   arms: KitArm[];
   headDy: number;
   /** Side view: the head this far forward (reaching, she cranes her neck). */
@@ -114,6 +117,10 @@ export const KIT_POSES = {
   // (F3) only opens and closes the hand. 6 fps: `animate(..., 300)` shows
   // open, then closed. Always played with a duration but for F3.
   reach: { frames: 2, frameRate: 6 },
+  // Chapter 4: down on one knee (her left), her right arm reaching to the
+  // floor beside her foot: the hand open (0), then closed on what it picks
+  // up (1).
+  crouch: { frames: 2, frameRate: 6 },
 };
 
 /** Kit on the phone (Grandpa's call in the finale): listening (`phone`:
@@ -144,6 +151,7 @@ function fitShoe(rot: number, lift: number): number {
 
 function sideRig(pose: KitPose, f: number): KitRig {
   if (pose === 'reach') return reachSideRig(f);
+  if (pose === 'crouch') return crouchSideRig(f);
   const walking = pose === 'walk';
   const ph = (f / 8) * TAU;
   const leg = (p: number) => (walking ? { th: 0.56 * Math.sin(p), k: 1.0 * Math.max(0, Math.cos(p)) ** 1.3 } : { th: 0.03, k: 0.04 });
@@ -199,6 +207,7 @@ function sideRig(pose: KitPose, f: number): KitRig {
 
 function frontRig(pose: KitPose, f: number, back = false): KitRig {
   if (pose === 'reach') return reachFrontRig(f, back);
+  if (pose === 'crouch') return crouchFrontRig(f, back);
   const walking = pose === 'walk';
   const ph = (f / 8) * TAU;
   const hipY = ANK - THIGH - SHIN + 0.6 - (walking ? 2.4 * Math.abs(Math.sin(ph)) : 0);
@@ -312,6 +321,69 @@ function reachSideRig(f: number): KitRig {
     raisedArm([CX + 1, sy - 2.6], Math.PI - 0.06, Math.PI - 0.16, grip),
   ];
   return { hipY, legs, arms, headDy: 0.6, headDx: 2, tilt: -8, breath: 0, mouth: 'o', blink: false, look: 0, lookUp: 1, tiptoe: lift, hairDy: 0, sway: 0 };
+}
+
+// ---- crouch: down on one knee, her right hand to the floor --------------------------------
+
+/** Kneeling: the hips this far above the soles' line. */
+const KNEEL_HIP = GY - 15.4;
+
+/** The arm reaching down to the floor: the big sleeve slides back a little,
+ *  so the wrist and the whole hand show (open, then closed). */
+function floorArm(shoulder: Pt, a: number, b: number, grip: 'open' | 'fist'): KitArm {
+  const elbow = step(shoulder, UARM, a);
+  const hand = step(elbow, 8.6, b);
+  return { shoulder, elbow, hand, wrist: step(hand, 7, b), grip };
+}
+
+/** From the front (and back): down on her left knee, the right foot planted
+ *  with its knee up, the right hand reaching to the floor outside that foot
+ *  (screen left from the front, screen right from behind), the left hand on
+ *  her left thigh; she looks down at what she picks up. */
+function crouchFrontRig(f: number, back: boolean): KitRig {
+  const hipY = KNEEL_HIP;
+  const r = back ? 1 : -1; // her right side on the screen
+  const legs = [-1, 1].map((side) => {
+    const hip: Pt = [CX + side * 4.5, hipY];
+    if (side === r) {
+      // The planted foot out to the side: the thigh up and out to the
+      // raised knee, the shin straight down to the flat foot.
+      const ankle: Pt = [CX + side * 11, ANK];
+      return { hip, knee: [CX + side * 11.8, ANK - SHIN - 1.2] as Pt, ankle, footRot: 0, lift: 0, over: true };
+    }
+    // The knee on the floor under her hip, the shin going away from us
+    // behind it.
+    return { hip, knee: [CX + side * 4.2, GY - 4.4] as Pt, ankle: [CX + side * 4.4, GY - 3.4] as Pt, footRot: 0, lift: 0, kneel: true };
+  });
+  const sy = hipY - 24;
+  const grip = f ? 'fist' : 'open';
+  const arms = [-1, 1].map((side) =>
+    side === r
+      ? floorArm([CX + side * 12.2, sy + 2], side * 0.3, side * 0.12, grip)
+      : { shoulder: [CX + side * 12.2, sy + 2] as Pt, elbow: [CX + side * 15.6, sy + 11.4] as Pt, hand: [CX + side * 11.6, sy + 19.6] as Pt }
+  );
+  return { hipY, legs, arms, headDy: 1.4, tilt: r * 7, breath: 0, mouth: f ? 'grin' : 'o', blink: false, look: r * 0.6, lookUp: -0.7, tiptoe: 0, hairDy: 0.4, sway: 0 };
+}
+
+/** In profile (facing right, her right side towards us): the far (left)
+ *  knee on the floor, its toes tucked under; the near foot planted forward
+ *  with the knee up; the near hand reaching down to the floor in front of
+ *  her; the head bent to look at it. */
+function crouchSideRig(f: number): KitRig {
+  const hipY = KNEEL_HIP;
+  const legs = [
+    // Far: knee down, the shin back along the floor, the shoe lying on its
+    // top behind her, the sole up.
+    { hip: [CX - 1.5, hipY] as Pt, knee: [CX + 1, GY - 4.4] as Pt, ankle: [CX - 10.4, GY - 5.6] as Pt, footRot: Math.PI, lift: 0 },
+    // Near: the foot planted forward, the knee up in front of the skirt.
+    { hip: [CX + 1, hipY] as Pt, knee: [CX + 11.6, ANK - SHIN] as Pt, ankle: [CX + 12.2, ANK] as Pt, footRot: 0, lift: 0, over: true },
+  ];
+  const sy = hipY - 24;
+  const grip = f ? 'fist' : 'open';
+  const far: Pt = [CX - 1, sy + 1.5];
+  const farElbow = step(far, UARM, -0.1);
+  const arms: KitArm[] = [{ shoulder: far, elbow: farElbow, hand: step(farElbow, FARM, 0.3) }, floorArm([CX + 1, sy + 1.5], 0.45, 0.55, grip)];
+  return { hipY, legs, arms, headDy: 1.6, headDx: 2.4, tilt: 10, breath: 0, mouth: f ? 'grin' : 'o', blink: false, look: 0.4, lookUp: -0.8, tiptoe: 0, hairDy: 0.4, sway: 0 };
 }
 
 /** Where something held up in `reach` sits (the top of the closed hand,
@@ -1077,14 +1149,29 @@ function kitFront(o: KitOpts, r: KitRig, back: boolean, phone = false): string {
   if (!back) s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_FRONT), `rotate(${(r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
   // Wearer's right sock red, left yellow (from behind they swap sides).
   const [lft, rgt] = r.legs;
-  s.push(back ? leg(lft, C.yellow, C.red) : leg(lft, C.red, C.yellow));
-  s.push(back ? leg(rgt, C.red, C.yellow) : leg(rgt, C.yellow, C.red));
-  s.push(shoeFront(lft.ankle, lft.lift, -1, back, r.tiptoe), shoeFront(rgt.ankle, rgt.lift, 1, back, r.tiptoe));
+  const legL = (l: typeof lft) => (back ? leg(l, C.yellow, C.red) : leg(l, C.red, C.yellow));
+  const legR = (l: typeof lft) => (back ? leg(l, C.red, C.yellow) : leg(l, C.yellow, C.red));
+  if (!lft.over) s.push(legL(lft));
+  if (!rgt.over) s.push(legR(rgt));
+  // A knee on the floor (`crouch`) hides its shoe behind it.
+  for (const [l, side] of [[lft, -1], [rgt, 1]] as const) if (!l.kneel && !l.over) s.push(shoeFront(l.ankle, l.lift, side, back, r.tiptoe));
   s.push(skirtFront(r));
+  // A knee up (`crouch`), from halfway down the thigh: the thigh comes
+  // towards us, so from the front it is drawn over the skirt and the
+  // blazer's hem; from behind it is hidden behind them.
+  const kneesUp = ([[lft, -1], [rgt, 1]] as const)
+    .filter(([l]) => l.over)
+    .map(([l, side]) => {
+      const t = { ...l, hip: [l.hip[0] + (l.knee[0] - l.hip[0]) * 0.5, l.hip[1] + (l.knee[1] - l.hip[1]) * 0.5] as Pt };
+      return (side < 0 ? legL(t) : legR(t)) + shoeFront(l.ankle, l.lift, side, back, r.tiptoe);
+    })
+    .join('');
+  if (back) s.push(kneesUp);
   // A short neck under the chin.
   s.push(limb([[CX, T - 4], [CX, T + 1]], 7, [back ? C.skin : C.skinShade]));
   s.push(blazerFront(o, r, back));
   if (o.scarf) s.push(scarfFront(r, back));
+  if (!back) s.push(kneesUp);
   // An arm raised high (`reach`) goes up past her curls: from behind it is
   // drawn over the hair, so the hand shows; the hanging one goes under it.
   const raised = r.arms.find((a) => a.wrist);
@@ -1123,8 +1210,14 @@ function kitSide(o: KitOpts, r: KitRig, phone = false): string {
   s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_SIDE), `rotate(${(r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
   s.push(arm(farArm, true, farArm.hand[1] < farArm.elbow[1]));
   s.push(leg(farLeg, C.red, C.yellow, true), shoeSide(farLeg.ankle, farLeg.footRot, true));
-  s.push(leg(nearLeg, C.yellow, C.red), shoeSide(nearLeg.ankle, nearLeg.footRot, false));
+  const nearOver = () => {
+    const l = { ...nearLeg, hip: [nearLeg.hip[0] + (nearLeg.knee[0] - nearLeg.hip[0]) * 0.55, nearLeg.hip[1] + (nearLeg.knee[1] - nearLeg.hip[1]) * 0.55] as Pt };
+    return leg(l, C.yellow, C.red) + shoeSide(nearLeg.ankle, nearLeg.footRot, false);
+  };
+  if (!nearLeg.over) s.push(leg(nearLeg, C.yellow, C.red), shoeSide(nearLeg.ankle, nearLeg.footRot, false));
   s.push(skirtSide(r));
+  // A knee up (`crouch`) in front of the skirt.
+  if (nearLeg.over) s.push(nearOver());
   s.push(limb([[CX + 1, T - 4], [CX + 1, T + 1]], 7, [C.skinShade]));
   if (o.scarf) s.push(scarfSideBack(r));
   s.push(blazerSide(o, r));
@@ -1142,7 +1235,7 @@ function kitSide(o: KitOpts, r: KitRig, phone = false): string {
 function kitDraw(o: KitOpts) {
   return (variant: ActorVariant, pose: string, f: number): string => {
     const phone = pose in KIT_PHONE_POSES;
-    const p: KitPose = pose === 'walk' || pose === 'talk' || pose === 'reach' ? pose : pose === 'phonetalk' ? 'talk' : 'idle';
+    const p: KitPose = pose === 'walk' || pose === 'talk' || pose === 'reach' || pose === 'crouch' ? pose : pose === 'phonetalk' ? 'talk' : 'idle';
     const fr = pose === 'phone' ? f * 2 : f;
     return variant === 'side' ? kitSide(o, sideRig(p, fr), phone) : kitFront(o, frontRig(p, fr, variant === 'back'), variant === 'back', phone);
   };

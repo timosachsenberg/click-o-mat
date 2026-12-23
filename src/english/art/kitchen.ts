@@ -105,6 +105,8 @@ const GREEN = '#3f8f4f';
 const GREEN_SHADE = '#2b6a39';
 const GREEN_LIGHT = '#66b475';
 const SKIN = '#f6cba2';
+/** Water in the air (Grandma's big can). */
+const WATER_BLUE = '#8fd8ff';
 const HAND = "'Comic Sans MS', 'Trebuchet MS', sans-serif";
 
 /** Where the back window's garden shows through the backdrop. */
@@ -721,7 +723,7 @@ export function cups(): string {
 
 /** Dad's pipe: from the floor up into the ceiling, brackets, a leaky joint,
  *  a bucket under the drip. */
-function pipe(): string {
+function pipe(bucket = true): string {
   const px = KI.pipe.x;
   const s: string[] = [];
   s.push(path(`M${px + 3} ${CEIL}V${BASE}`, { stroke: '#b8902a', sw: 6, opacity: 0.25 }));
@@ -732,6 +734,7 @@ function pipe(): string {
   s.push(inked(`M${px - 8} 34h16v10h-16z`, '#b8682a', 1.6));
   s.push(path(`M${px - 6} 46q-2 8 0 14M${px + 5} 46q2 6 0 10`, { stroke: '#8ac8e8', sw: 1.6, opacity: 0.9 }));
   s.push(path(blob([[px + 8, 30], [px + 40, 26], [px + 46, 44], [px + 30, 62], [px + 10, 56]]), { fill: '#b8a050', opacity: 0.22 }));
+  if (!bucket) return s.join('');
   // The bucket.
   const { x: bx, y: by } = KI.bucket;
   s.push(ellipse(bx, by + 1, 18, 3, { fill: '#5a2020', opacity: 0.3 }));
@@ -788,7 +791,7 @@ function windowFrame(): string {
 
 /** Grandma's corner: her armchair (she never sits in it), a sampler, a
  *  shelf with her skating trophy and a radio, the clock's face. */
-function grandmaCorner(): string {
+function grandmaCorner(hour = 8 + 10 / 60): string {
   const s: string[] = [];
   // The armchair: pink with roses.
   const ax = 930;
@@ -826,7 +829,7 @@ function grandmaCorner(): string {
     const r0 = k % 3 ? r - 9 : r - 11;
     s.push(line([n1(cx + Math.sin(a) * r0), n1(cy - Math.cos(a) * r0)], [n1(cx + Math.sin(a) * (r - 7)), n1(cy - Math.cos(a) * (r - 7))], INK, k % 3 ? 1 : 2));
   }
-  const hA = ((8 + 10 / 60) / 12) * Math.PI * 2;
+  const hA = (hour / 12) * Math.PI * 2;
   s.push(line([cx, cy], [n1(cx + Math.sin(hA) * 10), n1(cy - Math.cos(hA) * 10)], INK, 3));
   s.push(path(`M${cx - 8} ${cy - r + 4}q8 -4 16 0`, { stroke: '#ff8a7a', sw: 2, opacity: 0.8 }));
   return s.join('');
@@ -834,8 +837,8 @@ function grandmaCorner(): string {
 
 /** The clock's minute hand, at ten past (its own layer: it jumps). */
 export const HAND_BOX = { x: KI.clock.x - 20, y: KI.clock.y - 20, w: 40, h: 40 };
-export function minuteHand(): string {
-  const a = (10 / 60) * Math.PI * 2;
+export function minuteHand(min = 10): string {
+  const a = (min / 60) * Math.PI * 2;
   const c = 20;
   return line([c, c], [n1(c + Math.sin(a) * 15), n1(c - Math.cos(a) * 15)], INK, 2) + circle(c, c, 2.2, { fill: RED, stroke: INK, sw: 1 });
 }
@@ -990,7 +993,9 @@ function sunPatch(): string {
   );
 }
 
-export function kitchenBg(): string {
+/** The backdrop; `rainy` is chapter 4's five o'clock in the rain: no sun on
+ *  the floor, no bucket under the (stopped) drip, the clock's hour hand at five. */
+export function kitchenBg(rainy = false): string {
   return [
     defs(
       grainDefs(31),
@@ -1012,12 +1017,12 @@ export function kitchenBg(): string {
     counter(),
     bowlWater(),
     plateCupboard(),
-    pipe(),
+    pipe(!rainy),
     windowFrame(),
-    grandmaCorner(),
+    rainy ? grandmaCorner(5) : grandmaCorner(),
     hall(),
     // The sunlight on the floor under the window, shadows under the table.
-    sunPatch(),
+    rainy ? '' : sunPatch(),
     ellipse(KI.table.cx, KI.table.feet - 2, 110, 12, { fill: '#5a1a1a', opacity: 0.28 }),
     group([vignette('kiVig', KI.w, KI.h, 0.32, '#3a1a10'), grainOverlay(KI.w, KI.h, 0.3, 0.2)], undefined, 'clip-path="url(#kiOpaque)"'),
   ].join('');
@@ -1151,7 +1156,7 @@ export function flyingToast(): string {
 /** The kitchen table with four chairs and the Turbo-Toaster (toast in its
  *  slots while there is some), Kit's plate in front of it (crumbs on it
  *  after breakfast): an occluder at the near chairs' feet. */
-export function table(toastIn: boolean, plateOn = false, crumbsOn = false): string {
+export function table(toastIn: boolean, plateOn = false, crumbsOn = false, c4: { laid?: boolean; hats?: boolean } = {}): string {
   const { cx, cy, rx, ry, feet } = KI.table;
   const s: string[] = [];
   const chairBack = (x: number, yTop: number, flip: boolean) => {
@@ -1193,6 +1198,9 @@ export function table(toastIn: boolean, plateOn = false, crumbsOn = false): stri
   s.push(text(tx - 4, ty - 18, 'TURBO', { size: 6.4, fill: RED, stroke: '#ffffff', sw: 1.4 }));
   s.push(path(`M${tx - 24} ${ty - 6}l4 -3l4 3l4 -3`, { stroke: '#f08a2c', sw: 1.4 }));
   s.push(circle(tx + 15, ty - 7, 5.4, { fill: '#ff3a2a', stroke: INK, sw: 1.8 }) + circle(tx + 13.6, ty - 8.6, 1.8, { fill: '#ffb0a0' }));
+  // Chapter 4: laid for Grandpa's party, the napkins folded into little hats.
+  if (c4.laid) s.push(tableLaid());
+  if (c4.hats) s.push(napkinHats());
   // Kit's plate on the front edge (the near chairs are left and right of it).
   if (plateOn) s.push(plate());
   if (plateOn && crumbsOn) s.push(crumbs());
@@ -1467,6 +1475,57 @@ export function canOnChair(): string {
 export const CANHAND = { w: 62, h: 48, ox: 37, oy: 12 };
 export function canInHand(): string {
   return group(wateringCan(), 'translate(36 45)');
+}
+
+/**
+ * Chapter 4: Grandma's BIG watering can, held up in both hands towards the
+ * leaf while she waters (her `water` pose, whose own little can it covers).
+ * The kitchen draws it in front of her and moves it with her. Its frame is
+ * set by her feet: they sit at (`fx`, `fy`) of it (outside it, below), and
+ * it is drawn facing left at her size under the leaf (`scale`); the room
+ * mirrors it when she faces right and scales it with her.
+ */
+export const GCAN = { w: 104, h: 124, fx: 90, fy: 146, scale: 0.8245 };
+/** Its bottom centre from her feet, how far it is tipped up (deg) and its size. */
+const GCAN_AT: Pt = [-40, -36];
+const GCAN_TIP = 27;
+const GCAN_K = 1.22;
+/** A point of `wateringCan()` (its own units) from her feet (frame px at `GCAN.scale`). */
+function gcanPt(q: Pt): Pt {
+  const a = (GCAN_TIP * Math.PI) / 180;
+  const x = q[0] * GCAN_K;
+  const y = q[1] * GCAN_K;
+  return [GCAN_AT[0] + x * Math.cos(a) - y * Math.sin(a), GCAN_AT[1] + x * Math.sin(a) + y * Math.cos(a)];
+}
+/** From her feet: the face of the rose (the water comes out up here) and the filler hole (a drop falls in). */
+export const GCAN_ROSE = gcanPt([-31.5, -33]);
+export const GCAN_MOUTH = gcanPt([-2, -22]);
+/** From her feet: the can, spout and rose included (the `wateringcan` hotspot). */
+export const GCAN_HIT = { x: -64, y: -96, w: 48, h: 68 };
+const gcanAt = (p: Pt) => `translate(${n1(p[0] + GCAN.fx)} ${n1(p[1] + GCAN.fy)})`;
+
+export function bigCan(): string {
+  const s: string[] = [];
+  s.push(group(wateringCan(), `${gcanAt(GCAN_AT)} rotate(${GCAN_TIP}) scale(${GCAN_K})`));
+  // Her two hands on it: on the handle, and under its back.
+  const hand = (p: Pt) => group(inked('M-3.6 -1.4q0 -3.6 3.6 -3.6q4.4 0 4.4 3.8q0 3.6 -4 3.6q-4 0 -4 -3.8z', SKIN, 1.3) + path('M-1.4 -3.4v3', { stroke: '#d89a78', sw: 0.9 }), gcanAt(p));
+  s.push(hand(gcanPt([3, -32])), hand(gcanPt([12, -6])));
+  return s.join('');
+}
+
+/** The water out of the big can's rose, up at the leaf: a fan and a fountain of drops (2 frames). */
+export function bigCanSpray(f: number): string {
+  const s: string[] = [];
+  const [rx, ry] = GCAN_ROSE;
+  const o = (x: number, y: number) => `${n1(rx + x + GCAN.fx)} ${n1(ry + y + GCAN.fy)}`;
+  for (const [dx, dy] of [[-7, -12], [1, -15], [8, -12]] as Pt[]) {
+    const k = f ? 1.2 : 1;
+    s.push(path(`M${o(dx * 0.2, dy * 0.2)}L${o(dx * k, dy * k)}`, { stroke: WATER_BLUE, sw: 2.4 }), path(`M${o(dx * 0.3, dy * 0.3)}L${o(dx * k * 0.8, dy * k * 0.8)}`, { stroke: '#ffffff', sw: 0.9, opacity: 0.8 }));
+  }
+  const drop = 'M0 -4.4C1.4 -2.2 2.8 -0.6 2.8 1.2A2.8 2.8 0 0 1 -2.8 1.2C-2.8 -0.6 -1.4 -2.2 0 -4.4Z';
+  const drops: Pt[] = f ? [[-12, -34], [6, -26], [14, -40], [-4, -48]] : [[-8, -24], [10, -34], [-14, -42], [4, -44]];
+  for (const [dx, dy] of drops) s.push(group(path(drop, { fill: WATER_BLUE, stroke: INK, sw: 1 }) + circle(-0.9, 0.4, 0.8, { fill: '#ffffff' }), `translate(${o(dx, dy)}) rotate(${dx * 2})`));
+  return s.join('');
 }
 
 /** The little door under the stairs open, the boiler at the back: an old
@@ -1746,3 +1805,473 @@ export const KITCHEN_ICONS: SvgImageAsset[] = [
   { key: 'icon-plate', width: 64, height: 48, svg: iconPlate() },
 ];
 
+
+// ---- chapter 4: One Drop, five o'clock in the rain (chapter4-spec.md §2.6) ------------------
+// The chapter-3 kitchen at five on a rainy Monday: a grey garden behind the
+// streaming glass, the plant's tendril asleep at the window, and the bottom of
+// the Green Lift — a fresh green shoot out of the old wet spot in the
+// ceiling, ending in one big heart-shaped leaf with ONE drop at its tip.
+// Grandpa's party things (plates, the party box, his dusty old armchair),
+// the finale's staging (purple puffs, a star, the book, the splosh) and the
+// greener kitchen after the end. Everything in room coordinates.
+
+const WET = '#9ad0ec';
+const WET_LIGHT = '#e4f6ff';
+const DUST_GREY = '#a8a49c';
+const DUST_DARK = '#7e7a72';
+const PURPLE = '#9a5ad8';
+const PURPLE_LIGHT = '#d0a8f8';
+const PURPLE_SHADE = '#6a3aa8';
+
+/** The garden in the rain, behind the glass (in place of the sunny one). */
+export const RAIN_BOX = { x: WIN.x - 12, y: WIN.y - 12, w: WIN.w + 24, h: WIN.h + 24 };
+export function rainGarden(): string {
+  const { x, y, w, h } = RAIN_BOX;
+  const s: string[] = [];
+  s.push(defs(linear('kiRainSky', 0, y, 0, y + h, [[0, '#5e6c86'], [0.55, '#8a98ae'], [1, '#6c7a74']])));
+  s.push(rect(x, y, w, h, { fill: 'url(#kiRainSky)' }));
+  // Low clouds, the neighbours' roofs, a wet hedge, the apple tree, a puddle.
+  s.push(path(puff(x + 60, y + 18, 70, 18, 7, 41), { fill: '#4e5a70', opacity: 0.7 }));
+  s.push(path(puff(x + 170, y + 26, 80, 16, 7, 43), { fill: '#56627a', opacity: 0.6 }));
+  s.push(inked(`M${x} ${y + 92}l30 -18l34 18v30h-64z`, '#6a5a6a', 1.6) + inked(`M${x + 150} ${y + 96}l26 -16l30 16v26h-56z`, '#5a5068', 1.6));
+  s.push(rect(x + 10, y + 100, 10, 10, { fill: '#e8d070', opacity: 0.8 }) + rect(x + 166, y + 102, 9, 9, { fill: '#e8d070', opacity: 0.7 }));
+  s.push(path(puff(x + 110, y + 112, 140, 20, 12, 47), { fill: '#3e5a46', stroke: INK, sw: 1.6 }));
+  s.push(rect(x, y + 118, w, h - 118, { fill: '#4e6a4a' }));
+  s.push(inked(`M${x + 128} ${y + 132}V${y + 80}q-4 -10 -14 -16M${x + 128} ${y + 92}q10 -8 20 -10`, 'none', 4));
+  s.push(path(puff(x + 132, y + 58, 40, 28, 9, 53), { fill: '#46684a', stroke: INK, sw: 2 }));
+  s.push(path(puff(x + 126, y + 50, 26, 16, 7, 59), { fill: '#5a7c5a', opacity: 0.8 }));
+  s.push(ellipse(x + 70, y + 140, 34, 5, { fill: '#8aa0b8', stroke: '#3a4a5a', sw: 1 }) + path(`M${x + 50} ${y + 139}q10 -3 22 0`, { stroke: WET_LIGHT, sw: 1.2, opacity: 0.8 }));
+  return s.join('');
+}
+
+/** Rain streaks behind the glass: twice as tall as the window, an ambient slides them down. */
+export const STREAK_BOX = { x: RAIN_BOX.x, y: RAIN_BOX.y - RAIN_BOX.h, w: RAIN_BOX.w, h: RAIN_BOX.h * 2 };
+export function rainStreaks(): string {
+  const r = rng(61);
+  const { x, y, w, h } = STREAK_BOX;
+  const s: string[] = [];
+  for (let k = 0; k < 90; k++) {
+    const sx = x + r() * w;
+    const sy = y + r() * h;
+    const len = 10 + r() * 14;
+    s.push(line([n1(sx), n1(sy)], [n1(sx - len * 0.22), n1(sy + len)], k % 3 ? '#dce8f4' : '#ffffff', k % 4 ? 1 : 1.6, 0.55 + r() * 0.3));
+  }
+  return s.join('');
+}
+
+/** Drops and trickles on the glass itself (over the backdrop, inside the window). */
+export function glassDrops(): string {
+  const r = rng(67);
+  const s: string[] = [];
+  for (let k = 0; k < 22; k++) {
+    const dx = WIN.x + 8 + r() * (WIN.w - 16);
+    const dy = WIN.y + 8 + r() * (WIN.h - 20);
+    const rr = 1.4 + r() * 2.2;
+    if (k % 4 === 0) s.push(path(`M${n1(dx)} ${n1(dy)}q${n1(r() * 4 - 2)} 12 0 ${n1(18 + r() * 16)}`, { stroke: WET_LIGHT, sw: 1.4, opacity: 0.5 }));
+    s.push(ellipse(dx, dy, rr, rr * 1.2, { fill: WET, stroke: '#5a7a9a', sw: 0.6, opacity: 0.8 }) + circle(dx - rr * 0.3, dy - rr * 0.4, rr * 0.35, { fill: '#ffffff', opacity: 0.9 }));
+  }
+  return s.join('');
+}
+
+/** The tendril at the window, asleep (chapter 4): it hangs limp, its leaves
+ *  droop, the flower nods with its eyes shut and a little "z". Awake (after
+ *  the end): the same, but in its face one big green eye, sleepy and
+ *  half-lidded. Frame `TENDRIL_BOX`, at its room position (as `tendril`). */
+export function tendrilSleep(awake: boolean): string {
+  const s: string[] = [];
+  const cx = 58;
+  const cy = 112;
+  const shoot = 'M60 -6C52 22 50 44 58 66S64 92 58 100';
+  s.push(path(shoot, { stroke: INK, sw: 15 }), path(shoot, { stroke: LEAF, sw: 11 }));
+  s.push(path('M55 -6C47 22 45 44 53 66S59 90 53 98', { stroke: LEAF_LIGHT, sw: 3, opacity: 0.8 }));
+  s.push(path('M64 0C56 24 54 46 62 66', { stroke: LEAF_SHADE, sw: 2.4, opacity: 0.6 }));
+  // Its leaves hang straight down: asleep.
+  s.push(plantLeaf(60, 50, 72, 1.05), plantLeaf(54, 66, 110, 0.95), plantLeaf(63, 84, 80, 0.8));
+  const curl = 'M62 80q10 6 8 16q-2 8 -8 4q-3 -3 1 -6';
+  s.push(path(curl, { stroke: INK, sw: 3.6 }), path(curl, { stroke: LEAF_LIGHT, sw: 1.6 }));
+  // The flower nods a little (tilted), its petals drooping.
+  const petals: string[] = [];
+  for (let k = 0; k < 10; k++) {
+    const a = k * 36 + 14;
+    petals.push(ellipse(cx, cy - 16, 6, 11.4, { fill: k % 2 ? '#f2c84a' : '#f8d860', stroke: INK, sw: 1.6, extra: `transform="rotate(${a} ${cx} ${cy})"` }));
+  }
+  const face: string[] = [group(petals), circle(cx, cy, 13, { fill: '#f0983a', stroke: INK, sw: 2 })];
+  face.push(path(`M${cx - 9} ${cy - 5}q5 -7 12 -6`, { stroke: '#ffd08a', sw: 2.2, opacity: 0.8 }));
+  if (awake) {
+    // One big green eye, half-lidded: sleepy, never staring.
+    face.push(ellipse(cx, cy + 1, 9.6, 8.4, { fill: '#ffffff', stroke: INK, sw: 1.8 }));
+    face.push(circle(cx + 1, cy + 3, 5.2, { fill: '#4ab84a', stroke: INK, sw: 1.2 }) + circle(cx + 1, cy + 3, 2.4, { fill: '#10201a' }) + circle(cx - 0.6, cy + 1.6, 1.1, { fill: '#ffffff' }));
+    face.push(inked(`M${cx - 10.4} ${cy + 1}C${cx - 9} ${cy - 10} ${cx + 9} ${cy - 10} ${cx + 10.4} ${cy + 1}C${cx + 5} ${cy - 1.4} ${cx - 5} ${cy - 1.4} ${cx - 10.4} ${cy + 1}Z`, '#e88a30', 1.6));
+    face.push(path(`M${cx - 8} ${cy - 1}l-3 -3M${cx} ${cy - 2}v-4M${cx + 8} ${cy - 1}l3 -3`, { stroke: INK, sw: 1.2 }));
+  } else {
+    face.push(path(`M${cx - 8} ${cy - 1}q2.6 2.4 5.2 0M${cx + 2.8} ${cy - 1}q2.6 2.4 5.2 0`, { stroke: INK, sw: 1.6 }));
+    face.push(circle(cx - 8, cy + 3, 2.2, { fill: '#ff7a7a', opacity: 0.6 }), circle(cx + 8, cy + 3, 2.2, { fill: '#ff7a7a', opacity: 0.6 }));
+    face.push(ellipse(cx, cy + 6, 2.2, 1.4, { fill: '#8a1a2a', stroke: INK, sw: 1 }));
+    face.push(text(cx - 26, cy - 22, 'z', { size: 10, fill: '#ffffff', stroke: INK, sw: 2.4 }) + text(cx - 36, cy - 34, 'z', { size: 7, fill: '#ffffff', stroke: INK, sw: 2 }));
+  }
+  s.push(group(face, `rotate(14 ${cx} ${cy - 14})`));
+  return s.join('');
+}
+
+/** The eye shut (a blink, a wink): over the awake tendril's eye, same frame and tilt. */
+export function tendrilLid(): string {
+  const cx = 58;
+  const cy = 112;
+  return group(
+    [
+      inked(`M${cx - 10.4} ${cy + 1}C${cx - 9} ${cy - 10} ${cx + 9} ${cy - 10} ${cx + 10.4} ${cy + 1}C${cx + 9} ${cy + 10} ${cx - 9} ${cy + 10} ${cx - 10.4} ${cy + 1}Z`, '#e88a30', 1.6),
+      path(`M${cx - 9} ${cy + 3}q9 6 18 0`, { stroke: INK, sw: 1.6 }),
+      path(`M${cx - 6} ${cy + 5}l-2 3M${cx} ${cy + 6}v3M${cx + 6} ${cy + 5}l2 3`, { stroke: INK, sw: 1.1 }),
+    ],
+    `rotate(14 ${cx} ${cy - 14})`
+  );
+}
+
+/** Where the shoot comes out of the old wet spot, and where its leaf hangs from. */
+export const SHOOT_JOINT = { x: 674, y: 70 };
+export const SHOOT_BOX = { x: 648, y: 0, w: 60, h: 80 };
+/** The Green Lift's bottom end: out of a crack in the ceiling, down to y 70. */
+export function shoot4(): string {
+  const s: string[] = [];
+  // The crack and the old water stain round it.
+  s.push(path(blob([[662, 16], [696, 14], [702, 26], [686, 34], [664, 30]]), { fill: '#8a7a4a', opacity: 0.25 }));
+  s.push(path('M664 22l6 -4l5 5l6 -6l6 5l8 -3', { stroke: INK, sw: 1.6 }));
+  const stem = `M678 16C686 32 666 48 ${SHOOT_JOINT.x} ${SHOOT_JOINT.y}`;
+  s.push(path(stem, { stroke: INK, sw: 13 }), path(stem, { stroke: LEAF, sw: 9 }));
+  s.push(path('M675 18C682 32 663 47 671 66', { stroke: LEAF_LIGHT, sw: 2.6, opacity: 0.9 }));
+  s.push(path('M682 20C688 34 670 50 678 66', { stroke: LEAF_SHADE, sw: 2, opacity: 0.6 }));
+  // Plaster crumbs round the stem, and a little curly side tendril.
+  s.push(circle(668, 26, 1.6, { fill: '#f4ead0', stroke: INK, sw: 0.8 }) + circle(690, 28, 1.2, { fill: '#f4ead0', stroke: INK, sw: 0.8 }));
+  const curl = 'M680 38q14 -2 14 8q0 8 -7 6q-4 -2 -1 -5';
+  s.push(path(curl, { stroke: INK, sw: 3.4 }), path(curl, { stroke: LEAF_LIGHT, sw: 1.4 }));
+  return s.join('');
+}
+
+/** The leaf's frame: the joint is its pivot (the bend while somebody sits on it). */
+export const LEAF_BOX = { x: 640, y: 50, w: 96, h: 72 };
+/** ONE big heart-shaped leaf (650–720, 60–110), its tip at (690, 112). */
+export function leaf4(): string {
+  const { x: jx, y: jy } = SHOOT_JOINT;
+  const heart = `M${jx} ${jy}C${jx - 10} ${jy - 14} ${jx - 30} ${jy - 6} ${jx - 24} ${jy + 12}C${jx - 18} ${jy + 28} ${jx + 4} ${jy + 36} ${jx + 16} ${jy + 42}C${jx + 26} ${jy + 32} ${jx + 48} ${jy + 20} ${jx + 44} ${jy + 2}C${jx + 40} ${jy - 12} ${jx + 14} ${jy - 12} ${jx} ${jy}Z`;
+  const s: string[] = [];
+  s.push(path(heart, { fill: LEAF_SHADE, extra: 'transform="translate(2 3)"', opacity: 0.35 }));
+  s.push(inked(heart, LEAF, 2.6));
+  // The lit upper half (it faces the lamp), the midrib and its veins.
+  s.push(path(`M${jx - 2} ${jy + 2}C${jx - 14} ${jy - 8} ${jx - 26} ${jy} ${jx - 20} ${jy + 12}C${jx - 14} ${jy + 22} ${jx} ${jy + 28} ${jx + 12} ${jy + 34}C${jx + 22} ${jy + 22} ${jx + 40} ${jy + 14} ${jx + 38} ${jy + 2}C${jx + 32} ${jy - 8} ${jx + 12} ${jy - 6} ${jx - 2} ${jy + 2}Z`, { fill: LEAF_LIGHT, opacity: 0.55 }));
+  s.push(path(`M${jx} ${jy + 1}Q${jx + 6} ${jy + 22} ${jx + 16} ${jy + 41}`, { stroke: LEAF_SHADE, sw: 2.2 }));
+  for (const [a, b, c2, d] of [[3, 10, -14, 6], [6, 18, -12, 20], [9, 26, -2, 30], [4, 12, 26, 6], [8, 20, 30, 14], [11, 28, 24, 26]] as number[][]) {
+    s.push(path(`M${jx + a} ${jy + b}q${c2 / 2} -3 ${c2} ${d - b}`, { stroke: LEAF_SHADE, sw: 1.2, opacity: 0.8 }));
+  }
+  s.push(path(`M${jx - 20} ${jy - 2}q6 -6 14 -4`, { stroke: '#ffffff', sw: 2, opacity: 0.6 }));
+  return s.join('');
+}
+
+/** ONE big glittering drop at the leaf's tip (its frame; the drop hangs at (690, 118)). */
+export const DROP_BOX = { x: 678, y: 104, w: 24, h: 30 };
+export function drop4(): string {
+  const c = 690;
+  const s: string[] = [];
+  s.push(inked(`M${c} 110C${c + 3} 116 ${c + 8} 120 ${c + 8} 125C${c + 8} 130 ${c + 4} 132 ${c} 132C${c - 4} 132 ${c - 8} 130 ${c - 8} 125C${c - 8} 120 ${c - 3} 116 ${c} 110Z`, WET, 1.8));
+  s.push(path(`M${c + 5} 124q1 4 -3 6`, { stroke: '#5a8ab0', sw: 1.6, opacity: 0.7 }));
+  s.push(ellipse(c - 3, 122, 2, 3, { fill: '#ffffff', opacity: 0.95 }) + circle(c + 2, 128, 1, { fill: '#ffffff', opacity: 0.8 }));
+  // A glint: a little four-point star.
+  s.push(path(`M${c - 6} 113l1 3l3 1l-3 1l-1 3l-1 -3l-3 -1l3 -1z`, { fill: '#ffffff', stroke: '#8ac8e8', sw: 0.6 }));
+  return s.join('');
+}
+
+/** A small splash (a falling drop lands): a crown of droplets round (0, 0), drawn in a 40×24 frame. */
+export const SPLASH_BOX = { w: 40, h: 24 };
+export function splash4(): string {
+  const s: string[] = [];
+  s.push(ellipse(20, 20, 12, 3, { fill: WET, stroke: '#5a8ab0', sw: 1, opacity: 0.85 }));
+  for (const [dx, dy, r] of [[-12, -8, 2.2], [-6, -14, 1.8], [2, -16, 2], [9, -12, 1.8], [14, -6, 2.2]] as number[][]) {
+    s.push(circle(20 + dx, 20 + dy, r, { fill: WET_LIGHT, stroke: '#5a8ab0', sw: 0.8 }));
+  }
+  return s.join('');
+}
+
+/** The shiny spot on the floor under the drop: right where "under the leaf" is. */
+export const SHINE_BOX = { x: 654, y: 370, w: 72, h: 26 };
+export function dropShine(): string {
+  const s: string[] = [];
+  s.push(ellipse(690, 382, 30, 7, { fill: '#ffffff', opacity: 0.22 }));
+  s.push(ellipse(690, 382, 19, 4.4, { fill: '#e8f8ff', opacity: 0.55 }));
+  s.push(ellipse(690, 382, 8, 2, { fill: '#ffffff', opacity: 0.9 }));
+  s.push(path('M672 380l3 -1M704 383l4 1M684 386h4', { stroke: '#ffffff', sw: 1.6, opacity: 0.9 }));
+  return s.join('');
+}
+
+/** A stack of plates and cups on the counter, beside the bowl (the party things). */
+export const PLATES_BOX = { x: 526, y: 232, w: 46, h: 48 };
+export function plates4(): string {
+  const s: string[] = [];
+  const top = KI.counter.top;
+  s.push(ellipse(548, top + 1, 20, 3, { fill: '#5a2a1a', opacity: 0.3 }));
+  for (let k = 0; k < 6; k++) {
+    const y = top - 3 - k * 3.6;
+    s.push(ellipse(548, y, 18, 3.6, { fill: k % 2 ? '#f4f8fc' : '#ffffff', stroke: INK, sw: 1.3 }) + path(`M532 ${n1(y + 0.8)}q16 4 32 0`, { stroke: '#5a86d8', sw: 1 }));
+  }
+  // Three cups on top, a fourth on its side.
+  const cup = (x: number, y: number, c: string) => inked(`M${x - 5} ${y - 9}h10l-1 9h-8z`, c, 1.3) + path(`M${x + 5} ${y - 7}q4 0 3 4t-4 2`, { stroke: INK, sw: 1.3 });
+  s.push(cup(539, top - 24, '#f27aa8') + cup(551, top - 24, '#8fd3b6') + cup(562, top - 23, '#f2c94c'));
+  s.push(inked(`M541 ${top - 33}h9l-1 8h-7z`, '#ffffff', 1.2));
+  return s.join('');
+}
+
+/** The party box on the floor by the counter: paper napkins and, on top, a
+ *  round cheese in red wax (until Seven's job, the napkins). */
+export const BOX_BOX = { x: 566, y: 352, w: 84, h: 56 };
+export function partyBox(napkins: boolean): string {
+  const s: string[] = [];
+  const x = 574;
+  const y = 372;
+  s.push(ellipse(x + 32, y + 32, 38, 5, { fill: '#5a2a1a', opacity: 0.32 }));
+  // The back flap, the contents, then the front.
+  s.push(inked(`M${x + 2} ${y}l6 -12h50l6 12z`, '#b88a52', 1.6));
+  if (napkins) {
+    s.push(inked(`M${x + 8} ${y - 8}h24v14h-24z`, '#ffffff', 1.4) + path(`M${x + 10} ${y - 4}h20M${x + 10} ${y}h20`, { stroke: '#f27aa8', sw: 1.6 }));
+    s.push(inked(`M${x + 6} ${y - 4}l6 -6h4l-5 8z`, '#fbd0e0', 1));
+  }
+  // The cheese: a whole round wheel in red wax, a slice of label.
+  s.push(ellipse(x + 46, y - 4, 13, 5, { fill: RED_SHADE, stroke: INK, sw: 1.6 }));
+  s.push(inked(`M${x + 33} ${y - 4}v-6a13 5 0 0 1 26 0v6a13 5 0 0 1 -26 0z`, RED, 1.6));
+  s.push(ellipse(x + 46, y - 10, 13, 5, { fill: '#e8453a', stroke: INK, sw: 1.4 }) + ellipse(x + 46, y - 10, 5, 2, { fill: '#f4e8b0', stroke: INK, sw: 0.8 }));
+  s.push(path(`M${x + 37} ${y - 12}q4 -2 8 -2`, { stroke: '#ffb0a0', sw: 1.4 }));
+  s.push(inked(`M${x} ${y}h64v30h-64z`, '#d4a868', 2));
+  s.push(path(`M${x} ${y + 6}h64`, { stroke: '#a87a42', sw: 1.4 }) + path(`M${x + 4} ${y + 26}h56`, { stroke: '#e8c48a', sw: 1.4, opacity: 0.7 }));
+  s.push(text(x + 32, y + 21, 'PARTY', { size: 9, fill: '#d8352a', family: HAND, weight: 700 }));
+  s.push(path(`M${x + 64} ${y}l8 -6v28l-8 8z`, { fill: '#b88a52', stroke: INK, sw: 1.6 }));
+  return s.join('');
+}
+
+/** Grandpa's old armchair, carried down from the attic: in the corner by the
+ *  clock, in front of Grandma's chair (feet at y 365). */
+export const GCHAIR_BOX = { x: 912, y: 262, w: 106, h: 108 };
+export function grandpaChair(): string {
+  const s: string[] = [];
+  const x = 922;
+  const OL = '#7a8a3a';
+  const OL_SHADE = '#56642a';
+  const OL_LIGHT = '#a0b05a';
+  s.push(ellipse(x + 44, 364, 50, 6, { fill: '#3a1a10', opacity: 0.34 }));
+  // The back (tall, buttoned), the wings, the seat, the arms, the legs.
+  s.push(inked(`M${x + 12} 330V284q0 -16 32 -18q32 2 32 18V330z`, OL, 2.4));
+  for (const [bx, by] of [[x + 30, 286], [x + 44, 282], [x + 58, 286], [x + 37, 302], [x + 51, 302]] as Pt[]) s.push(circle(bx, by, 1.8, { fill: OL_SHADE, stroke: INK, sw: 0.8 }));
+  s.push(path(`M${x + 22} 280q22 -12 44 0`, { stroke: OL_LIGHT, sw: 3, opacity: 0.8 }));
+  s.push(inked(`M${x + 4} 352V312q0 -10 10 -10h62q10 0 10 10V352z`, OL, 2.4));
+  s.push(inked(`M${x + 16} 330h58q4 0 4 4v8h-66v-8q0 -4 4 -4z`, OL_LIGHT, 2));
+  s.push(inked(`M${x - 2} 356V320q0 -10 10 -10q10 0 10 10V356z`, OL, 2.2) + inked(`M${x + 72} 356V320q0 -10 10 -10q10 0 10 10V356z`, OL, 2.2));
+  s.push(path(`M${x + 2} 318q6 -4 12 0M${x + 76} 318q6 -4 12 0`, { stroke: OL_LIGHT, sw: 2 }));
+  s.push(inked(`M${x - 2} 352h94v6h-94z`, OL_SHADE, 1.6));
+  for (const fx of [x + 2, x + 82]) s.push(inked(`M${fx} 358h6l-1 6h-4z`, WOOD_SHADE, 1));
+  // A lace doily on the back, a worn patch on the arm.
+  s.push(inked(`M${x + 30} 270q14 -6 28 0l-2 8h-24z`, '#fbf8f0', 1));
+  s.push(ellipse(x + 83, 326, 4, 6, { fill: OL_SHADE, opacity: 0.6 }));
+  return s.join('');
+}
+
+/** A year of dust on Grandpa's chair: a thick grey coat and a cobweb (gone after Peanut's job). */
+export function chairDust(): string {
+  const s: string[] = [];
+  const x = 922;
+  s.push(path(puff(x + 44, 292, 34, 22, 11, 71, 0.16), { fill: DUST_GREY, stroke: DUST_DARK, sw: 1.6, opacity: 0.92 }));
+  s.push(path(puff(x + 44, 334, 46, 14, 12, 73, 0.18), { fill: DUST_GREY, stroke: DUST_DARK, sw: 1.6, opacity: 0.92 }));
+  s.push(path(puff(x + 8, 324, 10, 14, 6, 79, 0.2), { fill: DUST_GREY, stroke: DUST_DARK, sw: 1.4, opacity: 0.9 }) + path(puff(x + 82, 324, 10, 14, 6, 83, 0.2), { fill: DUST_GREY, stroke: DUST_DARK, sw: 1.4, opacity: 0.9 }));
+  // Fluff lumps and a cobweb from the back to the arm.
+  for (const [dx, dy] of [[x + 26, 296], [x + 60, 288], [x + 40, 340], [x + 68, 338]] as Pt[]) s.push(path(`M${dx - 4} ${dy}q4 -4 8 0`, { stroke: '#cfcac0', sw: 1.6 }));
+  s.push(path(`M${x + 76} 284L${x + 92} 312M${x + 76} 284L${x + 98} 298M${x + 80} 292q8 2 12 10M${x + 84} 288q6 4 8 12`, { stroke: '#e8e4dc', sw: 0.9, opacity: 0.9 }));
+  return s.join('');
+}
+
+/**
+ * Where the party is laid, in the parts of the tabletop that show from the
+ * kitchen floor: two places on the near rim between the near chairs (in
+ * front of the toaster's foot), one on the far side right of the toaster —
+ * each a plate and a cup — and Grandpa's VERY small cup on its saucer in the
+ * middle, next to a normal one.
+ */
+const LAID_PLATES: Pt[] = [[757, 344], [809, 345], [815, 327]];
+const LAID_CUPS: [number, number, string][] = [[775, 340, '#f27aa8'], [826, 340, '#5fb7e8'], [831, 324, '#f2c94c']];
+const TINY_CUP: Pt = [789, 347];
+
+/** The table laid for the party: plates, cups and a VERY small cup (for tiny Grandpa). */
+function tableLaid(): string {
+  const s: string[] = [];
+  const dish = ([x, y]: Pt) =>
+    ellipse(x + 0.8, y + 1.6, 12.6, 3.6, { fill: '#5a2a1a', opacity: 0.28 }) +
+    ellipse(x, y, 12.4, 3.8, { fill: '#ffffff', stroke: INK, sw: 1.5 }) +
+    ellipse(x, y + 0.3, 7.4, 2, { fill: '#eef2f8', stroke: '#5a86d8', sw: 1.1 }) +
+    path(`M${x - 9} ${y - 1.4}q4 -1.6 8 -1.8`, { stroke: '#ffffff', sw: 1.2 });
+  const cup = (x: number, y: number, c: string) =>
+    ellipse(x + 0.6, y + 0.6, 6.4, 1.6, { fill: '#5a2a1a', opacity: 0.25 }) +
+    inked(`M${x - 5} ${y - 9.6}h10l-1.4 9.2q-0.2 0.8 -1 0.8h-5.2q-0.8 0 -1 -0.8z`, c, 1.4) +
+    ellipse(x, y - 9.6, 5, 1.4, { fill: '#7a3a1a', stroke: INK, sw: 1.1 }) +
+    path(`M${x + 4.6} ${y - 7.6}q4.2 0 3.4 3.4t-4.4 1.4`, { stroke: INK, sw: 1.4 }) +
+    path(`M${x - 3.2} ${y - 7.6}v5`, { stroke: '#ffffff', sw: 1.1, opacity: 0.75 });
+  for (const p of LAID_PLATES) s.push(dish(p));
+  for (const [x, y, c] of LAID_CUPS) s.push(cup(x, y, c));
+  // The VERY small cup, on its own little saucer, with a twinkle.
+  const [tx, ty] = TINY_CUP;
+  s.push(ellipse(tx, ty, 4.4, 1.4, { fill: '#ffffff', stroke: INK, sw: 1 }));
+  s.push(inked(`M${tx - 1.8} ${ty - 3.6}h3.6l-0.6 3h-2.4z`, '#f27aa8', 0.9) + path(`M${tx + 1.6} ${ty - 3}q1.6 0 1.2 1.4t-1.6 0.6`, { stroke: INK, sw: 0.7 }));
+  s.push(group(path('M0 -5L1.2 -1.2L5 0L1.2 1.2L0 5L-1.2 1.2L-5 0L-1.2 -1.2Z', { fill: '#fff6c0', stroke: '#c89a20', sw: 0.7 }), `translate(${tx + 6} ${ty - 9})`));
+  return s.join('');
+}
+
+/** The napkins, folded into little paper hats on the plates — and a tiny one by Grandpa's cup. */
+function napkinHats(): string {
+  return [...LAID_PLATES.map(([x, y]) => [x, y - 1, 1.3]), [TINY_CUP[0] - 7, TINY_CUP[1] - 1, 0.55]]
+    .map(([x, y, k], i) => napkinHat(x, y, k, i))
+    .join('');
+}
+
+function napkinHat(x: number, y: number, k: number, i: number): string {
+  const band = ['#f27aa8', '#5fb7e8', '#f2c94c', '#3fa860'][i % 4];
+  return group(
+    [
+      inked('M-8 0L0 -12L8 0z', '#ffffff', 1.5),
+      path('M0 -12L3.4 0', { stroke: '#d8dce8', sw: 1.4 }),
+      path('M-7 -2.2h14', { stroke: band, sw: 2 }),
+      circle(0, -12.4, 1.8, { fill: band, stroke: INK, sw: 0.8 }),
+    ],
+    `translate(${n1(x)} ${n1(y)}) scale(${k})`
+  );
+}
+
+/** The four napkin hats in the air (page seven's TOOOOT blows them off the table). */
+export const HATSFLY_BOX = { w: 200, h: 60 };
+export function hatsFly(): string {
+  return [[30, 40, -20], [80, 22, 15], [130, 34, -35], [170, 18, 30]].map(([x, y, r], i) => group(napkinHat(0, 0, 1.3, i), `translate(${x} ${y}) rotate(${r})`)).join('');
+}
+
+/** Where the hats landed: on the floor round the table (after page seven). */
+export function hatsFloor(): string {
+  return [[660, 436, -60], [714, 444, 80], [900, 430, 100], [930, 442, -20]].map(([x, y, r], i) => group(napkinHat(0, 0, 1.1, i), `translate(${x} ${y}) rotate(${r})`)).join('');
+}
+
+/** A WHOLE round cheese in red wax, bigger than Seven (J3, rolling: it turns round its centre). */
+export const CHEESE_BOX = { w: 56, h: 56 };
+export function cheese4(): string {
+  return [
+    circle(28, 28, 25, { fill: RED, stroke: INK, sw: 2.4 }),
+    circle(28, 28, 18, { stroke: RED_SHADE, sw: 2 }),
+    path('M12 18q8 -10 20 -10', { stroke: '#ff9a8a', sw: 3, opacity: 0.9 }),
+    inked('M20 24h16v8h-16z', '#f4e8b0', 1.2),
+    text(28, 31, 'CHEESE', { size: 4.6, fill: '#a32a22', weight: 700 }),
+  ].join('');
+}
+
+/** A purple puff (POP! — the capsule grows Grandpa), seeded so the three differ. */
+export const PUFF_BOX = { w: 130, h: 110 };
+export function purplePuff(seed: number): string {
+  return [
+    path(puff(65, 58, 52, 42, 9, seed, 0.26), { fill: PURPLE, stroke: INK, sw: 2.6 }),
+    path(puff(56, 48, 34, 24, 7, seed + 3, 0.24), { fill: PURPLE_LIGHT, opacity: 0.8 }),
+    path(puff(74, 74, 30, 14, 6, seed + 5, 0.2), { fill: PURPLE_SHADE, opacity: 0.5 }),
+    circle(40, 38, 4, { fill: '#ffffff', opacity: 0.8 }),
+  ].join('');
+}
+
+/** PING! A white star where the drop hits the capsule. */
+export const STAR_BOX = { w: 48, h: 48 };
+export function pingStar(): string {
+  const pts: Pt[] = [];
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2;
+    const r = k % 2 ? 9 : 22;
+    pts.push([24 + Math.cos(a) * r, 24 + Math.sin(a) * r]);
+  }
+  return path(poly(pts), { fill: '#ffffff', stroke: '#8ac8e8', sw: 2 }) + circle(24, 24, 6, { fill: '#fffbe0' });
+}
+
+/** A grey dust cloud (Peanut's A-a-a-TOOT! off the chair), drifting to Grandma. */
+export const CLOUD_BOX = { w: 110, h: 80 };
+export function dustCloud(): string {
+  return [
+    path(puff(55, 42, 46, 30, 10, 89, 0.24), { fill: DUST_GREY, stroke: DUST_DARK, sw: 2, opacity: 0.95 }),
+    path(puff(46, 34, 26, 16, 7, 97, 0.22), { fill: '#cfcac0', opacity: 0.8 }),
+    circle(84, 20, 5, { fill: DUST_GREY, stroke: DUST_DARK, sw: 1.2 }),
+    circle(18, 62, 4, { fill: DUST_GREY, stroke: DUST_DARK, sw: 1.2 }),
+  ].join('');
+}
+
+/** Grandpa's taxi money: a whole bag of peanuts. */
+export const BAG_BOX = { w: 34, h: 40 };
+export function peanutBag(): string {
+  return [
+    inked('M5 12L9 38h18l4 -26z', '#d8b07a', 2),
+    inked('M4 12l4 -8l4 4l4 -6l4 6l4 -4l4 6l3 -2v4z', '#c89a62', 1.4),
+    text(18, 26, 'PEA-', { size: 6, fill: '#8a4a1a', weight: 900 }),
+    text(18, 33, 'NUTS', { size: 6, fill: '#8a4a1a', weight: 900 }),
+    ellipse(28, 6, 4, 2.6, { fill: '#e8c48a', stroke: INK, sw: 1 }),
+  ].join('');
+}
+
+/** Peanut's book, open at page seven: one huge word and an elephant. */
+export const BOOK_BOX = { w: 124, h: 74 };
+export function bookOpen(): string {
+  const s: string[] = [];
+  s.push(ellipse(62, 70, 58, 5, { fill: '#3a1a10', opacity: 0.3 }));
+  s.push(inked('M4 10L62 16L120 10V66L62 70L4 66Z', '#8a8a92', 2.2));
+  s.push(inked('M8 8L62 13V67L8 62Z', '#fbf6e4', 1.6) + inked('M116 8L62 13V67L116 62Z', '#fffaf0', 1.6));
+  s.push(path('M62 13V67', { stroke: '#c8b898', sw: 2 }));
+  // Left page: an elephant tooting (a little cousin of Peanut), the toot and all.
+  s.push(
+    group(
+      [
+        ellipse(34, 44, 15, 10, { fill: '#b8c4d8', stroke: INK, sw: 1.4 }) + circle(22, 36, 8, { fill: '#b8c4d8', stroke: INK, sw: 1.4 }),
+        path('M15 38q-6 -2 -6 -10q0 -4 3 -6', { stroke: INK, sw: 4.6 }) + path('M15 38q-6 -2 -6 -10q0 -4 3 -6', { stroke: '#b8c4d8', sw: 2.6 }),
+        circle(21, 34, 1.2, { fill: INK }) + path('M26 52v6M42 52v6', { stroke: INK, sw: 3 }),
+        path('M6 18l-4 -4M8 24h-6M10 14l-2 -6', { stroke: '#d8352a', sw: 1.4 }),
+      ],
+      'translate(9 0)'
+    )
+  );
+  // Right page: TOOT, and the page number.
+  s.push(text(89, 47, 'TOOT', { size: 17, fill: '#d8352a', stroke: INK, sw: 1, rotate: -4 }));
+  s.push(text(102, 62, '7', { size: 8, fill: INK, weight: 700, family: HAND }));
+  return s.join('');
+}
+
+/** SPLOSH: the whole watering can onto the leaf (a big sheet of water from below). */
+export const SPLOSH_BOX = { x: 626, y: 44, w: 144, h: 250 };
+export function splosh4(): string {
+  const s: string[] = [];
+  // Out of the big can's rose (Grandma under the leaf: about (644, 281)) up onto the leaf.
+  s.push(path('M642 284C634 232 644 172 664 124C674 98 700 82 724 92C746 104 742 150 720 186C700 216 664 240 652 284Z', { fill: WET, stroke: '#3a6a9a', sw: 2.4, opacity: 0.9 }));
+  s.push(path('M648 266C646 216 658 168 680 128', { stroke: WET_LIGHT, sw: 4, opacity: 0.9 }));
+  for (const [x, y, r] of [[650, 90, 6], [668, 62, 5], [700, 54, 7], [736, 66, 5], [756, 96, 6], [640, 130, 4], [760, 140, 4]] as number[][]) {
+    s.push(circle(x, y, r, { fill: WET_LIGHT, stroke: '#3a6a9a', sw: 1.2 }));
+  }
+  s.push(text(700, 112, 'SPLOSH!', { size: 18, fill: '#ffffff', stroke: '#1a3a6a', sw: 3.4, rotate: -8 }));
+  return s.join('');
+}
+
+/** After the end: a green leaf out of the Turbo-Toaster's slot. */
+export const TOASTLEAF_BOX = { x: 740, y: 250, w: 54, h: 58 };
+export function toastLeaf(): string {
+  const { x: tx, y: ty } = KI.toaster;
+  return [
+    path(`M${tx - 8} ${ty - 33}q2 -12 6 -18`, { stroke: INK, sw: 5 }) + path(`M${tx - 8} ${ty - 33}q2 -12 6 -18`, { stroke: LEAF, sw: 2.6 }),
+    plantLeaf(tx - 2, ty - 51, -62, 1.2),
+    plantLeaf(tx - 5, ty - 44, 210, 0.8),
+  ].join('');
+}
+
+/** After the end: the kitchen a little greener — three new leaves along the ceiling. */
+export const VINES_BOX = { x: 560, y: 0, w: 360, h: 70 };
+export function vines4(): string {
+  const v = 'M680 22C650 30 620 26 590 34M684 22C720 32 760 24 800 34C830 42 860 30 900 36';
+  return [path(v, { stroke: INK, sw: 7 }), path(v, { stroke: LEAF, sw: 4 }), plantLeaf(600, 32, 110, 1), plantLeaf(770, 28, 70, 1.1), plantLeaf(880, 36, 100, 0.9)].join('');
+}
+
+/** Tinny music from Grandma's headphones: two little notes. */
+export const NOTES_BOX = { w: 46, h: 34 };
+export function musicNotes(): string {
+  return note(10, 26, -10) + note(26, 18, 14);
+}
+
+/** The ceiling lamp is on (a dark, rainy five o'clock): its warm pool of light. */
+export function lampGlow(): string {
+  return glow('kiLamp4', KI.lamp.x, 220, 260, '#ffd890', 0.22, 210);
+}

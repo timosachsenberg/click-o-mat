@@ -283,15 +283,31 @@ export class ScriptContext {
       }
     };
     return new Promise((resolve) => {
+      // Over once: completed, stopped or killed. A killed tween (killTweensOf,
+      // destroy) fires nothing — Phaser drops its listeners — so destroy is
+      // wrapped, or the await would never return and its scene would hold the
+      // game busy for good. Stopped or killed, its targets stay where they are
+      // (the one who stopped it decides), and it leaves the skip's list, so a
+      // later Esc doesn't snap them to its end.
+      let over = false;
+      const end = () => {
+        if (over) return;
+        over = true;
+        if (skippable) this.eng.untrackTween(t);
+        resolve();
+      };
       const t = this.eng.roomScene.tweens.add({
         targets,
         duration,
         ...props,
-        onComplete: () => {
-          if (skippable) this.eng.untrackTween(t);
-          resolve();
-        },
+        onComplete: end,
+        onStop: end,
       } as Phaser.Types.Tweens.TweenBuilderConfig);
+      const destroy = t.destroy.bind(t);
+      t.destroy = () => {
+        end();
+        destroy();
+      };
       if (!skippable) return;
       this.eng.trackTween(t, finish);
       if (this.eng.skipping) {
@@ -321,9 +337,10 @@ export class ScriptContext {
    *  room). Cutscene-scoped: rooms always start at zoom 1, and transitions
    *  snap back. The room must be at least viewport/zoom large (960×450 at
    *  zoom 0.5 needs a 1920×900 room) or the camera runs out of world. */
-  zoomCamera(zoom: number, duration = 900): Promise<void> {
-    const cam = this.eng.roomScene.cameras.main;
-    return this.tween(cam, { zoom, ease: 'Sine.easeInOut' }, duration);
+  async zoomCamera(zoom: number, duration = 900): Promise<void> {
+    const rs = this.eng.roomScene;
+    await this.tween(rs.cameras.main, { zoom, ease: 'Sine.easeInOut' }, duration);
+    rs.syncView();
   }
 
   /** Pan the camera of a scrolling room to centre on a world point (as far
@@ -337,6 +354,7 @@ export class ScriptContext {
     rs.releaseCamera();
     const to = cam.getScroll(x, y ?? cam.midPoint.y);
     await this.tween(cam, { scrollX: to.x, scrollY: to.y, ease: 'Sine.easeInOut' }, duration);
+    rs.syncView();
   }
 
   /** Pan the camera back to the active player and follow them again. */

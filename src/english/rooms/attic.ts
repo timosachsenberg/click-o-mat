@@ -5,6 +5,31 @@ import type { ScriptContext } from '../../engine/ScriptContext';
 import * as A from '../art/attic';
 import { AWAY, EASY, c2Hooks, closeTurn, dropTurn, easy, finaleItems, giveTurn, goalLines, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
 import { C3_EASY, PHOTO, c3, c3Hooks, c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
+import {
+  C4_AMBIENTS,
+  KIT,
+  SEVEN,
+  c4,
+  c4Enter,
+  c4Exit,
+  c4Hooks,
+  c4PartyHotspots,
+  c4Toast,
+  cuckooLine,
+  easy4,
+  wrong4,
+  wrongEasy4,
+  entryOf,
+  kitSay,
+  say4,
+  setArrival,
+  sevenSay4,
+  withC4,
+  withC4Actors,
+  withC4Casts,
+  type C4Arrival,
+  type C4Table,
+} from '../c4';
 import { C2_CANAL, C2_HOUSE, C2_LIT, C3, C3_FRESH, I2, I3A, IEND, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
@@ -833,11 +858,19 @@ async function clockInView(ctx: ScriptContext): Promise<boolean> {
 
 /** The staging layers of chapter 3, back at rest (onEnter, the end of the seam). */
 function restC3(ctx: ScriptContext): void {
+  restC3Layers(ctx);
+  ctx.place('peanut', AWAY.x, AWAY.y);
+  ctx.place('sprout', SPROUT_VOICE.x, SPROUT_VOICE.y);
+  if (c3(ctx.state)) ctx.place('cuckoo', CUCKOO3_VOICE.x, CUCKOO3_VOICE.y);
+}
+
+/** restC3's part that names no actor (layers and staging counters): it runs
+ *  on every entry, chapter 4's too. */
+function restC3Layers(ctx: ScriptContext): void {
   layer(ctx, 'blackout').setAlpha(0);
   const lf = layer(ctx, 'leaf');
   lf.setOrigin(0.5, 1).setPosition(LEAF_FOOT.x, LEAF_FOOT.y).setScale(1).setAngle(0).setAlpha(1).setDepth(LEAF_DEPTH);
   layer(ctx, 'leafup').setOrigin(0).setPosition(A.LEAFUP_BOX.x, A.LEAFUP_BOX.y).setScale(1).setAlpha(1);
-  ctx.place('peanut', AWAY.x, AWAY.y);
   // The bird springs out round the door (its pivot).
   const { x: bx, y: by, w: bw, h: bh } = A.CUCKOO3_BOX;
   layer(ctx, 'cuckoo3')
@@ -851,8 +884,6 @@ function restC3(ctx: ScriptContext): void {
   for (const id of ['photofold', 'photoright', 'photoopen']) layer(ctx, id).setAlpha(0).setScale(1);
   cuckooHolds = 0;
   dialogHold = false;
-  ctx.place('sprout', SPROUT_VOICE.x, SPROUT_VOICE.y);
-  if (c3(ctx.state)) ctx.place('cuckoo', CUCKOO3_VOICE.x, CUCKOO3_VOICE.y);
 }
 
 // -- the seam (spec §1.3, §6.1) --
@@ -2198,13 +2229,409 @@ const miceDialog: DialogDef = {
   },
 };
 
+// ---- chapter 4: the attic at 4.20 pm (chapter4-spec.md §2.4, §6.10, §6.11) ------------------
+
+/** Where Kit crouches to read the mice's sign (S11), and Seven's spots. */
+const SIGN_SPOT = P(1236, 402);
+const TIN_SPOT = TRUNK_SPOT;
+const SHOOT4_SPOT = P(800, 396);
+/** Mouse Town's door spot: where a mouse steps out of (and into) the floor door. */
+const CORNER_STEP = P(1250, 402);
+
+const CARD4_TEXT = t('GROW-A-PET XXL. ONE drop: BIG. TWO drops: VERY BIG. THREE drops: OH NO.', 'GROW-A-PET XXL. EIN Tropfen: GROSS. ZWEI Tropfen: SEHR GROSS. DREI Tropfen: OH NEIN.');
+const OH_NO = t('"THREE drops: OH NO"? … What\'s "OH NO"?!', '„DREI Tropfen: OH NEIN“? … Was ist „OH NEIN“?!');
+const SIGN_TEXT = t('"WE\'RE AT THE CUP FINAL! With our NEW BALL. Password: squeak squeak squeak."', '„WIR SIND BEIM POKALFINALE! Mit unserem NEUEN BALL. Passwort: piep piep piep.“');
+const SIGN_LINES = [
+  t('"WE\'RE AT THE CUP FINAL! With our NEW BALL."', '„WIR SIND BEIM POKALFINALE! Mit unserem NEUEN BALL.“'),
+  t('"Password: squeak squeak squeak." … On the SIGN?!', '„Passwort: piep piep piep.“ … Auf dem SCHILD?!'),
+];
+const SIGN_AGAIN = t('"Password: squeak squeak squeak."', '„Passwort: piep piep piep.“');
+const PLANT_ASLEEP = t('No. The plant is asleep. Shhh!', 'Nein. Die Pflanze schläft. Pssst!');
+const TOO_BIG = t("I'm too big for Mouse Town.", 'Ich bin zu groß für die Mäusestadt.');
+const IN_THE_RAIN = t('In the rain? No, thank you.', 'Im Regen? Nein, danke.');
+const WET = t('Squeak! (Up there? WET!)', 'Piep! (Da hoch? NASS!)');
+
+const on4 = (ctx: ScriptContext, k: string) => on(ctx.state, k);
+
+/** S10 (§6.10): the empty tin. Kit at the tin (the hotspot's own walk). */
+async function emptyTin(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c4SlotEmpty');
+  await ctx.repaint();
+  await reach(ctx);
+  await kitSay(ctx, t("Grandpa's tin. And the XXL capsule is… GONE!", 'Opas Dose. Und die XXL-Kapsel ist … WEG!'));
+  // The card as a toast, and Kit reads it aloud (as long as the line needs, and a click goes on).
+  c4Toast(ctx, CARD4_TEXT);
+  await kitSay(ctx, t('"ONE drop: BIG. TWO drops: VERY BIG."', '„EIN Tropfen: GROSS. ZWEI Tropfen: SEHR GROSS.“'));
+  await kitSay(ctx, OH_NO);
+  await kitSay(ctx, t('And look: tiny footprints. The MICE!', 'Und schau: winzige Fußspuren. Die MÄUSE!'));
+  await kitSay(ctx, t('Mice and capsules. AGAIN!', 'Mäuse und Kapseln. Schon WIEDER!'));
+  await easy4(ctx);
+}
+
+/** Kit: Look at (or Open) the tin. */
+async function tinLook(ctx: ScriptContext): Promise<void> {
+  if (!on4(ctx, 'c4PlanKnown')) return void (await kitSay(ctx, t("Grandpa's capsule tin. One capsule is… missing? Hmm.", 'Opas Kapseldose. Fehlt da … eine Kapsel? Hm.')));
+  if (!on4(ctx, 'c4SlotEmpty')) return emptyTin(ctx);
+  await kitSay(ctx, t('The XXL slot. Empty.', 'Das XXL-Fach. Leer.'));
+}
+
+/** S11 (§6.11): the mice's sign. Kit crouches at the mouse corner. */
+async function readSign(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('c4SignRead');
+  if (Math.hypot(ctx.player.x - SIGN_SPOT.x, ctx.player.y - SIGN_SPOT.y) > 4) await ctx.walkTo(KIT, SIGN_SPOT.x, SIGN_SPOT.y);
+  ctx.face(KIT, 'right');
+  await ctx.animate(KIT, 'crouch');
+  for (const line of SIGN_LINES) await kitSay(ctx, line);
+  await kitSay(ctx, t("Their new ball is Grandpa's CAPSULE!", 'Ihr neuer Ball ist Opas KAPSEL!'));
+  await kitSay(ctx, t("I'm too big. I need a mouse… NUMBER SEVEN!", 'Ich bin zu groß. Ich brauche eine Maus … NUMMER SIEBEN!'));
+  await ctx.animate(KIT, null);
+  await easy4(ctx);
+}
+
+/** Kit: Look at the sign. */
+async function signLook(ctx: ScriptContext): Promise<void> {
+  if (!on4(ctx, 'c4SlotEmpty')) return void (await kitSay(ctx, t('A tiny sign. Mouse letters.', 'Ein winziges Schild. Mäusebuchstaben.')));
+  if (!on4(ctx, 'c4SignRead')) return readSign(ctx);
+  await kitSay(ctx, SIGN_LINES[0]);
+  await kitSay(ctx, SIGN_AGAIN);
+}
+
+/** The cuckoo pops out and names who acts next (§1.6.9), for everybody. */
+async function cuckooWho(ctx: ScriptContext): Promise<void> {
+  await cuckooOut(ctx);
+  await say4(ctx, 'cuckoo', cuckooLine(ctx.state));
+  await cuckooIn(ctx);
+}
+
+/** Kit down the hatch (§2.4's exits; the bedroom stages the arrival). */
+async function kitDown(ctx: ScriptContext): Promise<void> {
+  const p = ctx.actor(KIT).sprite;
+  await ctx.tween(p, { x: 300, y: 430, alpha: 0, ease: 'Sine.easeIn' }, 500);
+  setArrival(KIT, 'hatch');
+  await ctx.goToRoom('bedroom', entryOf('bedroom', 'ladder'));
+}
+
+/** Seven down the hatch: he climbs down the ladder's rails. */
+async function sevenDown(ctx: ScriptContext): Promise<void> {
+  const a = ctx.actor(SEVEN);
+  await ctx.animate(SEVEN, 'climb');
+  await ctx.tween(a.sprite, { x: 296, y: 426, alpha: 0, ease: 'Sine.easeIn' }, 700);
+  setArrival(SEVEN, 'hatch');
+  await ctx.goToRoom('bedroom', entryOf('bedroom', 'ladder'));
+}
+
+/** Seven into Mouse Town: down the floor door in the mouse corner. */
+async function sevenIn(ctx: ScriptContext): Promise<void> {
+  const a = ctx.actor(SEVEN);
+  ctx.face(SEVEN, 'right');
+  await ctx.animate(SEVEN, 'walk');
+  await ctx.tween(a.sprite, { x: A.MOUSEDOOR.x - 2, y: A.MOUSEDOOR.y + 1 }, 450);
+  await ctx.tween(a.sprite, { y: A.MOUSEDOOR.y + 8, alpha: 0, ease: 'Sine.easeIn' }, 350);
+  await ctx.animate(SEVEN, null);
+  setArrival(SEVEN, 'mousecorner');
+  await ctx.goToRoom('mousetown', entryOf('mousetown', 'attic'));
+}
+
+/** The arrivals (§9.7): Kit and Seven up the hatch, Seven up the Attic Stairs. */
+async function enterAttic4(ctx: ScriptContext, arr: C4Arrival | null): Promise<void> {
+  ctx.place('cuckoo', CUCKOO3_VOICE.x, CUCKOO3_VOICE.y);
+  ctx.place('sprout', AWAY.x, AWAY.y);
+  if (!arr) return;
+  const a = ctx.actor(arr.char);
+  if (arr.via === 'hatch' && (arr.char === KIT || arr.char === SEVEN)) {
+    ctx.place(arr.char, 300, 430, 'right');
+    a.sprite.setAlpha(0);
+    if (arr.char === SEVEN) await ctx.animate(SEVEN, 'climb');
+    await ctx.tween(a.sprite, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, arr.char === SEVEN ? 700 : 600);
+    if (arr.char === SEVEN) await ctx.animate(SEVEN, null);
+    a.sprite.setAlpha(1);
+  } else if (arr.via === 'atticstairs' && arr.char === SEVEN) {
+    ctx.place(SEVEN, A.MOUSEDOOR.x - 2, A.MOUSEDOOR.y + 8, 'left');
+    a.sprite.setAlpha(0);
+    await ctx.tween(a.sprite, { y: A.MOUSEDOOR.y + 1, alpha: 1, ease: 'Sine.easeOut' }, 350);
+    await ctx.animate(SEVEN, 'walk');
+    await ctx.tween(a.sprite, { x: CORNER_STEP.x, y: CORNER_STEP.y }, 450);
+    await ctx.animate(SEVEN, null);
+    a.sprite.setAlpha(1);
+    ctx.face(SEVEN, 'left');
+  }
+}
+
+/** S13 row 2 in the attic: Wanda comes up the hatch with Seven on her head. */
+async function wandaUpHatch(ctx: ScriptContext): Promise<void> {
+  const cam = ctx.scene.cameras.main;
+  if (HATCH_SPOT.x < cam.worldView.x + 60 || HATCH_SPOT.x > cam.worldView.right - 60) await ctx.panCamera(480, undefined, 800);
+  const w = ctx.actor('wanda');
+  ctx.place('wanda', 300, 430, 'right');
+  w.sprite.setAlpha(0);
+  await ctx.tween(w.sprite, { x: HATCH_SPOT.x, y: HATCH_SPOT.y, alpha: 1, ease: 'Sine.easeOut' }, 600);
+  w.sprite.setAlpha(1);
+  await ctx.walkTo('wanda', 640, 410);
+  const kit = ctx.actor(KIT);
+  ctx.face('wanda', kit.x < 640 ? 'left' : 'right');
+}
+
+c4Hooks.enter.attic = enterAttic4;
+c4Hooks.wandaEntrance.attic = wandaUpHatch;
+
+/** The chapter-4 hotspots of the attic: the card, the sign, the new shoot. */
+const C4_SPOTS: HotspotDef[] = [
+  spot('card4', t('card', 'Karte'), [A.CARD4_BOX.x, A.CARD4_BOX.y, A.CARD4_BOX.w, A.CARD4_BOX.h], TIN_SPOT, 'up', { visible: (s) => on(s, 'c4SlotEmpty') }),
+  spot('shoot4', t('green shoot', 'grüne Ranke'), [790, 330, 30, 60], SHOOT4_SPOT, 'up'),
+  spot('micesign', t('sign', 'Schild'), [1248, 314, 44, 86], SIGN_SPOT, 'right'),
+];
+
+/** Chapter 2's hotspots as chapter 4 needs them: no `mice`; the mouse
+ *  corner is the exit (`use`), its rect down to the floor door; the window
+ *  is an exit refusal. */
+function c4Hotspot(h: HotspotDef): HotspotDef | null {
+  if (h.id === 'mice' || h.id === 'sprout') return null;
+  if (h.id === 'mousetown') return { ...h, rect: { x: 1276, y: 256, w: 164, h: 146 }, defaultVerb: 'use' };
+  if (h.id === 'window') return { ...h, defaultVerb: 'use' };
+  return h;
+}
+
+/** The attic's chapter-4 hotspots, in order (later wins). */
+function c4HotspotList(): HotspotDef[] {
+  const out: HotspotDef[] = [];
+  for (const h of HOTSPOTS) {
+    if (h.id === 'wanda') continue;
+    const c = c4Hotspot(h);
+    if (!c) continue;
+    out.push(c);
+    if (h.id === 'bucket') out.push(C4_SPOTS[1]);
+    if (h.id === 'tray') out.push(C4_SPOTS[0]);
+  }
+  // The sign over the mouse corner and the footprints; Wanda on top.
+  out.push(C4_SPOTS[2], ...HOTSPOTS.filter((h) => h.id === 'wanda'));
+  return out;
+}
+
+/** §2.4's table: every member's column (Peanut never comes up here). */
+const C4_TABLE: C4Table = {
+  '*': {
+    player: { lookat: t("Grandpa's old things.", 'Opas alte Sachen.') },
+    numberseven: { lookat: t('Squeak. (The attic. Big. Dusty. Lovely!)', 'Piep. (Der Dachboden. Groß. Staubig. Herrlich!)') },
+  },
+  tray: {
+    player: {
+      lookat: tinLook,
+      open: tinLook,
+      pickup: async (ctx) =>
+        on4(ctx, 'c4SlotEmpty') && !on4(ctx, 'c4MatchWon') ? void (await kitSay(ctx, t("It's empty. The mice have got the capsule!", 'Sie ist leer. Die Mäuse haben die Kapsel!'))) : tinLook(ctx),
+    },
+    numberseven: { lookat: t('Squeak. (A tin. No cheese in it.)', 'Piep. (Eine Dose. Kein Käse drin.)') },
+  },
+  card4: {
+    player: {
+      lookat: async (ctx) => {
+        c4Toast(ctx, CARD4_TEXT);
+        await kitSay(ctx, OH_NO);
+      },
+      pickup: t('I know it now: ONE drop.', 'Ich weiß es jetzt: EIN Tropfen.'),
+    },
+    numberseven: {
+      lookat: async (ctx) => {
+        await sevenSay4(ctx, t('Squeak? (Letters. Can YOU read them?)', 'Piep? (Buchstaben. Kannst DU sie lesen?)'));
+        c4Toast(ctx, CARD4_TEXT);
+      },
+    },
+  },
+  mousetracks: {
+    player: { lookat: t('Tiny footprints. From the tin to the mouse corner!', 'Winzige Fußspuren. Von der Dose zur Mäuseecke!') },
+    numberseven: { lookat: t('Squeak! (Mouse feet! Muddy mouse feet!)', 'Piep! (Mäusefüße! Matschige Mäusefüße!)') },
+  },
+  micesign: {
+    player: { lookat: signLook },
+    numberseven: {
+      lookat: async (ctx) => {
+        await sevenSay4(ctx, t("Squeak? (A sign. I can't read. Can YOU?)", 'Piep? (Ein Schild. Ich kann nicht lesen. Kannst DU?)'));
+        c4Toast(ctx, SIGN_TEXT);
+      },
+    },
+  },
+  mousetown: {
+    player: {
+      talkto: async (ctx) => {
+        await kitSay(ctx, on4(ctx, 'c4SignRead') ? t("Hello, mice? … Nobody. They're at the final.", 'Hallo, Mäuse? … Keiner da. Die sind beim Finale.') : t('Hello, mice? … Nobody.', 'Hallo, Mäuse? … Keiner da.'));
+        await wrongEasy4(ctx, 6, 8);
+      },
+      // §4.2: a wrong try of steps 6 and 8 (Kit at a mouse hole).
+      use: wrong4(TOO_BIG, 6, 8),
+      open: wrong4(TOO_BIG, 6, 8),
+    },
+    numberseven: {
+      lookat: t('Squeak! (Mouse Town! The door is down there!)', 'Piep! (Mäusestadt! Die Tür ist da unten!)'),
+      use: sevenIn,
+      open: sevenIn,
+    },
+  },
+  cuckoo: {
+    player: { lookat: t('TALK-A-LOT. It talks a lot.', 'QUASSEL-VIEL. Sie redet viel.'), talkto: cuckooWho },
+    numberseven: { lookat: t('Squeak?! (A bird! … A wooden bird. Phew.)', 'Piep?! (Ein Vogel! … Ein Holzvogel. Puh.)'), talkto: cuckooWho },
+  },
+  shoot4: {
+    player: {
+      lookat: t('A new green shoot. It goes DOWN. Into the floor!', 'Eine neue grüne Ranke. Sie geht nach UNTEN. In den Boden!'),
+      pull: t("No! Don't wake the plant!", 'Nein! Weck die Pflanze nicht!'),
+    },
+    numberseven: {
+      lookat: t('Squeak! (A green ladder! DOWN!)', 'Piep! (Eine grüne Leiter! Nach UNTEN!)'),
+      use: t('Squeak. (Down to Mouse Town. Through the corner!)', 'Piep. (Runter zur Mäusestadt. Durch die Ecke!)'),
+    },
+  },
+  plant3: {
+    player: {
+      lookat: t('The plant. Asleep. Shhh!', 'Die Pflanze. Sie schläft. Pssst!'),
+      talkto: t('Shhh!', 'Pssst!'),
+      pickup: PLANT_ASLEEP,
+      push: PLANT_ASLEEP,
+      pull: PLANT_ASLEEP,
+      use: PLANT_ASLEEP,
+      open: PLANT_ASLEEP,
+      close: PLANT_ASLEEP,
+    },
+    numberseven: { lookat: t('Squeak. (A big green thing. Snoring.)', 'Piep. (Ein großes grünes Ding. Es schnarcht.)') },
+  },
+  window: {
+    player: {
+      lookat: t('A little round window. I can see London… and the canal!', 'Ein kleines rundes Fenster. Ich kann London sehen … und den Kanal!'),
+      use: IN_THE_RAIN,
+      open: IN_THE_RAIN,
+    },
+    numberseven: { use: WET, open: WET },
+  },
+  hatch: {
+    player: { lookat: t('The hatch. My room is down there.', 'Die Dachluke. Da unten ist mein Zimmer.'), use: kitDown, open: kitDown },
+    numberseven: { use: sevenDown, open: sevenDown },
+  },
+  // Chapter 2 and 3's Looks that are scripts there, as Kit sees them now.
+  bucket: { player: { lookat: t('The bucket is a flower pot now. With a TREE in it.', 'Der Eimer ist jetzt ein Blumentopf. Mit einem BAUM drin.') } },
+  mirror: { player: { lookat: t('An old mirror. Dusty me.', 'Ein alter Spiegel. Ich bin ganz staubig!') } },
+  viking: { player: { lookat: t('Only the fur. Dad has got his helmet now.', 'Nur noch das Fell. Papa hat jetzt seinen Helm.') } },
+  tree: { player: { lookat: t('The old Christmas tree. Very bald.', 'Der alte Weihnachtsbaum. Ganz schön kahl.') } },
+  socket: { player: { lookat: t('The fairy lights are in it. Pretty!', 'Die Lichterkette steckt drin. Schön!') } },
+};
+
+let c4HotspotCache: HotspotDef[] | null = null;
+/** The attic's hotspots in chapter 4 (built once: the engine reads the list often). */
+function c4Hotspots(): HotspotDef[] {
+  return (c4HotspotCache ??= [...c4PartyHotspots(), ...withC4('attic', c4HotspotList(), C4_TABLE)]);
+}
+
+/** Chapter 4's layers: chapter 3's end state, at 4.20 pm, in the rain. */
+function c4LayerList(): LayerDef[] {
+  const off = new Set(['plantnotes', 'clock7', 'mousetracks', 'miceball', 'micegold', 'sunbeam', 'specks', 'roofbeam']);
+  const out: LayerDef[] = [];
+  for (const l of LAYERS) {
+    if (l.id === 'tray') out.push({ ...l, svg: A.trayC4() });
+    else if (off.has(l.id)) out.push({ ...l, visible: () => false });
+    else out.push(l);
+    if (l.id === 'bg') out.push({ id: 'rain4', depth: Layer.BEHIND, ...A.RAIN4_BOX, anim: 'attic-rain4' });
+    if (l.id === 'plant3') out.push(svgLayer('roofrain', Layer.BEHIND, A.ROOFRAIN_BOX, A.roofRain()));
+    if (l.id === 'shoot') out.push(svgLayer('shoot4', Layer.BEHIND, A.SHOOT4_BOX, A.shoot4()));
+    if (l.id === 'clock7') out.push(svgLayer('clock420', Layer.BEHIND, A.CLOCK7_BOX, A.clock420()));
+    if (l.id === 'mousetracks') out.push(svgLayer('prints', Layer.BEHIND, A.PRINTS_BOX, A.prints()), svgLayer('mousedoor4', Layer.BEHIND, A.MOUSEDOOR_BOX, A.mouseDoor4()));
+    if (l.id === 'rails') out.push(svgLayer('micesign', 396, A.MICESIGN_BOX, A.miceSign()));
+    if (l.id === 'evening') out.push({ ...stage('zzz4', A.ZZZ4_SIZE.w, A.ZZZ4_SIZE.h, A.zzz4()) }, svgLayer('rainlight', Layer.FRONT, FULL, A.rainLight()));
+  }
+  return out;
+}
+let c4LayerCache: LayerDef[] | null = null;
+const c4Layers = (): LayerDef[] => (c4LayerCache ??= c4LayerList());
+
+/** The attic's own actors (chapters 2–4). */
+const OWN_ACTORS = [
+  { id: 'micevoice', x: MICE_VOICE.x, y: MICE_VOICE.y },
+  { id: 'sprout', x: SPROUT_VOICE.x, y: SPROUT_VOICE.y },
+  { id: 'echovoice', x: AWAY.x, y: AWAY.y },
+  // Chapter 3: the talking cuckoo (placed under its clock in onEnter), and
+  // tiny Peanut off Kit's hair for the tickle.
+  { id: 'cuckoo', x: AWAY.x, y: AWAY.y },
+  { id: 'peanut', x: AWAY.x, y: AWAY.y },
+];
+const C2_ACTORS = withC2Actors(OWN_ACTORS);
+let c4ActorCache: ReturnType<typeof withC4Actors> | null = null;
+
+/** The attic's own assets (chapters 2–3); chapter 4 adds the rain. */
+const OWN_ASSETS = {
+  svgImages: [...A.MICE_FRAMES, ...A.MICEGOLD_FRAMES, ...A.SPROUT_FRAMES],
+  anims: [
+    { key: 'attic-miceball', textures: A.MICE_FRAMES.map((f) => f.key), frameRate: 8 },
+    { key: 'attic-micegold', textures: A.MICEGOLD_FRAMES.map((f) => f.key), frameRate: 8 },
+    { key: 'attic-sprout', textures: A.SPROUT_FRAMES.map((f) => f.key), frameRate: 3 },
+  ],
+};
+const C2_ASSETS = withC2Casts(OWN_ASSETS);
+let c4AssetCache: ReturnType<typeof withC4Casts> | null = null;
+const c4Assets = () =>
+  (c4AssetCache ??= withC4Casts(
+    {
+      svgImages: [...OWN_ASSETS.svgImages, ...A.RAIN4_FRAMES],
+      anims: [...OWN_ASSETS.anims, { key: 'attic-rain4', textures: A.RAIN4_FRAMES.map((f) => f.key), frameRate: 6 }],
+    },
+    'attic'
+  ));
+
+/** Chapter 4's ambient life: the party's, the twinkles, the plant's snore,
+ *  the cuckoo's rattling door. */
+function c4Ambients(): AmbientDef[] {
+  return [
+    ...C4_AMBIENTS,
+    {
+      // Three or four bulbs of the fairy lights twinkle.
+      every: [900, 1800],
+      run: async (ctx) => {
+        const n = A.TWINKLES.length;
+        const start = Math.floor(Math.random() * n);
+        const ids = [0, 2, 4, 5].slice(0, 3 + Math.floor(Math.random() * 2)).map((k) => (start + k) % n);
+        await Promise.all(
+          ids.map(async (i, k) => {
+            const o = ctx.layerObj(`twinkle${i}`);
+            await ctx.wait(k * 160);
+            await ctx.tween(o, { alpha: 1 }, 260, NOSKIP);
+            await ctx.tween(o, { alpha: 0 }, 520, NOSKIP);
+          })
+        );
+      },
+    },
+    {
+      // The plant snores: a soft green "Zzz" from the bucket every 6 s.
+      every: [6000, 6000],
+      run: async (ctx) => {
+        const z = layer(ctx, 'zzz4');
+        z.setOrigin(0.5).setPosition(A.AT.bucket.x + 14, A.AT.bucket.top - 22).setScale(0.5).setAlpha(0);
+        await ctx.tween(z, { alpha: 0.95, scale: 1, x: A.AT.bucket.x + 22, y: A.AT.bucket.top - 44, ease: 'Sine.easeOut' }, 900, NOSKIP);
+        await ctx.tween(z, { alpha: 0, x: A.AT.bucket.x + 34, y: A.AT.bucket.top - 70, ease: 'Sine.easeIn' }, 1400, NOSKIP);
+      },
+    },
+    {
+      // The cuckoo's door rattles once a minute (it wants to talk).
+      every: [55000, 65000],
+      run: async (ctx) => {
+        if (ctx.busy || cuckooHolds > 0 || ctx.scene.cameras.main.scrollX >= 40) return;
+        const d = layer(ctx, 'cuckoodoors');
+        for (let k = 0; k < 3 && cuckooHolds === 0; k++) {
+          d.setAlpha(1);
+          await ctx.wait(110);
+          if (cuckooHolds === 0) d.setAlpha(0);
+          await ctx.wait(140);
+        }
+      },
+    },
+  ];
+}
+let c4AmbientCache: AmbientDef[] | null = null;
+
 // ---- the room -----------------------------------------------------------------------------
 
 const room: RoomDef = {
   id: 'attic',
   name: t('the attic', 'der Dachboden'),
   size: { w: A.AT.w, h: A.AT.h },
-  layers: LAYERS,
+  get layers() {
+    return c4(engine.state) ? c4Layers() : LAYERS;
+  },
   walkArea: (s) =>
     lit(s)
       ? [P(40, 380), P(200, 366), P(1262, 366), P(1262, 442), P(40, 442)]
@@ -2212,25 +2639,20 @@ const room: RoomDef = {
   holes: [[P(212, 370), P(302, 370), P(302, 418), P(212, 418)]],
   scaling: { yTop: 366, scaleTop: 1.0, yBottom: 442, scaleBottom: 1.1 },
   music: 'attic',
-  actors: withC2Actors([
-    { id: 'micevoice', x: MICE_VOICE.x, y: MICE_VOICE.y },
-    { id: 'sprout', x: SPROUT_VOICE.x, y: SPROUT_VOICE.y },
-    { id: 'echovoice', x: AWAY.x, y: AWAY.y },
-    // Chapter 3: the talking cuckoo (placed under its clock in onEnter), and
-    // tiny Peanut off Kit's hair for the tickle.
-    { id: 'cuckoo', x: AWAY.x, y: AWAY.y },
-    { id: 'peanut', x: AWAY.x, y: AWAY.y },
-  ]),
-  assets: withC2Casts({
-    svgImages: [...A.MICE_FRAMES, ...A.MICEGOLD_FRAMES, ...A.SPROUT_FRAMES],
-    anims: [
-      { key: 'attic-miceball', textures: A.MICE_FRAMES.map((f) => f.key), frameRate: 8 },
-      { key: 'attic-micegold', textures: A.MICEGOLD_FRAMES.map((f) => f.key), frameRate: 8 },
-      { key: 'attic-sprout', textures: A.SPROUT_FRAMES.map((f) => f.key), frameRate: 3 },
-    ],
-  }),
-  entries: { hatch: { x: HATCH_SPOT.x, y: HATCH_SPOT.y, facing: 'right' } },
-  hotspots: HOTSPOTS,
+  get actors() {
+    return c4(engine.state) ? (c4ActorCache ??= withC4Actors(OWN_ACTORS, 'attic')) : C2_ACTORS;
+  },
+  get assets() {
+    return c4(engine.state) ? c4Assets() : C2_ASSETS;
+  },
+  entries: {
+    hatch: { x: HATCH_SPOT.x, y: HATCH_SPOT.y, facing: 'right' },
+    // Chapter 4: Seven up the Attic Stairs, out of the mouse corner's floor door.
+    mousecorner: { x: 1300, y: 392, facing: 'left' },
+  },
+  get hotspots() {
+    return c4(engine.state) ? c4Hotspots() : HOTSPOTS;
+  },
   regions: [
     {
       // Only the last strip before the dark (its walk area ends at x 790):
@@ -2248,25 +2670,31 @@ const room: RoomDef = {
       },
     },
   ],
-  onExit: async () => dropTurn(),
+  onExit: async (ctx) => {
+    if (c4(ctx.state)) return c4Exit(ctx, 'attic');
+    dropTurn();
+  },
   async onEnter(ctx) {
     // Turns aren't saved: the evening's comes again after its card.
     dropTurn();
-    c3Items(ctx);
+    // The staging that names no actor, in every chapter: the module's
+    // resets, the staging layers at rest, the pivots (the horse rocks on its
+    // rockers, the eyes blink round their middles).
     nudged = false;
     idleActs = -1;
     boxAt = -1;
-    restC3(ctx);
     darkSaid = false;
     eveningShown = false;
     tinOpened = false;
     fetchPick = null;
-    // Staging pivots: the horse rocks on its rockers, the eyes blink round
-    // their middles.
+    restC3Layers(ctx);
     ctx.layerObj('horse')
       .setOrigin((A.AT.horse.x - A.HORSE_BOX.x) / A.HORSE_BOX.w, (A.AT.horse.y - A.HORSE_BOX.y) / A.HORSE_BOX.h)
       .setPosition(A.AT.horse.x, A.AT.horse.y);
     A.EYES.forEach(([x, y], i) => ctx.layerObj(`eyes${i}`).setOrigin(0.5).setPosition(x, y));
+    if (c4(ctx.state)) return c4Enter(ctx, 'attic');
+    c3Items(ctx);
+    restC3(ctx);
     // Dad, from below by the hatch (the high note's "Bless you!", the sting).
     ctx.place('dadvoice', DAD_VOICE.x, DAD_VOICE.y);
     placeWanda(ctx, 'hatch');
@@ -2290,86 +2718,91 @@ const room: RoomDef = {
     if (evening(ctx.state)) return; // the card and the sting starters take over (or just the evening room)
     await ctx.once('c2Attic', firstEntry);
   },
-  ambients: [
-    {
-      // Dust specks drift in the sunbeam.
-      every: [50, 200],
-      run: async (ctx) => {
-        const o = ctx.layerObj('specks');
-        await ctx.tween(o, { x: 6, y: -10, alpha: 0.5, ease: 'Sine.easeInOut' }, 4200, NOSKIP);
-        await ctx.tween(o, { x: 0, y: 0, alpha: 0.9, ease: 'Sine.easeInOut' }, 4200, NOSKIP);
-      },
-    },
-    {
-      // The drip from the damp spot into the bucket.
-      every: [2500, 3500],
-      run: async (ctx) => {
-        if (c3(ctx.state)) return; // the bucket holds the plant now
-        if (ctx.busy && evening(ctx.state)) return; // the sting drops its own
-        const o = ctx.layerObj('drop');
-        o.setPosition(A.AT.drip.x - A.DROP_SIZE.w / 2, A.AT.drip.y).setAlpha(0);
-        await ctx.tween(o, { alpha: 1 }, 400, NOSKIP);
-        await ctx.tween(o, { y: A.AT.drip.to - A.DROP_SIZE.h, ease: 'Quad.easeIn' }, 520, NOSKIP);
-        o.setAlpha(0);
-      },
-    },
-    {
-      // A pair or two of eyes blink in the dark; the matchbox door glows.
-      every: [1800, 3600],
-      run: async (ctx) => {
-        if (lit(ctx.state)) return;
-        const a = Math.floor(Math.random() * A.EYES.length);
-        const ids = Math.random() < 0.4 ? [a, (a + 3) % A.EYES.length] : [a];
-        await blink(ctx, ids, NOSKIP);
-        if (Math.random() < 0.3) {
-          const d = ctx.layerObj('doorglow');
-          await ctx.tween(d, { alpha: 1 }, 400, NOSKIP);
-          await ctx.tween(d, { alpha: 0.75 }, 600, NOSKIP);
-        }
-      },
-    },
-    {
-      // Three or four bulbs of the fairy lights twinkle.
-      every: [900, 1800],
-      run: async (ctx) => {
-        if (!lit(ctx.state)) return;
-        const n = A.TWINKLES.length;
-        const start = Math.floor(Math.random() * n);
-        const ids = [0, 2, 4, 5].slice(0, 3 + Math.floor(Math.random() * 2)).map((k) => (start + k) % n);
-        await Promise.all(
-          ids.map(async (i, k) => {
-            const o = ctx.layerObj(`twinkle${i}`);
-            await ctx.wait(k * 160);
-            await ctx.tween(o, { alpha: 1 }, 260, NOSKIP);
-            await ctx.tween(o, { alpha: 0 }, 520, NOSKIP);
-          })
-        );
-      },
-    },
-    {
-      // From the end of the chapter, the singing plant sings.
-      every: [12000, 18000],
-      run: async (ctx) => {
-        if (ctx.busy || !on(ctx.state, 'chapter2Done') || c3(ctx.state)) return;
-        await ctx.say('sprout', t('La la la!', 'La la la!'));
-      },
-    },
-    {
-      // The evening's starters (spec §6.1), each a cutscene of its own: the
-      // card right after the finale's, the sting after the player's turn.
-      every: [200, 200],
-      run: async (ctx) => {
-        if (!on(ctx.state, 'peanutSmall') || on(ctx.state, 'chapter2Done')) return;
-        if (!eveningShown) {
-          if (!ctx.busy) await ctx.cutscene((c) => eveningCard(c));
-        } else if (turnTaken(ctx, STING_TURN)) {
-          await ctx.cutscene((c) => sting(c));
-        }
-      },
-    },
-    ...c3Ambients(),
-  ],
+  get ambients() {
+    return c4(engine.state) ? (c4AmbientCache ??= c4Ambients()) : AMBIENTS;
+  },
 };
+
+/** The attic's ambient life and starters (chapters 2 and 3). */
+const AMBIENTS: AmbientDef[] = [
+  {
+    // Dust specks drift in the sunbeam.
+    every: [50, 200],
+    run: async (ctx) => {
+      const o = ctx.layerObj('specks');
+      await ctx.tween(o, { x: 6, y: -10, alpha: 0.5, ease: 'Sine.easeInOut' }, 4200, NOSKIP);
+      await ctx.tween(o, { x: 0, y: 0, alpha: 0.9, ease: 'Sine.easeInOut' }, 4200, NOSKIP);
+    },
+  },
+  {
+    // The drip from the damp spot into the bucket.
+    every: [2500, 3500],
+    run: async (ctx) => {
+      if (c3(ctx.state)) return; // the bucket holds the plant now
+      if (ctx.busy && evening(ctx.state)) return; // the sting drops its own
+      const o = ctx.layerObj('drop');
+      o.setPosition(A.AT.drip.x - A.DROP_SIZE.w / 2, A.AT.drip.y).setAlpha(0);
+      await ctx.tween(o, { alpha: 1 }, 400, NOSKIP);
+      await ctx.tween(o, { y: A.AT.drip.to - A.DROP_SIZE.h, ease: 'Quad.easeIn' }, 520, NOSKIP);
+      o.setAlpha(0);
+    },
+  },
+  {
+    // A pair or two of eyes blink in the dark; the matchbox door glows.
+    every: [1800, 3600],
+    run: async (ctx) => {
+      if (lit(ctx.state)) return;
+      const a = Math.floor(Math.random() * A.EYES.length);
+      const ids = Math.random() < 0.4 ? [a, (a + 3) % A.EYES.length] : [a];
+      await blink(ctx, ids, NOSKIP);
+      if (Math.random() < 0.3) {
+        const d = ctx.layerObj('doorglow');
+        await ctx.tween(d, { alpha: 1 }, 400, NOSKIP);
+        await ctx.tween(d, { alpha: 0.75 }, 600, NOSKIP);
+      }
+    },
+  },
+  {
+    // Three or four bulbs of the fairy lights twinkle.
+    every: [900, 1800],
+    run: async (ctx) => {
+      if (!lit(ctx.state)) return;
+      const n = A.TWINKLES.length;
+      const start = Math.floor(Math.random() * n);
+      const ids = [0, 2, 4, 5].slice(0, 3 + Math.floor(Math.random() * 2)).map((k) => (start + k) % n);
+      await Promise.all(
+        ids.map(async (i, k) => {
+          const o = ctx.layerObj(`twinkle${i}`);
+          await ctx.wait(k * 160);
+          await ctx.tween(o, { alpha: 1 }, 260, NOSKIP);
+          await ctx.tween(o, { alpha: 0 }, 520, NOSKIP);
+        })
+      );
+    },
+  },
+  {
+    // From the end of the chapter, the singing plant sings.
+    every: [12000, 18000],
+    run: async (ctx) => {
+      if (ctx.busy || !on(ctx.state, 'chapter2Done') || c3(ctx.state)) return;
+      await ctx.say('sprout', t('La la la!', 'La la la!'));
+    },
+  },
+  {
+    // The evening's starters (spec §6.1), each a cutscene of its own: the
+    // card right after the finale's, the sting after the player's turn.
+    every: [200, 200],
+    run: async (ctx) => {
+      if (!on(ctx.state, 'peanutSmall') || on(ctx.state, 'chapter2Done')) return;
+      if (!eveningShown) {
+        if (!ctx.busy) await ctx.cutscene((c) => eveningCard(c));
+      } else if (turnTaken(ctx, STING_TURN)) {
+        await ctx.cutscene((c) => sting(c));
+      }
+    },
+  },
+  ...c3Ambients(),
+];
 
 // ---- items (spec §3) ------------------------------------------------------------------------
 

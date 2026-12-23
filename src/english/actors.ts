@@ -1,5 +1,6 @@
 import { engine } from '../engine/Engine';
 import type { ActorDef } from '../engine/types';
+import { setReady } from './art/cast';
 import { DAD_HEADROOM } from './art/cast/dad';
 import { KIT_BASE_SCALE } from './art/cast/kit';
 import { MOUSE_ROOM } from './art/cast/wanda';
@@ -26,6 +27,34 @@ const DAD_SHY = 'shy';
 /** Whether a texture set's art is loaded (its first front idle frame). */
 const loaded = (set: string): boolean => !!engine.roomScene?.textures.exists(`${set}-front-idle-0`);
 
+// ---- chapter 4 (chapter4-spec.md §5.3, §5.4) ----
+
+/** Chapter 4 has started (`c4.ts` has `c4`; a copy, so this file imports no chapter module). */
+const c4 = (): boolean => !!engine.state?.getFlag('c4Started');
+/** A member holds an item (read without making a `chars` entry, as `state.hasItem` would). */
+const holds = (id: string, item: string): boolean => {
+  const s = engine.state;
+  return !!s && s.party.includes(id) && !!s.chars[id]?.inventory.includes(item);
+};
+/**
+ * Whether a whole texture set is in (its anims are registered after all its
+ * frames; the cast's `setReady`). `loaded()` asks for the first frame only.
+ */
+const ready = (set: string): boolean => setReady(engine.roomScene, set);
+/** The first of `sets` that is in, else `fallback` (so a room without the art never shows a missing texture). */
+const firstReady = (sets: string[], fallback: string): string => sets.find(ready) ?? fallback;
+/** Each chapter-4 Peanut set's air above the art (the topmost opaque row of
+ *  its idle, talk and walk frames, measured on the rendered frames; `peanut`
+ *  keeps chapter 1's value). */
+const PEANUT_HEADROOM: Record<string, number> = {
+  peanut: 15,
+  'peanut-rider': 21,
+  'peanut-rider-cap': 22,
+  'peanut-big': 59,
+  'peanut-big-rider': 73,
+  'peanut-big-rider-cap': 75,
+};
+
 export const ACTORS: Record<string, ActorDef> = {
   /** Kit Plum, 11. Tie and scarf show once she wears them (flags tieOn and
    *  scarfOn): the engine reads `textureSet` at every pose change, so a
@@ -38,6 +67,7 @@ export const ACTORS: Record<string, ActorDef> = {
       const s = engine.state;
       return `kit${s.getFlag('tieOn') ? '-tie' : ''}${s.getFlag('scarfOn') ? '-scarf' : ''}`;
     },
+    portrait: 'portrait-kit',
     baseScale: KIT_BASE_SCALE,
     /** Kit's frame has ~40 px of air above her hair (room for Peanut), so
      *  her lines start at the hair — or above Peanut while `peanutonkit`
@@ -51,8 +81,31 @@ export const ACTORS: Record<string, ActorDef> = {
     },
     speed: 190,
   },
-  /** Peanut, hamster-sized (on floors and desks). */
-  peanut: { id: 'peanut', name: t('Peanut', 'Peanut'), talkColor: PEANUT, textureSet: 'peanut', headroom: 15, speed: 90 },
+  /** Peanut, hamster-sized (on floors and desks). Chapter 4 (spec §5.3): a
+   *  party member; Grandpa rides on his head from `c4GrandpaFound` until
+   *  `c4Grown` (`-rider`), holding up the capsule while Peanut has it
+   *  (`-cap`); under the bed the big sets (`peanut-big…`). Each only where the
+   *  room loaded it, else the next smaller one, else `peanut`. */
+  peanut: {
+    id: 'peanut',
+    name: t('Peanut', 'Peanut'),
+    talkColor: PEANUT,
+    get textureSet() {
+      const s = engine.state;
+      if (!s || !c4()) return 'peanut';
+      const rider = !!s.getFlag('c4GrandpaFound') && !s.getFlag('c4Grown');
+      const cap = rider && holds('peanut', 'xxl');
+      const small = `peanut${rider ? '-rider' : ''}${cap ? '-cap' : ''}`;
+      const sets = s.currentRoom === 'underbed' ? [`peanut-big${rider ? '-rider' : ''}${cap ? '-cap' : ''}`, small] : [small];
+      if (cap) sets.push(sets[0].replace('-cap', ''));
+      return firstReady(sets, 'peanut');
+    },
+    portrait: 'portrait-peanut',
+    get headroom() {
+      return PEANUT_HEADROOM[this.textureSet as string] ?? 15;
+    },
+    speed: 90,
+  },
   /** Peanut riding on Kit's hair: a frame as tall as Kit, placed at her feet
    *  (x, y + 1), so it scales and sorts like her. Same baseScale as Kit
    *  (KIT_BASE_SCALE: the art depends on it). */
@@ -66,8 +119,17 @@ export const ACTORS: Record<string, ActorDef> = {
     id: 'grandma',
     name: t('Grandma', 'Oma'),
     talkColor: GRANDMA,
+    /** Chapter 4 (spec §5.3): her big red headphones (`grandma-phones`, the
+     *  kitchen loads it) until she sees Grandpa (`c4GrandmaSaw`), then her
+     *  glasses. */
     get textureSet() {
+      if (c4()) return engine.state.getFlag('c4GrandmaSaw') ? 'grandma-glasses' : firstReady(['grandma-phones'], 'grandma');
       return engine.state.getFlag('grandmaGlasses') ? 'grandma-glasses' : 'grandma';
+    },
+    /** Chapter 4: she waters the plants (`water`) until she knows (`c4GrandmaKnows`), where her set has the pose. */
+    stance(s) {
+      if (!s.getFlag('c4Started') || s.getFlag('c4GrandmaKnows')) return undefined;
+      return engine.roomScene?.anims.exists(`${ACTORS.grandma.textureSet}-water-front`) ? 'water' : undefined;
     },
     baseScale: 0.85,
     speed: 220,
@@ -113,6 +175,10 @@ export const ACTORS: Record<string, ActorDef> = {
     talkColor: WANDA,
     get textureSet() {
       const s = engine.state;
+      // Chapter 4 (spec §1.6.8): Number Seven rides on her head until he hops
+      // down in S13 (`sevenOnWanda` in c4.ts mirrors it as the flag-free
+      // `c4WandaMouse` stage below).
+      if (s?.getFlag('c4Started')) return s.getFlag('c4SevenFree') && !c4WandaMouse() ? 'wanda' : 'wanda-mouse';
       if (s?.getFlag('c2Started')) return s.getFlag('mouseOff') ? 'wanda' : 'wanda-mouse';
       return s?.getFlag('strawTaken') ? 'wanda' : 'wanda-sit';   // chapter 1, unchanged
     },
@@ -233,4 +299,114 @@ export const ACTORS: Record<string, ActorDef> = {
   /** Mr Bellows stuck in the round window on the roof (his puppet is not on
    *  the terrace then; the roof's `bellowsstuck` layer shows him). */
   bellowsvoice: voice('bellowsvoice', t('Mr Bellows', 'Herr Bellows'), '#ffb36b'),
+
+  // ---- chapter 4 (spec §5.4) ----
+  /** Number Seven, Wanda's mouse, as a party member (chapter 1's mouse
+   *  drawing): `seven-big` under the bed and in Mouse Town, else `seven`;
+   *  where a room did not load them, chapter 1's `mouse`. An NPC at `AWAY`
+   *  until he joins in S13. */
+  numberseven: {
+    id: 'numberseven',
+    name: t('Number Seven', 'Nummer Sieben'),
+    talkColor: '#f2d7b6',
+    get textureSet() {
+      const room = engine.state?.currentRoom;
+      const sets = room === 'mousetown' || room === 'underbed' ? ['seven-big', 'seven'] : ['seven'];
+      return firstReady(sets, 'mouse');
+    },
+    portrait: 'portrait-seven',
+    get headroom() {
+      const set = this.textureSet;
+      return set === 'seven-big' ? 20 : set === 'seven' ? 7 : 6;
+    },
+    speed: 120,
+  },
+  /** Tiny Grandpa: in the parcel (`grandpa-tiny`) and behind the teddy under the bed (`grandpa-under`). */
+  tinygrandpa: {
+    id: 'tinygrandpa',
+    name: t('Grandpa', 'Opa'),
+    talkColor: '#ffd9a6',
+    get textureSet() {
+      return engine.state?.currentRoom === 'underbed' ? firstReady(['grandpa-under', 'grandpa-tiny'], 'voice') : firstReady(['grandpa-tiny'], 'voice');
+    },
+    get headroom() {
+      return this.textureSet === 'grandpa-under' ? 1 : this.textureSet === 'grandpa-tiny' ? 5 : 0;
+    },
+    speed: 40,
+  },
+  /** Grandpa, big again (the kitchen, from F1). */
+  grandpa: {
+    id: 'grandpa',
+    name: t('Grandpa', 'Opa'),
+    talkColor: '#ffd9a6',
+    get textureSet() {
+      return firstReady(['grandpa'], 'voice');
+    },
+    /** In his armchair after the end (`sit`), where the set has it. */
+    stance(s) {
+      return s.getFlag('chapter4Done') && engine.roomScene?.anims.exists('grandpa-sit-front') ? 'sit' : undefined;
+    },
+    /** Seated, his hat is lower in the frame. */
+    get headroom() {
+      const s = engine.state;
+      return s && this.stance?.(s) === 'sit' ? 26 : 14;
+    },
+    speed: 70,
+    baseScale: 0.85,
+  },
+  /** Mouse Town's gate guard. */
+  guard: {
+    id: 'guard',
+    name: t('guard', 'Wächter'),
+    talkColor: '#c9d6e8',
+    get textureSet() {
+      return firstReady(['mouse-guard'], 'mouse');
+    },
+    get headroom() {
+      return this.textureSet === 'mouse-guard' ? 5 : 6;
+    },
+    speed: 60,
+  },
+  /** The coach of Mouse Town's football team. */
+  coach: {
+    id: 'coach',
+    name: t('coach', 'Trainer'),
+    talkColor: '#ffe08a',
+    get textureSet() {
+      return firstReady(['mouse-coach'], 'mouse');
+    },
+    get headroom() {
+      return this.textureSet === 'mouse-coach' ? 18 : 6;
+    },
+    speed: 90,
+  },
+  /** Big Brian, the goalkeeper. */
+  keeper: {
+    id: 'keeper',
+    name: t('Big Brian', 'Big Brian'),
+    talkColor: '#9fd3ff',
+    get textureSet() {
+      return firstReady(['mouse-keeper'], 'mouse');
+    },
+    get headroom() {
+      return this.textureSet === 'mouse-keeper' ? 15 : 6;
+    },
+    speed: 90,
+  },
+  /** Kit's voice where she has no body in the picture: her giant eye under the bed, the floorboards over Mouse Town (`kitSay`). */
+  kitvoice: voice('kitvoice', t('Kit', 'Kit'), KIT),
 };
+
+/**
+ * S13 (chapter4-spec.md §6.13): Number Seven still sits on Wanda's head after
+ * `c4SevenFree`, until he hops down. `c4.ts` sets it (`c4Stage.sevenOnWanda`
+ * through `setC4WandaMouse`); module state, not saved (no save falls inside
+ * the scene).
+ */
+let wandaMouse = false;
+/** For `c4.ts`: whether Seven is (still) on Wanda's head during S13. */
+export const c4WandaMouse = (): boolean => wandaMouse;
+/** For `c4.ts`: Seven is (still) on Wanda's head during S13. */
+export function setC4WandaMouse(on: boolean): void {
+  wandaMouse = on;
+}

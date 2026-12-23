@@ -158,6 +158,9 @@ const GO_CANAL = t("Somebody is running at the canal. In green! Let's go!", 'Am 
 const GO_ROOF = t('The band is ready! Everybody to the roof!', 'Die Band ist bereit! Alle aufs Dach!');
 /** Every row met: only with `c3PlantAsleep` (row 22 is the last row). */
 const C3_ALL_DONE = t('Hooray! The plant is asleep!', 'Hurra! Die Pflanze schläft!');
+/** After TO BE CONTINUED…, in the rain on the roof: the round window leads into chapter 4 (chapter4-spec.md §1.3). */
+const C3_RAIN = t("It's raining! Go in, Kit! The round window!", 'Es regnet! Geh rein, Kit! Das runde Fenster!');
+const C3_RAIN_EASY = t("The round window! Let's go in!", 'Das runde Fenster! Gehen wir rein!');
 
 const goAttic = () => GO_ATTIC;
 const goKitchen = (here: string) => (here === 'bedroom' || here === 'attic' ? GO_KITCHEN_DOWN : GO_KITCHEN);
@@ -332,7 +335,7 @@ export const C3_ROWS: C3Row[] = [
  * 2. else the first unmet row at all: its `go` line (every row has one), no
  *    easy line;
  * 3. else (every row met: only with `c3PlantAsleep`) "Hooray! The plant is
- *    asleep!".
+ *    asleep!" — once the rain has come, the way in (chapter 4 waits there).
  */
 export function c3GoalLines(s: GameState, room: string): { wanda: string; kit: string | null } {
   for (const r of C3_ROWS) {
@@ -341,6 +344,7 @@ export function c3GoalLines(s: GameState, room: string): { wanda: string; kit: s
   for (const r of C3_ROWS) {
     if (r.when(s)) return { wanda: r.go(room), kit: null };
   }
+  if (on(s, 'chapter3Done') && on(s, 'once:c3Rain')) return { wanda: C3_RAIN, kit: C3_RAIN_EASY };
   return { wanda: C3_ALL_DONE, kit: null };
 }
 
@@ -446,7 +450,8 @@ const C3_HELD: Record<string, (s: GameState) => boolean> = {
  */
 export function c3Items(ctx: ScriptContext): void {
   const s = ctx.state;
-  if (!c3(s)) return;
+  // Chapter 4 mends the party's items itself (`c4Items`, chapter4-spec.md §3.1).
+  if (!c3(s) || on(s, 'c4Started')) return;
   for (const [id, held] of Object.entries(C3_HELD)) {
     if (held(s) && !ctx.hasItem(id)) ctx.addItem(id, { silent: true });
     else if (!held(s) && ctx.hasItem(id)) ctx.removeItem(id);
@@ -458,8 +463,8 @@ export function c3Items(ctx: ScriptContext): void {
 /** The turn before `startRoof`, after the scene that completes the band. */
 export const ROOF_TURN = 'c3ToRoof';
 
-/** The band is complete and nobody is on the roof yet. */
-export const roofDue = (s: GameState): boolean => c3(s) && bandComplete(s) && !on(s, 'c3RoofArrived');
+/** The band is complete and nobody is on the roof yet (never in chapter 4). */
+export const roofDue = (s: GameState): boolean => c3(s) && bandComplete(s) && !on(s, 'c3RoofArrived') && !on(s, 'c4Started');
 
 /**
  * Hand over the turn `c3ToRoof` if the roof is due (else nothing). Call it

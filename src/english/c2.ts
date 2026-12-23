@@ -6,6 +6,7 @@ import type { AssetManifest, DialogChoice, DialogDef, DialogNode, HotspotDef, Ro
 import { KIT_PHONE_CAST } from './art/cast/kit';
 import { WANDA_CAST, WANDA_MOUSE_CAST } from './art/cast/wanda';
 import { c3GoalLines, peanutSay } from './c3';
+import { c4GoalLines, c4KitX, c4TalkToWanda, c4WandaHint, kitSay, phone4Use, placeWanda4, wandaInView4, wandaSpot4 } from './c4';
 import { t } from './lang';
 
 /**
@@ -32,7 +33,11 @@ import { t } from './lang';
  * spots and item reactions, `goalLines` → `c3GoalLines`, the `wanda2` rows,
  * the calls) are gated by `c3Started`. `c3.ts` and this file import each
  * other: safe only while neither uses the other's exports at its top level
- * (keep every use inside a function body).
+ * (keep every use inside a function body). Chapter 4 (chapter4-spec.md
+ * §9.7) likewise: `c4.ts` and this file import each other, and every
+ * chapter-4 hand-over here (`goalLines` → `c4GoalLines`, Talk to Wanda →
+ * D10, the phone → `phone4`, Wanda's spot by Kit's stored position) is
+ * gated by `c4Started`.
  *
  * The rule of all chapter-2 dialogs (spec §5): no cutscene and no second
  * dialog inside a dialog choice. A choice that needs one ends the dialog and
@@ -237,6 +242,8 @@ const WANDA_SPOTS: Record<string, Record<string, Vec2>> = {
  *  rings at the kitchen door). */
 export function wandaSpot(s: GameState, room: string, entry: string): Vec2 | null {
   if (!on(s, 'c2Started')) return null;
+  // Chapter 4: by Kit's room and stored spot, from `c4SevenFree` on (chapter4-spec.md §1.6.8).
+  if (on(s, 'c4Started')) return wandaSpot4(s, room);
   if (on(s, 'c3Started')) {
     // Chapter 3 (chapter3-spec.md §1.5): by the hatch in the attic; at the
     // canal clear of Mrs Twigg's lap, facing left (Kit comes in on her left).
@@ -267,8 +274,10 @@ function entryOfKit(ctx: ScriptContext): string {
 /** Put Wanda on her spot for this room (call it in `onEnter`), facing Kit;
  *  off-screen where she is not there. Without `entry`, the entry Kit stands
  *  at (the one she came in by). */
-export function placeWanda(ctx: ScriptContext, entry: string = entryOfKit(ctx)): void {
-  const spot = wandaSpot(ctx.state, ctx.state.currentRoom, entry);
+export function placeWanda(ctx: ScriptContext, entry?: string): void {
+  // Chapter 4: Wanda follows Kit, never the active member (chapter4-spec.md §1.6.8).
+  if (on(ctx.state, 'c4Started')) return placeWanda4(ctx);
+  const spot = wandaSpot(ctx.state, ctx.state.currentRoom, entry ?? entryOfKit(ctx));
   if (!spot) {
     ctx.place('wanda', AWAY.x, AWAY.y);
     return;
@@ -308,6 +317,7 @@ const WANDA_VIEW_EDGE = 50;
  * (it is drawn at the screen's edge).
  */
 export function wandaInView(ctx: ScriptContext): boolean {
+  if (on(ctx.state, 'c4Started')) return wandaInView4(ctx);
   const v = ctx.scene.cameras.main.worldView;
   const x = ctx.actor('wanda').x;
   return x >= v.x + WANDA_VIEW_EDGE && x <= v.right - WANDA_VIEW_EDGE;
@@ -334,7 +344,8 @@ export async function wandaSay(ctx: ScriptContext, text: string): Promise<void> 
     await ctx.say('wanda', text);
     return;
   }
-  const kx = ctx.player.x;
+  // Chapter 4: Kit's actor, not the active member's (chapter4-spec.md §1.6.8).
+  const kx = on(ctx.state, 'c4Started') ? c4KitX(ctx) : ctx.player.x;
   const both = Math.abs(kx - w.x) <= ctx.scene.cameras.main.worldView.width - 2 * WANDA_VIEW_EDGE;
   await ctx.panCamera(both ? (kx + w.x) / 2 : w.x, undefined, WANDA_PAN_MS);
   ctx.face('wanda', kx < w.x ? 'left' : 'right');
@@ -353,7 +364,9 @@ export async function wordGag(ctx: ScriptContext, key: string, wanda: string, ki
   if (!wandaInView(ctx)) return false;
   return ctx.once(key, async () => {
     await ctx.say('wanda', wanda);
-    if (kit) await ctx.playerSay(kit);
+    // Chapter 4: Kit's line through `kitSay`, never the active member's voice.
+    if (kit && on(ctx.state, 'c4Started')) await kitSay(ctx, kit);
+    else if (kit) await ctx.playerSay(kit);
   });
 }
 
@@ -436,6 +449,8 @@ let wandaNext: 'fetch' | null = null;
 
 /** Talk to Wanda: `wanda2`, then what it asked for (the attic's `fetch`). */
 export async function talkToWanda(ctx: ScriptContext): Promise<void> {
+  // Chapter 4: D10 instead of `wanda2` (chapter4-spec.md §5.5).
+  if (on(ctx.state, 'c4Started')) return c4TalkToWanda(ctx);
   wandaNext = null;
   await ctx.dialog('wanda2');
   const next = wandaNext;
@@ -464,7 +479,9 @@ export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
     actor: 'wanda',
     defaultVerb: 'talkto',
     // Chapter 3: from the kitchen door on (chapter3-spec.md §9.6).
-    visible: (s) => (on(s, 'c2Started') && !on(s, 'chapter2Done')) || on(s, 'c3WandaHere'),
+    // Chapter 4: from `c4SevenFree`, and only where she stands — in Kit's
+    // room (chapter4-spec.md §1.6.8; elsewhere her actor waits at AWAY).
+    visible: (s) => (on(s, 'c4Started') ? !!wandaSpot4(s, s.currentRoom) : (on(s, 'c2Started') && !on(s, 'chapter2Done')) || on(s, 'c3WandaHere')),
     on: { lookat: lookAtWanda, talkto: talkToWanda, pickup: t('Ha! No.', 'Ha! Nein.') },
     onItem: { give: { ...WANDA_ITEMS } },
   };
@@ -643,6 +660,7 @@ const CANAL_ROWS: Goal[] = [
  * own (`c3GoalLines` in `c3.ts`, chapter3-spec.md §4.4).
  */
 export function goalLines(s: GameState, room: string): { wanda: string; kit: string | null } {
+  if (on(s, 'c4Started')) return c4GoalLines(s);
   if (on(s, 'c3Started')) return c3GoalLines(s, room);
   const rows = [...CLASS_ROWS, ...(room === 'market' ? MARKET_ROWS : []), ...HOUSE_ROWS, ...MARKET_ROWS, ...CANAL_ROWS];
   for (const g of rows) {
@@ -659,6 +677,7 @@ export function goalLines(s: GameState, room: string): { wanda: string; kit: str
 /** "What now, Wanda?": Wanda names the next step, or the room to go to; in
  *  easy mode Kit adds the step's easy line. */
 export async function goalHint(ctx: ScriptContext): Promise<void> {
+  if (on(ctx.state, 'c4Started')) return c4WandaHint(ctx);
   const g = goalLines(ctx.state, ctx.state.currentRoom);
   await ctx.say('wanda', g.wanda);
   if (g.kit) await easy(ctx, g.kit);
@@ -702,6 +721,8 @@ export async function call(ctx: ScriptContext, voice: string, run: () => Promise
  * cutscene inside a dialog.
  */
 export async function phoneUse(ctx: ScriptContext): Promise<void> {
+  // Chapter 4: its own phone book `phone4` (chapter4-spec.md §5.5).
+  if (on(ctx.state, 'c4Started')) return phone4Use(ctx);
   // 0. Chapter 3: no calls on the roof (chapter3-spec.md §5.11).
   if (on(ctx.state, 'c3Started') && ctx.state.currentRoom === 'roof') {
     await ctx.playerSay(on(ctx.state, 'chapter3Done') ? t('Shhh. Not now.', 'Pssst. Nicht jetzt.') : t('Not now! The concert!', 'Jetzt nicht! Das Konzert!'));

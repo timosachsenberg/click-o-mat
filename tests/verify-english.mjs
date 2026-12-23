@@ -211,9 +211,18 @@ await ev(() => window.__engine.setGloss(true));
 check('… the German help is on again', await ev(() => window.__engine.glossOn === true));
 await ev(() => { const e = window.__engine; e.uiScene.toast(e.strings.pickedUp(e.items.phone.name)); });
 await wait(2500);
-check('a toast stays up three times as long, too', await ev(() => {
-  const ui = window.__engine.uiScene;
-  return ui.toastTimer.delay === 5400 && ui.toastText.alpha === 1;
+// A toast stays up as long as a line of its length, at least three times the
+// usual 1.8 s and at most 12 s (chapter 4's longest took 12 s to read and were
+// gone after 5.4).
+const toastMs = (text, de, speed) => Math.max(5400, Math.min(12000, lineMs(text, de, speed, 3)));
+const pickedUp = await ev(() => {
+  const e = window.__engine, ui = e.uiScene, text = e.strings.pickedUp(e.items.phone.name);
+  return { text, de: e.glossOf(text), speed: e.textSpeed, ms: ui.toastTimer.delay, alpha: ui.toastText.alpha };
+});
+check('a toast stays up as long as a line of its length, too', !!pickedUp.de && pickedUp.ms > 5400 && Math.abs(pickedUp.ms - toastMs(pickedUp.text, pickedUp.de, pickedUp.speed)) < 1 && pickedUp.alpha === 1, `("${pickedUp.text}": ${Math.round(pickedUp.ms)} ms)`);
+check('… a short one 5.4 s, a very long one 12 s', await ev(() => {
+  const e = window.__engine;
+  return e.toastTime('OK!', null) === 5400 && e.toastTime('Look at the big elephant. '.repeat(6), null) === 12000;
 }));
 
 // Background chatter (an ambient's line) makes way for a scene's line, and is
@@ -276,7 +285,7 @@ await open(withGame('english'));
 check('the choice is remembered for the English game', await ev(() => window.__engine.glossOn === true));
 await open(withGame('demo'));
 check('… and only for it: the demo has no German help', await ev(() => window.__engine.offersGloss === false && window.__engine.glossOn === false && !window.__engine.uiScene?.glossButton));
-check('the demo keeps the engine\'s own reading pace (1)', await ev(() => window.__engine.readingPace === 1 && window.__engine.readingTime(1800) === 1800));
+check('the demo keeps the engine\'s own reading pace (1): any toast 1.8 s', await ev(() => window.__engine.readingPace === 1 && window.__engine.toastTime('Look at the big elephant. '.repeat(6), null) === 1800));
 
 // --- every developer scene opens cleanly --------------------------------------
 await open(withGame('english', { dev: '' }));

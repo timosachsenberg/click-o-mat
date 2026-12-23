@@ -151,10 +151,68 @@ await page.waitForTimeout(300);
 const after = await scroll();
 check('a scene that forgot followPlayer: the camera is the player\'s again', !forgot.released && Math.abs(after.x - homeScroll.x) < 2 && Math.abs(after.y - homeScroll.y) < 2, JSON.stringify(after));
 
+// --- what the camera shows (`worldView`, which scripts ask whether something is
+// in the picture) is right in the very frame the camera jumped, not one later:
+// after a pan cut short by Esc, once a scene that panned away is over (the
+// camera is the player's again), and in a room's onEnter
+const views = await page.evaluate(async () => {
+  const e = window.__engine;
+  const cam = e.roomScene.cameras.main;
+  const now = () => ({ view: [cam.worldView.x, cam.worldView.y].map(Math.round), scroll: [cam.scrollX, cam.scrollY].map(Math.round) });
+  let pan = null;
+  const run = e.runScript(async (ctx) => {
+    await ctx.panCamera(1300, 100, 5000);
+    pan = now();
+  }, '');
+  await new Promise((r) => setTimeout(r, 200));
+  e.startSkip();
+  await run;
+  return { pan, end: now() };
+});
+const sameView = (v) => !!v && String(v.view) === String(v.scroll);
+check('worldView at once: after a pan cut short by Esc', sameView(views.pan) && views.pan.scroll[0] === 440, JSON.stringify(views.pan));
+check('worldView at once: as a scene that panned away ends', sameView(views.end) && views.end.scroll[0] !== 440, JSON.stringify(views.end));
+
+// --- a tween killed under the scene awaiting it (killTweensOf destroys it and
+// Phaser drops its listeners): the await returns, the scene ends, and a later
+// Esc leaves the target where it was killed (the dead tween is off the skip's list)
+const killed = await page.evaluate(async () => {
+  const e = window.__engine;
+  const o = { x: 0 };
+  let after = null;
+  const run = e.runScript(async (ctx) => {
+    await ctx.tween(o, { x: 100 }, 5000);
+    after = o.x;
+  }, '');
+  await new Promise((r) => setTimeout(r, 400));
+  e.roomScene.tweens.killTweensOf(o);
+  const done = await Promise.race([run.then(() => true), new Promise((r) => setTimeout(() => r(false), 3000))]);
+  const at = o.x;
+  const busy = e.busy;
+  if (!done) e.resetBusy(); // the rest of the suite still runs
+  const run2 = e.runScript((ctx) => ctx.wait(5000), '');
+  await new Promise((r) => setTimeout(r, 100));
+  e.startSkip();
+  await run2;
+  return { done, busy, after, at, x: o.x };
+});
+check('a killed tween: the scene awaiting it goes on and ends', killed.done && !killed.busy && killed.after === killed.at && killed.at > 0 && killed.at < 100, JSON.stringify(killed));
+check('a killed tween: a later Esc leaves its target where it was killed', killed.x === killed.at, JSON.stringify(killed));
+
 // --- back through the door to the gallery
+await page.evaluate(() => {
+  const e = window.__engine, r = e.rooms.gallery, enter = r.onEnter;
+  r.onEnter = (ctx, ...rest) => {
+    const cam = ctx.scene.cameras.main;
+    window.__enterView = { view: [cam.worldView.x, cam.worldView.y].map(Math.round), scroll: [cam.scrollX, cam.scrollY].map(Math.round) };
+    return enter?.(ctx, ...rest);
+  };
+});
 await clickWorld(165, 600, { button: 'right' });
 await settle();
 check('returned to gallery through stairhall door', (await room()) === 'gallery');
+const enterView = await page.evaluate(() => window.__enterView);
+check("worldView at once: in a room's onEnter", sameView(enterView), JSON.stringify(enterView));
 
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');
 if (errors.length) process.exitCode = 1;

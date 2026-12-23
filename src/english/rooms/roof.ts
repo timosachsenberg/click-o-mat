@@ -77,10 +77,14 @@ import {
   waterArcArt,
   zzzArt,
   type Box,
+  TWINKLE_BOX,
+  blackoutArt,
+  windowTwinkleArt,
 } from '../art/roof';
 import { AWAY, call, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
 import { C3_EASY, c3Hooks, c3Items, peanutSay } from '../c3';
-import { C3_ROOF, IEND, I3R, devScene } from '../dev';
+import { C4_LINES, c4, windowNow } from '../c4';
+import { C3_ROOF, C3_ROOF_OUT, C3_ROOF_SUNG, C4_FRESH, CH3_DONE, I3END, I3R, devScene } from '../dev';
 import { t } from '../lang';
 import type { RoomModule } from '../module';
 
@@ -1359,6 +1363,12 @@ const refusal = async (ctx: ScriptContext) =>
     ctx.flag('chapter3Done') ? t('No. The plant is asleep. Shhh!', 'Nein. Die Pflanze schläft. Pssst!') : t('Not now. The band is here!', 'Jetzt nicht. Die Band ist da!')
   );
 
+/** Chapter 4 waits behind the round window (chapter4-spec.md §1.3). */
+const seamOpen = (s: GameState) => done(s) && !c4(s);
+
+/** The round window: chapter 4's seam once the rain has come, else the refusal. */
+const windowOrRefusal = async (ctx: ScriptContext) => (seamOpen(ctx.state) ? windowNow(ctx) : refusal(ctx));
+
 /** Peanut on a person outside step 16. */
 const peanutQuery = (ctx: ScriptContext) => peanutSay(ctx, TOOT_Q);
 
@@ -1488,10 +1498,15 @@ const hotspots: HotspotDef[] = [
     walkTo: WINDOW_SPOT,
     facing: 'left',
     visible: out,
+    // Chapter 4's seam (chapter4-spec.md §1.3): from the end picture on,
+    // the window is the way on, and a right-click uses it.
+    get defaultVerb() {
+      return seamOpen(engine.state) ? 'use' : undefined;
+    },
     on: {
       lookat: t("The round window. Too small for Mr Bellows' hair!", "Das runde Fenster. Zu klein für Herrn Bellows' Haare!"),
-      open: refusal,
-      use: refusal,
+      open: windowOrRefusal,
+      use: windowOrRefusal,
     },
   },
   {
@@ -1667,6 +1682,7 @@ const FULL: Box = { x: 0, y: 0, w: W, h: H };
 
 /** The staging layers (`resetStaging` puts them back). */
 const STAGING = [
+  'windowtwinkle',
   'tiles',
   'tiles2',
   'pigeonsroof',
@@ -1730,6 +1746,8 @@ const layers: LayerDef[] = [
   { id: 'rain', depth: Layer.FRONT, x: 0, y: 0, anim: 'roof-rain', visible: done },
   { ...boxed('light', Layer.FRONT, FULL, lightArt(false), (s) => !done(s)), alpha: LIGHT_ALPHA },
   { ...boxed('lightrain', Layer.FRONT, FULL, lightArt(true), done), alpha: 0.18 },
+  // Chapter 4's seam: the round window twinkles (the nudge).
+  stage('windowtwinkle', TWINKLE_BOX, windowTwinkleArt()),
   // Staging over everything.
   stage('splat', SPLAT_BOX, splatArt()),
   stage('waterarc', WATER_BOX, waterArcArt()),
@@ -1745,6 +1763,8 @@ const layers: LayerDef[] = [
   stage('zzz', ZZZ_BOX, zzzArt()),
   stage('tootblast', BLAST_BOX, blastArt()),
   stage('cuckoopop', CUCKOO_BOX, cuckooArt()),
+  // `startChapter4` fades it in before the title card (chapter4-spec.md §2.1).
+  stage('blackout', FULL, blackoutArt()),
 ];
 
 // ---- placing everybody ------------------------------------------------------------------
@@ -1760,6 +1780,35 @@ function placeCast(ctx: ScriptContext): void {
   for (const [id, at] of Object.entries(VOICE)) ctx.place(id, at.x, at.y);
   ctx.place('peanutvoice', AWAY.x, AWAY.y);
 }
+
+/** The seam's nudge (chapter4-spec.md §1.3): once per visit, after 25 s
+ *  without a click. Reset by `onEnter`. */
+let nudge = { done: false, acts: -1, since: 0 };
+
+/** Brrr. Rain. … In, Kit. The window! — while the round window twinkles. */
+const seamNudge = {
+  every: [1000, 1000] as [number, number],
+  run: async (ctx: ScriptContext) => {
+    if (nudge.done || !seamOpen(ctx.state)) return;
+    if (nudge.acts !== ctx.playerActs || !idle(ctx)) {
+      nudge.acts = ctx.playerActs;
+      nudge.since = ctx.gameTime;
+      return;
+    }
+    if (ctx.gameTime - nudge.since < 25000) return;
+    nudge.done = true;
+    const ring = layer(ctx, 'windowtwinkle');
+    await ctx.cutscene(async () => {
+      await Promise.all([
+        ctx.say('player', C4_LINES.ROOF_NUDGE),
+        (async () => {
+          await ctx.tween(ring, { alpha: 1 }, 500, { skippable: false });
+          await ctx.tween(ring, { alpha: 0 }, 500, { skippable: false });
+        })(),
+      ]);
+    });
+  },
+};
 
 /** Set by `onEnter` on a load inside the song: the starter sings on. */
 let songDue = false;
@@ -1860,11 +1909,14 @@ const room: RoomDef = {
         await ctx.say('sprout', ZZZ);
       },
     },
+    seamNudge,
   ],
   onExit: async () => dropTurn(),
   onEnter: async (ctx) => {
     dropTurn(); // turns aren't saved: given again below
     songDue = false;
+    nudge = { done: false, acts: -1, since: 0 };
+    layer(ctx, 'blackout').setAlpha(0);
     c3Items(ctx);
     placeWanda(ctx, 'window');
     placeCast(ctx);
@@ -1899,18 +1951,17 @@ const room: RoomDef = {
 // The trip to the roof (spec §6.17), run by `startRoof` in c3.ts.
 c3Hooks.startRoof = roofArrival;
 
-/** The roof's dev scenes (spec §9.4). */
-const ROOF_OUT = { ...C3_ROOF, c3BellowsOut: true, c3StageFright: true };
-const ROOF_SUNG = { ...ROOF_OUT, c3DadWatered: true, c3Verse: 4, c3SongSung: true, c3HighNoteFailed: true };
-
+/** The roof's dev scenes (spec §9.4), on the chapter-3 end constants of
+ *  dev.ts (which chapter 4's scenes start from). */
 export const ROOF: RoomModule = {
   room,
   dialogs: { vikingsong },
   devScenes: [
     devScene('c3-roof', 'Ch3 · roof, Mr Bellows stuck', 'roof', 'window', C3_ROOF, I3R),
-    devScene('c3-roof-out', 'Ch3 · everybody out, stage fright', 'roof', 'window', ROOF_OUT, [...IEND, 'bandphoto', 'wateringcan']),
-    devScene('c3-roof-song', 'Ch3 · the song, verse 3', 'roof', 'window', { ...ROOF_OUT, c3DadWatered: true, c3Verse: 2 }, [...IEND, 'bandphoto']),
-    devScene('c3-roof-highnote', 'Ch3 · after ACHOO, the plant sings on', 'roof', 'window', ROOF_SUNG, [...IEND, 'bandphoto']),
-    devScene('c3-end', 'Ch3 · to be continued (rain)', 'roof', 'window', { ...ROOF_SUNG, c3PlantAsleep: true, c3Tagged: true, chapter3Done: true }, [...IEND, 'bandphoto']),
+    devScene('c3-roof-out', 'Ch3 · everybody out, stage fright', 'roof', 'window', C3_ROOF_OUT, [...I3END, 'wateringcan']),
+    devScene('c3-roof-song', 'Ch3 · the song, verse 3', 'roof', 'window', { ...C3_ROOF_OUT, c3DadWatered: true, c3Verse: 2 }, I3END),
+    devScene('c3-roof-highnote', 'Ch3 · after ACHOO, the plant sings on', 'roof', 'window', C3_ROOF_SUNG, I3END),
+    // Chapter 4 starts from here: its once keys as fresh as in a playthrough.
+    devScene('c3-end', 'Ch3 · to be continued (rain)', 'roof', 'window', { ...CH3_DONE, ...C4_FRESH }, I3END),
   ],
 };

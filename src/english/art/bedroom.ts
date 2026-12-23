@@ -571,12 +571,13 @@ function desk(): string {
 }
 
 /** On the desk: the empty glass, the torn box, the postcard, the homework
- *  (drawn for the old desk height, moved down onto the lower top). */
-function deskThings(): string {
-  return group(deskThingsAt(), `translate(0 ${DESK_DY})`);
+ *  (drawn for the old desk height, moved down onto the lower top). `lastDrop`
+ *  false: not one drop in the glass (chapter 4 looks for one). */
+function deskThings(lastDrop: boolean): string {
+  return group(deskThingsAt(lastDrop), `translate(0 ${DESK_DY})`);
 }
 
-function deskThingsAt(): string {
+function deskThingsAt(lastDrop: boolean): string {
   const s: string[] = [];
   // The empty glass — and one last drop at the bottom.
   s.push(ellipse(432, 289, 9, 2.4, { fill: '#2a1a18', opacity: 0.25 }));
@@ -584,7 +585,7 @@ function deskThingsAt(): string {
   s.push(path('M424 262h16l-2 26h-12z', { stroke: INK, sw: 1.8 }));
   s.push(ellipse(432, 262, 8, 2, { fill: '#f4fbff', stroke: INK, sw: 1.4 }));
   s.push(path('M427 266l1.5 18', { stroke: '#ffffff', sw: 2, opacity: 0.85 }));
-  s.push(ellipse(432, 286, 4, 1.2, { fill: '#7ac8f0', opacity: 0.8 }));
+  if (lastDrop) s.push(ellipse(432, 286, 4, 1.2, { fill: '#7ac8f0', opacity: 0.8 }));
   // The torn GROW-A-PET box: flaps ripped open, a cartoon elephant, the drop.
   s.push(ellipse(474, 291, 30, 3, { fill: '#2a1a18', opacity: 0.25 }));
   s.push(inked('M448 256h50v34h-50z', '#e0a868', 2));
@@ -811,7 +812,9 @@ function sunPatch(): string {
 
 // ---- the backdrop -----------------------------------------------------------------------
 
-export function bedroomBg(): string {
+/** The room. `sunny` false (chapter 4, a rainy afternoon): no sun patch on
+ *  the carpet, no drop left in the glass, and a cooler, darker vignette. */
+export function bedroomBg(sunny = true): string {
   const { cx, cy, glass } = BR.win;
   return [
     defs(
@@ -836,15 +839,15 @@ export function bedroomBg(): string {
     skirting(),
     floor(),
     carpet(),
-    sunPatch(),
+    sunny ? sunPatch() : '',
     bed(),
     overBed(),
     photo(),
     desk(),
-    deskThings(),
+    deskThings(sunny),
     shelf(),
     cupboard(),
-    group([vignette('brVig', BR.w, BR.h, 0.4, '#1a0e24'), grainOverlay(BR.w, BR.h, 0.32, 0.24)], undefined, 'clip-path="url(#brOpaque)"'),
+    group([sunny ? vignette('brVig', BR.w, BR.h, 0.4, '#1a0e24') : vignette('brVigRain', BR.w, BR.h, 0.58, '#0c1426'), grainOverlay(BR.w, BR.h, 0.32, 0.24)], undefined, 'clip-path="url(#brOpaque)"'),
   ].join('');
 }
 
@@ -1725,4 +1728,384 @@ export function tendril3(): string {
     group(inked('M0 0m-3.6 0a3.6 2.7 0 1 0 7.2 0a3.6 2.7 0 1 0 -7.2 0', '#ffd23a', 1.2), 'translate(-2.6 0) rotate(-20)'),
   ], 'translate(768 128) rotate(10)'));
   return box(TENDRIL3_BOX.x, TENDRIL3_BOX.y, s.join(''));
+}
+
+// ---- chapter 4: Monday, four o'clock, rain (chapter4-spec.md §2.2) -----------------------------
+
+/** The rain through the round window (one of the three frames of the `rain4`
+ *  anim, drawn in SKY's box): a grey-blue afternoon, wet roofs, streaks and
+ *  drops running down the glass. */
+function rainSky(f: number): string {
+  const s: string[] = [];
+  s.push(defs(linear('brRainSky', 0, 52, 0, 212, [[0, '#56677f'], [0.55, '#7d8ea6'], [1, '#a3b0c2']])));
+  s.push(rect(400, 52, 160, 160, { fill: 'url(#brRainSky)' }));
+  // Heavy clouds.
+  s.push(path(puff(436, 66, 54, 18, 6, 31, 0.25), { fill: '#4a5a70' }));
+  s.push(path(puff(536, 76, 50, 16, 6, 32, 0.25), { fill: '#52627a' }));
+  s.push(path(puff(486, 96, 40, 10, 5, 33, 0.25), { fill: '#64748c', opacity: 0.8 }));
+  // The spire and the terraced houses, grey in the rain; one window is lit.
+  s.push(path('M462 152L468 112L474 152Z', { fill: '#7a8698', stroke: '#646f82', sw: 1 }));
+  s.push(rect(461, 140, 14, 20, { fill: '#7a8698', stroke: '#646f82', sw: 1 }));
+  const houses: Array<[number, number, number, number]> = [[398, 26, 10, 152], [424, 22, 12, 147], [446, 30, 8, 158], [476, 24, 13, 150], [500, 28, 10, 155], [528, 34, 12, 149]];
+  houses.forEach(([x, w, roof, top], i) => {
+    s.push(path(`M${x} ${top + roof}L${x + w / 2} ${top}L${x + w} ${top + roof}V212H${x}Z`, { fill: '#8492a6', stroke: '#667388', sw: 1 }));
+    s.push(rect(x + w / 2 - 6, top + roof + 5, 4, 5, { fill: i === 3 ? '#ffd98a' : '#b4c0d0' }));
+    s.push(rect(x + w / 2 + 2, top + roof + 5, 4, 5, { fill: '#b4c0d0' }));
+  });
+  s.push(inked('M400 196L440 172L486 196Z', '#8a5a4e', 1.8));
+  s.push(inked('M470 200L520 168L566 200Z', '#7e5046', 1.8));
+  s.push(path('M404 194L440 174M474 198L520 170', { stroke: '#c8d4e2', sw: 1.2, opacity: 0.6 }));
+  // The rain: slanting streaks, a little further down in each frame.
+  const streaks: string[] = [];
+  for (let k = 0; k < 34; k++) {
+    const x = 398 + ((k * 47) % 172);
+    const y = 48 + ((k * 61 + f * 22) % 170);
+    const len = 10 + (k % 4) * 3;
+    streaks.push(`M${x} ${y}l-3 ${len}`);
+  }
+  s.push(path(streaks.join(''), { stroke: '#e4ecf6', sw: 1.2, opacity: 0.75 }));
+  // The wet ledge, with splashes.
+  s.push(inked('M400 196H560V212H400Z', '#a7a39c', 1.8));
+  s.push(rect(400, 196, 160, 3, { fill: '#dfe4ea' }));
+  for (let k = 0; k < 5; k++) {
+    const x = 412 + ((k * 37 + f * 19) % 140);
+    s.push(path(`M${x - 4} 195q4 -6 8 0M${x - 1} 192l1 -4`, { stroke: '#eef4fa', sw: 1.1, opacity: 0.85 }));
+  }
+  // Drops on the glass, each with its trail; they slide down frame by frame.
+  const drops: Array<[number, number]> = [[436, 92], [458, 150], [474, 104], [496, 168], [512, 84], [528, 132], [446, 176], [540, 160], [488, 126]];
+  for (const [x, y0] of drops) {
+    const y = y0 + f * 5;
+    s.push(path(`M${x} ${y - 16}q-1 8 0 ${14}`, { stroke: '#d8e4f0', sw: 1.6, opacity: 0.45 }));
+    s.push(ellipse(x, y, 2.6, 3.4, { fill: '#cddbea', stroke: '#5d6e86', sw: 0.8, opacity: 0.9 }));
+    s.push(circle(x - 0.8, y - 1.2, 0.9, { fill: '#ffffff' }));
+  }
+  return box(SKY.x, SKY.y, s.join(''));
+}
+
+export const RAIN4_FRAMES: SvgImageAsset[] = [0, 1, 2].map((f) => ({
+  key: `bedroom-rain4-${f}`,
+  width: SKY.w,
+  height: SKY.h,
+  svg: rainSky(f),
+}));
+
+/** A heart-shaped leaf on its stalk at (x, y), pointing `deg` (0 = right). */
+function heartLeaf(x: number, y: number, len: number, deg: number): string {
+  const L = len;
+  const d = `M0 0C${-L * 0.15} ${-L * 0.62} ${L * 0.62} ${-L * 0.66} ${L} 0C${L * 0.62} ${L * 0.66} ${-L * 0.15} ${L * 0.62} 0 0Z`;
+  return group(
+    [
+      inked(d, '#56c256', 1.5),
+      path(`M0 0C${-L * 0.1} ${L * 0.5} ${L * 0.6} ${L * 0.6} ${L} 0Z`, { fill: PLANT_DARK, opacity: 0.4 }),
+      path(`M1 0L${L * 0.86} 0`, { stroke: PLANT_DARK, sw: 1 }),
+      path(`M${L * 0.18} ${-L * 0.3}Q${L * 0.42} ${-L * 0.5} ${L * 0.7} ${-L * 0.28}`, { stroke: PLANT_LIGHT, sw: 1.3, opacity: 0.9 }),
+      circle(L * 0.55, -L * 0.18, 1.4, { fill: '#eaf6ff', opacity: 0.9 }),
+    ],
+    `translate(${x} ${y}) rotate(${deg})`
+  );
+}
+
+/** The roof plant's shoot outside the round window (Layer.BEHIND: only the
+ *  glass shows it), with three heart-shaped leaves; an ambient sways it
+ *  round its top (`SHOOT4_PIVOT`). It foreshadows the kitchen's leaf. */
+export const SHOOT4_BOX = { x: 466, y: 40, w: 92, h: 172 };
+export const SHOOT4_PIVOT = { x: 508, y: 42 };
+
+export function shoot4(): string {
+  const s: string[] = [];
+  const d = 'M508 40C513 66 497 84 503 108C509 132 493 146 499 168C503 182 515 188 512 202';
+  s.push(path(d, { stroke: INK, sw: 7.4 }) + path(d, { stroke: PLANT, sw: 4.4 }) + group(path(d, { stroke: PLANT_LIGHT, sw: 1.2, opacity: 0.85 }), 'translate(-1.2 0)'));
+  const curl = 'M512 202c1 8 -10 10 -11 3c0 -5 6 -6 7 -2';
+  const side = 'M501 120q-14 2 -17 -8q-1 -7 6 -6';
+  for (const c of [curl, side]) s.push(path(c, { stroke: INK, sw: 3.8 }) + path(c, { stroke: PLANT, sw: 2 }));
+  s.push(heartLeaf(505, 84, 22, -24));
+  s.push(heartLeaf(500, 140, 24, 204));
+  s.push(heartLeaf(506, 182, 19, -12));
+  // Raindrops hanging from it.
+  for (const [x, y] of [[528, 92], [478, 150], [524, 188]] as Pt[]) s.push(ellipse(x, y, 1.8, 2.6, { fill: '#dce8f4', stroke: '#5d6e86', sw: 0.6 }));
+  return box(SHOOT4_BOX.x, SHOOT4_BOX.y, s.join(''));
+}
+
+/** The parcel from India on the desk (closed, or open with its flaps up):
+ *  `parcel4` (Layer.BEHIND) and, once open, `parcelFront4` (an occluder
+ *  over tiny Grandpa's feet: he stands IN the straw, at `PARCEL_TOP`). */
+export const PARCEL_BOX = { x: 432, y: 192, w: 136, h: 116 };
+/** Where tiny Grandpa stands in the open parcel (his feet; c4.ts places him there). */
+export const PARCEL_TOP = { x: 500, y: 236 };
+/** The open parcel's front: drawn over Grandpa (feet y 236). */
+export const PARCEL_FRONT_DEPTH = 240;
+const CARD = '#c8955a';
+const CARD_TOP = '#ddb07a';
+const CARD_SHADE = '#9c6a3a';
+const STRING = '#f2e6c8';
+
+/** The parcel's front panel (455–545 × 246–302) with its labels, stamps and air holes. */
+function parcelFront(): string {
+  const s: string[] = [];
+  s.push(ellipse(500, 303, 52, 3.4, { fill: '#2a1a18', opacity: 0.35 }));
+  s.push(inked('M455 246H545V302H455Z', CARD, 2.2));
+  s.push(path('M530 246H545V302H530Z', { fill: CARD_SHADE, opacity: 0.45 }));
+  s.push(rect(455, 296, 90, 6, { fill: CARD_SHADE, opacity: 0.35 }));
+  s.push(path('M458 250h84', { stroke: '#e8c08a', sw: 1.4, opacity: 0.8 }));
+  // "THIS WAY UP", with its arrow.
+  s.push(inked('M459 254h36v14h-36z', '#fffaf0', 1));
+  s.push(path('M463.5 266v-9M461 259.5l2.5 -3l2.5 3', { stroke: '#c8302a', sw: 1.4 }));
+  s.push(fitText(481.5, 260, 'THIS WAY', 4.8, '#c8302a', 24));
+  s.push(fitText(481.5, 266, 'UP', 5.4, '#c8302a', 9));
+  // FIRST CLASS.
+  s.push(inked('M459 272h34v8h-34z', '#3a6ec8', 0.8));
+  s.push(fitText(476, 278.2, 'FIRST CLASS', 4.6, '#ffffff', 30));
+  // AIR HOLES – DON'T CLOSE!
+  s.push(inked('M459 284h40v12h-40z', '#f7d86a', 0.8));
+  s.push(fitText(479, 289.2, 'AIR HOLES –', 4.1, '#c8302a', 34));
+  s.push(fitText(479, 294.2, "DON'T CLOSE!", 4.1, '#c8302a', 35));
+  // Two stamps: INDIA, and an elephant.
+  s.push(rect(506, 254, 15, 13, { fill: '#fffaf0', stroke: '#a89a80', sw: 0.8, extra: 'stroke-dasharray="1 1"' }));
+  s.push(rect(508, 256, 11, 9, { fill: '#f29a2a' }));
+  s.push(fitText(513.5, 262.4, 'INDIA', 3.4, '#5a1a10', 9.5));
+  s.push(rect(524, 254, 16, 14, { fill: '#fffaf0', stroke: '#a89a80', sw: 0.8, extra: 'stroke-dasharray="1 1"' }));
+  s.push(rect(526, 256, 12, 10, { fill: '#d8433a' }));
+  s.push(path('M528 264q0 -5 4 -5q4 0 5 3l0 2h-1v-1.5h-2v1.5h-1v-1.5h-3v1.5z', { fill: '#f7e0b0' }));
+  s.push(path('M536.5 261.5q2 1 1.5 3', { stroke: '#f7e0b0', sw: 0.8 }));
+  s.push(path('M531 253l14 9', { stroke: '#4a4a5a', sw: 0.6, opacity: 0.7 }));
+  // Six air holes, straw poking out.
+  for (const y of [278, 290]) {
+    for (const x of [512, 524, 536]) {
+      s.push(circle(x, y, 2.8, { fill: '#2e1a10', stroke: INK, sw: 0.9 }));
+      s.push(path(`M${x - 1} ${y}l-2 -3M${x + 1} ${y + 0.5}l3 -2`, { stroke: '#e8c050', sw: 0.9 }));
+    }
+  }
+  return s.join('');
+}
+
+/** Straw bits (seeded) in the open parcel, between y0 and y1. */
+function strawBits(seed: number, y0: number, y1: number, count: number): string {
+  const r = rng(seed);
+  const bits: string[] = [];
+  for (let k = 0; k < count; k++) {
+    const x = 461 + r() * 80;
+    const y = y0 + r() * (y1 - y0);
+    const a = -0.9 - r() * 1.3;
+    bits.push(`M${n1(x)} ${n1(y)}l${n1(Math.cos(a) * (6 + r() * 6))} ${n1(Math.sin(a) * (5 + r() * 5))}`);
+  }
+  return path(bits.join(''), { stroke: '#a8822a', sw: 1.8 }) + path(bits.join(''), { stroke: '#f2cc5a', sw: 1 });
+}
+
+export function parcel4(open: boolean): string {
+  const s: string[] = [];
+  if (!open) {
+    s.push(parcelFront());
+    s.push(inked('M459 232H541L545 246H455Z', CARD_TOP, 2));
+    s.push(path('M492 232h16l1 14h-18z', { fill: '#b98a4e', opacity: 0.6 }));
+    // The string, tied in a cross with a bow on top.
+    s.push(path('M500 232V302M457 239H543', { stroke: INK, sw: 2.2 }));
+    s.push(path('M500 232V302M457 239H543', { stroke: STRING, sw: 1.2 }));
+    s.push(path('M500 238q-8 -8 -9 -2q1 4 9 2q8 -8 9 -2q-1 4 -9 2', { fill: STRING, stroke: INK, sw: 1 }));
+    s.push(path('M500 239l-4 7M500 239l5 6', { stroke: STRING, sw: 1.1 }));
+  } else {
+    // The back flap and the side flaps, up.
+    s.push(inked('M462 232H538L534 198H466Z', '#d6a66e', 1.8));
+    s.push(path('M470 204h60', { stroke: '#b98a4e', sw: 1, opacity: 0.6 }));
+    s.push(inked('M459 232L455 246L436 230L443 214Z', CARD_TOP, 1.8));
+    s.push(inked('M541 232L545 246L564 230L557 214Z', '#cf9f66', 1.8));
+    // Inside: dark, full of straw, with a tiny deckchair and a tiny suitcase.
+    s.push(inked('M459 232H541L545 246H455Z', '#4a2e18', 2));
+    s.push(strawBits(77, 232, 240, 18));
+    s.push(path(puff(500, 236, 36, 3, 9, 78, 0.35), { fill: '#d8ae3a', stroke: '#8a6a20', sw: 0.8 }));
+    // The deckchair (a matchbox big), striped, at the back left.
+    s.push(path('M466 238l6 -12M478 238l-3 -9M466 230h12', { stroke: '#7a4a24', sw: 1.4 }));
+    s.push(path('M468 233l5 -8l4 1l-3 9z', { fill: '#d8433a', stroke: INK, sw: 0.7 }));
+    s.push(path('M470 230l4 0.6M469 233l5 0.6', { stroke: '#ffffff', sw: 1 }));
+    // The suitcase (a sugar cube big), with a sticker.
+    s.push(inked('M526 238v-8h10v8z', '#8a5a2a', 1));
+    s.push(path('M529 230q2 -3 4 0', { stroke: INK, sw: 0.9 }));
+    s.push(circle(531, 234.5, 1.6, { fill: '#f2c230' }));
+  }
+  return box(PARCEL_BOX.x, PARCEL_BOX.y, s.join(''));
+}
+
+/** The open parcel's front, over tiny Grandpa's feet (depth `PARCEL_FRONT_DEPTH`). */
+export function parcelFront4(): string {
+  const s: string[] = [];
+  s.push(parcelFront());
+  // The straw in front of him, spilling over the front edge.
+  s.push(path(puff(500, 244, 44, 4, 11, 79, 0.4), { fill: '#e8be4a', stroke: '#8a6a20', sw: 0.9 }));
+  s.push(strawBits(80, 238, 248, 16));
+  // The front flap, folded down; the cut string hangs at the sides.
+  s.push(inked('M455 246H545L549 254H451Z', '#e3b984', 1.6));
+  s.push(path('M455 248q-6 8 -2 16M545 248q7 6 4 14', { stroke: STRING, sw: 1.2 }));
+  return box(PARCEL_BOX.x, PARCEL_BOX.y, s.join(''));
+}
+
+/** Straw puffing up out of the parcel as it bursts open (S2, transient). */
+export const STRAW_BOX = { x: 440, y: 186, w: 120, h: 76 };
+export function straw4(): string {
+  const r = rng(88);
+  const bits: string[] = [];
+  for (let k = 0; k < 30; k++) {
+    const a = Math.PI + r() * Math.PI;
+    const d = 16 + r() * 34;
+    const x = 500 + Math.cos(a) * d;
+    const y = 244 + Math.sin(a) * d * 0.9;
+    const b = r() * Math.PI;
+    bits.push(`M${n1(x)} ${n1(y)}l${n1(Math.cos(b) * 7)} ${n1(Math.sin(b) * 7)}`);
+  }
+  return box(STRAW_BOX.x, STRAW_BOX.y, [path(bits.join(''), { stroke: '#8a6a20', sw: 2.4 }), path(bits.join(''), { stroke: '#f2cc5a', sw: 1.3 })].join(''));
+}
+
+/** The elephant lamp on its side at the foot of the bed (`c4Lamp`, depth
+ *  421), shining into the gap under the bed. */
+export const FLOORLAMP_BOX = { x: 178, y: 384, w: 104, h: 48 };
+export function floorLamp4(): string {
+  const s: string[] = [];
+  s.push(ellipse(234, 425, 40, 4, { fill: '#2a1a18', opacity: 0.35 }));
+  s.push(glow('brFloorGlow', 196, 412, 24, '#fff2b0', 0.85));
+  // The base, on its edge, and the cable's end.
+  s.push(path('M272 416q10 2 6 10', { stroke: INK, sw: 3 }));
+  s.push(path('M272 416q10 2 6 10', { stroke: '#3a3a44', sw: 1.6 }));
+  s.push(inked('M262 403q9 0 9 11q0 11 -9 11q-4 0 -4 -11q0 -11 4 -11z', '#2f7f3f', 1.6));
+  s.push(path('M265 406q3 8 0 16', { stroke: '#5ac068', sw: 1.2, opacity: 0.8 }));
+  // The elephant, lying on its side: legs to the front, the ear up.
+  s.push(inked(blob([[230, 405], [244, 398], [258, 402], [262, 414], [250, 422], [234, 421]]), '#4fae5a', 1.8));
+  s.push(path('M236 418q12 6 24 -2', { stroke: '#2f7f3f', sw: 3, opacity: 0.5 }));
+  for (const x of [240, 252]) s.push(inked(`M${x} 419h6v6q-3 2 -6 0z`, '#4fae5a', 1.2));
+  s.push(inked(blob([[234, 398], [246, 394], [250, 404], [240, 410], [232, 406]]), '#8ad890', 1.4));
+  s.push(circle(231, 408, 1.5, { fill: INK }));
+  s.push(path('M227 406q-2 -2 -1 -5', { stroke: INK, sw: 1 }));
+  // The trunk holds the shade; its mouth points into the gap.
+  const trunk = 'M229 411q-6 2 -12 -1';
+  s.push(path(trunk, { stroke: INK, sw: 6.4 }));
+  s.push(path(trunk, { stroke: '#4fae5a', sw: 3.8 }));
+  s.push(inked('M216 401L199 404L199 420L216 421Z', '#f2c230', 1.8));
+  s.push(path('M214 403l-12 2.4', { stroke: '#fff4b0', sw: 1.3 }));
+  s.push(ellipse(199, 412, 2.8, 8, { fill: '#fff4c8', stroke: INK, sw: 1.2 }));
+  return box(FLOORLAMP_BOX.x, FLOORLAMP_BOX.y, s.join(''));
+}
+
+/** The lamp's cable, from the floor lamp back to the desk (Layer.BEHIND: Kit walks over it). */
+export const CABLE_BOX = { x: 262, y: 340, w: 118, h: 96 };
+export function cable4(): string {
+  const d = 'M276 424C300 434 318 430 334 420C352 408 360 394 364 378C366 368 366 360 368 352';
+  return box(CABLE_BOX.x, CABLE_BOX.y, [path(d, { stroke: INK, sw: 3.2 }), path(d, { stroke: '#3a3a44', sw: 1.6 }), path('M364 352h8v-4h-8z', { fill: '#efe8dc', stroke: INK, sw: 1 })].join(''));
+}
+
+/** The lamp's warm cone into the gap under the bed (`c4Lamp`, Layer.BEHIND). */
+export const LIGHTCONE_BOX = { x: 0, y: 340, w: 232, h: 100 };
+export function lightCone4(): string {
+  return box(LIGHTCONE_BOX.x, LIGHTCONE_BOX.y, [
+    defs(linear('brCone4', 200, 0, 14, 0, [[0, '#fff2b0', 0.7], [0.5, '#ffd77a', 0.38], [1, '#ffcf6a', 0.08]])),
+    path('M200 404L200 420L16 397L16 361Z', { fill: 'url(#brCone4)' }),
+    glow('brGapPool', 110, 389, 96, '#ffe08a', 0.5, 7),
+    glow('brFloorPool', 196, 426, 44, '#ffe7a0', 0.4, 8),
+  ].join(''));
+}
+
+/** The dark under the bed, before the lamp (Layer.BEHIND). */
+export const UNDERDARK_BOX = { x: 14, y: 358, w: 216, h: 38 };
+export function underDark4(): string {
+  return box(UNDERDARK_BOX.x, UNDERDARK_BOX.y, [
+    defs(linear('brDark4', 0, 362, 0, 394, [[0, '#04030a', 0.85], [1, '#0a0812', 0.5]])),
+    rect(20, 362, 206, 32, { fill: 'url(#brDark4)' }),
+  ].join(''));
+}
+
+/** The tutorial's fat yellow arrow, pointing up at a portrait (centre x `cx`). */
+export const arrow4Box = (cx: number) => ({ x: cx - 22, y: 52, w: 44, h: 48 });
+export function arrow4(cx: number): string {
+  const b = arrow4Box(cx);
+  const d = `M${cx} 58L${cx + 16} 76H${cx + 7}V94H${cx - 7}V76H${cx - 16}Z`;
+  return box(b.x, b.y, [path(d, { fill: '#1e1424', opacity: 0.3, extra: 'transform="translate(2 2)"' }), inked(d, '#ffd23a', 2.6), path(`M${cx - 3} 92V76M${cx - 2} 70l-6 6`, { stroke: '#fff4b0', sw: 1.6 })].join(''));
+}
+
+/** D1 "IN the bed": Peanut under the patchwork quilt, a lump that rises and falls (transient). */
+export const DUVET_BOX = { x: 10, y: 290, w: 104, h: 42 };
+export function duvetLump4(): string {
+  const s: string[] = [];
+  const lump = puff(64, 318, 38, 12, 6, 41, 0.12);
+  s.push(defs(`<clipPath id="brLump4"><path d="${lump}"/></clipPath>`));
+  // The quilt's patches bulge over his back; pale stitches between them.
+  const p: string[] = [];
+  const rows = [300, 312, 322, 336];
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 5; col++) {
+      const x = 12 + col * 22 + (row % 2) * 8;
+      p.push(path(`M${x} ${rows[row] + 3}q11 -6 22 0V${rows[row + 1] + 3}q-11 -6 -22 0Z`, { fill: QUILT[(col + row * 2 + 1) % 6] }));
+    }
+    if (row) p.push(path(`M12 ${rows[row] + 3}q52 -10 104 0`, { stroke: '#fff4dc', sw: 1, opacity: 0.8, extra: 'stroke-dasharray="3 2"' }));
+  }
+  // Folds, pulled in at the bottom; light on top.
+  p.push(path('M34 332q2 -10 12 -14M62 334q-1 -9 4 -13M92 332q0 -9 -9 -13', { stroke: '#2a1a40', sw: 2.4, opacity: 0.35 }));
+  p.push(path('M26 330q38 10 78 -1', { stroke: '#2a1a40', sw: 6, opacity: 0.25 }));
+  p.push(path('M48 310q12 -6 28 -3', { stroke: '#ffffff', sw: 2.4, opacity: 0.45 }));
+  s.push(group(p, undefined, 'clip-path="url(#brLump4)"'));
+  s.push(path(lump, { stroke: INK, sw: 2 }));
+  // The tip of a grey trunk, peeking out at the pillow end.
+  s.push(inked('M28 318q-8 -2 -9 -8q-2 -3 -4 0q0 9 11 11z', PEANUT, 1.2));
+  return box(DUVET_BOX.x, DUVET_BOX.y, s.join(''));
+}
+
+/** S3: Kit's phone skidding from her pocket under the bed (transient): pink, as in the inventory and under the bed. */
+export const SKID_BOX = { x: 500, y: 386, w: 34, h: 16 };
+export function skid4(): string {
+  return box(SKID_BOX.x, SKID_BOX.y, [
+    path('M520 392h12M522 397h10', { stroke: '#fffaf0', sw: 1.4, opacity: 0.8 }),
+    inked('M502 390h16v9h-16z', '#f27aa8', 1.2),
+    rect(504, 391.5, 12, 6, { fill: '#4a6a9a' }),
+    path('M505 393l4 -1', { stroke: '#ffffff', sw: 1 }),
+  ].join(''));
+}
+
+/** S33 in the bedroom: Seven's giant shadow on the wall above the bed,
+ *  thrown by the floor lamp (transient); `wave` raises one paw. */
+export const SHADOW4_BOX = { x: 8, y: 54, w: 244, h: 264 };
+export function sevenShadow4(wave: boolean): string {
+  const s: string[] = [];
+  const C = '#07050d';
+  // A mouse sitting up, 260 px tall: ears, head, body, tail.
+  s.push(circle(84, 92, 30, { fill: C }));
+  s.push(circle(176, 96, 28, { fill: C }));
+  s.push(path(blob([[96, 104], [130, 84], [166, 104], [176, 140], [160, 172], [104, 172], [86, 140]]), { fill: C }));
+  s.push(path('M150 150l40 -4M150 156l38 6M112 150l-40 -4M112 156l-38 6', { stroke: C, sw: 2 }));
+  s.push(path(blob([[100, 166], [160, 166], [192, 220], [196, 280], [178, 314], [82, 314], [62, 280], [70, 220]]), { fill: C }));
+  s.push(path('M178 300C226 300 240 260 232 226C226 200 238 182 246 176', { stroke: C, sw: 9 }));
+  // The paws: up and scary, or one waving.
+  s.push(path('M96 206C78 196 66 176 62 160l-6 -6M62 160l-8 2M62 160l2 -9', { stroke: C, sw: 12 }));
+  s.push(wave ? path('M164 204C186 186 196 160 200 132l2 -9M200 132l8 -4M200 132l-7 -4', { stroke: C, sw: 12 }) : path('M164 206C182 196 194 176 198 160l6 -6M198 160l8 2M198 160l-2 -9', { stroke: C, sw: 12 }));
+  return box(SHADOW4_BOX.x, SHADOW4_BOX.y, s.join(''));
+}
+
+/** A grey rain light over the whole room (Layer.FRONT: on the actors too),
+ *  brightest by the window. */
+export function rainTint4(): string {
+  return [
+    defs(radial('brRainTint', 480, 140, 640, [[0, '#a8bcd8', 0.04], [0.3, '#2a3a58', 0.12], [1, '#121a30', 0.3]], 520)),
+    rect(0, 0, BR.w, BR.h, { fill: 'url(#brRainTint)' }),
+  ].join('');
+}
+
+/** A blue glass marble (centre cx, cy; radius r), with its highlight. */
+export function marbleArt(cx: number, cy: number, r: number, id = 'marbleG'): string {
+  return [
+    defs(radial(id, cx - r * 0.35, cy - r * 0.4, r * 1.3, [[0, '#bfe6ff'], [0.35, '#3d8fe0'], [0.8, '#1a4fa8'], [1, '#0e2f70']])),
+    circle(cx, cy, r, { fill: `url(#${id})`, stroke: INK, sw: Math.max(1, r * 0.14) }),
+    path(`M${cx - r * 0.55} ${cy + r * 0.1}q${r * 0.5} ${r * 0.55} ${r * 1.1} ${r * 0.1}`, { stroke: '#7fc4ff', sw: Math.max(0.8, r * 0.12), opacity: 0.8 }),
+    ellipse(cx - r * 0.38, cy - r * 0.42, r * 0.28, r * 0.18, { fill: '#ffffff', opacity: 0.95 }),
+  ].join('');
+}
+
+/** S21 in the bedroom: the marble rolling into the mouse hole (transient). */
+export const MARBLE4_BOX = { x: 300, y: 330, w: 20, h: 20 };
+export function marble4(): string {
+  return box(MARBLE4_BOX.x, MARBLE4_BOX.y, marbleArt(310, 340, 6, 'brMarble4'));
+}
+
+/** S18 in the bedroom: dust puffing out of the mouse hole (transient). */
+export const HOLEDUST4_BOX = { x: 226, y: 280, w: 120, h: 84 };
+export function holeDust4(): string {
+  const s: string[] = [];
+  s.push(path(puff(286, 330, 44, 18, 9, 91, 0.35), { fill: '#d9cfc2', stroke: '#8a7f74', sw: 1.4, opacity: 0.9 }));
+  s.push(path(puff(262, 312, 18, 10, 6, 92, 0.3), { fill: '#e6ddd1', stroke: '#8a7f74', sw: 1.1, opacity: 0.85 }));
+  s.push(path(puff(314, 306, 16, 9, 6, 93, 0.3), { fill: '#e6ddd1', stroke: '#8a7f74', sw: 1.1, opacity: 0.85 }));
+  for (const [x, y] of [[240, 300], [330, 292], [300, 286], [252, 344], [336, 340]] as Pt[]) s.push(circle(x, y, 2.4, { fill: '#cfc4b6', stroke: '#8a7f74', sw: 0.8 }));
+  return box(HOLEDUST4_BOX.x, HOLEDUST4_BOX.y, s.join(''));
 }

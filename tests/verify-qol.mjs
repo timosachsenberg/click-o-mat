@@ -15,7 +15,35 @@ await page.goto(BASE);
 await page.waitForTimeout(3000);
 const box = await page.locator('canvas').boundingBox();
 await page.waitForTimeout(300);
+// Esc in every frame while the first room still loads (0.3 s longer than it
+// needs, as on a slow machine); then the first line, null if none comes.
+const openingEsc = page.evaluate(async () => {
+  const e = () => window.__engine, raf = () => new Promise((r) => requestAnimationFrame(() => r()));
+  Object.defineProperty(e(), 'roomScene', {
+    configurable: true,
+    set(rs) {
+      Object.defineProperty(e(), 'roomScene', { value: rs, writable: true, configurable: true, enumerable: true });
+      rs.enterRoom = async (...args) => {
+        delete rs.enterRoom; // only this once
+        await new Promise((r) => setTimeout(r, 300));
+        return rs.enterRoom(...args);
+      };
+    },
+  });
+  let keys = 0;
+  while (!e().roomScene?.roomDef) {
+    if (e().uiScene) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27 }));
+      keys++;
+    }
+    await raf();
+  }
+  const line = () => e().roomScene.actors.get('norb')?.speech?.text ?? null;
+  for (let i = 0; i < 180 && !line(); i++) await raf();
+  return { keys, line: line() };
+});
 await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); // dismiss title screen
+const opening = await openingEsc;
 await page.waitForTimeout(1000);
 const gx = (x) => box.x + (x / 960) * box.width;
 const gy = (y) => box.y + (y / 600) * box.height;
@@ -23,6 +51,8 @@ const click = (x, y, opts = {}) => page.mouse.click(gx(x), gy(y), opts);
 const settle = makeSettle(page);
 const room = () => page.evaluate(() => window.__engine.state.currentRoom);
 const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${extra ? '  ' + extra : ''}`); if (!ok) process.exitCode = 1; };
+
+check('Esc while the first room still loads does not skip the opening', opening.keys > 0 && !!opening.line, JSON.stringify(opening));
 
 await settle(); // lab intro
 

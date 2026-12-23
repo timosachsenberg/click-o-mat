@@ -70,6 +70,11 @@ export interface GameContent {
    *  and rooms in a particular story state. Omitted, the picker lists every
    *  room once. */
   devScenes?: DevScene[];
+  /** Called when the player clicks the portrait of the character they
+   *  already control (when a click may act), with that character's id — a
+   *  good place for "what now?". Run like an item look: input locked until
+   *  it is done. Without it, such a click does nothing. */
+  onPortraitClick?: (ctx: ScriptContext, id: string) => Promise<void>;
   /** Translations for a language-learning game ("glosses"): the game is
    *  written in the language to learn, and the player can switch on a
    *  translation into their own language (an on-screen button, a row in the
@@ -90,9 +95,10 @@ export interface GameContent {
    *  square root the time for the line's translation (the player's own
    *  language, read faster) and the floor for very short lines (so "Hi!"
    *  isn't up for ages); the text speed slider still applies on top
-   *  (Engine.lineTime). Toasts stay up `readingPace` times as long, timed
-   *  title cards at least as long as their text takes to read; the
-   *  speaker's mouth keeps the engine's own timing. A game for beginners in
+   *  (Engine.lineTime). Toasts stay up `readingPace` times as long (above 1 a
+   *  long one as long as a line of its length, up to 12 s:
+   *  Engine.toastTime), timed title cards at least as long as their text
+   *  takes to read; the speaker's mouth keeps the engine's own timing. A game for beginners in
    *  a foreign language (the English game: 3) sets it above 1. */
   readingPace?: number;
 }
@@ -139,6 +145,8 @@ const CLICK_SKIP_GRACE_MS = 300;
  *  burst (a player hammering through the lines, a double-click) and refused
  *  too (Engine.clickHeldBack). A deliberate second click comes later. */
 const CLICK_BURST_MS = 200;
+/** The longest a toast stays up (Engine.toastTime). */
+const TOAST_MAX_MS = 12000;
 const COMMENTARY_KEY = 'pnc-commentary';
 const EASY_KEY = 'pnc-easy-';
 const GLOSS_KEY = 'pnc-gloss-';
@@ -219,7 +227,26 @@ export class Engine {
 
   resetBusy(): void {
     this.busyCount = 0;
+    this.roomLoads = 0;
     this.skipping = false;
+  }
+
+  /** How many of the busy count only wait for a room (whileRoomLoads). */
+  private roomLoads = 0;
+
+  /** Hold the input while a room comes in that no scene leads to: a switch, a
+   *  load, a developer jump, the first room. There is nothing in it to
+   *  fast-forward: Esc acts from the moment the new room's own scene runs
+   *  (startSkip), or it would skip that scene before anyone saw it. */
+  async whileRoomLoads(load: () => Promise<void>): Promise<void> {
+    this.beginBusy();
+    this.roomLoads++;
+    try {
+      await load();
+    } finally {
+      this.roomLoads = Math.max(0, this.roomLoads - 1);
+      this.endBusy();
+    }
   }
 
   /** True while fast-forwarding the current cutscene (Esc). Script primitives
@@ -243,9 +270,10 @@ export class Engine {
    *  finish in-flight walks/waits/tweens, and make subsequent primitives
    *  resolve instantly until the busy count returns to zero. Plain and
    *  approach walks (interruptible) and dialogs are deliberately not
-   *  skippable — dialogs stop the fast-forward at their next choice. */
+   *  skippable — dialogs stop the fast-forward at their next choice. Nor is
+   *  the wait for a room, with no scene running (whileRoomLoads). */
   startSkip(): void {
-    if (!this.busy || this.interruptible || this.dialogMode || this.menuOpen) return;
+    if (this.busyCount <= this.roomLoads || this.interruptible || this.dialogMode || this.menuOpen) return;
     this.skipping = true;
     this.events.emit('skipLine'); // dismiss the currently showing speech
     this.events.emit('skipCutscene'); // release in-flight ctx.wait()s
@@ -294,7 +322,14 @@ export class Engine {
     this.dialogs = content.dialogs;
     this.assets = content.assets ?? {};
     this.theme = { ...DEFAULT_THEME, ...content.theme };
-    this.strings = { ...DEFAULT_STRINGS, ...content.strings };
+    // The game's strings over the defaults, by property descriptors rather
+    // than a spread: a spread would read a getter once (a default response
+    // that depends on the active character) and freeze its value. Plain
+    // values come out the same either way.
+    this.strings = Object.defineProperties(
+      { ...DEFAULT_STRINGS },
+      Object.getOwnPropertyDescriptors(content.strings ?? {})
+    ) as UIStrings;
     if (content.music) audio.registerTracks(content.music);
     this.savePrefix = content.id ? `${SAVE_PREFIX}${content.id}-` : SAVE_PREFIX;
     this.playerId = content.playerId;
@@ -305,6 +340,7 @@ export class Engine {
     this.forgivingItems = !!content.forgivingItems;
     this.blankSentenceInScenes = !!content.blankSentenceInScenes;
     this.contentDevScenes = content.devScenes ?? null;
+    this.portraitClick = content.onPortraitClick ?? null;
     this.glossLookup = content.gloss?.lookup ?? null;
     this.glossButton = content.gloss?.button ?? '';
     this.readingPace = content.readingPace && content.readingPace > 0 ? content.readingPace : 1;
@@ -360,7 +396,10 @@ export class Engine {
   }
 
   /** Switch player control to another party member. If they're in a different
-   *  room, fades there; if co-located, just re-points control + camera. */
+   *  room, fades there; if co-located, just re-points control + camera.
+   *  Input is held during the room change, as in a load: a second switch (or
+   *  F9) under the fade would build the room for the wrong member and store
+   *  it as theirs — a member stuck in a room they can't be in. */
   async switchTo(id: string): Promise<void> {
     if (id === this.state.activeChar || !this.state.party.includes(id)) return;
     if (this.busy) return;
@@ -378,7 +417,7 @@ export class Engine {
     this.state.activeChar = id;
     this.clearSelection();
     if (targetRoom && targetRoom !== fromRoom) {
-      await this.roomScene.transitionTo(targetRoom);
+      await this.whileRoomLoads(() => this.roomScene.transitionTo(targetRoom));
     } else {
       this.roomScene.retargetPlayer();
     }
@@ -434,10 +473,24 @@ export class Engine {
    *  this game's texts stay up to be read (1 = unchanged). */
   readingPace = 1;
 
-  /** A fixed time a text is shown to be read (a toast), stretched for this
-   *  game's readers (GameContent.readingPace). */
+  /** A fixed time a text is shown to be read, stretched for this game's
+   *  readers (GameContent.readingPace). */
   readingTime(ms: number): number {
     return ms * this.readingPace;
+  }
+
+  /** The shortest time a toast stays up (toastTime). */
+  get toastMin(): number {
+    return this.readingTime(1800);
+  }
+
+  /** How long a toast stays up before it fades (UIScene.toast): toastMin, and
+   *  in a game for slow readers (GameContent.readingPace above 1) as long as
+   *  a line of its length (lineTime, its translation counted), at most
+   *  TOAST_MAX_MS, so that it doesn't hang over the next scene. */
+  toastTime(text: string, gloss: string | null): number {
+    const long = this.readingPace > 1 ? Math.min(TOAST_MAX_MS, this.lineTime(text, gloss)) : 0;
+    return Math.max(this.toastMin, long);
   }
 
   /** How long a speech line (or a title card) stays up to be read: by its
@@ -565,21 +618,87 @@ export class Engine {
     );
   }
 
-  /** Put the scene's story state in place (flags, items) and say where to
-   *  enter. The rest of the running game is left alone. */
+  /** Whether a scene can be jumped to (devJump, and `?dev=<id>` at boot):
+   *  its room must be a room of the game. A scene with a `party` must also
+   *  name actors in rooms and entries that exist, items of the game, and the
+   *  active member's room as its `room`; what is wrong with one is logged as
+   *  an error naming the scene (a mistake in the game's scene list), and the
+   *  scene is refused before any of it is applied. */
+  devSceneOk(scene: DevScene): boolean {
+    if (!scene.party) return !!this.rooms[scene.room];
+    const problem = this.devPartyProblem(scene);
+    if (problem) console.error(`Developer scene "${scene.id}": ${problem}`);
+    return problem === null;
+  }
+
+  /** What is wrong with a scene's party, or null (devSceneOk). */
+  private devPartyProblem(scene: DevScene): string | null {
+    const { active, members } = scene.party!;
+    if (!members.length) return 'its party has no members';
+    const ids = members.map((m) => m.id);
+    if (new Set(ids).size !== ids.length) return `a member is named twice (${ids.join(', ')})`;
+    for (const m of members) {
+      if (!this.actors[m.id]) return `party member "${m.id}" is no actor of the game`;
+      const room = this.rooms[m.room];
+      if (!room) return `party member "${m.id}": no room "${m.room}"`;
+      if (m.entry !== undefined && !room.entries[m.entry]) return `party member "${m.id}": room "${m.room}" has no entry "${m.entry}"`;
+      if (m.pos && !(Number.isFinite(m.pos.x) && Number.isFinite(m.pos.y))) return `party member "${m.id}": pos is not a point`;
+      if (!m.pos && !Object.keys(room.entries).length) return `party member "${m.id}": room "${m.room}" has no entries (give a pos)`;
+      for (const it of m.items ?? []) if (!this.items[it]) return `party member "${m.id}": no item "${it}"`;
+    }
+    const lead = members.find((m) => m.id === (active ?? members[0].id));
+    if (!lead) return `the active member "${active}" is not in its party`;
+    if (scene.room !== lead.room) return `its room "${scene.room}" is not the active member's room "${lead.room}"`;
+    return null;
+  }
+
+  /** Put the scene's story state in place and say where to enter (call it
+   *  only for a scene devSceneOk accepts). Without a `party`: its flags, and
+   *  its items to the active character; the rest of the running game is
+   *  left alone, and the scene's room is entered at its entry. With a
+   *  `party`: its flags, and the party exactly as the scene names it — the
+   *  members in order, each one's room, spot, facing and whole inventory,
+   *  nobody else — and the active member's room is entered with no entry,
+   *  so that loadRoom puts the active member at its stored spot and the
+   *  others in that room parked at theirs. */
   applyDevScene(scene: DevScene): { room: string; entry: string | undefined } {
     for (const [key, value] of Object.entries(scene.flags ?? {})) this.state.setFlag(key, value);
+    const party = scene.party;
+    if (party) {
+      this.state.party = party.members.map((m) => m.id);
+      this.state.chars = {};
+      for (const m of party.members) {
+        const entries = this.rooms[m.room].entries;
+        // A pos wins over the entry (which still gives the facing); neither
+        // given: the room's first entry, as for a scene without a party.
+        const entryId = m.entry ?? (m.pos ? undefined : Object.keys(entries)[0]);
+        const entry = entryId === undefined ? undefined : entries[entryId];
+        const at = m.pos ?? entry!;
+        this.state.chars[m.id] = {
+          room: m.room,
+          pos: { x: at.x, y: at.y },
+          facing: m.facing ?? entry?.facing ?? 'down',
+          inventory: [...(m.items ?? [])],
+        };
+      }
+      this.state.activeChar = party.active ?? party.members[0].id;
+      return { room: this.state.currentRoom, entry: undefined };
+    }
     for (const id of scene.items ?? []) this.state.addItem(id);
     return { room: scene.room, entry: scene.entry ?? Object.keys(this.rooms[scene.room]?.entries ?? {})[0] };
   }
 
   /** Jump to a scene of the picker. Refused (false) while a scene or a
-   *  dialog runs — the same rule as loading a save. */
+   *  dialog runs — the same rule as loading a save — and for a scene
+   *  devSceneOk refuses. Input is held until the room is in, as in a switch
+   *  (switchTo). Then the portrait strip redraws (the `party` event): the
+   *  party, or its pictures, may be others now. */
   async devJump(scene: DevScene): Promise<boolean> {
-    if (!this.devMode || !this.canSaveOrLoadNow || !this.rooms[scene.room]) return false;
+    if (!this.devMode || !this.canSaveOrLoadNow || !this.devSceneOk(scene)) return false;
     const { room, entry } = this.applyDevScene(scene);
     this.clearSelection();
-    await this.roomScene.transitionTo(room, entry);
+    await this.whileRoomLoads(() => this.roomScene.transitionTo(room, entry));
+    this.events.emit('party');
     this.events.emit('ui');
     return true;
   }
@@ -591,6 +710,9 @@ export class Engine {
   forgivingItems = false;
   /** See GameContent.blankSentenceInScenes. */
   blankSentenceInScenes = false;
+  /** GameContent.onPortraitClick: run (UIScene's portrait strip) when the
+   *  player clicks the active character's own portrait. */
+  portraitClick: ((ctx: ScriptContext, id: string) => Promise<void>) | null = null;
   easyMode = false;
   private gameId = '';
 
@@ -816,15 +938,12 @@ export class Engine {
     if (!file) return false;
     this.roomScene.stopAmbients();
     this.applyLoaded(file.data);
-    this.beginBusy();
-    try {
-      await this.roomScene.enterRoom(this.state.currentRoom, undefined, {
+    await this.whileRoomLoads(() =>
+      this.roomScene.enterRoom(this.state.currentRoom, undefined, {
         pos: this.state.playerPos ?? undefined,
         facing: this.state.playerFacing,
-      });
-    } finally {
-      this.endBusy();
-    }
+      })
+    );
     return true;
   }
 

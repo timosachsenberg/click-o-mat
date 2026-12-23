@@ -107,17 +107,23 @@ export class RoomScene extends Phaser.Scene {
     void this.bootFirstRoom();
   }
 
+  /** Input is held until the first room is in, as in a load (Engine.load): a
+   *  portrait or a number key while a saved game still loads would put the
+   *  member switched to into the saved room, at the spot of the one saved. */
   private async bootFirstRoom(): Promise<void> {
     const restore = engine.pendingRestore;
     engine.pendingRestore = null;
     // Developer mode, ?dev=<scene id>: start right in that scene.
     const devScene = engine.devMode ? engine.devScenes.find((s) => s.id === engine.devStart) : undefined;
     engine.devStart = null;
-    if (devScene && engine.rooms[devScene.room]) {
-      const { room, entry } = engine.applyDevScene(devScene);
-      await this.enterRoom(room, entry);
-    } else if (restore) await this.enterRoom(engine.state.currentRoom, undefined, restore);
-    else await this.enterRoom(engine.startRoom, engine.startEntry);
+    await engine.whileRoomLoads(async () => {
+      if (devScene && engine.devSceneOk(devScene)) {
+        const { room, entry } = engine.applyDevScene(devScene);
+        await this.enterRoom(room, entry);
+        engine.events.emit('party'); // the scene's party (and pictures) in the strip
+      } else if (restore) await this.enterRoom(engine.state.currentRoom, undefined, restore);
+      else await this.enterRoom(engine.startRoom, engine.startEntry);
+    });
   }
 
   /** Load a room's lazy assets, then load the room (no fade). Use this — not
@@ -234,6 +240,7 @@ export class RoomScene extends Phaser.Scene {
     // entering a room never starts with a camera swoosh.
     cam.startFollow(player.sprite, false, 0.12, 0.12);
     cam.centerOn(px, py);
+    this.syncView();
     this.cameraReleased = false;
 
     // Regions: seed containment from the spawn position — standing inside a
@@ -674,7 +681,7 @@ export class RoomScene extends Phaser.Scene {
         return;
       }
       if (!engine.pendingItem && !engine.selectedVerb) {
-        void engine.switchTo(mate.def.id);
+        void this.switchToMate(mate.def.id);
         return;
       }
     }
@@ -814,6 +821,42 @@ export class RoomScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.stopFollow();
     cam.startFollow(player.sprite, false, 0.12, 0.12);
+    this.syncView();
+  }
+
+  /** The camera has jumped (or a pan or zoom has just ended): what it shows,
+   *  `worldView`, is right at once. Phaser works it out only as a frame is
+   *  drawn, so a script asking in the same frame whether something is in the
+   *  picture would still be told of the picture before the jump. */
+  syncView(): void {
+    const cam = this.cameras.main;
+    const w = cam.width / cam.zoomX;
+    const h = cam.height / cam.zoomY;
+    // (Zoomed, the room's edges may hold the picture off the camera's own place.)
+    const x = cam.useBounds ? cam.clampX(cam.scrollX) : cam.scrollX;
+    const y = cam.useBounds ? cam.clampY(cam.scrollY) : cam.scrollY;
+    cam.worldView.setTo(x + (cam.width - w) / 2, y + (cam.height - h) / 2, w, h);
+  }
+
+  /** End the player's own walk under way (the interruptible part of an
+   *  interaction), as a click on the floor does: what they walked up to do is
+   *  off, and they stay where they are. Waits until the interaction has let
+   *  go of the input: a few promise steps, so nothing else (a frame, an
+   *  ambient, another click) comes in between. Not for a scene's walks: ask
+   *  engine.canSkipLine first. */
+  async endWalk(): Promise<void> {
+    if (!engine.busy) return;
+    this.player?.stop();
+    engine.interruptible = false;
+    for (let i = 0; i < 10 && engine.busy; i++) await Promise.resolve();
+  }
+
+  /** The player switches to another party member (a portrait, a number key, a
+   *  click on them): at once, also while the active one is walking. With no
+   *  walk to end, before this returns: two keys in one frame act in turn. */
+  async switchToMate(id: string): Promise<void> {
+    if (engine.busy) await this.endWalk();
+    await engine.switchTo(id);
   }
 
   /** Re-point camera + state to the newly active character (same-room switch;
@@ -825,6 +868,7 @@ export class RoomScene extends Phaser.Scene {
     cam.stopFollow();
     cam.startFollow(player.sprite, false, 0.12, 0.12);
     cam.centerOn(player.x, player.y);
+    this.syncView();
     this.cameraReleased = false;
     engine.state.currentRoom = this.roomDef.id;
     engine.state.playerPos = { x: player.x, y: player.y };
@@ -832,17 +876,30 @@ export class RoomScene extends Phaser.Scene {
     engine.events.emit('hover', null);
   }
 
-  /** A co-located party member (not the active one) under the point, if any. */
+  /** A co-located party member (not the active one) under the point, if any.
+   *  Where members overlap, the one drawn on top (higher depth, then later in
+   *  the display list), not the first in party order: a click reaches the
+   *  member the player sees. */
   private partyMemberAt(p: Vec2): Actor | null {
+    let best: Actor | null = null;
+    let bestDepth = -Infinity;
+    let bestIndex = -1;
     for (const id of engine.state.party) {
       if (id === engine.state.activeChar) continue;
       const a = this.actors.get(id);
       if (!a) continue;
       const b = a.sprite.getBounds();
       Phaser.Geom.Rectangle.Inflate(b, 6, 6);
-      if (b.contains(p.x, p.y)) return a;
+      if (!b.contains(p.x, p.y)) continue;
+      const depth = a.sprite.depth;
+      const index = this.children.getIndex(a.sprite);
+      if (depth > bestDepth || (depth === bestDepth && index > bestIndex)) {
+        best = a;
+        bestDepth = depth;
+        bestIndex = index;
+      }
     }
-    return null;
+    return best;
   }
 
   /** Walk the active character to a party member and hand over an item. */
@@ -986,14 +1043,24 @@ export class RoomScene extends Phaser.Scene {
     const shown = (hs: HotspotDef) => !hs.visible || hs.visible(engine.state);
     // Actor-bound hotspots first: clicking directly on a character should
     // reach the character, not an overlapping static hotspot behind it.
-    for (let i = list.length - 1; i >= 0; i--) {
-      const hs = list[i];
-      if (!hs.actor || !shown(hs)) continue;
-      const a = this.actors.get(hs.actor);
-      if (!a) continue;
+    // Later ones win; but where the winner is bound to a party member, the
+    // member drawn on top among the overlapping ones wins, as in
+    // partyMemberAt (the sentence line names whom a click reaches).
+    const under = (hs: HotspotDef): Actor | null => {
+      const a = hs.actor && shown(hs) ? this.actors.get(hs.actor) : undefined;
+      if (!a) return null;
       const b = a.sprite.getBounds();
       Phaser.Geom.Rectangle.Inflate(b, 6, 6);
-      if (b.contains(p.x, p.y)) return hs;
+      return b.contains(p.x, p.y) ? a : null;
+    };
+    const party = engine.state.party;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const a = under(list[i]);
+      if (!a) continue;
+      if (!party.includes(a.def.id) || a.def.id === engine.state.activeChar) return list[i];
+      const top = this.partyMemberAt(p);
+      const hs = top && top !== a ? list.find((h) => h.actor === top.def.id && under(h)) : undefined;
+      return hs ?? list[i];
     }
     // Then static hotspots; later ones are "on top".
     for (let i = list.length - 1; i >= 0; i--) {
