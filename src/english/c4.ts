@@ -25,6 +25,7 @@ import { PEANUT_BIG_CAST } from './art/cast/peanut';
 import { C4_ICONS } from './art/c4icons';
 import { call, dropTurn, giveTurn, sevenSay, turnOpen, turnTaken, withC2Actors, withC2Casts } from './c2';
 import { t } from './lang';
+import { hopTo, takeFollow, wandaComesIn, wandaSettled } from './moves';
 
 export { C4_ICONS };
 
@@ -515,6 +516,7 @@ export async function say4(ctx: ScriptContext, actor: string, line: string): Pro
     if (import.meta.env.DEV) console.warn(`say4: "${actor}" is not in ${ctx.state.currentRoom}: ${line}`);
     return;
   }
+  if (actor === 'wanda') await wandaSettled();
   const a = ctx.actor(actor);
   if (a.x <= -100) {
     if (import.meta.env.DEV) console.warn(`say4: "${actor}" stands at AWAY in ${ctx.state.currentRoom}: ${line}`);
@@ -852,6 +854,7 @@ export function wandaSpot4(s: GameState, room: string, kit: Vec2 | null = s.char
 /** Put Wanda on her spot in this room (or `AWAY`), by Kit's room and position (R6): in `c4Enter`. */
 export function placeWanda4(ctx: ScriptContext): void {
   if (!hasActor(ctx, 'wanda')) return;
+  const follows = takeFollow(ctx);
   const room = ctx.state.currentRoom;
   const kit = kitPos(ctx);
   const spot = wandaSpot4(ctx.state, room, kit);
@@ -859,8 +862,9 @@ export function placeWanda4(ctx: ScriptContext): void {
     ctx.place('wanda', AWAY.x, AWAY.y);
     return;
   }
-  const facing: Facing = room === 'bedroom' && kit ? (kit.x < spot.x ? 'left' : 'right') : 'right';
-  ctx.place('wanda', spot.x, spot.y, facing);
+  const facing = (): Facing => (room === 'bedroom' && kit ? ((kitPos(ctx) ?? kit).x < spot.x ? 'left' : 'right') : 'right');
+  if (follows) wandaComesIn(ctx, spot, facing);
+  else ctx.place('wanda', spot.x, spot.y, facing());
 }
 
 /** Wanda is in the picture, in Kit's room (R6). */
@@ -1938,6 +1942,14 @@ const c4Grandpa: DialogDef = {
           },
         },
         {
+          text: t('How do you make your capsules?', 'Wie machst du deine Kapseln?'),
+          once: true,
+          script: async (ctx) => {
+            await grandpaSay(ctx, t('A bit of magic. A bit of chocolate. And NO plan!', 'Ein bisschen Zauberei. Ein bisschen Schokolade. Und KEIN Plan!'));
+            await kitSay(ctx, t("Chocolate? That's why mice love them!", 'Schokolade? Deshalb lieben Mäuse sie!'));
+          },
+        },
+        {
           text: t("What's my present?", 'Was ist mein Geschenk?'),
           if: (s) => !on(s, 'c4Present'),
           script: async (ctx) => void (await grandpaSay(ctx, t('ME! … And a little something. LATER!', 'ICH! … Und eine Kleinigkeit. SPÄTER!'))),
@@ -2219,11 +2231,16 @@ async function wandaArrives(ctx: ScriptContext): Promise<void> {
   await kitSay(ctx, C4_LINES.THATS_OK);
   await say4(ctx, 'wanda', t('Seven! Go and help Kit!', 'Sieben! Geh und hilf Kit!'));
   // The hop: Seven leaves Wanda's head and joins the party (the third picture).
+  const hops = hasActor(ctx, SEVEN) && !ctx.state.party.includes(SEVEN);
+  const w = ctx.actor('wanda');
+  // Out of her hair in the very frame her picture loses him.
+  if (hops) ctx.place(SEVEN, w.x, lineBottom(ctx, 'wanda') + 6, 'right');
   c4Stage.sevenOnWanda = false;
-  await ctx.repaint();
-  if (hasActor(ctx, SEVEN) && !ctx.state.party.includes(SEVEN)) {
-    const w = ctx.actor('wanda');
-    ctx.place(SEVEN, w.x + 30, w.y + 4, 'left');
+  void ctx.repaint();
+  if (hops) {
+    ctx.sfx('step');
+    await hopTo(ctx, SEVEN, P(w.x + 30, w.y + 4), 500, 34, 'right');
+    ctx.face(SEVEN, 'left');
     ctx.addToParty(SEVEN);
     engine.events.emit('party');
   }

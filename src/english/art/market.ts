@@ -1020,7 +1020,7 @@ export function streetLayer(): string {
 
 /** The counter's front (an occluder in front of Mr Bellows): planks, a
  *  fringe of green grass mat, the little bags shelf with "20" and "100". */
-export const COUNTER = { x: 290, y: 236, w: 470, h: 116 };
+export const COUNTER = { x: 286, y: 214, w: 474, h: 144 };
 export function counterArt(withBags = true): string {
   const s: string[] = [];
   const st = MK.stall;
@@ -1104,7 +1104,7 @@ export function statueBox(): string {
 }
 
 /** Steve standing very straight on his box, top hat, cane, coins hat. */
-export const STATUE = { x: 880, y: 150, w: 100, h: 196 };
+export const STATUE = { x: 868, y: 150, w: 112, h: 200 };
 export function statueStanding(): string {
   const s: string[] = [];
   const x = MK.statue.x;
@@ -1371,7 +1371,7 @@ const CROWD: Person[] = (
 
 /** The crowd, left or right half (one painted group around the silver man). */
 export const CROWD_L = { x: 770, y: 210, w: 186, h: 240 };
-export const CROWD_R = { x: 916, y: 210, w: 200, h: 240 };
+export const CROWD_R = { x: 916, y: 210, w: 206, h: 240 };
 export function crowdArt(half: 'L' | 'R', f: number): string {
   const s: string[] = [];
   const mid = MK.crowd.mid;
@@ -1892,7 +1892,7 @@ export function footprintsArt(): string {
 
 /** Sold out: the bags shelf empty, a crate on its side with a few shells, and
  *  a cardboard sign over the chalkboard. */
-export const SOLDOUT = { x: 560, y: 172, w: 180, h: 130 };
+export const SOLDOUT = { x: 560, y: 168, w: 180, h: 140 };
 export function soldoutArt(): string {
   const s: string[] = [];
   const shelf = MK.stall.counter - 8;
@@ -1979,7 +1979,7 @@ export function stepsArt(): string {
 
 /** Eight people packed in the railing gap and on the top step, holding their
  *  phones and cameras up towards the giant (Wanda counts them). */
-export const CROWD_STEPS = { x: 1040, y: 250, w: 180, h: 150 };
+export const CROWD_STEPS = { x: 1040, y: 214, w: 180, h: 186 };
 const STEP_PEOPLE: Person[] = (
   [
     { x: 1116, y: 346, size: 0.96, coat: '#7a5a9a', legs: '#3a3a4a', hair: '#e8c060', phone: 'phone' },
@@ -2223,7 +2223,7 @@ function shine(): string {
  * from behind the counter (over his hand on his hip), the red tartan flask
  * upside down at his mouth.
  */
-export const FLASK_DRINK = { x: 500, y: 220, w: 76, h: 84 };
+export const FLASK_DRINK = { x: 500, y: 220, w: 76, h: 89 };
 export function flaskDrinkArt(): string {
   const s: string[] = [];
   const SKIN_B = '#f4c09a';
@@ -2292,7 +2292,7 @@ function slateTag(x: number, y: number, t: string): string {
 
 /** A crate of oranges on the bags shelf (chapter 3, where the peanut bags
  *  stood), with a "75p" slate. */
-export const ORANGES = { x: 570, y: 236, w: 90, h: 56 };
+export const ORANGES = { x: 570, y: 226, w: 90, h: 66 };
 export function orangesArt(): string {
   const s: string[] = [];
   const x = 578;
@@ -2322,7 +2322,7 @@ export function orangesArt(): string {
  *  of the clock's post, in chalk; the chalk on its ledge until Kit has it.
  *  Big enough to read (and left of where Kit stands to talk to Mr Bellows):
  *  one line per fruit, the name on the left, the price on the right. */
-export const CHALKBOARD = { x: 246, y: 284, w: 104, h: 70 };
+export const CHALKBOARD = { x: 246, y: 284, w: 114, h: 70 };
 export function chalkboardArt(withChalk: boolean): string {
   const s: string[] = [];
   const x0 = 254;

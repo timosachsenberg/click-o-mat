@@ -44,12 +44,14 @@ const ALL_SUITES = [
   'verify-triggers.mjs',
   'verify-qol.mjs',
   'verify-dev.mjs',
+  'verify-clipping.mjs',
   'verify-speech.mjs',
   'verify-textlayout.mjs',
   'verify-scroll.mjs',
   'playthrough.mjs',
   'verify-outdoor.mjs',
   'verify-english.mjs',
+  'verify-moves.mjs',
   'verify-chapter2.mjs',
   'verify-chapter3.mjs',
   'verify-chapter4.mjs',
@@ -85,6 +87,7 @@ console.log(`Starting dev server on :${PORT} …`);
 const server = spawn(process.execPath, [path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', PORT, '--strictPort'], {
   cwd: root,
   stdio: 'ignore',
+  env: { ...process.env, E2E: '1' }, // no reload when a page's connection drops (vite.config.ts)
 });
 
 const up = await (async () => {

@@ -478,25 +478,28 @@ function pageLib() {
  *  and split to fit (s), for comparison. */
 const SPEC_LIMIT = 60;
 const TIMING = {
-  'the handover (the last pick of chapter 1 to the turn)': 40.9,
+  'the handover (the last pick of chapter 1 to the turn)': 48.7,
   'the opening (after the turn)': 42.1,
   'the opening (Talk to Wanda after the class has gone)': 37.0,
-  'classLeaves (the last word to the turn)': 52.5,
+  'classLeaves (the last word to the turn)': 55.0,
   'wandaJoins (the door in the turn)': 38.7,
   'the market arrival (the door to the turn)': 53.3,
   'the market arrival (after the turn)': 28.1,
   'makeWay ("Steve can watch your stall!" to control)': 52.4,
-  'the canal arrival (the steps to control)': 47.1,
-  'the school call (its last answer to the turn)': 39.0,
-  'clubArrives (Mrs Twigg still up)': 44.4,
-  'clubArrives (Mrs Twigg down: with twiggClass)': 53.3,
+  'the canal arrival (the steps to control)': 58.1,
+  'the school call (its last answer to the turn)': 44.1,
+  'clubArrives (Mrs Twigg still up)': 48.7,
+  'clubArrives (Mrs Twigg down: with twiggClass)': 55.1,
   'twiggSlides (no club)': 47.5,
   'twiggSlides (club here: with twiggClass)': 52.4,
   mouseScare: 55.3,
+  'the bedroom, first entry (the stairs to control)': 50.7,
+  'the tin (K-I-T to its labels)': 37.0,
+  'the tin (SMALL-AGAIN to control)': 26.7,
   'the mice trade (the gold ball to control)': 52.7,
   'shrink and the HOORAY (to the pointer question)': 52.8,
   'finale (the pointer to the evening card, to the turn)': 54.0,
-  'sting (after the turn)': 41.7,
+  'sting (after the turn)': 42.6,
 };
 const timings = [];
 
@@ -745,6 +748,8 @@ async function newDriver(name) {
     // busy it can still be gliding after settle()).
     await settle();
     await camSettle();
+    // (Wanda, still on her way in behind Kit, can stand in front of it a moment.)
+    await until(async () => !!(await spot(id)), 5000, 100);
     const p0 = await spot(id);
     if (!p0) throw new Error(`no hotspot "${id}" in the ${await room()} now (${label})`);
     if (!p0.onScreen) await bringOnScreen(p0.x);
@@ -1156,6 +1161,9 @@ async function playthrough(d) {
   await pick('Z-O-O.');
   await step('A3c "Z-O-O." is wrong', !(await flag('trayOpen')) && (await d.choicesShowing()));
   await pick('K-I-T.');
+  await step('A3c "K-I-T.": the tin close up, its labels to read', (await d.choicesShowing()) && (await ev(() => window.__engine.roomScene.layerObj('tinclose').alpha)) === 1 && (await said('He MAKES them! One capsule, one crazy thing!')));
+  for (const c of ['Look at GROW-A-PET XXL.', 'Look at SINGING PLANT and TURBO HAIR.', 'Look at GROW-A-PET.', 'Look at SMALL-AGAIN.']) await pick(c);
+  await step('… the close-up is gone again', (await ev(() => window.__engine.roomScene.layerObj('tinclose').alpha)) === 0);
   await step('A3c "K-I-T.": the tin opens, SMALL-AGAIN is empty, mouse footprints (trayOpen)', (await flag('trayOpen')) === true && !!(await spot('mousetracks')));
   await doVerb('pickup', 'tree');
   m = await mark();
@@ -1445,6 +1453,27 @@ async function timingFinale(d) {
   await d.measure('sting (after the turn)', s?.end ?? m, is('scene'), CONTROL);
   await d.waitIdle();
   d.ok('… the chapter is done in the evening attic', (await d.flag('chapter2Done')) === true && (await d.room()) === 'attic');
+  // Up the stairs to the bedroom for the first time in chapter 2.
+  await d.jump('c2-kitchen');
+  await d.ev(() => ['once:c2Bedroom', 'once:wordHatch'].forEach((k) => window.__engine.state.setFlag(k, false)));
+  m = await d.recMark();
+  h = await d.mark();
+  await d.doVerb('use', 'stairs', { timed: true });
+  await d.measure('the bedroom, first entry (the stairs to control)', m, CLICK, CONTROL);
+  await d.waitIdle();
+  d.ok('… in the bedroom, Wanda has asked about the box', (await d.room()) === 'bedroom' && (await d.said('"GROW-A-PET"! Is that from the magic capsule?', h)));
+  // The capsule tin: the close-up, the player's clicks on its labels, the rest.
+  await d.jump('c2-attic-trunk');
+  await d.doVerb('open', 'tin');
+  m = await d.recMark();
+  await d.pick('K-I-T.', { timed: true });
+  await d.measure('the tin (K-I-T to its labels)', m, CLICK, (x) => x.k === 'dialog' && x.v);
+  for (const c of ['Look at GROW-A-PET.', 'Look at GROW-A-PET XXL.', 'Look at SINGING PLANT and TURBO HAIR.']) await d.pick(c);
+  m = await d.recMark();
+  await d.pick('Look at SMALL-AGAIN.', { timed: true });
+  await d.measure('the tin (SMALL-AGAIN to control)', m, CLICK, CONTROL);
+  await d.waitIdle();
+  d.ok('… the tray is open, the footprints are there (trayOpen)', (await d.flag('trayOpen')) === true && !!(await d.spot('mousetracks')));
   // The mice trade in the attic: the gold ball for the capsule.
   await d.jump('c2-attic-ball');
   m = await d.recMark();
@@ -2035,7 +2064,7 @@ const HINT = {
   r13: 'The mice need a new ball.',
   r14: 'A new ball for the mice!',
   r17: 'What does Peanut love?',
-  r19: "Your grandma's club!",
+  r19: "Your grandma's club can catch him!",
   r20: 'Mrs Twigg loves rules.',
   r22: 'Elephants and mice…',
   r23: "He's out of the water.",
@@ -2471,7 +2500,7 @@ async function phoneAndMore(d) {
  *  waits for a moment with her in the picture. */
 async function wandaComesIntoPicture(d) {
   const { ok, ev, said, mark, pick, settle, settleAll } = d;
-  const MOUSE_HINT = "Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.";
+  const MOUSE_HINT = "Mrs Dollop is coming, too? She's afraid of mice. And I've got a mouse.";
   const STEVE_NICE = "He's sad. Say something nice, Kit!";
   const FISH = 'A goldfish! Like Fish and Chips!';
   const at = async (line, since) => (await d.speakerLines()).slice(since).find((l) => l.text === line) ?? null;

@@ -2,12 +2,13 @@ import { engine } from '../engine/Engine';
 import { GAME_W } from '../engine/constants';
 import type { GameState } from '../engine/GameState';
 import type { ScriptContext } from '../engine/ScriptContext';
-import type { AssetManifest, DialogChoice, DialogDef, DialogNode, HotspotDef, RoomActorPlacement, Script, ScriptOrLine, Vec2 } from '../engine/types';
+import type { AssetManifest, DialogChoice, DialogDef, DialogNode, Facing, HotspotDef, RoomActorPlacement, Script, ScriptOrLine, Vec2 } from '../engine/types';
 import { KIT_PHONE_CAST } from './art/cast/kit';
 import { WANDA_CAST, WANDA_MOUSE_CAST } from './art/cast/wanda';
 import { c3GoalLines, peanutSay } from './c3';
 import { c4GoalLines, c4KitX, c4TalkToWanda, c4WandaHint, kitSay, phone4Use, placeWanda4, wandaInView4, wandaSpot4 } from './c4';
 import { t } from './lang';
+import { takeFollow, wandaComesIn, wandaComesTo, wandaSettled } from './moves';
 
 /**
  * Chapter 2, "A Very Big Problem": what every chapter-2 room shares (spec
@@ -55,7 +56,7 @@ export const AWAY: Vec2 = P(-300, 430);
 
 export interface C2Hooks {
   /** canal, optional: replaces the default `afterSchoolCall` (Wanda's
-   *  "Mrs Dollop loves elephants…" and Kit's "Shhh!"), e.g. to stage it. */
+   *  "Mrs Dollop is coming, too?…" and Kit's "Shhh!"), e.g. to stage it. */
   afterSchoolCall?: Script;
   /** bedroom: the hatch drops open (spec §4.2 B2, step 1–2). Called by
    *  `highNote` right after the shake and thunder, with `hatchOpen` already
@@ -155,7 +156,7 @@ export const EASY = {
   /** §4.4 row 14: the gold ball in hand. */
   A4_GIVE: t("Let's give the gold ball to the mice!", 'Geben wir den Mäusen die goldene Kugel!'),
   C: t("His favourite food? Peanuts, of course! Let's use the capsule with the peanuts.", 'Sein Lieblingsessen? Erdnüsse, natürlich! Benutzen wir die Kapsel mit den Erdnüssen.'),
-  /** The canal arrival's easy line (§2.8), and §4.4 row 18. */
+  /** §4.4 row 18 (at the canal Kit says her plan herself: the club can catch Peanut). */
   CANAL: t(
     "Let's phone the school. And Mrs Twigg loves clocks: look at the station clock!",
     'Rufen wir in der Schule an. Und Frau Twigg liebt Uhren: Schau auf die Uhr an der Station!'
@@ -273,16 +274,23 @@ function entryOfKit(ctx: ScriptContext): string {
 
 /** Put Wanda on her spot for this room (call it in `onEnter`), facing Kit;
  *  off-screen where she is not there. Without `entry`, the entry Kit stands
- *  at (the one she came in by). */
-export function placeWanda(ctx: ScriptContext, entry?: string): void {
+ *  at (the one she came in by); `at`: this spot instead of the table's. If
+ *  she comes along with Kit (`wandaFollows` in the last room's exit), she
+ *  walks in behind her and gets to her spot a little later: `wandaSettled`
+ *  before a line of hers. */
+export function placeWanda(ctx: ScriptContext, entry?: string, at?: Vec2): void {
   // Chapter 4: Wanda follows Kit, never the active member (chapter4-spec.md §1.6.8).
   if (on(ctx.state, 'c4Started')) return placeWanda4(ctx);
-  const spot = wandaSpot(ctx.state, ctx.state.currentRoom, entry ?? entryOfKit(ctx));
+  const follows = takeFollow(ctx);
+  const own = wandaSpot(ctx.state, ctx.state.currentRoom, entry ?? entryOfKit(ctx));
+  const spot = own && (at ?? own);
   if (!spot) {
     ctx.place('wanda', AWAY.x, AWAY.y);
     return;
   }
-  ctx.place('wanda', spot.x, spot.y, ctx.player.x < spot.x ? 'left' : 'right');
+  const facing = (): Facing => (ctx.player.x < spot.x ? 'left' : 'right');
+  if (follows) wandaComesIn(ctx, spot, facing);
+  else ctx.place('wanda', spot.x, spot.y, facing());
 }
 
 /** Where `id`'s own lines appear (the bottom of the text): just above the head. */
@@ -297,6 +305,7 @@ function lineBottom(ctx: ScriptContext, id: string): number {
  *  holder's own lines do. */
 export async function sevenSay(ctx: ScriptContext, text: string = SQUEAK): Promise<void> {
   const holder = ctx.hasItem('numberseven') ? ctx.state.activeChar : 'wanda';
+  if (holder === 'wanda') await wandaSettled();
   const h = ctx.actor(holder);
   const seven = ctx.actor('seven');
   // A voice's line starts at the top of its blank 120 px frame.
@@ -339,6 +348,7 @@ const WANDA_PAN_MS = 800;
  * (`wordGag`, `wandaInView`).
  */
 export async function wandaSay(ctx: ScriptContext, text: string): Promise<void> {
+  await wandaSettled();
   const w = ctx.actor('wanda');
   if (w.x < 0 || wandaInView(ctx)) {
     await ctx.say('wanda', text);
@@ -478,6 +488,12 @@ export function wandaHotspot(extra: Partial<HotspotDef> = {}): HotspotDef {
     name: t('Wanda', 'Wanda'),
     actor: 'wanda',
     defaultVerb: 'talkto',
+    // Clicked while she is still coming in after Kit: to where she goes.
+    get walkTo() {
+      const to = wandaComesTo();
+      const p = engine.roomScene.actors.get(engine.state.activeChar);
+      return to && p ? { x: to.x + (p.x <= to.x ? -85 : 85), y: to.y } : undefined;
+    },
     // Chapter 3: from the kitchen door on (chapter3-spec.md §9.6).
     // Chapter 4: from `c4SevenFree`, and only where she stands — in Kit's
     // room (chapter4-spec.md §1.6.8; elsewhere her actor waits at AWAY).
@@ -626,13 +642,13 @@ const CANAL_ROWS: Goal[] = [
     when: (s) => !on(s, 'clubCalled') && !on(s, 'twiggWants'),
     room: 'canal',
     normal: t(
-      "Remember Grandma's plan: When you need help, phone the school. And Mrs Twigg loves clocks!",
-      'Denk an Omas Plan: Wenn du Hilfe brauchst, ruf in der Schule an. Und Frau Twigg liebt Uhren!'
+      "Your grandma's club can catch Peanut! Phone the school, Kit. And Mrs Twigg loves clocks!",
+      'Der Klub deiner Oma kann Peanut fangen! Ruf in der Schule an, Kit. Und Frau Twigg liebt Uhren!'
     ),
     easy: EASY.CANAL,
     go: goCanal,
   },
-  { when: not('clubCalled'), room: 'canal', normal: t("Your grandma's club! Phone the school, Kit.", 'Der Klub deiner Oma! Ruf in der Schule an, Kit.'), easy: EASY.F1, go: goCanal },
+  { when: not('clubCalled'), room: 'canal', normal: t("Your grandma's club can catch him! Phone the school, Kit.", 'Der Klub deiner Oma kann ihn fangen! Ruf in der Schule an, Kit.'), easy: EASY.F1, go: goCanal },
   { when: not('twiggWants'), room: 'canal', normal: t('Mrs Twigg loves rules. And clocks.', 'Frau Twigg liebt Regeln. Und Uhren.'), easy: EASY.F2_CLOCK, go: goCanal },
   { when: not('twiggDown'), room: 'canal', normal: t('She needs something soft. Look at the boat!', 'Sie braucht etwas Weiches. Schau mal auf das Boot!'), easy: EASY.F2_BOAT, go: goCanal },
   {
@@ -952,7 +968,7 @@ async function hatchDrops(ctx: ScriptContext): Promise<void> {
  *  `c2Hooks.afterSchoolCall` replaces it if set. */
 export async function afterSchoolCall(ctx: ScriptContext): Promise<void> {
   if (c2Hooks.afterSchoolCall) return c2Hooks.afterSchoolCall(ctx);
-  await wandaSay(ctx, t("Mrs Dollop loves elephants. But she's afraid of mice. And I've got a mouse.", 'Frau Dollop liebt Elefanten. Aber sie hat Angst vor Mäusen. Und ich habe eine Maus.'));
+  await wandaSay(ctx, t("Mrs Dollop is coming, too? She's afraid of mice. And I've got a mouse.", 'Frau Dollop kommt auch? Sie hat Angst vor Mäusen. Und ich habe eine Maus.'));
   await ctx.playerSay(t('Shhh!', 'Pssst!'));
 }
 
@@ -1191,15 +1207,42 @@ const wanda2: DialogDef = {
           () => t('Six. And with Number Seven: seven!', 'Sechs. Und mit Nummer Sieben: sieben!'),
           (s) => on(s, 'lightsOn') && !on(s, 'c3Started')
         ),
-        howMany(
-          'attic',
-          t('How many capsules are in the tin?', 'Wie viele Kapseln sind in der Dose?'),
-          (s) =>
-            on(s, 'c3HairTaken')
-              ? t("One. A BIG purple one. DON'T touch it!", 'Eine. Eine GROSSE lila. Fass sie NICHT an!')
-              : t('Two. And three empty slots.', 'Zwei. Und drei leere Fächer.'),
-          (s) => on(s, 'c3Started')
-        ),
+        {
+          text: t('How many capsules are in the tin?', 'Wie viele Kapseln sind in der Dose?'),
+          if: (s) => inRoom('attic')(s) && on(s, 'c3Started'),
+          script: async (ctx) => {
+            await ctx.say(
+              'wanda',
+              on(ctx.state, 'c3HairTaken')
+                ? t("One. A BIG purple one. DON'T touch it!", 'Eine. Eine GROSSE lila. Fass sie NICHT an!')
+                : t('Two. And four empty slots.', 'Zwei. Und vier leere Fächer.')
+            );
+            await ctx.once('homeworkCapsule', async () => {
+              await ctx.playerSay(t('Do you want a capsule, Wanda?', 'Willst du eine Kapsel, Wanda?'));
+              await ctx.say('wanda', t('Yes! A HOMEWORK capsule, please!', 'Ja! Bitte eine HAUSAUFGABEN-Kapsel!'));
+              await ctx.playerSay(t("He hasn't got one. I always ask!", 'Die hat er nicht. Ich frage immer!'));
+            });
+          },
+        },
+        // Grandpa's capsules, once Wanda has seen the tin (not at the canal:
+        // the list there is long enough).
+        {
+          text: t('My grandpa is a bit crazy.', 'Mein Opa ist ein bisschen verrückt.'),
+          once: true,
+          if: (s) => on(s, 'trayOpen') && !on(s, 'c3Started') && s.currentRoom !== 'canal',
+          script: async (ctx) => {
+            await ctx.say('wanda', t('Yes! Where does he make his magic capsules?', 'Ja! Wo macht er denn seine Zauberkapseln?'));
+            await ctx.playerSay(t('In India, in Egypt, in Peru…', 'In Indien, in Ägypten, in Peru …'));
+            await ctx.say('wanda', t('And your grandma?', 'Und deine Oma?'));
+            await ctx.playerSay(t('She says: "Not in my kitchen, love!"', 'Sie sagt: „Nicht in meiner Küche, Schatz!“'));
+          },
+        },
+        {
+          text: t('This capsule is different!', 'Diese Kapsel ist anders!'),
+          once: true,
+          if: (s) => on(s, 'capsuleTraded') && !on(s, 'capsuleReady') && !on(s, 'c3Started') && s.currentRoom !== 'canal',
+          script: async (ctx) => ctx.say('wanda', t('Yes! No water. It goes in his food!', 'Ja! Kein Wasser. Sie kommt in sein Essen!')),
+        },
         howMany('canal', t('How many crates are there?', 'Wie viele Obstkisten gibt es hier?'), () => t('Seven! Seven is my favourite number!', 'Sieben! Sieben ist meine Lieblingszahl!')),
         howMany('roof', t('How many people are in the street?', 'Wie viele Leute sind auf der Straße?'), () => t('A hundred! … And Steve.', 'Hundert! … Und Steve.'), (s) => on(s, 'c3Started')),
         {

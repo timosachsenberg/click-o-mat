@@ -534,8 +534,8 @@ export function photoClose(open: boolean): string {
 // ---- the lens (§6.15b: "And look: ONE pencil!") ---------------------------------------
 
 /** The magnifying glass's layer (transparent round it). */
-export const LENS_W = 150;
-export const LENS_H = 150;
+export const LENS_W = 156;
+export const LENS_H = 156;
 /** The lens's centre in its layer. */
 export const LENS_C: Pt = [64, 64];
 const LENS_R = 54;

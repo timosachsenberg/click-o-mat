@@ -291,8 +291,8 @@ of the dusk or the night.
 A short adventure in English for children in their first year of English.
 Kit Plum, 11, lives in London and gives her English talk today: *"My favourite
 animal. Talk in class. Bring a photo."* She hasn't got a photo — but last
-night she dropped Grandpa's present, a **Grow-a-Pet** capsule (*"Just add
-water. Don't add MORE water!"*), into her glass of water, and this morning a
+night she dropped Grandpa's present, a magic capsule (**Grow-a-Pet**: *"Just
+add water. Don't add MORE water!"*), into her glass of water, and this morning a
 baby elephant as small as a hamster sits among the toy elephants on her
 shelf. Chapter 1, *"A Very Small Problem"*, has five scenes: Kit's bedroom,
 the kitchen, the market, the school canteen and the classroom.
@@ -435,7 +435,8 @@ only listens to Mrs Twigg.
 1. **Pick up Mrs Twigg's pointer** from under her desk.
 2. **Use the pointer with the board** (TAP TAP!) and say her words: **"Open
    your books at page seven."** The class sits down; Grandma skates off with
-   it, and her plan: "When you need help, phone the school." Wanda puts the
+   it ("You're my skating club now!"), and her plan: "Go to the canal and phone
+   the school!" Wanda puts the
    fish back in their tank and comes along. Take the **door**: bus thirty to
    the market.
 
@@ -468,7 +469,9 @@ stairs.
 3. Mum's note in the OLD BOXES box: Grandpa's box is *between the Christmas
    tree and the rocking horse*. **Pull that sheet**, **open the box** —
    **"Eighty."** — and **open the capsule tin**: "the daughter of my son" is
-   **K-I-T**. The SMALL-AGAIN slot is empty; tiny footprints lead to the
+   **K-I-T**. Up close, every slot has a name and a little picture: Grandpa
+   makes the capsules himself, and each does one crazy thing. **Look at** the
+   labels, SMALL-AGAIN last: its slot is empty, and tiny footprints lead to the
    corner, where the mice play football with the capsule.
 4. The mice need a new ball. A small, round, gold one hangs at the top of the
    Christmas tree: **pick up the tree** (or ask Wanda "Can Number Seven get the
@@ -479,12 +482,14 @@ stairs.
    capsule with the peanuts** (anywhere).
 
 **The canal.** Back down through the house, and at the market **down the
-towpath steps**. Steps 1 and 2 in either order.
+towpath steps**. The capsule must not get wet, so Peanut has to come out of the
+water first — and then somebody must stop him from running away: that is what
+Grandma's skating club (the class) is for. Steps 1 and 2 in either order.
 1. Mrs Twigg won't come down. **Talk to her**: "Look at the clock, Mrs Twigg!"
    — **"It's twelve o'clock."** Her English lesson! But it's very high. **Pull
    the rope of BETTY**, the narrowboat: its cushion glides under Peanut's trunk,
    and Mrs Twigg slides down.
-2. **Phone the school**: "Can I speak to Grandma Plum, please?" — where? **"At
+2. **Phone the school** for the club that can catch him: "Can I speak to Grandma Plum, please?" — where? **"At
    the canal, next to the Underground station."** — why? **"There's an
    elephant in the canal."** Grandma's skating club arrives, with the class.
 3. **Ask Wanda "Can I have your mouse, please?"** (she offers once the club
@@ -1719,7 +1724,8 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.place(actorId, x, y, facing?)` | Put an actor somewhere instantly (cutscene staging) |
 | `ctx.cutscene(script)` | Run a script with input locked — for timers/ambients that need a real cutscene |
 | `ctx.wait(ms)` | Pause |
-| `ctx.goToRoom(id, entry?)` | Fade to another room at a named entry |
+| `ctx.goToRoom(id, entry?, { ownScene? })` | Fade to another room at a named entry. `ownScene: true`: an Esc on the way out ends at the door — the next room's `onEnter` plays normally instead of being fast-forwarded too (for ordinary exits; leave it out where the scene goes on in the next room) |
+| `ctx.roomShown()` | In an `onEnter`: wait until the new room's fade-in is over. `onEnter` starts while the picture is still black, so await this before a motion the player should see (coming down a ladder). Returns at once when the room is already shown or during a fast-forward |
 | `ctx.dialog(id)` | Run a dialog tree |
 | `ctx.flag(key)` / `ctx.setFlag(key, val?)` | Read / write world state |
 | `ctx.once(key, script?)` | Run something only the first time (persisted); returns whether it ran |
@@ -1969,6 +1975,8 @@ first chapter — the slowest suite, about 9 minutes) and its second chapter
 chapter played through with the German help on, the phone in every room, the
 player's turns and how long the long scenes take, and that Kit and Wanda are
 in the picture for every line of theirs; its parts side by side in eight tabs)
+the ways between its rooms (`verify-moves`: in every frame of them, that Kit's
+way in is seen and Wanda comes in after her)
 and its third chapter (`verify-chapter3`: the seam from the evening attic, the
 chapter played through twice — in the design's order with the German help on,
 and with the canal before the market and Esc in every scene —, the wrong tries
@@ -2043,7 +2051,7 @@ main (`.github/workflows/test.yml`), in five parts side by side (about half an
 hour): the engine and the adventure, chapters 1 to 3 of the English game, and
 its chapter 4 in three parts. The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english`, `verify-chapter2`, `verify-chapter3` and `verify-chapter4` to the English game). To
+`verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3` and `verify-chapter4` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG

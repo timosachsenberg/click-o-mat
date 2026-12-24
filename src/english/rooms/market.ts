@@ -2,6 +2,7 @@ import { engine } from '../../engine/Engine';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import { Layer, type AssetManifest, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type LayerDef, type RoomActorPlacement, type RoomDef, type Script } from '../../engine/types';
 import { t } from '../lang';
+import { type FloorHatch, hatchDown, hatchUp, stepIn, wandaFollows } from '../moves';
 import type { RoomModule } from '../module';
 import { C2_CAPSULE, C2_SCHOOL, C2_STEPS, C3_BELLOWS, C3_FLASK, I2, I3, I3D, I3F, I3R, KITCHEN_DONE, devScene } from '../dev';
 import { AWAY, EASY, dropTurn, easy, giveTurn, goalLines, placeWanda, turnTaken, wandaHotspot, wandaInView, wandaSay, withC2Actors, withC2Casts, wordGag } from '../c2';
@@ -688,6 +689,19 @@ function entryOf(ctx: ScriptContext): string {
   return best;
 }
 
+/** In front of the green door. */
+const HOME_STEP = { x: 146, y: 352 };
+/** The towpath steps go down behind the pavement's edge, in the gap of the railing. */
+const TOWPATH: FloorHatch = { middle: { x: 1122, y: 345 }, beside: { x: 1120, y: 396 }, edge: 346, down: 'up' };
+
+/** Kit comes in: out of the green door, or up the towpath steps (not after a
+ *  load elsewhere in the room). */
+async function comeIn(ctx: ScriptContext, entry: string): Promise<void> {
+  if (entry === 'home') return stepIn(ctx, HOME_STEP, room.entries.home);
+  const { x, y } = room.entries.steps;
+  if (entry === 'steps' && Math.hypot(ctx.player.x - x, ctx.player.y - y) < 4) await hatchUp(ctx, ctx.state.activeChar, TOWPATH, 'left');
+}
+
 /** Chapter 2's part of `onEnter`: Mr Bellows and Wanda on their spots, then
  *  the first arrival by bus 30, or the return with the capsule. */
 async function enterC2(ctx: ScriptContext): Promise<void> {
@@ -696,10 +710,8 @@ async function enterC2(ctx: ScriptContext): Promise<void> {
   else if (where === 'steps') ctx.place('bellows', BELLOWS_STEPS.x, BELLOWS_STEPS.y, 'down');
   else ctx.place('bellows', AWAY.x, AWAY.y);
   const entry = entryOf(ctx);
-  placeWanda(ctx, entry);
-  if (entry === 'steps' && where === 'steps' && !ctx.flag('peanutSmall')) {
-    ctx.place('wanda', WANDA_BY_BELLOWS.x, WANDA_BY_BELLOWS.y, 'left');
-  }
+  placeWanda(ctx, entry, entry === 'steps' && where === 'steps' && !ctx.flag('peanutSmall') ? WANDA_BY_BELLOWS : undefined);
+  await comeIn(ctx, entry);
   // The rest of the first arrival after the player's turn (turns aren't
   // saved): given again when Kit comes up at the bus stop (a reload there);
   // anywhere else (the turn's click took her away), it is dropped.
@@ -1301,6 +1313,7 @@ async function enterC3(ctx: ScriptContext): Promise<void> {
   ctx.place('bellows', BELLOWS_STALL.x, BELLOWS_STALL.y, 'down');
   const entry = entryOf(ctx);
   placeWanda(ctx, entry);
+  await comeIn(ctx, entry);
   if (entry === 'home') await ctx.once('c3Market', arrivalC3);
 }
 
@@ -1739,7 +1752,11 @@ async function lookAtSteps(ctx: ScriptContext): Promise<void> {
 async function useSteps(ctx: ScriptContext): Promise<void> {
   if (!ctx.flag('stepsFree')) await ctx.playerSay(STEPS_BLOCKED());
   else if (!ctx.flag('capsuleTraded')) await ctx.playerSay(t("First: the capsule! It's in our attic.", 'Zuerst: die Kapsel! Sie ist auf unserem Dachboden.'));
-  else await ctx.goToRoom('canal', 'steps');
+  else {
+    wandaFollows(ctx, 'canal', TOWPATH.beside);
+    await hatchDown(ctx, ctx.state.activeChar, TOWPATH);
+    await ctx.goToRoom('canal', 'steps', { ownScene: true });
+  }
 }
 
 /** The crowd on the steps: Kit's line, and in easy mode the next step. */
@@ -1956,7 +1973,8 @@ const C2_HOTSPOTS: HotspotDef[] = [
   {
     id: 'crowdsteps',
     name: t('people', 'Leute'),
-    rect: { x: CROWD_STEPS.x, y: CROWD_STEPS.y, w: CROWD_STEPS.w, h: CROWD_STEPS.h },
+    // Not the layer's box: raised phones reach up in front of the people on the bridge.
+    rect: { x: 1040, y: 250, w: 180, h: 150 },
     walkTo: { x: 1004, y: 404 },
     facing: 'right',
     visible: (s) => c2(s) && !on(s, 'stepsFree'),
@@ -2413,7 +2431,8 @@ const hotspots: HotspotDef[] = [
     // The main group, left of the station's door (the two on the right are
     // just part of the bridge).
     rect: { x: BRIDGE_PEOPLE.x + 8, y: 212, w: 140, h: 52 },
-    walkTo: { x: 1180, y: 366 },
+    // Right of the crowd on the towpath steps (chapter 2), which would hide Kit.
+    walkTo: { x: 1226, y: 366 },
     facing: 'up',
     visible: (s) => !!s.getFlag('crowdParted'),
     on: {
@@ -2567,7 +2586,8 @@ async function goHome(ctx: ScriptContext): Promise<void> {
     await ctx.playerSay(t('Not without Peanut!', 'Nicht ohne Peanut!'));
     return;
   }
-  await ctx.goToRoom('kitchen', 'frontdoor');
+  wandaFollows(ctx, 'kitchen', HOME_STEP);
+  await ctx.goToRoom('kitchen', 'frontdoor', { ownScene: true });
 }
 
 // ---- ambient life ---------------------------------------------------------------------
@@ -3127,7 +3147,7 @@ const room: RoomDef = {
     else if (inC3(ctx.state)) {
       await enterC3(ctx);
       giveRoofTurn(ctx);
-    }
+    } else await comeIn(ctx, entryOf(ctx));
   },
 };
 

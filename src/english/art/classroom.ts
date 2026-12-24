@@ -76,7 +76,7 @@ export const CL = {
   /** Where Kit stands at her desk. */
   kitSpot: { x: 458, y: 432 },
   /** The giant layer's box (he fills the right half). */
-  giant: { x: 430, y: 0, w: 530, h: 450 },
+  giant: { x: 430, y: -10, w: 530, h: 460 },
 };
 
 const n1 = (v: number) => Math.round(v * 10) / 10;
@@ -291,7 +291,9 @@ function rulesPoster(): string {
       inked(`M${ix} ${ry + 8}q0 -6 6 -6q2 -4 6 -2q-1 2 -2 3v5z`, GREY, 1),
     ][k];
     s.push(pic + path(`M${ix - 2} ${ry - 2}l16 14M${ix + 14} ${ry - 2}l-16 14`, { stroke: '#d8322a', sw: 1.6, opacity: 0.85 }));
-    s.push(text(x + 42, ry + 8, label, { size: 7.5, fill: '#2a2030', anchor: 'start', family: HAND, weight: 700 }));
+    // (The long row squeezed into the poster, whatever font the computer has.)
+    const fit = label.length > 9 ? ' textLength="33" lengthAdjust="spacingAndGlyphs"' : '';
+    s.push(text(x + 42, ry + 8, label, { size: 7.5, fill: '#2a2030', anchor: 'start', family: HAND, weight: 700 }).replace('<text', `<text${fit}`));
   });
   return s.join('');
 }
@@ -920,7 +922,7 @@ export function paperBall(): string {
 }
 
 /** A pigeon on the window ledge outside (ambient). */
-export const PIGEON = { x: CL.window.x + 80, y: CL.window.y + CL.window.h - 30, w: 40, h: 30 };
+export const PIGEON = { x: CL.window.x + 76, y: CL.window.y + CL.window.h - 30, w: 44, h: 30 };
 export function pigeon(): string {
   const p = PIGEON;
   return local(
@@ -933,7 +935,7 @@ export function pigeon(): string {
         path('M10 -14q2 2 4 1', { stroke: '#7ac0a0', sw: 2.4, opacity: 0.9 }) +
         circle(13, -17, 1, { fill: INK }) +
         path('M-2 0v6M3 0v6', { stroke: '#e8843a', sw: 1.4 }),
-      `translate(${p.x + 18} ${p.y + 22})`
+      `translate(${p.x + 22} ${p.y + 22})`
     )
   );
 }
@@ -943,13 +945,13 @@ export function pigeon(): string {
 /** Fish and Chips in mid-air (a transient layer, tweened along an arc). */
 /** Fish and Chips in mid-air (flying left, towards the mug), with a few
  *  drops of water. */
-export const FISHJUMP = { w: 66, h: 40 };
+export const FISHJUMP = { w: 76, h: 46 };
 export function fishJump(): string {
-  return (
-    group(goldfish(0, 0, '#f08a2a', -1), 'translate(20 15) rotate(-20) scale(1.6)') +
-    group(goldfish(0, 0, '#ffd23a', -1), 'translate(46 26) rotate(-10) scale(1.6)') +
-    path('M56 8q-3 5 0 7q3 -2 0 -7zM62 18q-2 4 0 5q2 -1 0 -5zM36 6q-2 4 0 5q2 -1 0 -5z', { fill: '#8ad8f0', stroke: INK, sw: 0.9 })
-  );
+  return group([
+    group(goldfish(0, 0, '#f08a2a', -1), 'translate(20 15) rotate(-20) scale(1.6)'),
+    group(goldfish(0, 0, '#ffd23a', -1), 'translate(46 26) rotate(-10) scale(1.6)'),
+    path('M56 8q-3 5 0 7q3 -2 0 -7zM62 18q-2 4 0 5q2 -1 0 -5zM36 6q-2 4 0 5q2 -1 0 -5z', { fill: '#8ad8f0', stroke: INK, sw: 0.9 }),
+  ], 'translate(0 5)');
 }
 
 /** A standing classmate, front view, amazed (local units, feet at 0). */
@@ -1363,7 +1365,7 @@ export function popStar(): string {
 
 /** The `classdoor` anim layer's box: the class crowds the door corner and the
  *  floor in front of Mrs Twigg's desk. */
-export const CLASSDOOR = { x: 0, y: 196, w: 236, h: 230 };
+export const CLASSDOOR = { x: 0, y: 196, w: 242, h: 230 };
 /** The crowd, back to front: [x, feet y, scale, look, arms]. The back rows
  *  stand in the door corner (the door is hidden from its handle down), the
  *  front row in front of the teacher's desk, below its top. */

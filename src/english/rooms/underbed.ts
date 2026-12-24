@@ -44,6 +44,7 @@ import {
   withC4Casts,
 } from '../c4';
 import { t } from '../lang';
+import { crawlIn, crawlOut } from '../moves';
 import type { RoomModule } from '../module';
 import { SHADOW4_BOX, arrow4, arrow4Box, sevenShadow4 } from '../art/bedroom';
 import {
@@ -305,9 +306,8 @@ function frontSpot(ctx: ScriptContext, id: string): Vec2 {
 /** Out to the bedroom (its `underbed` entry). */
 async function goOut(ctx: ScriptContext): Promise<void> {
   const id = ctx.state.activeChar;
-  const sp = ctx.actor(id).sprite;
   ctx.face(id, 'down');
-  await ctx.tween(sp, { y: sp.y + 24, alpha: 0, ease: 'Sine.easeIn' }, 450);
+  await crawlOut(ctx, id, 24);
   setArrival(id, 'gap');
   await ctx.goToRoom('bedroom', entryOf('bedroom', 'underbed'));
 }
@@ -315,9 +315,8 @@ async function goOut(ctx: ScriptContext): Promise<void> {
 /** The mouse hole: Seven goes in (one way, to Mouse Town's `tunnel`). */
 async function intoHole(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo(SEVEN, HOLE_MOUTH.x, HOLE_MOUTH.y);
-  const sp = ctx.actor(SEVEN).sprite;
   ctx.face(SEVEN, 'up');
-  await ctx.tween(sp, { y: sp.y - 10, alpha: 0, ease: 'Sine.easeIn' }, 400);
+  await crawlOut(ctx, SEVEN, -12, 450);
   setArrival(SEVEN, 'hole');
   await ctx.goToRoom('mousetown', entryOf('mousetown', 'tunnel'));
 }
@@ -1122,13 +1121,8 @@ c4Hooks.enter.underbed = async (ctx: ScriptContext, arr: C4Arrival | null) => {
   if (lost(s) && hasActor(ctx, 'tinygrandpa') && ctx.actor('tinygrandpa').x > -100 && poseExists(ctx, 'tinygrandpa', 'read')) await ctx.animate('tinygrandpa', 'read');
   if (arr && arr.char === s.activeChar && arr.via === 'gap' && hasActor(ctx, arr.char)) {
     // Out of the bedroom's gap, onto the floor in front of us.
-    const sp = ctx.actor(arr.char).sprite;
     const e = frontSpot(ctx, arr.char);
-    ctx.place(arr.char, e.x, e.y + 26, 'up');
-    sp.setAlpha(0);
-    await ctx.tween(sp, { y: e.y, alpha: 1, ease: 'Sine.easeOut' }, 500);
-    sp.setAlpha(1);
-    ctx.place(arr.char, e.x, e.y, 'up');
+    await crawlIn(ctx, arr.char, P(e.x, e.y + 26), e, 'up');
   }
   if (s.activeChar === PEANUT && !on4(s, 'once:c4Under')) {
     await ctx.cutscene(async (c) => void (await c.once('c4Under', () => darkArrival(c))));

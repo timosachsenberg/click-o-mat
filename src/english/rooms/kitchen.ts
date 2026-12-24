@@ -19,6 +19,7 @@ import {
 } from '../../engine/types';
 import { group } from '../../game/art/toon';
 import { t } from '../lang';
+import { stepIn, wandaFollows, wandaSettled } from '../moves';
 import type { RoomModule } from '../module';
 import { BEDROOM_DONE, C2_SCHOOL, C3_ATTIC, C3_DAD, C3_DADREADY, C3_KITCHEN, I2, I3A, I3D, I3K, IEND, devScene } from '../dev';
 import {
@@ -675,10 +676,11 @@ async function flyBird(ctx: ScriptContext, skippable = false): Promise<void> {
 // ---- Grandma's check at the front door ----------------------------------------------------------
 
 async function goOut(ctx: ScriptContext): Promise<void> {
+  wandaFollows(ctx, 'market', DOORSTEP);
   await ctx.walkTo('player', DOORSTEP.x, DOORSTEP.y);
   ctx.face('player', 'up');
   ctx.sfx('open');
-  await ctx.goToRoom('market', 'home');
+  await ctx.goToRoom('market', 'home', { ownScene: true });
 }
 
 async function frontDoor(ctx: ScriptContext): Promise<void> {
@@ -823,7 +825,7 @@ const DIALOGS: Record<string, DialogDef> = {
           },
           {
             text: t('Why are you on skates?', 'Warum fährst du Inliner?'),
-            script: (ctx) => grandma(ctx, t("In-line skating is my sport, dear! I'm in a club!", 'Inlineskaten ist mein Sport, Schätzchen! Ich bin in einem Verein!')),
+            script: (ctx) => grandma(ctx, t("In-line skating is my sport, dear! I'm in a club!", 'Inlineskaten ist mein Sport, Schätzchen! Ich bin in einem Klub!')),
           },
           {
             text: t('Bye!', 'Tschüss!'),
@@ -939,6 +941,7 @@ async function downStairs(ctx: ScriptContext): Promise<void> {
   if (Math.abs(p.x - entry.x) > 2 || Math.abs(p.y - entry.y) > 2) return;
   p.setPosition(STAIRS_TOP.x, STAIRS_TOP.y);
   ctx.face('player', 'right');
+  await ctx.roomShown();
   void ctx.animate('player', 'walk');
   await ctx.tween(p.sprite, { x: STAIRS_SPOT.x, y: STAIRS_SPOT.y }, 800);
   ctx.animate('player', null);
@@ -947,11 +950,12 @@ async function downStairs(ctx: ScriptContext): Promise<void> {
 
 async function climbStairs(ctx: ScriptContext): Promise<void> {
   // Up the stairs, behind the banister.
+  wandaFollows(ctx, 'bedroom', STAIRS_SPOT);
   ctx.face('player', 'left');
   void ctx.animate('player', 'walk');
   await ctx.tween(ctx.player.sprite, { x: STAIRS_TOP.x, y: STAIRS_TOP.y }, 900);
   ctx.animate('player', null);
-  await ctx.goToRoom('bedroom', 'door');
+  await ctx.goToRoom('bedroom', 'door', { ownScene: true });
 }
 
 async function openFridge(ctx: ScriptContext): Promise<void> {
@@ -1012,6 +1016,7 @@ async function c2Arrival(ctx: ScriptContext, byFrontDoor: boolean): Promise<void
   await ctx.say('dadvoice', t("La la la… Kit? Is that you? Why aren't you at school?", 'La la la … Kit? Bist du das? Warum bist du nicht in der Schule?'));
   await ctx.playerSay(t('Elephant problem, Dad!', 'Elefantenproblem, Papa!'));
   await ctx.say('dadvoice', t('An elephant? Ha ha! Very funny, Kit!', 'Ein Elefant? Ha ha! Sehr lustig, Kit!'));
+  await wandaSettled();
   const toWanda = ctx.actor('wanda').x < ctx.player.x;
   ctx.face('player', toWanda ? 'left' : 'right');
   ctx.face('wanda', toWanda ? 'right' : 'left');
@@ -2558,7 +2563,7 @@ const HOTSPOTS: HotspotDef[] = [
     walkTo: BASKET_SPOT,
     facing: 'up',
     on: {
-      lookat: t("Grandma's trophy. She's number one in her skating club!", 'Omas Pokal. Sie ist die Nummer eins in ihrem Inliner-Verein!'),
+      lookat: t("Grandma's trophy. She's number one in her skating club!", 'Omas Pokal. Sie ist die Nummer eins in ihrem Inliner-Klub!'),
       pickup: t("No. It's Grandma's.", 'Nein. Der gehört Oma.'),
     },
   },
@@ -2758,8 +2763,9 @@ const PIPE_TOP = P(656, 116);
 const SHOOT_START = P(679, 30);
 /** Grandma under the leaf, her watering can held up (before she knows). */
 const GRANDMA_UNDER = P(700, 370);
-/** Where Peanut stops while Grandma stands under the leaf (outside its 36 px). */
-const BESIDE_GRANDMA = P(646, 394);
+/** Where Peanut stops while Grandma stands under the leaf (outside its 36 px,
+ *  and right of the party box, which would hide him). */
+const BESIDE_GRANDMA = P(664, 402);
 /**
  * Where a member talks to Grandma (or looks at her can) while she stands
  * under the leaf (not `BESIDE_GRANDMA`, whose line is the leaf's): the
@@ -2775,6 +2781,10 @@ const GRANDPA_SEAT = P(965, 370);
 /** Where F1's big Grandpa appears (in the third puff), under the leaf. */
 const PUFF_AT = P(690, 374);
 const CHAIR_SPOT = P(960, 372);
+/** Chapter 4: right of Grandpa's chair, for the things behind it: their own
+ *  spots are hidden by the chair, and in front of it Kit would cover Grandpa. */
+const BY_GCHAIR = P(1040, 372);
+const BEHIND_GCHAIR = new Set(['grandmachair', 'sampler', 'trophy']);
 const BOX_SPOT = P(600, 410);
 /** Peanut at the box: beside it, so that it stays free for Seven, whose job it is (and not under the leaf). */
 const BOX_SPOT_PEANUT = P(680, 412);
@@ -3034,6 +3044,7 @@ async function downStairs4(ctx: ScriptContext, id: string): Promise<void> {
   const a = ctx.actor(id);
   a.setPosition(STAIRS_TOP.x, STAIRS_TOP.y);
   ctx.face(id, 'right');
+  await ctx.roomShown();
   void ctx.animate(id, 'walk');
   try {
     await ctx.tween(a.sprite, { x: STAIRS_SPOT.x, y: STAIRS_SPOT.y }, id === SEVEN ? 600 : 800);
@@ -3056,6 +3067,7 @@ async function banisterSlide(ctx: ScriptContext): Promise<void> {
   ban.setDepth(SLIDE_TOP.y - 40);
   p.setPosition(SLIDE_TOP.x, SLIDE_TOP.y);
   ctx.face(PEANUT, 'right');
+  await ctx.roomShown();
   if (ctx.scene.anims.exists(`${p.def.textureSet}-slide-side`)) void ctx.animate(PEANUT, 'slide');
   try {
     await ctx.tween(p.sprite, { x: SLIDE_NEWEL.x, y: SLIDE_NEWEL.y, ease: 'Quad.easeIn' }, 1600);
@@ -3084,6 +3096,7 @@ async function liftLanding(ctx: ScriptContext): Promise<void> {
   const row = climbRow(ctx);
   a.setPosition(SHOOT_START.x, SHOOT_START.y);
   ctx.face(SEVEN, 'right');
+  await ctx.roomShown();
   const climbPose = poseExists(ctx, SEVEN, 'climb');
   if (climbPose) void ctx.animate(SEVEN, 'climb');
   try {
@@ -3925,12 +3938,13 @@ async function stairsUp4(ctx: ScriptContext): Promise<void> {
   const no = partyRefusal(s);
   if (no) return activeSays(ctx, no);
   const id = s.activeChar;
+  wandaFollows(ctx, 'bedroom', STAIRS_SPOT);
   ctx.face(id, 'left');
   void ctx.animate(id, 'walk');
   await ctx.tween(ctx.player.sprite, { x: STAIRS_TOP.x, y: STAIRS_TOP.y }, id === SEVEN ? 700 : id === PEANUT ? 1100 : 900);
   ctx.animate(id, null);
   setArrival(id, 'stairs');
-  await ctx.goToRoom('bedroom', 'door');
+  await ctx.goToRoom('bedroom', 'door', { ownScene: true });
 }
 
 /** The front door: not now (Grandpa is tiny; it rains), the party, or — after the end — to be continued. */
@@ -4347,6 +4361,9 @@ function c4Hotspots(): HotspotDef[] {
       const d = Object.getOwnPropertyDescriptors(h);
       delete d.visible;
       list.push(Object.defineProperties({}, d) as HotspotDef);
+    } else if (BEHIND_GCHAIR.has(h.id)) {
+      const d = Object.getOwnPropertyDescriptors(h);
+      list.push(Object.defineProperties({}, { ...d, walkTo: { value: BY_GCHAIR, enumerable: true } }) as HotspotDef);
     } else list.push(h);
     list.push(...(C4_AFTER[h.id] ?? []));
   }
@@ -4670,9 +4687,9 @@ function c4Layers(): LayerDef[] {
     ...[0, 1].map((k) => stageLayer(`gspray4${k}`, 371, GCAN.w, GCAN.h, bigCanSpray(k))),
     stageLayer('carry4', 449, PLATES_BOX.w, PLATES_BOX.h, group(plates4(), `translate(${-PLATES_BOX.x} ${-PLATES_BOX.y})`)),
     stageLayer('cheese4', 445, CHEESE_BOX.w, CHEESE_BOX.h, cheese4()),
-    ...[0, 1, 2].map((k) => stageLayer(`puff4${k}`, 449, PUFF_BOX.w, PUFF_BOX.h, purplePuff(k))),
+    ...[0, 1, 2].map((k) => stageLayer(`puff4${k}`, 449, PUFF_BOX.w, PUFF_BOX.h + 4, purplePuff(k))),
     stageLayer('star4', 449, STAR_BOX.w, STAR_BOX.h, pingStar()),
-    stageLayer('cloud4', 449, CLOUD_BOX.w, CLOUD_BOX.h, dustCloud()),
+    stageLayer('cloud4', 449, CLOUD_BOX.w + 10, CLOUD_BOX.h, dustCloud()),
     stageLayer('bag4', 449, BAG_BOX.w, BAG_BOX.h, peanutBag()),
     stageLayer('book4', 448, BOOK_BOX.w, BOOK_BOX.h, bookOpen()),
     stageLayer('hatsfly4', 449, HATSFLY_BOX.w, HATSFLY_BOX.h, hatsFly()),
@@ -4810,7 +4827,7 @@ const room: RoomDef = {
     stairs: { x: 130, y: 410, facing: 'right' },
     frontdoor: { x: 1180, y: 410, facing: 'left' },
     // Chapter 4: where the Green Lift puts Seven before his landing on the leaf is staged.
-    lift: { x: 640, y: 380, facing: 'right' },
+    lift: { x: 665, y: 380, facing: 'right' },
   },
 
   get actors() {
@@ -4841,11 +4858,12 @@ const room: RoomDef = {
     if (ch3) placeC3(ctx);
     if (ch3) {
       // The first time, Grandma greets Kit while she is still on the stairs.
-      const down = downStairs(ctx);
+      const down = byFrontDoor ? stepIn(ctx, DOORSTEP, room.entries.frontdoor) : downStairs(ctx);
       if (on3(ctx.state, 'once:c3Kitchen')) await down;
       return startC3(ctx, down);
     }
     await downStairs(ctx);
+    if (byFrontDoor) await stepIn(ctx, DOORSTEP, room.entries.frontdoor);
     // The intro loses the coin: without it there is no K1 (and the dev
     // scenes of the bedroom mark every intro as seen).
     if (!ctx.flag('coinLost')) ctx.setFlag('once:kitchenIntro', false);

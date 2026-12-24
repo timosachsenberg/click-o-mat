@@ -13,6 +13,7 @@ import {
   type Vec2,
 } from '../../engine/types';
 import { t } from '../lang';
+import { stepIn } from '../moves';
 import type { RoomModule } from '../module';
 import { CANTEEN_DONE, MARKET_DONE, devScene } from '../dev';
 import { DOLLOP_CAST } from '../art/cast/dollop';
@@ -87,6 +88,9 @@ const KIT_AT_COUNTER = P(372, 412);
 const KIT_AT_WANDA = P(CT.wanda.x + 170, 424);
 /** In front of the classroom door. */
 const DOOR_SPOT = P(904, 412);
+/** Where Kit comes in: past the bench out of the classroom, and in front of the yard's door. */
+const DOOR_STEP = P(916, 403);
+const YARD_STEP = P(62, 354);
 /** Where Wanda steps out from her seat, at the left end of the long table. */
 const WANDA_OUT = P(388, 380);
 
@@ -284,6 +288,17 @@ function doorOpen(ctx: ScriptContext, open: boolean): void {
   ctx.layerObj('dooropen').setVisible(open);
 }
 
+/** Kit comes in: from the schoolyard, or out of the classroom past the bench
+ *  (not after a load elsewhere in the room). */
+async function comeIn(ctx: ScriptContext): Promise<void> {
+  const { yard, corridor } = room.entries;
+  await stepIn(ctx, YARD_STEP, yard);
+  if (Math.hypot(ctx.player.x - corridor.x, ctx.player.y - corridor.y) > 4) return;
+  doorOpen(ctx, true);
+  await stepIn(ctx, DOOR_STEP, corridor, true);
+  doorOpen(ctx, false);
+}
+
 /** C2, the end: peanuts for the straw; Wanda goes to class. */
 async function wandaTrade(ctx: ScriptContext): Promise<void> {
   await ctx.say('wanda', t('Peanuts! Yes, please!', 'Erdnüsse! Ja, bitte!'));
@@ -359,7 +374,17 @@ async function talkToWandaWithPeanuts(ctx: ScriptContext): Promise<void> {
 
 async function showPeanutToWanda(ctx: ScriptContext): Promise<void> {
   await ctx.playerSay(L.thisIsPeanut());
+  await wandaMeetsPeanut(ctx);
+}
+
+/** Wanda sees Peanut; the first time she asks about him. */
+async function wandaMeetsPeanut(ctx: ScriptContext): Promise<void> {
   await ctx.say('wanda', L.wandaPeanut());
+  await ctx.once('wandaCapsule', async () => {
+    await ctx.say('wanda', t('Why is he so small?', 'Warum ist er so klein?'));
+    await ctx.playerSay(t("He's from a magic capsule! From my grandpa.", 'Er kommt aus einer Zauberkapsel! Von meinem Opa.'));
+    await ctx.say('wanda', t('Has he got a mouse capsule too?', 'Hat er auch eine Mäuse-Kapsel?'));
+  });
 }
 
 async function toClassroom(ctx: ScriptContext): Promise<void> {
@@ -370,7 +395,7 @@ async function toClassroom(ctx: ScriptContext): Promise<void> {
   ctx.sfx('open');
   doorOpen(ctx, true);
   await ctx.wait(300);
-  await ctx.goToRoom('classroom', 'door');
+  await ctx.goToRoom('classroom', 'door', { ownScene: true });
 }
 
 // ---- hotspots ---------------------------------------------------------------------------
@@ -765,7 +790,7 @@ function wandaNodes(back: 'main' | 'end'): Record<string, DialogNode> {
         {
           text: L.thisIsPeanut(),
           if: (s) => s.hasItem('peanut', s.activeChar) || s.hasItem('peanutcase', s.activeChar),
-          script: (ctx) => ctx.say('wanda', L.wandaPeanut()),
+          script: wandaMeetsPeanut,
         },
         {
           text: L.canIHaveStraw(),
@@ -924,6 +949,7 @@ const room: RoomDef = {
 
   async onEnter(ctx) {
     placeNpcs(ctx);
+    await comeIn(ctx);
     await ctx.once('canteenIntro', intro);
     // Back from the classroom for one drop of water, the straw still Wanda's.
     if (ctx.easyMode && ctx.flag('talkStarted') && !ctx.flag('strawTaken')) {

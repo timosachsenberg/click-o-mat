@@ -45,6 +45,8 @@ export const C2_ONCE_KEYS = [
 /** Chapter 3's once keys (spec §4.5), the same way: BASE has them all seen,
  *  `C3_FRESH` switches them all back on. Add a new chapter-3 key here. */
 export const C3_ONCE_KEYS = [
+  // Wanda would like a HOMEWORK capsule (her answer about the tin)
+  'homeworkCapsule',
   // first entries (and the opening's rest after the player's turn)
   'c3Cuckoo',
   'c3Bedroom',
@@ -138,8 +140,10 @@ export const C4_FLAGS = [
 export const BASE: Record<string, unknown> = {
   // Room intros: seen (a scene that shows an intro switches its key back off).
   'once:intro': true,
+  'once:introGlass': true,
   'once:kitchenIntro': true,
   'once:canteenIntro': true,
+  'once:wandaCapsule': false,
   'once:classroomIntro': true,
   ...Object.fromEntries(C2_ONCE_KEYS.map((k) => [`once:${k}`, true])),
   // bedroom

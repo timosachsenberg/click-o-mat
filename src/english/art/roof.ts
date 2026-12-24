@@ -866,7 +866,7 @@ function skylightShut(): string {
 // ---- Grandma's tomatoes ----------------------------------------------------------
 
 /** The tomatoes' layer (three pots; squashed after SPLOOOP). */
-export const TOMATOES_BOX = B(140, 280, 140, 124);
+export const TOMATOES_BOX = B(140, 280, 146, 134);
 
 /** Grandma's three tomato plants in their pots — or `flat`: Mr Bellows
  *  landed in them (the pots cracked, the plants splayed, tomato splats). */
@@ -945,7 +945,7 @@ function splat(x: number, y: number, r: number, seed: number): string {
 // ---- Mr Bellows stuck in the round window -----------------------------------------
 
 /** His layer (two frames: arms down, arms up). */
-export const STUCK_BOX = B(40, 186, 154, 156);
+export const STUCK_BOX = B(30, 186, 164, 156);
 
 // The mane is drawn like the `bellows-hair` puppet's (art/cast/bellows.ts):
 // a cloud of round curl lobes, shade on its lower right, a highlight on its
@@ -1119,7 +1119,7 @@ export const STUCK_FRAMES: SvgImageAsset[] = [0, 1].map((f) => ({ key: `roof-stu
 // ---- the drum, the parapet, the crowd, the rain, the light -------------------------
 
 /** The drum's layer (depth 378: its feet). */
-export const DRUM_BOX = B(476, 322, 82, 58);
+export const DRUM_BOX = B(472, 311, 90, 69);
 
 /** Mrs Twigg's drum: the blue toy elephant from the towpath, sitting on its
  *  bottom and facing her, its trunk up, a hole in its back (towards Kit). */
@@ -1151,7 +1151,7 @@ export function drumArt(): string {
 
 /** The low parapet along the front, with its gutter and two flower pots at
  *  the corners (depth 448). */
-export const PARAPET_BOX = B(0, 370, 960, 80);
+export const PARAPET_BOX = B(0, 364, 960, 86);
 export function parapetArt(): string {
   const s: string[] = [];
   s.push(defs(bricks('rfPBrick', BRICK, '#e8a690', BRICK_SH, 18, 9)));
@@ -1419,7 +1419,7 @@ export function manePuffArt(): string {
 /** Mr Bellows' mane blown flat by the TOOT (§6.23): swept back away from
  *  the drum on his right, streaming out to the left in long locks, with a
  *  hole for his face (at FLAT_FACE) and wind lines on the drum's side. */
-export const FLAT_BOX = B(0, 0, 206, 118);
+export const FLAT_BOX = B(0, 0, 214, 118);
 export const FLAT_FACE: Pt = [130, 66];
 export function maneFlatArt(): string {
   const [fx, fy] = FLAT_FACE;

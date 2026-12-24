@@ -54,6 +54,7 @@ import {
 } from '../c4';
 import { c3, c3Items, giveRoofTurn, roofStarter } from '../c3';
 import { t } from '../lang';
+import { type Ladder, crawlIn, crawlOut, ladderDown, ladderUp, wandaFollows } from '../moves';
 import type { RoomModule } from '../module';
 import { BEDROOM_DONE, C2_SCHOOL, C3_ATTIC, I1, I2, I3A, devScene } from '../dev';
 import {
@@ -106,6 +107,9 @@ import {
   SKID_BOX,
   STRAW_BOX,
   UNDERDARK_BOX,
+  THOUGHT,
+  THOUGHT_CAPSULE,
+  THOUGHT_GLASS,
   alarmClock,
   arrow4,
   arrow4Box,
@@ -148,6 +152,9 @@ import {
   shelfBooks,
   sky,
   sunbeam,
+  thoughtCapsule,
+  thoughtCloud,
+  thoughtGlass,
   tieEnd,
   tendril3,
 } from '../art/bedroom';
@@ -365,8 +372,59 @@ async function intro(ctx: ScriptContext): Promise<void> {
   await ctx.showTitle(t('JUST ADD WATER!\nChapter 1: A Very Small Problem', 'Kapitel 1: Ein sehr kleines Problem'), 3400);
   await ctx.playerSay(LATE_LINE);
   await kit(ctx, `And today is my English talk. "My favourite animal. Bring a photo." I haven't got a photo!`, 'Und heute ist mein Englisch-Vortrag. „Mein Lieblingstier. Bring ein Foto mit.“ Ich habe kein Foto!');
-  ctx.face('player', 'right');
-  await kit(ctx, "Hmm. Last night I put Grandpa's present in my glass of water. And now the glass is empty!", 'Hm. Gestern Abend habe ich Opas Geschenk in mein Glas Wasser gelegt. Und jetzt ist das Glas leer!');
+  // The player's turn; the rest is `introGlass` (in one piece the opening
+  // would run about a minute and a half without a click).
+}
+
+/** The player's turn in the opening (c2.ts giveTurn): what is in the glass
+ *  plays after their next click, or after TURN_MS without one. */
+const INTRO_TURN = 'introGlass';
+
+/** The rest is still to come (given again after a load). */
+const introRestDue = (s: GameState): boolean => flag(s, 'once:intro') && !flag(s, 'once:introGlass') && !flag(s, 'peanutFound');
+
+/** Kit thinks of last night: a cloud beside her head with Grandpa's capsule,
+ *  which then drops into her glass of water; in the morning it is empty. */
+async function thinkOfCapsule(ctx: ScriptContext): Promise<void> {
+  const cloud = ctx.layerObj('thoughtcloud');
+  const capsule = ctx.layerObj('thoughtcapsule');
+  const water = ctx.layerObj('thoughtwater');
+  const empty = ctx.layerObj('thoughtempty');
+  const size = capsule.scaleX;
+  const p = ctx.player;
+  // Beside her head, to the right; near the room's right side, to the left (mirrored).
+  const left = p.x > 640;
+  const x = left ? p.x - 60 - THOUGHT.w : p.x + 60;
+  const y = Math.max(8, p.y - p.sprite.displayHeight * 0.8 - THOUGHT.h - 68);
+  (cloud as Phaser.GameObjects.Image).setFlipX(left);
+  cloud.setPosition(x, y);
+  // The mirrored cloud's middle lies a little further left.
+  const inX = x + (left ? -22 : 0);
+  capsule.setPosition(inX + THOUGHT_CAPSULE.x, y + THOUGHT_CAPSULE.y);
+  for (const g of [water, empty]) g.setPosition(inX + THOUGHT_GLASS.x, y + THOUGHT_GLASS.y);
+  ctx.face('player', left ? 'left' : 'right');
+  await Promise.all([ctx.tween(cloud, { alpha: 1 }, 250), ctx.tween(capsule, { alpha: 1 }, 250)]);
+  await kit(ctx, 'Hmm. A present from Grandpa: a magic capsule! "Just add water!"', 'Hm. Ein Geschenk von Opa: eine Zauberkapsel! „Einfach Wasser dazugeben!“');
+  await Promise.all([
+    (async () => {
+      await Promise.all([ctx.tween(water, { alpha: 1 }, 300), ctx.tween(capsule, { y: y + 4, scale: size / 2, x: inX + THOUGHT_CAPSULE.x + 21 }, 400)]);
+      await ctx.wait(700);
+      await ctx.tween(capsule, { y: y + 62, ease: 'Quad.easeIn' }, 450);
+      ctx.sfx('pickup');
+      await ctx.tween(capsule, { alpha: 0 }, 700);
+      await ctx.wait(2600);
+      await Promise.all([ctx.tween(water, { alpha: 0 }, 400), ctx.tween(empty, { alpha: 1 }, 400)]);
+    })(),
+    kit(ctx, 'Last night I put it in my glass of water. And now the glass is empty!', 'Gestern Abend habe ich sie in mein Glas Wasser gelegt. Und jetzt ist das Glas leer!'),
+  ]);
+  await Promise.all([ctx.tween(cloud, { alpha: 0 }, 250), ctx.tween(empty, { alpha: 0 }, 250)]);
+  for (const o of [cloud, capsule, water, empty]) o.setAlpha(0);
+  capsule.setScale(size);
+}
+
+/** The opening after the player's turn. */
+async function introRest(ctx: ScriptContext): Promise<void> {
+  await thinkOfCapsule(ctx);
   ctx.face('player', 'down');
   await kit(ctx, 'And there are small wet footprints on my carpet…', 'Und auf meinem Teppich sind kleine nasse Fußspuren …');
   await ctx.wait(500);
@@ -374,6 +432,14 @@ async function intro(ctx: ScriptContext): Promise<void> {
   ctx.face('player', 'right');
   await kit(ctx, "What's that noise?", 'Was ist das für ein Geräusch?');
   await ctx.say('grandmavoice', t("KIT! It's late! Come down for breakfast!", 'KIT! Es ist spät! Komm runter zum Frühstück!'));
+}
+
+/** A click in the turn on what the rest is about (the glass, its box, the
+ *  sixth elephant) plays the rest itself. True if it played. */
+async function introFirst(ctx: ScriptContext): Promise<boolean> {
+  if (!introRestDue(ctx.state)) return false;
+  closeTurn(ctx, INTRO_TURN);
+  return ctx.once('introGlass', introRest);
 }
 
 // ---- B1: find Peanut --------------------------------------------------------------------------
@@ -386,11 +452,13 @@ async function countHint(ctx: ScriptContext): Promise<void> {
 }
 
 async function meetPeanut(ctx: ScriptContext): Promise<void> {
+  if (await introFirst(ctx)) return;
   // B2 came first: the big toot came from the shelf.
   if (ctx.flag('tootSeen')) {
     await kit(ctx, "You don't like the mouse, right?", 'Du magst die Maus nicht, oder?');
     await shelfPeanutSays(ctx, TOOT_SMALL, 'blink');
   }
+  await kit(ctx, "A real elephant! From Grandpa's capsule! It IS magic!", 'Ein echter Elefant! Aus Opas Kapsel! Das IST eine Zauberkapsel!');
   await ctx.dialog('peanutMeet');
 }
 
@@ -683,8 +751,9 @@ async function leave(ctx: ScriptContext): Promise<void> {
     ctx.sfx('open');
     await ctx.repaint();
   }
+  wandaFollows(ctx, 'kitchen', DOORWAY);
   await ctx.walkTo('player', DOORWAY.x, DOORWAY.y);
-  await ctx.goToRoom('kitchen', 'stairs');
+  await ctx.goToRoom('kitchen', 'stairs', { ownScene: true });
 }
 
 /** Coming up the stairs from the kitchen: Kit steps in through the doorway. */
@@ -692,7 +761,8 @@ async function upStairs(ctx: ScriptContext): Promise<void> {
   const p = ctx.player;
   const entry = room.entries.door;
   if (Math.abs(p.x - entry.x) > 2 || Math.abs(p.y - entry.y) > 2) return;
-  p.setPosition(DOORWAY.x, DOORWAY.y);
+  ctx.place('player', DOORWAY.x, DOORWAY.y);
+  await ctx.roomShown();
   await ctx.walkTo('player', entry.x, entry.y);
   ctx.face('player', 'left');
 }
@@ -845,14 +915,20 @@ const HOTSPOTS: HotspotDef[] = [
   },
   at('glass', t('glass', 'Glas'), R(420, 266, 24, 38), DESK_L, 'up', {
     on: {
-      lookat: t("Last night I put Grandpa's present in my glass of water. Now the glass is empty!", 'Gestern Abend habe ich Opas Geschenk in mein Glas Wasser gelegt. Jetzt ist das Glas leer!'),
+      lookat: async (ctx) => {
+        if (await introFirst(ctx)) return;
+        await kit(ctx, "Last night I put Grandpa's capsule in my glass of water. Now the glass is empty!", 'Gestern Abend habe ich Opas Kapsel in mein Glas Wasser gelegt. Jetzt ist das Glas leer!');
+      },
       pickup: t("It's empty. I don't need it.", 'Es ist leer. Ich brauche es nicht.'),
     },
     onItem: { use: { peanut: waterGlass }, give: { peanut: waterGlass } },
   }),
   at('box', t('box', 'Schachtel'), R(444, 250, 64, 54), DESK_L, 'up', {
     on: {
-      lookat: t(`GROW-A-PET. "Just add water. Don't add MORE water!"`, 'GROW-A-PET. „Einfach Wasser dazugeben. Gib nicht MEHR Wasser dazu!“'),
+      lookat: async (ctx) => {
+        if (await introFirst(ctx)) return;
+        await kit(ctx, `GROW-A-PET. "One magic capsule. Just add water. Don't add MORE water!"`, 'GROW-A-PET. „Eine Zauberkapsel. Einfach Wasser dazugeben. Gib nicht MEHR Wasser dazu!“');
+      },
       open: t("It's empty.", 'Sie ist leer.'),
       pickup: t("It's empty.", 'Sie ist leer.'),
     },
@@ -860,8 +936,8 @@ const HOTSPOTS: HotspotDef[] = [
   at('postcard', t('postcard', 'Postkarte'), R(500, 268, 38, 36), DESK_R, 'up', {
     on: {
       lookat: async (ctx) => {
-        await kit(ctx, `From Grandpa: "Hello from India! Here's a present for you.`, 'Von Opa: „Hallo aus Indien! Hier ist ein Geschenk für dich.');
-        await kit(ctx, 'Put it in a glass of water. Only a little bit of water! Love, Grandpa."', 'Leg es in ein Glas Wasser. Nur ein kleines bisschen Wasser! Liebe Grüße, Opa.“');
+        await kit(ctx, `From Grandpa: "Hello from India! Here's a present for you: a magic capsule!`, 'Von Opa: „Hallo aus Indien! Hier ist ein Geschenk für dich: eine Zauberkapsel!');
+        await kit(ctx, 'Put it in a glass of water. Only a little bit of water! Love, Grandpa."', 'Leg sie in ein Glas Wasser. Nur ein kleines bisschen Wasser! Liebe Grüße, Opa.“');
       },
       pickup: t("It's from Grandpa. It stays on my desk.", 'Sie ist von Opa. Sie bleibt auf meinem Schreibtisch.'),
     },
@@ -960,10 +1036,13 @@ const hatchState = (s: GameState): HatchState => (flag(s, 'hatchOpen') ? 'open' 
  *  baseline. */
 const UNDER_HATCH = P(798, 404);
 const LADDER_FOOT = P(806, 362);
-const LADDER_TOP_Y = 300;
+/** The ladder leans: its top (Kit's head is through the hatch there) and foot. */
+const LADDER: Ladder = { foot: LADDER_FOOT, top: P(792, 100) };
 const LADDER_DEPTH = 352;
+/** Feet above this are on its rungs (the floor behind its foot begins lower). */
+const LADDER_CLEAR_Y = 343;
 /** The ladder's depth while Kit is on it: she climbs on its front side. */
-const LADDER_CLIMB_DEPTH = 100;
+const LADDER_CLIMB_DEPTH = 90;
 /** Dad in chapter 2: in the shower downstairs. His voice stands low in the
  *  middle of the room, below the floor's front edge: his lines show low over
  *  the carpet, as if from downstairs — not on Kit's head at the door (where
@@ -1268,27 +1347,34 @@ async function rattleHatch(ctx: ScriptContext): Promise<void> {
 /** Up the ladder to the attic: on its front side, then gone through the hatch. */
 async function climbLadder(ctx: ScriptContext): Promise<void> {
   await stepUnder(ctx, LADDER_FOOT);
-  ctx.layerObj('ladder').setDepth(LADDER_CLIMB_DEPTH);
+  wandaFollows(ctx, 'attic', LADDER_FOOT);
   ctx.sfx('step');
-  await ctx.animate('player', 'walk');
-  await ctx.tween(ctx.player.sprite, { y: LADDER_TOP_Y, alpha: 0, ease: 'Sine.easeIn' }, 700);
-  await ctx.goToRoom('attic', 'hatch');
+  await ladderUp(ctx, 'player', LADDER);
+  await ctx.goToRoom('attic', 'hatch', { ownScene: true });
+}
+
+/** Whoever climbs the ladder is in front of it, whoever walks past its foot
+ *  behind it — in every frame, since Wanda may still be on it when Kit is
+ *  down (every room entry with the ladder). */
+function watchLadder(ctx: ScriptContext): void {
+  const lad = ctx.layerObj('ladder');
+  const { events } = ctx.scene;
+  const each = () => {
+    if (!lad.active) return void events.off('postupdate', each);
+    const climbing = ['player', 'wanda', SEVEN].some((id) => {
+      const a = engine.roomScene.actors.get(id);
+      return !!a && a.y < LADDER_CLEAR_Y && Math.abs(a.x - LADDER_FOOT.x) < 30;
+    });
+    lad.setDepth(climbing ? LADDER_CLIMB_DEPTH : LADDER_DEPTH);
+  };
+  events.on('postupdate', each);
 }
 
 /** Down the ladder from the attic (entry `ladder`; not after loading a save). */
 async function downLadder(ctx: ScriptContext): Promise<void> {
   const e = room.entries.ladder;
   if (Math.hypot(ctx.player.x - e.x, ctx.player.y - e.y) > 4) return;
-  const lad = ctx.layerObj('ladder');
-  lad.setDepth(LADDER_CLIMB_DEPTH);
-  ctx.place('player', LADDER_FOOT.x, LADDER_TOP_Y, 'up');
-  const p = ctx.player.sprite;
-  p.setAlpha(0);
-  await ctx.animate('player', 'walk');
-  await ctx.tween(p, { y: LADDER_FOOT.y, alpha: 1, ease: 'Sine.easeOut' }, 700);
-  p.setAlpha(1);
-  await ctx.animate('player', null);
-  lad.setDepth(LADDER_DEPTH);
+  await ladderDown(ctx, 'player', LADDER);
   await ctx.walkTo('player', e.x, e.y);
   ctx.face('player', 'down');
 }
@@ -1379,6 +1465,7 @@ const C2_CLOCK: LayerDef = {
 /** Entering in chapter 2: Dad by the door, Wanda on her spot, Kit down the ladder. */
 async function c2Enter(ctx: ScriptContext): Promise<void> {
   ctx.place('dadvoice', DAD_C2.x, DAD_C2.y);
+  watchLadder(ctx);
   placeWanda(ctx);
   await downLadder(ctx);
 }
@@ -1387,6 +1474,10 @@ async function c2Enter(ctx: ScriptContext): Promise<void> {
 async function c2FirstEntry(ctx: ScriptContext): Promise<void> {
   await ctx.say('wanda', t('Look, Kit. A little door up there!', 'Schau, Kit. Da oben ist eine kleine Tür!'));
   await wordGag(ctx, 'wordHatch', t('What\'s "Dachluke" in English?', 'Was heißt „Dachluke“ auf Englisch?'), t('"Hatch"!', '„Hatch“!'));
+  // The box from chapter 1 still stands on the desk.
+  ctx.face('wanda', ctx.actor('wanda').x < DESK_L.x ? 'right' : 'left');
+  await ctx.say('wanda', t('"GROW-A-PET"! Is that from the magic capsule?', '„GROW-A-PET“! Ist die von der Zauberkapsel?'));
+  await kit(ctx, 'Yes. A bit of water and… POP! An elephant!', 'Ja. Ein bisschen Wasser und … PLOPP! Ein Elefant!');
   await kit(ctx, "The old attic is up there. Grandpa's things! But the hatch is very high.", 'Da oben ist der alte Dachboden. Opas Sachen! Aber die Luke ist sehr hoch.');
 }
 
@@ -2039,9 +2130,8 @@ async function underHands(ctx: ScriptContext): Promise<void> {
 /** Peanut or Seven crawls in under the bed. */
 async function intoGap(ctx: ScriptContext): Promise<void> {
   const id = ctx.state.activeChar;
-  const sp = ctx.actor(id).sprite;
   ctx.face(id, 'up');
-  await ctx.tween(sp, { y: sp.y - 20, alpha: 0, ease: 'Sine.easeIn' }, 450);
+  await crawlOut(ctx, id, -20);
   setArrival(id, 'gap');
   await ctx.goToRoom('underbed', entryOf('underbed', 'front'));
 }
@@ -2058,9 +2148,12 @@ async function c4Door(ctx: ScriptContext): Promise<void> {
     await ctx.walkTo(SEVEN, UNDER_DOOR.x, UNDER_DOOR.y);
     const sp = ctx.actor(SEVEN).sprite;
     await ctx.tween(sp, { scaleY: sp.scaleY * 0.35, alpha: 0, ease: 'Quad.easeIn' }, 380);
-  } else await ctx.walkTo(id, DOORWAY.x, DOORWAY.y);
+  } else {
+    wandaFollows(ctx, 'kitchen', DOORWAY);
+    await ctx.walkTo(id, DOORWAY.x, DOORWAY.y);
+  }
   setArrival(id, 'stairs');
-  await ctx.goToRoom('kitchen', entryOf('kitchen', 'stairs'));
+  await ctx.goToRoom('kitchen', entryOf('kitchen', 'stairs'), { ownScene: true });
 }
 
 /** Kit or Seven up the ladder to the attic; Peanut won't. */
@@ -2069,7 +2162,7 @@ async function c4Ladder(ctx: ScriptContext): Promise<void> {
   if (id === PEANUT) return wrong4(L4.P_LADDER, 6)(ctx);
   await ctx.walkTo(id, LADDER_FOOT.x, LADDER_FOOT.y);
   ctx.face(id, 'up');
-  layer4(ctx, 'ladder')?.setDepth(LADDER_CLIMB_DEPTH);
+  wandaFollows(ctx, 'attic', LADDER_FOOT);
   ctx.sfx('step');
   const sp = ctx.actor(id).sprite;
   if (id === SEVEN) {
@@ -2077,19 +2170,17 @@ async function c4Ladder(ctx: ScriptContext): Promise<void> {
     await ctx.tween(sp, { y: 150, ease: 'Linear' }, 1700);
     await ctx.tween(sp, { y: 128, alpha: 0 }, 300);
   } else {
-    await ctx.animate(KIT, 'walk');
-    await ctx.tween(sp, { y: LADDER_TOP_Y, alpha: 0, ease: 'Sine.easeIn' }, 700);
+    await ladderUp(ctx, KIT, LADDER);
   }
   setArrival(id, 'hatch');
-  await ctx.goToRoom('attic', entryOf('attic', 'hatch'));
+  await ctx.goToRoom('attic', entryOf('attic', 'hatch'), { ownScene: true });
 }
 
 /** Seven into the mouse hole, to Mouse Town. */
 async function intoHole(ctx: ScriptContext): Promise<void> {
   await ctx.walkTo(SEVEN, HOLE_MOUTH.x, HOLE_MOUTH.y);
   ctx.face(SEVEN, 'up');
-  const sp = ctx.actor(SEVEN).sprite;
-  await ctx.tween(sp, { y: sp.y - 6, alpha: 0, ease: 'Sine.easeIn' }, 400);
+  await crawlOut(ctx, SEVEN, -8, 450);
   setArrival(SEVEN, 'hole');
   await ctx.goToRoom('mousetown', entryOf('mousetown', 'tunnel'));
 }
@@ -2106,9 +2197,11 @@ async function arriveBedroom(ctx: ScriptContext, arr: C4Arrival): Promise<void> 
       ctx.place(SEVEN, UNDER_DOOR.x, UNDER_DOOR.y, 'left');
       const sy = sp.scaleY;
       sp.setAlpha(0).setScale(sp.scaleX, sy * 0.35);
+      await ctx.roomShown();
       await ctx.tween(sp, { scaleY: sy, alpha: 1, ease: 'Back.easeOut' }, 380);
     } else {
       ctx.place(id, DOORWAY.x, DOORWAY.y, 'down');
+      await ctx.roomShown();
       if (id === PEANUT && !ctx.flag('once:c4Stairs')) {
         await ctx.once('c4Stairs', async () => {
           // He has climbed seventeen stairs. Puff, puff.
@@ -2129,31 +2222,22 @@ async function arriveBedroom(ctx: ScriptContext, arr: C4Arrival): Promise<void> 
     ctx.face(id, 'left');
   } else if (arr.via === 'hatch') {
     const e = room.entries.ladder;
-    layer4(ctx, 'ladder')?.setDepth(LADDER_CLIMB_DEPTH);
-    ctx.place(id, LADDER_FOOT.x, id === SEVEN ? 140 : LADDER_TOP_Y, 'up');
-    sp.setAlpha(0);
     if (id === SEVEN) {
+      ctx.place(id, LADDER_FOOT.x, 140, 'up');
+      sp.setAlpha(0);
+      await ctx.roomShown();
       await ctx.animate(SEVEN, 'climb');
       await ctx.tween(sp, { alpha: 1 }, 250);
       await ctx.tween(sp, { y: LADDER_FOOT.y, ease: 'Linear' }, 1750);
-    } else {
-      await ctx.animate(KIT, 'walk');
-      await ctx.tween(sp, { y: LADDER_FOOT.y, alpha: 1, ease: 'Sine.easeOut' }, 700);
-    }
-    sp.setAlpha(1);
-    await ctx.animate(id, null);
-    layer4(ctx, 'ladder')?.setDepth(LADDER_DEPTH);
+      sp.setAlpha(1);
+      await ctx.animate(id, null);
+    } else await ladderDown(ctx, KIT, LADDER);
     await ctx.walkTo(id, e.x, e.y);
     ctx.face(id, 'down');
   } else if (arr.via === 'gap') {
-    ctx.place(id, GAP.x, GAP.y - 22, 'down');
-    sp.setAlpha(0);
-    await ctx.tween(sp, { y: GAP.y, alpha: 1, ease: 'Sine.easeOut' }, 500);
-    sp.setAlpha(1);
+    await crawlIn(ctx, id, P(GAP.x, GAP.y - 22), GAP, 'down');
   } else if (arr.via === 'tunnel' && id === SEVEN) {
-    ctx.place(SEVEN, HOLE_MOUTH.x, HOLE_MOUTH.y, 'down');
-    sp.setAlpha(0);
-    await ctx.tween(sp, { alpha: 1 }, 400);
+    await crawlIn(ctx, SEVEN, P(HOLE_MOUTH.x, HOLE_MOUTH.y - 8), HOLE_MOUTH, 'down', 450);
     if (ctx.flag('c4Lamp') && !ctx.flag('once:c4Shadow')) await ctx.once('c4Shadow', () => giantShadow(ctx));
     await ctx.walkTo(SEVEN, SEVEN_PARK.x, SEVEN_PARK.y);
     ctx.face(SEVEN, 'left');
@@ -2348,7 +2432,7 @@ c4Hooks.enter.bedroom = async (ctx, arr) => {
   shoot?.setOrigin((SHOOT4_PIVOT.x - SHOOT4_BOX.x) / SHOOT4_BOX.w, (SHOOT4_PIVOT.y - SHOOT4_BOX.y) / SHOOT4_BOX.h).setPosition(SHOOT4_PIVOT.x, SHOOT4_PIVOT.y).setAngle(0);
   for (const id of ['straw4', 'skid4', 'sevenshadow4', 'sevenshadow4w', 'duvetlump4', 'holedust4', 'marble4']) layer4(ctx, id)?.setAlpha(0);
   layer4(ctx, 'arrow4')?.setVisible(arrowWanted(ctx.state));
-  layer4(ctx, 'ladder')?.setDepth(LADDER_DEPTH);
+  if (layer4(ctx, 'ladder')) watchLadder(ctx);
   if (arr) await arriveBedroom(ctx, arr);
   if (on4(ctx.state, 'c4ParcelOpen') && !on4(ctx.state, 'c4GrandpaLost') && memberHere(ctx.state, KIT)) giveTurn(ctx, 'c4Jump');
 };
@@ -2719,6 +2803,11 @@ const BASE_LAYERS: LayerDef[] = [
   { id: 'hop', depth: Layer.FRONT, x: PEANUT_BOX.x, y: PEANUT_BOX.y, anim: 'bedroom-peanutshelf', visible: () => false },
   { id: 'sunbeam', depth: Layer.FRONT, w: BR.w, h: BR.h, svg: sunbeam(), alpha: 0.25 },
   { id: 'dust', depth: Layer.FRONT, w: BR.w, h: BR.h, svg: dust(), alpha: 0.9 },
+  // Kit's thought bubble in the opening (placed and shown by the scene only).
+  { id: 'thoughtcloud', depth: Layer.FRONT, x: 0, y: 0, w: THOUGHT.w, h: THOUGHT.h, svg: thoughtCloud(), alpha: 0 },
+  { id: 'thoughtwater', depth: Layer.FRONT, x: 0, y: 0, w: THOUGHT_GLASS.w, h: THOUGHT_GLASS.h, svg: thoughtGlass(true), alpha: 0 },
+  { id: 'thoughtempty', depth: Layer.FRONT, x: 0, y: 0, w: THOUGHT_GLASS.w, h: THOUGHT_GLASS.h, svg: thoughtGlass(false), alpha: 0 },
+  { id: 'thoughtcapsule', depth: Layer.FRONT, x: 0, y: 0, w: THOUGHT_CAPSULE.w, h: THOUGHT_CAPSULE.h, svg: thoughtCapsule(), alpha: 0 },
   // The opening scene: a black screen, and the alarm's RRRING over it.
   { id: 'blackout', depth: Layer.FRONT, w: BR.w, h: BR.h, svg: `<rect width="${BR.w}" height="${BR.h}" fill="#000000"/>`, visible: (s) => !s.getFlag('once:intro') },
   { id: 'ring', depth: Layer.FRONT, ...RING_BOX, svg: ringText(), visible: () => false },
@@ -2806,7 +2895,10 @@ const room: RoomDef = {
       giveRoofTurn(ctx);
       return;
     }
-    if (!c2(ctx.state)) await ctx.once('intro', intro);
+    if (!c2(ctx.state)) {
+      await ctx.once('intro', intro);
+      if (introRestDue(ctx.state)) giveTurn(ctx, INTRO_TURN);
+    }
     else await ctx.once('c2Bedroom', c2FirstEntry);
   },
 
@@ -2830,6 +2922,16 @@ const room: RoomDef = {
 
 /** The room's ambients in chapters 1–3. */
 const BASE_AMBIENTS: AmbientDef[] = [
+    {
+      // The opening's rest after the player's turn.
+      every: [200, 200],
+      run: async (ctx) => {
+        if (!turnTaken(ctx, INTRO_TURN)) return;
+        await ctx.cutscene(async (c) => {
+          await c.once('introGlass', introRest);
+        });
+      },
+    },
     {
       // Dust motes drift in the sunbeam.
       every: [50, 200],
@@ -2931,7 +3033,7 @@ const BASE_AMBIENTS: AmbientDef[] = [
       // Dad sings, faintly (while the hatch is stuck, the chapter-2 one below sings).
       every: [40000, 60000],
       run: async (ctx) => {
-        if (hatchStuck(ctx.state) || (c3(ctx.state) && ctx.flag('c3DadOut'))) return;
+        if (introRestDue(ctx.state) || hatchStuck(ctx.state) || (c3(ctx.state) && ctx.flag('c3DadOut'))) return;
         await callOut(ctx, 2500, 15000, () => ctx.say('dadvoice', t('La la la…', 'La la la …')));
       },
     },
@@ -2940,7 +3042,7 @@ const BASE_AMBIENTS: AmbientDef[] = [
       // first (see bagCalled). Not in chapter 2: she is at school.
       every: [35000, 50000],
       run: async (ctx) => {
-        if (c2(ctx.state)) return;
+        if (c2(ctx.state) || introRestDue(ctx.state)) return;
         await callOut(ctx, 2500, 15000, async () => {
           const callBag = () => {
             bagCalled = true;
@@ -3014,7 +3116,9 @@ async function wearTie(ctx: ScriptContext): Promise<void> {
 /** The phone's lines in chapter 1, and its Look in chapter 2. */
 const PHONE_LOOK = t('My mobile phone. No calls. No messages.', 'Mein Handy. Keine Anrufe. Keine Nachrichten.');
 const PHONE_USE = t('Who can I phone? Grandpa is in India.', 'Wen kann ich anrufen? Opa ist in Indien.');
-const PHONE_LOOK_C2 = t('My mobile phone. I can phone Grandpa, Mum, Dad and the school.', 'Mein Handy. Ich kann Opa, Mama, Papa und die Schule anrufen.');
+const PHONE_LOOK_C2 = t('My mobile phone. I can phone Grandpa, Mum and Dad.', 'Mein Handy. Ich kann Opa, Mama und Papa anrufen.');
+/** From the canal on the school is in the phone book. */
+const PHONE_LOOK_CANAL = t('My mobile phone. I can phone Grandpa, Mum, Dad and the school.', 'Mein Handy. Ich kann Opa, Mama, Papa und die Schule anrufen.');
 
 const ITEMS: Record<string, ItemDef> = {
   phone: {
@@ -3030,7 +3134,7 @@ const ITEMS: Record<string, ItemDef> = {
       if (!s?.getFlag('c2Started')) return false;
       return !(c4s(s) && s.currentRoom === 'bedroom' && on4(s, 'c4PhoneFound') && !on4(s, 'c4Lamp'));
     },
-    lookAt: async (ctx) => ctx.playerSay(ctx.state.getFlag('c2Started') ? PHONE_LOOK_C2 : PHONE_LOOK),
+    lookAt: async (ctx) => ctx.playerSay(!ctx.state.getFlag('c2Started') ? PHONE_LOOK : ctx.state.getFlag('canalSeen') ? PHONE_LOOK_CANAL : PHONE_LOOK_C2),
     use: async (ctx) => (ctx.state.getFlag('c2Started') ? phoneUse(ctx) : ctx.playerSay(PHONE_USE)),
   },
   peanut: {
@@ -3069,7 +3173,7 @@ export const BEDROOM: RoomModule = {
   icons: BEDROOM_ICONS,
   devScenes: [
     devScene('bedroom', 'Bedroom · start', 'bedroom', 'start', {}, ['phone']),
-    devScene('bedroom-intro', 'Bedroom · opening scene', 'bedroom', 'start', { 'once:intro': false }, ['phone']),
+    devScene('bedroom-intro', 'Bedroom · opening scene', 'bedroom', 'start', { 'once:intro': false, 'once:introGlass': false }, ['phone']),
     devScene('bedroom-chocolate', 'Bedroom · chocolate found, Peanut on the shelf', 'bedroom', 'start', { chocolateTaken: true }, ['phone', 'chocolate']),
     devScene('bedroom-peanut', 'Bedroom · Peanut found', 'bedroom', 'start', { peanutFound: true }, ['phone', 'peanut']),
     devScene('bedroom-door', 'Bedroom · door closed, bag on the hook', 'bedroom', 'start', { peanutFound: true, doorClosed: true }, ['phone', 'peanut']),

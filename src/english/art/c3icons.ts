@@ -207,7 +207,7 @@ function iconFlask(): string {
       path('M-6 -15.6h5', { stroke: '#8a8a9a', sw: 1.2 }),
     ], 'translate(30 25)'),
     // The curl of steam.
-    path('M30 6q-4 -3 0 -5t0 -5', { stroke: '#ffffff', sw: 2, opacity: 0.8 }),
+    path('M30 6.5q-3 -1.5 0 -2.8t0 -2.4', { stroke: '#ffffff', sw: 2, opacity: 0.8 }),
     path('M35 7q-3 -2 0 -4', { stroke: '#ffffff', sw: 1.4, opacity: 0.6 }),
   ].join('');
 }
