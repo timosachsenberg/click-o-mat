@@ -67,8 +67,8 @@ export interface KitOpts {
 }
 
 type KitMouth = 'grin' | 'ee' | 'a' | 'o';
-/** The rig's poses: the engine's three, `reach` and `crouch`. */
-type KitPose = ActorPose | 'reach' | 'crouch';
+/** The rig's poses: the engine's three, `reach`, `crouch` and `elephant`. */
+type KitPose = ActorPose | 'reach' | 'crouch' | 'elephant';
 
 /** An arm: shoulder, elbow, and the sleeve's end (`hand`). Raised high
  *  (`reach`), the big sleeve slides back down the arm: `wrist` is then the
@@ -106,6 +106,9 @@ interface KitRig {
   hairDy: number;
   /** Skirt hem and scarf ends swing, -1..1. */
   sway: number;
+  /** `elephant`: the raised arm is a trunk in front of her face, and her eyes
+   *  are bigger than ever. */
+  trunk?: boolean;
 }
 
 export const KIT_POSES = {
@@ -152,6 +155,7 @@ function fitShoe(rot: number, lift: number): number {
 function sideRig(pose: KitPose, f: number): KitRig {
   if (pose === 'reach') return reachSideRig(f);
   if (pose === 'crouch') return crouchSideRig(f);
+  if (pose === 'elephant') return elephantRig('side', f);
   const walking = pose === 'walk';
   const ph = (f / 8) * TAU;
   const leg = (p: number) => (walking ? { th: 0.56 * Math.sin(p), k: 1.0 * Math.max(0, Math.cos(p)) ** 1.3 } : { th: 0.03, k: 0.04 });
@@ -208,6 +212,7 @@ function sideRig(pose: KitPose, f: number): KitRig {
 function frontRig(pose: KitPose, f: number, back = false): KitRig {
   if (pose === 'reach') return reachFrontRig(f, back);
   if (pose === 'crouch') return crouchFrontRig(f, back);
+  if (pose === 'elephant') return elephantRig(back ? 'back' : 'front', f);
   const walking = pose === 'walk';
   const ph = (f / 8) * TAU;
   const hipY = ANK - THIGH - SHIN + 0.6 - (walking ? 2.4 * Math.abs(Math.sin(ph)) : 0);
@@ -402,6 +407,27 @@ export const KIT_REACH_HAND: Record<ActorVariant, Pt> = (() => {
   return { front: top(raised(reachFrontRig(1, false))), back: top(raised(reachFrontRig(1, true))), side: top(raised(reachSideRig(1))) };
 })();
 
+// ---- elephant: Peanut's mind in her (chapter 5) -------------------------------------------
+
+/** Her idle, but one arm is a trunk: the elbow at her nose, the forearm
+ *  swinging up and out (4 frames: up, higher, up, low). Her left arm (screen
+ *  right) from the front, the near one in profile; from behind it is mostly
+ *  hidden by her curls. */
+function elephantRig(view: ActorVariant, f: number): KitRig {
+  const r = view === 'side' ? sideRig('idle', [0, 2, 4, 7][f]) : frontRig('idle', [0, 2, 5, 7][f], view === 'back');
+  const T = r.hipY - 24 - r.breath * 0.7;
+  const up = [0.5, 1, 0.6, 0][f];
+  const a = view === 'side' ? 0.15 + up * 0.65 : 0.12 + up * 0.5; // above the horizontal
+  const sg = view === 'back' ? -1 : 1;
+  const shoulder: Pt = view === 'side' ? [CX + 1, T + 1] : [CX + sg * 12, T + 1];
+  const elbow: Pt = view === 'side' ? [CX + 14, T - 9 - up] : [CX + sg * 3.4, T - 9.4 - up];
+  const on = (p: Pt, len: number, ang: number): Pt => [p[0] + sg * Math.cos(ang) * len, p[1] - Math.sin(ang) * len];
+  const hand = on(elbow, view === 'side' ? 13 : 15, a);
+  const trunk: KitArm = { shoulder, elbow, hand };
+  r.arms[view === 'back' ? 0 : 1] = trunk;
+  return { ...r, trunk: true, blink: false, look: 0, lookUp: 0.5, mouth: 'grin', tilt: view === 'back' ? 0 : view === 'side' ? -3 - up * 4 : -2 - up * 4, headDy: r.headDy - up };
+}
+
 // ---- the hair cloud ---------------------------------------------------------------------
 
 interface Cloud {
@@ -590,11 +616,26 @@ function scallopLine(pts: Pt[], toward: Pt, bulge: number): string {
   return d;
 }
 
+/** An enormous shiny happy eye (`elephant`): a wide iris, two highlights. */
+function joyEye(x: number, y: number, rx: number, ry: number): string {
+  return (
+    ellipse(x, y, rx, ry, { fill: '#ffffff', stroke: INK, sw: 1.5 }) +
+    ellipse(x, y + 0.4, rx * 0.78, ry * 0.8, { fill: C.iris }) +
+    ellipse(x, y + 0.2, rx * 0.46, ry * 0.5, { fill: INK }) +
+    circle(x + rx * 0.3, y - ry * 0.36, rx * 0.32, { fill: '#ffffff' }) +
+    circle(x - rx * 0.34, y + ry * 0.36, rx * 0.18, { fill: '#ffffff' })
+  );
+}
+
 function faceFront(r: KitRig): string {
   const s: string[] = [skinShape(FACE, -5, -6)];
   // Eyes: big and bright, with a lash flick at the outer corner.
   for (const x of [-5.7, 5.7]) {
     const o = Math.sign(x);
+    if (r.trunk) {
+      s.push(joyEye(x, -1.8, 4.6, 5.8));
+      continue;
+    }
     if (r.blink) {
       s.push(path(`M${x - 3.4} -1Q${x} 2 ${x + 3.4} -1`, { stroke: INK, sw: 1.6 }));
       continue;
@@ -663,7 +704,9 @@ function faceSide(r: KitRig): string {
   // Ear, half buried in curls.
   s.push(ellipse(-3.6, 2.5, 2.8, 3.8, { fill: C.skin, stroke: INK, sw: 1.6 }));
   s.push(path('M-4 1Q-2.4 2.6 -4 4.2', { stroke: C.skinShade, sw: 1.1 }));
-  if (r.blink) {
+  if (r.trunk) {
+    s.push(joyEye(8.6, -1.8, 3.9, 5.6));
+  } else if (r.blink) {
     s.push(path('M5.8 -1Q8.6 1.6 11.4 -1', { stroke: INK, sw: 1.5 }));
   } else {
     s.push(ellipse(8.6, -1.4, 3, 4.4, { fill: '#ffffff', stroke: INK, sw: 1.4 }));
@@ -1175,7 +1218,7 @@ function kitFront(o: KitOpts, r: KitRig, back: boolean, phone = false): string {
   // An arm raised high (`reach`) goes up past her curls: from behind it is
   // drawn over the hair, so the hand shows; the hanging one goes under it.
   const raised = r.arms.find((a) => a.wrist);
-  if (raised && back) {
+  if (raised && back && !r.trunk) {
     for (const a of r.arms) if (a !== raised) s.push(arm(a));
     if (o.scarf) s.push(scarfOver(r, back));
     s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_BACK, true), `rotate(${(-r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
@@ -1187,13 +1230,14 @@ function kitFront(o: KitOpts, r: KitRig, back: boolean, phone = false): string {
   // raised elbow shows); from the front they are drawn over her cheek.
   const held = hold ? phoneProp(hold.phone, 15, 7.4, 15) + arm(hold.arm) : '';
   if (hold && back) s.push(held);
-  if (!hold) s.push(arm(r.arms[1], false, !back && r.arms[1].hand[1] < r.arms[1].elbow[1]));
+  if (!hold && (back || !r.trunk)) s.push(arm(r.arms[1], false, !back && r.arms[1].hand[1] < r.arms[1].elbow[1]));
   if (o.scarf) s.push(scarfOver(r, back));
   if (back) {
     s.push(group(hairCloud(hx, hy + r.hairDy, CLOUD_BACK, true), `rotate(${(-r.tilt * 0.6).toFixed(1)} ${hx} ${hy.toFixed(1)})`));
   } else {
     s.push(head(faceFront(r)));
     if (hold) s.push(held);
+    if (r.trunk) s.push(arm(r.arms[1], false, true));
   }
   return s.join('');
 }
@@ -1223,7 +1267,7 @@ function kitSide(o: KitOpts, r: KitRig, phone = false): string {
   s.push(blazerSide(o, r));
   if (o.scarf) s.push(scarfSide(r));
   if (o.tie) s.push(tieSide(r));
-  const raised = !!nearArm.wrist;
+  const raised = !!nearArm.wrist || !!r.trunk;
   if (!hold && !raised) s.push(arm(nearArm, false, nearArm.hand[1] < nearArm.elbow[1]));
   s.push(group(faceSide(r), `translate(${hx} ${hy.toFixed(1)}) rotate(${r.tilt.toFixed(1)})`));
   // Raised high (`reach`), the near arm goes up past her ear, behind her eye.
@@ -1235,7 +1279,7 @@ function kitSide(o: KitOpts, r: KitRig, phone = false): string {
 function kitDraw(o: KitOpts) {
   return (variant: ActorVariant, pose: string, f: number): string => {
     const phone = pose in KIT_PHONE_POSES;
-    const p: KitPose = pose === 'walk' || pose === 'talk' || pose === 'reach' || pose === 'crouch' ? pose : pose === 'phonetalk' ? 'talk' : 'idle';
+    const p: KitPose = pose === 'walk' || pose === 'talk' || pose === 'reach' || pose === 'crouch' || pose === 'elephant' ? pose : pose === 'phonetalk' ? 'talk' : 'idle';
     const fr = pose === 'phone' ? f * 2 : f;
     return variant === 'side' ? kitSide(o, sideRig(p, fr), phone) : kitFront(o, frontRig(p, fr, variant === 'back'), variant === 'back', phone);
   };
@@ -1257,3 +1301,10 @@ export const KIT_CAST: SvgActorAsset[] = [
  *  idle, walk and talk, from boot) and rasterizes only the new ones. */
 export const KIT_PHONE_CAST: SvgActorAsset[] = KIT_CAST.map((a) => ({ ...a, poses: { ...KIT_POSES, ...KIT_PHONE_POSES } }));
 
+
+/** Chapter 5: Peanut's mind in Kit's body holds one arm up as a trunk
+ *  (`elephant`, 4). Only for the set she wears then (tie and scarf are on
+ *  from chapter 1 on; the scarf goes to Peanut only after they have changed
+ *  back). For the canal's `assets.svgActors`; `{ talk: 'elephant' }` keeps the
+ *  arm up in a line. */
+export const KIT_C5_CAST: SvgActorAsset[] = KIT_CAST.filter((a) => a.key === 'kit-tie-scarf').map((a) => ({ ...a, poses: { ...KIT_POSES, elephant: { frames: 4, frameRate: 5 } } }));
