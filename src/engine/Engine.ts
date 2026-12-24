@@ -395,6 +395,18 @@ export class Engine {
     this.events.emit('party');
   }
 
+  /** Take a character out of the switchable party (a companion leaves). Their
+   *  stored location and inventory go too: move items worth keeping first. In
+   *  the current room they stay where they stand, as an ordinary actor, until
+   *  the room is left. The active character can't leave (switch first), so
+   *  that, like someone who isn't in the party, does nothing. */
+  removeFromParty(id: string): void {
+    if (id === this.state.activeChar || !this.state.party.includes(id)) return;
+    this.state.removeChar(id);
+    this.events.emit('party');
+    this.events.emit('ui');
+  }
+
   /** Switch player control to another party member. If they're in a different
    *  room, fades there; if co-located, just re-points control + camera.
    *  Input is held during the room change, as in a load: a second switch (or

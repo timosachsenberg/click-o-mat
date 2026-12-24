@@ -92,6 +92,12 @@ export interface ActorDef {
    *  while its texture isn't loaded, the strip shows the whole figure (the
    *  front idle frame). */
   portrait?: string;
+  /** State-driven badge: while this returns a texture key, that picture floats
+   *  over the actor's head (e.g. who is really in this body), hidden while the
+   *  actor's line shows there, and sits in the corner of the actor's portrait
+   *  in the party's strip. Re-evaluated on ctx.repaint() (the strip: on the
+   *  `party` event). */
+  badge?: (state: GameState) => string | undefined;
   baseScale?: number;
   /** Walk speed in px/sec at scale 1. */
   speed?: number;

@@ -127,6 +127,13 @@ export class ScriptContext {
     this.eng.addToParty(id, at);
   }
 
+  /** Take a character out of the party (never the active one), with their
+   *  inventory: move items worth keeping first (giveTo). In the current room
+   *  they stay on as an ordinary actor. */
+  removeFromParty(id: string): void {
+    this.eng.removeFromParty(id);
+  }
+
   /** Switch player control to another party member (fades if they're in a
    *  different room). */
   async switchTo(id: string): Promise<void> {

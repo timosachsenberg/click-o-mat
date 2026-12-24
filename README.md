@@ -1639,7 +1639,12 @@ content, or grow it at runtime:
 ```ts
 // Someone joins mid-game (the demo: Pia, a climber on the mountain):
 ctx.addToParty('pia');            // captures her current position; shows the switcher
+ctx.removeFromParty('pia');       // she leaves again (never the active character)
 ```
+
+Who leaves loses their stored place **and inventory**: hand over what is worth
+keeping first (`ctx.giveTo`). In the current room they stay on as an ordinary
+actor until the room is left; after that, only where a room's `actors` place them.
 
 Once there are 2+ characters:
 - A **portrait strip** (top-left) switches control; **number keys 1–6** do too.
@@ -1667,7 +1672,11 @@ Once there are 2+ characters:
   — a head, say, as an `svgImages` entry of `GameContent.assets` (square, so it
   fills the 46 px box) —, else the whole figure (its front idle frame), scaled
   to fit by both sides, so a wide figure (a mouse) fits too.
-- The strip follows the `party` event (`addToParty`, a switch, a load, a
+- **Badges.** `ActorDef.badge(state)` may name a texture that floats over the
+  actor's head (hidden while their line shows there) and sits in the corner of
+  their portrait — who is really in this body, say. `ctx.repaint()` re-derives
+  it; for the strip, emit `party` when it changes (see the next point).
+- The strip follows the `party` event (`addToParty`, `removeFromParty`, a switch, a load, a
   developer jump). A game without portraits whose actors change their texture
   set while in the party (a getter on `textureSet`) emits
   `engine.events.emit('party')` itself, so the strip shows the new picture.

@@ -41,7 +41,7 @@ export class GameState {
 
   /** The character the player currently controls. */
   activeChar = '';
-  /** Switchable characters, in display order. Grows via addToParty(). */
+  /** Switchable characters, in display order. Changes via addToParty() and removeFromParty(). */
   party: string[] = [];
   /** Per-character location + inventory. */
   chars: Record<string, CharState> = {};
@@ -60,6 +60,12 @@ export class GameState {
     const c = this.char(id);
     if (init) Object.assign(c, init);
     if (!this.party.includes(id)) this.party.push(id);
+  }
+
+  /** Take a character out of the party, with their location and inventory. */
+  removeChar(id: string): void {
+    this.party = this.party.filter((p) => p !== id);
+    delete this.chars[id];
   }
 
   // ---- proxied active-character accessors (backward compatible) ----------

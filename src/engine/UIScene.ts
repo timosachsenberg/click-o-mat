@@ -233,13 +233,15 @@ export class UIScene extends Phaser.Scene {
 
   /** The strip's pictures: per member the texture shown — the actor's own
    *  portrait (`ActorDef.portrait`), else the front idle frame of the whole
-   *  figure, else null (its initial). */
-  private portraitPictures(): Array<{ id: string; key: string | null; own: boolean }> {
+   *  figure, else null (its initial) — and the actor's badge, if it has one. */
+  private portraitPictures(): Array<{ id: string; key: string | null; own: boolean; badge?: string }> {
     return engine.state.party.map((id) => {
       const def = engine.actors[id];
-      if (def?.portrait && this.textures.exists(def.portrait)) return { id, key: def.portrait, own: true };
+      const b = def?.badge?.(engine.state);
+      const badge = b && this.textures.exists(b) ? b : undefined;
+      if (def?.portrait && this.textures.exists(def.portrait)) return { id, key: def.portrait, own: true, badge };
       const frame = `${def?.textureSet}-front-idle-0`;
-      return { id, key: this.textures.exists(frame) ? frame : null, own: false };
+      return { id, key: this.textures.exists(frame) ? frame : null, own: false, badge };
     });
   }
 
@@ -259,7 +261,7 @@ export class UIScene extends Phaser.Scene {
     }
     this.partyBar.setVisible(true);
     const { x: x0, y: y0, size, gap } = PORTRAIT;
-    pictures.forEach(({ id, key, own }, i) => {
+    pictures.forEach(({ id, key, own, badge }, i) => {
       const x = x0 + i * (size + gap);
       const frame = this.add
         .rectangle(x, y0, size, size, 0x1a1626, 0.85)
@@ -305,6 +307,10 @@ export class UIScene extends Phaser.Scene {
             })
             .setOrigin(0.5)
         );
+      }
+      if (badge) {
+        const b = this.add.image(x + size - 1, y0 + size - 1, badge).setOrigin(1, 1);
+        this.partyBar.add(b.setScale((size * 0.5) / Math.max(b.width, b.height)));
       }
       this.partyBar.add(
         this.add
