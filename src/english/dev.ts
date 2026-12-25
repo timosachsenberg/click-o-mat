@@ -103,6 +103,8 @@ export const C4_ONCE_KEYS = [
  *  chapter-5 key here. */
 export const C5_ONCE_KEYS = [
   // the rests that leave no flag of their own
+  'c5UpHere', // D1
+  'c5Squeaks', // D4
   'c5LeverTold',
   'c5MumAsks',
   // first visits and one-time gags
@@ -608,6 +610,8 @@ export const C5_ASKED = { ...C5_REFUSED, c5GuardAsked: true };
 export const C5_LESSONS = { ...C5_ASKED, c5Lesson1: true, c5Lesson2: true, c5Lesson3: true };
 export const C5_IN = { ...C5_LESSONS, c5In: true };
 export const C5_DAD = { ...C5_IN, c5DadSwap: true, c5Swap: 'dad' };
+/** The clock room before the mice have told: D4 and D5b still to come. */
+const C5_CLOCK_FRESH = { 'once:c5Squeaks': false, 'once:c5LeverTold': false };
 export const C5_MICE = { ...C5_DAD, c5MiceTold: true };
 export const C5_TOLD = { ...C5_MICE, c5Told: true, c5Swap: false };
 export const C5_LEVER = { ...C5_TOLD, c5LeverDone: true };
@@ -633,7 +637,7 @@ const AT5: Record<string, Record<string, { x: number; y: number }>> = {
   kitchen: { [KIT]: { x: 525, y: 425 }, [PEANUT]: { x: 440, y: 436 }, [TWIGG]: { x: 838, y: 425 } },
   classroom: { [KIT]: { x: 430, y: 434 }, [PEANUT]: { x: 236, y: 434 }, [TWIGG]: { x: 748, y: 396 } },
   square: { [KIT]: { x: 344, y: 424 }, [PEANUT]: { x: 280, y: 436 }, [TWIGG]: { x: 466, y: 414 } },
-  clockroom: { [KIT]: { x: 460, y: 420 }, [PEANUT]: { x: 560, y: 432 }, [DAD]: { x: 620, y: 415 }, [SEVEN]: { x: 380, y: 434 } },
+  clockroom: { [KIT]: { x: 460, y: 420 }, [PEANUT]: { x: 560, y: 432 }, [DAD]: { x: 850, y: 404 }, [SEVEN]: { x: 380, y: 434 } },
   canal: { [KIT]: { x: 700, y: 415 }, [PEANUT]: { x: 780, y: 425 } },
   bedroom: { [KIT]: { x: 600, y: 440 } },
 };
@@ -651,9 +655,11 @@ export const C5_DEV_SCENES: DevScene[] = [
   c4Scene('c5-square-swapped', 'C5 · Big Ben: Peanut is the teacher', { ...C5_REFUSED, c5Swap: 'twigg' }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
   c4Scene('c5-lessons', 'C5 · Big Ben: all three lessons', C5_LESSONS, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
   c4Scene('c5-square-in', 'C5 · Big Ben: the tower door is open', { ...C5_IN, c5Swap: 'twigg' }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
-  c4Scene('c5-clock', 'C5 · clock: the mice only talk about football', { ...C5_DAD, c5Swap: false }, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom')]),
-  c4Scene('c5-clock-swapped', 'C5 · clock: Dad is a mouse', C5_DAD, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom')]),
+  c4Scene('c5-clock-up', 'C5 · clock: Where am I?', { ...C5_IN, c5Swap: 'twigg', 'once:c5UpHere': false }, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5'])]),
+  c4Scene('c5-clock', 'C5 · clock: the mice only talk about football', { ...C5_DAD, ...C5_CLOCK_FRESH, c5Swap: false }, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom')]),
+  c4Scene('c5-clock-swapped', 'C5 · clock: Dad is a mouse', { ...C5_DAD, ...C5_CLOCK_FRESH }, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom')]),
   c4Scene('c5-lever', 'C5 · clock: the lever', C5_TOLD, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom', ['cheese5'])]),
+  c4Scene('c5-clock-open', 'C5 · clock: the window is open', C5_LEVER, KIT, [at5(KIT, 'clockroom', ['duster']), at5(PEANUT, 'square')]),
   c4Scene('c5-sniff', 'C5 · Big Ben: the nose in the square', C5_NOSE, PEANUT, [at5(KIT, 'clockroom', ['duster']), at5(PEANUT, 'square')]),
   c4Scene('c5-nose', 'C5 · clock: the big nose', C5_SNIFFED, PEANUT, [at5(KIT, 'clockroom', ['duster']), at5(PEANUT, 'clockroom')]),
   c4Scene('c5-sneeze', 'C5 · Big Ben: the last sneeze', C5_CAPSULE, KIT, [at5(KIT, 'square', ['duster', 'capsule5']), at5(PEANUT, 'square')]),

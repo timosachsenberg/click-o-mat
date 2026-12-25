@@ -73,6 +73,13 @@ function habit(id: Body): string | undefined {
   return pose && engine.roomScene?.anims.exists(`${ACTORS[id].textureSet}-${pose}-front`) ? pose : undefined;
 }
 
+/** Chapter 5: up on the clock room's sill, at the giant flower's nose: lines
+ *  (Kit's, Peanut's) start higher then, over the flower's eyes. */
+function upAtTheNose(id: Body): boolean {
+  const a = engine.state?.currentRoom === 'clockroom' ? engine.roomScene?.actors.get(id) : undefined;
+  return !!a && a.y < 345 && a.x > 400;
+}
+
 /** Each chapter-4 Peanut set's air above the art (the topmost opaque row of
  *  its idle, talk and walk frames, measured on the rendered frames; `peanut`
  *  keeps chapter 1's value). */
@@ -113,6 +120,7 @@ export const ACTORS: Record<string, ActorDef> = {
       const actors = engine.roomScene?.actors;
       const kit = actors?.get('player');
       const peanut = actors?.get('peanutonkit');
+      if (upAtTheNose('player')) return -28;
       return kit && peanut && Math.abs(peanut.x - kit.x) < 4 && Math.abs(peanut.y - kit.y) < 4 ? 13 : 38;
     },
     speed: 190,
@@ -145,6 +153,7 @@ export const ACTORS: Record<string, ActorDef> = {
     },
     portrait: 'portrait-peanut',
     get headroom() {
+      if (upAtTheNose('peanut')) return -66;
       return PEANUT_HEADROOM[this.textureSet as string] ?? 15;
     },
     speed: 90,
@@ -276,6 +285,7 @@ export const ACTORS: Record<string, ActorDef> = {
      *  from the frames: the head's top, less 2 px. */
     get headroom() {
       const key = engine.roomScene?.actors.get('twigg')?.sprite.texture.key ?? '';
+      if (key.includes('-sittalk-') || key.startsWith('twigg-bare-front-sit-')) return 17; // chapter 5, on the clock room's stairs
       const m = /^twigg-(puff|sit)-(front|back|side)-(\w+)-\d+$/.exec(key);
       if (!m) return 0;
       const pose = m[3] === 'idle' || m[3] === 'talk' ? m[1] : m[3];
@@ -348,6 +358,11 @@ export const ACTORS: Record<string, ActorDef> = {
     },
     /** His lines start just above the shower cap, or the horns. */
     get headroom() {
+      // Chapter 5: Number Seven's mind in him crouches (measured: the hair's top, less 2 px).
+      const key = engine.roomScene?.actors.get('dad')?.sprite.texture.key ?? '';
+      if (/^dad-day-\w+-reach/.test(key)) return -14; // … and hangs on the lever: the badge over the bar
+      const crouch = /^dad-day-(front|back|side)-crouch/.exec(key);
+      if (crouch) return crouch[1] === 'side' ? 66 : 59;
       return DAD_HEADROOM[this.textureSet as string] ?? 0;
     },
     baseScale: 1.0,

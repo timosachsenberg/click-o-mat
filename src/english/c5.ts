@@ -135,7 +135,7 @@ const C5_CAST: Record<string, NonNullable<AssetManifest['svgActors']>> = {
   kitchen: [...TWIGG5, ...PEANUT_C5_CAST, ...GRANDPA_CAST],
   classroom: [...TWIGG5, ...PEANUT_C5_CAST],
   square: [...TWIGG5, ...PEANUT_C5_CAST, ...GUARD_CAST],
-  clockroom: [...TWIGG5, ...PEANUT_C5_CAST, ...DAD_C5_CAST, ...SEVEN_CAST],
+  clockroom: [...TWIGG5, ...PEANUT_C5_CAST, ...KIT_C5_CAST, ...DAD_C5_CAST, ...SEVEN_CAST],
   canal: [...TWIGG5, ...PEANUT_C5_CAST, ...PEANUT_SCARF_CAST, ...KIT_C5_CAST, ...GRANDPA_CAST, ...DAD_C5_CAST],
   bedroom: [],
 };
@@ -164,7 +164,7 @@ export const C5_PARK: Record<string, Partial<Record<Body, Vec2>>> = {
   kitchen: { player: P(525, 425), peanut: P(440, 436), twigg: P(838, 425) },
   classroom: { player: P(430, 434), peanut: P(236, 434), twigg: P(748, 396) },
   square: { player: P(344, 424), peanut: P(280, 436), twigg: P(466, 414) },
-  clockroom: { player: P(460, 420), peanut: P(560, 432), twigg: P(245, 385), dad: P(620, 415), numberseven: P(380, 434) },
+  clockroom: { player: P(460, 420), peanut: P(560, 432), twigg: P(217, 356), dad: P(850, 404), numberseven: P(380, 434) }, // (she sits on the stairs)
   canal: { player: P(700, 415), peanut: P(780, 425), twigg: P(480, 400), dad: P(400, 415) },
   bedroom: { player: P(600, 440) },
 };
@@ -174,7 +174,7 @@ export const C5_WANDA: Record<string, Vec2> = {
   kitchen: P(390, 414),
   classroom: P(600, 430),
   square: P(806, 438),
-  clockroom: P(690, 425),
+  clockroom: P(704, 430),
   canal: P(620, 405),
 };
 
@@ -183,7 +183,7 @@ export const C5_FLOWER_SPOTS: Record<string, readonly [Vec2, Vec2]> = {
   kitchen: [P(838, 425), P(778, 436)],
   classroom: [P(440, 428), P(392, 438)],
   square: [P(590, 404), P(430, 428)],
-  clockroom: [P(215, 410), P(150, 430)],
+  clockroom: [P(78, 424), P(134, 437)],
   canal: [P(860, 410), P(930, 425)],
 };
 
@@ -500,7 +500,7 @@ export function c5Items(ctx: ScriptContext): void {
   };
   for (const id of all) for (const item of [...(s.chars[id]?.inventory ?? [])]) if (!(item in C5_ITEMS)) take(item, id);
   kits('duster', on(s, 'c5Rule') && !on(s, 'c5Goodbye'), !on(s, 'c5Goodbye'));
-  kits('ticket', on(s, 'c5Drawer') && !(on(s, 'c5In') && charRoom(s, KIT) !== 'square'));
+  kits('ticket', on(s, 'c5Drawer') && !on(s, 'c5DadSwap') && !(on(s, 'c5In') && charRoom(s, KIT) !== 'square'));
   // The cheese comes to Number Seven; Kit puts it on the pointer.
   const lever = !on(s, 'c5LeverDone');
   kits('cheesepointer', false, lever && on(s, 'c5MiceTold'));
@@ -1005,6 +1005,7 @@ export const C5_TURNS: Array<{ key: string; room: string; due: (s: GameState) =>
   { key: 'c5ToBen', room: 'classroom', due: (s) => on(s, 'c5Signed') && !on(s, 'c5Refused') && kitHas(s, 'pointer5') },
   { key: 'c5In', room: 'square', due: (s) => on(s, 'c5In') && !on(s, 'c5DadSwap') },
   { key: 'c5DadSneeze', room: 'clockroom', due: (s) => on(s, 'c5In') && !on(s, 'c5DadSwap') },
+  { key: 'c5Squeak', room: 'clockroom', due: (s) => on(s, 'c5MiceTold') && !on(s, 'c5Told') && swapped(s) === 'dad' && !on(s, 'once:c5Squeaks') },
   { key: 'c5Lever', room: 'clockroom', due: (s) => on(s, 'c5Told') && !on(s, 'c5LeverDone') && !on(s, 'once:c5LeverTold') },
   { key: 'c5Nose', room: 'clockroom', due: (s) => on(s, 'c5LeverDone') && !on(s, 'c5NoseSeen') },
   { key: 'c5Last', room: 'clockroom', due: (s) => on(s, 'c5CapsuleOut') && !on(s, 'c5Sneezed') },
