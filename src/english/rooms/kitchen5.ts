@@ -35,7 +35,7 @@ const DOORSTEP = P(1205, 350);
 const TICKLE_SPOT = P(680, 430);
 /** Tiny Peanut on the table's edge, and Mrs Twigg in front of him. */
 const TABLE_TOP = P(790, 347);
-const SHAKE_SPOT = P(866, 425);
+const SHAKE_SPOT = P(853, 404);
 /** Grandma in front of the TV (A1), then by the coats. */
 const GRANDMA_TV = P(712, 434);
 const GRANDMA_PARK = P(1106, 432);
@@ -100,6 +100,20 @@ c5Hooks.sneeze.kitchen = async (ctx) => {
   await flower.bend(ctx, 0, 300);
 };
 
+/** The camera goes to `at` and to `zoom` in one move (after a pan, which has let go of the player). */
+async function closeUp(ctx: ScriptContext, at: Vec2, zoom: number, ms: number): Promise<void> {
+  const cam = ctx.scene.cameras.main;
+  const from = { x: cam.midPoint.x, y: cam.midPoint.y, z: cam.zoom };
+  const k = { v: 0 };
+  const put = () => {
+    cam.setZoom(from.z + (zoom - from.z) * k.v);
+    cam.centerOn(from.x + (at.x - from.x) * k.v, from.y + (at.y - from.y) * k.v);
+  };
+  await ctx.tween(k, { v: 1, ease: 'Sine.easeInOut', onUpdate: put }, ms);
+  k.v = 1;
+  put();
+}
+
 /** The two of them on their spots under the flower. */
 const pairToFlower = async (ctx: ScriptContext): Promise<void> => {
   await Promise.all([move5(ctx, TWIGG, C5_PARK.kitchen.twigg!, 'left'), move5(ctx, PEANUT, P(778, 436), 'right')]);
@@ -129,6 +143,7 @@ c5Hooks.opening = async (ctx) => {
     await ctx.walkTo(KIT, C5_PARK.kitchen.player!.x, C5_PARK.kitchen.player!.y);
     ctx.face(KIT, 'right');
   };
+  ctx.toast(C5_LINES.TUESDAY);
   const kitComes = arrive();
   // From the green window to the table and the TV.
   await ctx.panCamera(1000, undefined, 10);
@@ -141,7 +156,7 @@ c5Hooks.opening = async (ctx) => {
   tvTalks = false;
   beak.setAlpha(0);
   await kitComes;
-  // Knock, knock.
+  ctx.toast(t('Knock, knock!', 'Klopf, klopf!'));
   for (let k = 0; k < 2; k++) {
     ctx.sfx('step');
     ctx.shake(90, 0.002);
@@ -152,10 +167,10 @@ c5Hooks.opening = async (ctx) => {
   ctx.place(TWIGG, DOORSTEP.x, DOORSTEP.y, 'left');
   ctx.face('grandpa', 'right');
   await ctx.panCamera(900, undefined, 500);
-  await Promise.all([say5(ctx, TWIGG, t("Kit Plum! You're late! Today is our class trip!", 'Kit Plum! Du bist zu spät! Heute ist unser Klassenausflug!')), ctx.walkTo(TWIGG, 1120, 412)]);
+  await Promise.all([say5(ctx, TWIGG, t("Kit Plum! You're late! Today is our class trip!", 'Kit Plum! Du bist zu spät! Heute ist unser Klassenausflug!')), ctx.walkTo(TWIGG, 1010, 425)]);
   door.setAlpha(0);
   ctx.face('grandpa', 'left');
-  await Promise.all([ctx.walkTo('grandma', GRANDMA_PARK.x, GRANDMA_PARK.y), ctx.walkTo(TWIGG, C5_PARK.kitchen.twigg!.x + 60, C5_PARK.kitchen.twigg!.y), ctx.panCamera(700, undefined, 1300)]);
+  await Promise.all([ctx.walkTo('grandma', GRANDMA_PARK.x, GRANDMA_PARK.y), ctx.walkTo(TWIGG, C5_PARK.kitchen.twigg!.x + 60, C5_PARK.kitchen.twigg!.y), ctx.panCamera(700, undefined, 1000)]);
   ctx.face(TWIGG, 'left');
   ctx.face('grandma', 'left');
 };
@@ -168,6 +183,7 @@ c5Hooks.turns.c5Trip = async (ctx) => {
   const table = ctx.layerObj('table');
   const leaf = ctx.layerObj('toastleaf4');
   const depth = [table.depth, leaf.depth];
+  const cam = ctx.scene.cameras.main;
   try {
     await Promise.all([ctx.panCamera(730, undefined, 700), move5(ctx, TWIGG, SHAKE_SPOT, 'left'), ctx.walkTo(PEANUT, 778, 432), ctx.walkTo(KIT, 610, 430)]);
     ctx.face(KIT, 'right');
@@ -178,12 +194,12 @@ c5Hooks.turns.c5Trip = async (ctx) => {
     ctx.face(PEANUT, 'right');
     void ctx.animate(PEANUT, 'trunkwave');
     ctx.sfx('toot');
-    await ctx.wait(700);
+    await closeUp(ctx, P(816, 292), 1.7, 700);
     void ctx.animate(TWIGG, 'shake', { talk: 'shake' });
     await ctx.tween(ctx.actor(TWIGG).sprite, { angle: -9 }, 300);
     await say5(ctx, TWIGG, t('Good morning, Peanut. Very friendly.', 'Guten Morgen, Peanut. Sehr freundlich.'));
     flower.show(ctx, 'awake', 0);
-    await ctx.wait(500);
+    await closeUp(ctx, P(730, 225), 1, 600);
     await swap(ctx, 'twigg', { walk: false });
     ctx.actor(TWIGG).sprite.setAngle(0);
     ctx.animate(TWIGG, null);
@@ -199,6 +215,7 @@ c5Hooks.turns.c5Trip = async (ctx) => {
     await say5(ctx, 'wanda', t('This is the best Tuesday of my life.', 'Das ist der beste Dienstag meines Lebens.'));
   } finally {
     if (hasActor(ctx, TWIGG)) ctx.actor(TWIGG).sprite.setAngle(0);
+    cam.setZoom(1);
     if (table.active) table.setDepth(depth[0]);
     if (leaf.active) leaf.setDepth(depth[1]);
   }
@@ -475,7 +492,7 @@ export const KITCHEN5_TABLE: C5Table = {
     [PEANUT_IN_T]: { lookat: plays(TOOT5, KIT, t('The cheese? Number Seven has got it. All of it.', 'Der Käse? Den hat Nummer Sieben. Den ganzen.')) },
   },
   grandmachair: {
-    player: { lookat: t("Grandpa's chair on Grandma's chair. They sit VERY near.", 'Opas Sessel vor Omas Sessel. Sie sitzen SEHR nah zusammen.'), use: t('Grandpa is sitting there. And he is telling a story.', 'Da sitzt Opa. Und er erzählt eine Geschichte.') },
+    player: { lookat: t("Grandpa's chair and Grandma's chair. Very, VERY near.", 'Opas Sessel und Omas Sessel. Sehr, SEHR nah.'), use: t('Grandpa is sitting there. And he is telling a story.', 'Da sitzt Opa. Und er erzählt eine Geschichte.') },
     [TWIGG_IN_P]: { lookat: t('Toot. (A chair. As high as a house.)', 'Töröö. (Ein Sessel. So hoch wie ein Haus.)') },
     [PEANUT_IN_T]: { ...verbs(['use', 'lookat'], plays(TOOT5, 'grandpa', t('Not on my knees, Mrs Twigg! … Peanut! … Whoever you are!', 'Nicht auf meinen Schoß, Frau Twigg! … Peanut! … Wer auch immer!'))) },
   },
@@ -536,7 +553,20 @@ export const KITCHEN5_TABLE: C5Table = {
     [PEANUT_IN_T]: { ...verbs(['talkto', 'lookat', 'use'], plays(TOOT5, 'grandma', t('Good morning, big Peanut! That green skirt is lovely on you.', 'Guten Morgen, großer Peanut! Der grüne Rock steht dir gut.'))) },
   },
   c5grandpa: {
-    player: { use: t('He was small yesterday. Now he is big. Let him sit.', 'Gestern war er klein. Jetzt ist er groß. Lass ihn sitzen.') },
+    player: {
+      talkto: async (ctx) => {
+        const s = ctx.state;
+        await say5(
+          ctx,
+          'grandpa',
+          !on(s, 'c5Swapped') ? t('A teacher in our kitchen? Quick, Kit! Hide the plant!', 'Eine Lehrerin in unserer Küche? Schnell, Kit! Versteck die Pflanze!')
+          : on(s, 'c5KitchenAsleep') ? t('To Big Ben, Kit! And bring me a hat!', 'Auf zum Big Ben, Kit! Und bring mir einen Hut mit!')
+          : t('Oh, I know that flower! Its nose is very ticklish.', 'Oh, die Blume kenne ich! Ihre Nase ist sehr kitzlig.')
+        );
+        if (!on(s, 'c5KitchenAsleep') && on(s, 'c5Swapped')) await easy5(ctx);
+      },
+      use: t('He was small yesterday. Now he is big. Let him sit.', 'Gestern war er klein. Jetzt ist er groß. Lass ihn sitzen.'),
+    },
     [TWIGG_IN_P]: {
       lookat: t('Toot. (He was as small as me. He is laughing. Hmpf!)', 'Töröö. (Er war so klein wie ich. Er lacht. Hmpf!)'),
       talkto: async (ctx) => {

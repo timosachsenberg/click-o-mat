@@ -3,7 +3,7 @@ import type { ScriptContext } from '../../engine/ScriptContext';
 import { type AmbientDef, type DialogDef, type HotspotDef, Layer, type LayerDef, type Rect, type Script, type Vec2 } from '../../engine/types';
 import { KIT_REACH_HAND } from '../art/cast/kit';
 import {
-  BOBBING, BUBBLES, CL, CLOCK9_BOX, HEAD_BOX, MUG_BOX, PIGEON, bobbingHead, bubbles, classroomBg, clock9, dust, frontChairs, frontPupil,
+  BOBBING, BUBBLES, CHEER_BOX, CHEER_FRONT_BOX, CL, CLOCK9_BOX, HEAD_BOX, MUG_BOX, PIGEON, bobbingHead, bubbles, classCheers, classroomBg, clock9, dust, frontChairs, frontCheers, frontPupil,
   kitDesk, local, mug, paperBall, pigeon, rows, sunbeams, tankWater, wandaDesk,
 } from '../art/classroom';
 import {
@@ -11,7 +11,7 @@ import {
   bigTicket, boardMonday, boardTuesday, chalkBox, chalkCloud, clap, classVines, deskNut, drawer, farBigBen, penHand, pointer5, puddle5, rubbersOnLedge, rule8, splash5, sum,
 } from '../art/classroom5';
 import { giveTurn } from '../c2';
-import { type C5Table, C5_FLOWER_SPOTS, C5_LINES, C5_PARK, KIT, PEANUT, TWIGG, c5Go, c5Hooks, c5Party, easy5, hasActor, holds, idle, mindOf, move5, say5, swap, voiceAt, wrong5 } from '../c5';
+import { type C5Table, C5_EXTRAS, C5_FLOWER_SPOTS, C5_LINES, C5_PARK, KIT, PEANUT, TWIGG, c5AskHelper, c5Go, c5Hooks, c5Party, easy5, hasActor, holds, idle, mindOf, move5, say5, swap, voiceAt, wrong5 } from '../c5';
 import { t } from '../lang';
 import { handLayer, hangingFlower, holdAt, hop } from './flower5';
 import { TOOT5, inTurn, plays, skips, strictSays, tootSays, verbs } from './play5';
@@ -40,7 +40,10 @@ const CLASS = P(560, 370);
 const DUST_SPOT = P(334, 398);
 /** Peanut's way up to the board: the floor, the desk, the exercise books, the ledge. */
 const UP = [P(232, 330), P(258, 288), P(420, 232)];
+const CLOUD_AT = P(DUST_SPOT.x + 24 - CLOUD.w / 2, 334 - CLOUD.h);
 const RULE_SPOT = P(352, 428);
+/** Then she makes room for Kit, who comes in and reads (their lines don't cover a face). */
+const AFTER_RULE = C5_EXTRAS.classroom;
 
 const flower = hangingFlower({
   size: 'wall',
@@ -77,6 +80,8 @@ export const classroom5Layers = (): LayerDef[] => [
   { id: 'chalk5', depth: B, ...box(CHALK_BOX), svg: own(CHALK_BOX, chalkBox()) },
   { id: 'rubbers5', depth: B, ...box(RUBBERS_BOX), svg: own(RUBBERS_BOX, rubbersOnLedge()) },
   { id: 'drawer5', depth: B, ...box(DRAWER_BOX), svg: (s) => own(DRAWER_BOX, drawer(monday(s) ? 'photo' : on(s, 'c5Drawer') ? 'empty' : 'locked')) },
+  // While somebody turns the wheels.
+  ...['1234', '0000', '7777'].map((n): LayerDef => ({ id: `wheels5${n}`, depth: B, ...box(DRAWER_BOX), svg: own(DRAWER_BOX, drawer('locked', n)), alpha: 0 })),
   { id: 'pointer5', depth: B, ...box(POINTER5_BOX), svg: own(POINTER5_BOX, pointer5()), visible: pointerHere },
   { id: 'draweropen5', depth: B, ...box(DRAWER_BOX), svg: own(DRAWER_BOX, drawer('open')), alpha: 0 },
   { id: 'desknut5', depth: B, ...box(DESKNUT_BOX), svg: own(DESKNUT_BOX, deskNut()), visible: monday },
@@ -89,16 +94,18 @@ export const classroom5Layers = (): LayerDef[] => [
   // The class at its desks, as in chapter 1.
   { id: 'rows', depth: B, svg: rows() },
   ...BOBBING.map((b): LayerDef => ({ id: b.id, depth: B, ...HEAD_BOX(b), svg: bobbingHead(b) })),
+  ...[0, 1].map((f): LayerDef => ({ id: `cheer5${f}`, depth: B, ...box(CHEER_BOX), svg: own(CHEER_BOX, classCheers(f)), alpha: 0 })),
   { id: 'paperball', depth: B, x: 0, y: 0, w: 16, h: 16, svg: paperBall(), alpha: 0 },
   desk('kitdesk', 365, KITDESK, kitDesk()),
   desk('frontpupil', 410, FRONT, frontPupil()),
+  ...[0, 1].map((f): LayerDef => ({ id: `cheerf5${f}`, depth: 410.1, ...box(CHEER_FRONT_BOX), svg: own(CHEER_FRONT_BOX, frontCheers(f)), alpha: 0 })),
   desk('wandadesk', 410, WANDADESK, wandaDesk()),
   desk('frontchairs', 410, CHAIRS, frontChairs()),
   ...flower.layers,
   ...[0, 1].map((f): LayerDef => ({ id: `splash5${f}`, depth: 398, ...box(SPLASH5_BOX), svg: own(SPLASH5_BOX, splash5(f)), alpha: 0 })),
   // Staging, alpha 0 until a scene shows it.
   ...[0, 1].map((f) => handLayer(`clap5${f}`, CLAP.w, CLAP.h, clap(f))),
-  ...[0, 1, 2].map((f): LayerDef => ({ id: `cloud5${f}`, depth: 392, x: DUST_SPOT.x + 24 - CLOUD.w / 2, y: 334 - CLOUD.h, w: CLOUD.w, h: CLOUD.h, svg: chalkCloud(f), alpha: 0 })),
+  ...[0, 1, 2].map((f): LayerDef => ({ id: `cloud5${f}`, depth: 392, ...CLOUD_AT, w: CLOUD.w, h: CLOUD.h, svg: chalkCloud(f), alpha: 0 })),
   ...[0, 1, 2, 3, 4].map((k): LayerDef => ({ id: `bigticket5${k}`, depth: 447, ...box(BIGTICKET_BOX), svg: bigTicket(k), alpha: 0 })),
   { id: 'penhand5', depth: 448, x: 0, y: 0, w: PENHAND.w, h: PENHAND.h, svg: penHand(), alpha: 0 },
   { id: 'sun', depth: Layer.FRONT, svg: sunbeams(), alpha: 0.2 },
@@ -110,6 +117,24 @@ export const classroom5Layers = (): LayerDef[] => [
 // ---- staging --------------------------------------------------------------------------------------
 
 const classSays = (ctx: ScriptContext, line: string): Promise<void> => voiceAt(ctx, 'classvoice', CLASS, line);
+
+/** While true, the class has its arms in the air (an ambient waves them). */
+let cheering = false;
+/** The class shouts `line`, arms up. */
+async function classShouts(ctx: ScriptContext, line: string): Promise<void> {
+  cheering = true;
+  try {
+    await classSays(ctx, line);
+  } finally {
+    cheering = false;
+  }
+}
+
+/** The wheels turn to `n`, click by click, and stay there until the finally of the scene. */
+const WHEELS = ['1234', '0000', '7777'];
+const showWheels = (ctx: ScriptContext, n: string | null): void => {
+  for (const w of WHEELS) ctx.layerObj(`wheels5${w}`).setAlpha(w === n ? 1 : 0);
+};
 
 /** While true, water flies out of the tank. */
 let splashing = false;
@@ -143,6 +168,8 @@ const noClap = (ctx: ScriptContext): void => {
 
 function reset(ctx: ScriptContext): void {
   splashing = false;
+  cheering = false;
+  showWheels(ctx, null);
   flower.reset(ctx);
   noClap(ctx);
   showTicket(ctx, null);
@@ -158,12 +185,15 @@ c5Hooks.sneeze.classroom = async (ctx) => {
 
 c5Hooks.enter.classroom = async (ctx, via) => {
   reset(ctx);
+  mondays = 0;
+  actsBefore = ctx.playerActs;
   if (monday(ctx.state)) return ruleEight(ctx, !!via);
   cardDue = true;
   await ctx.once('c5Class', arrival);
 };
 c5Hooks.exit.classroom = () => {
   splashing = false;
+  cheering = false;
   cardDue = true;
 };
 
@@ -174,10 +204,10 @@ async function arrival(ctx: ScriptContext): Promise<void> {
   await ctx.roomShown();
   const kit = ctx.walkTo(KIT, DRAWER_SPOT.x, DRAWER_SPOT.y);
   await ctx.wait(900);
-  await classSays(ctx, t('Good morning, Mrs Twigg!', 'Guten Morgen, Frau Twigg!'));
+  await classShouts(ctx, t('Good morning, Mrs Twigg!', 'Guten Morgen, Frau Twigg!'));
   ctx.sfx('toot');
   await say5(ctx, TWIGG, TOOT5);
-  await classSays(ctx, t("She's GREAT today!", 'Sie ist heute TOLL!'));
+  await classShouts(ctx, t("She's GREAT today!", 'Sie ist heute TOLL!'));
   splashing = false;
   ctx.animate(TWIGG, null);
   await kit;
@@ -265,12 +295,14 @@ const tryDrawer: Script = async (ctx) => {
   await ctx.dialog('drawer5');
   if (picked === '7-7-7-7') return ctx.cutscene(drawerOpens);
   if (!picked) return;
+  showWheels(ctx, picked.replaceAll('-', ''));
   for (let k = 0; k < 4; k++) {
     ctx.sfx('step');
     await ctx.wait(140);
   }
   ctx.sfx('deny');
   await wrong5(picked === '1-2-3-4' ? t('Click. No. That is too easy for Mrs Twigg.', 'Klick. Nein. Das ist zu leicht für Frau Twigg.') : t('Click. No. Zero is what I get in her tests.', 'Klick. Nein. Null, das kriege ich in ihren Tests.'), 2)(ctx);
+  showWheels(ctx, null);
 };
 
 async function drawerOpens(ctx: ScriptContext): Promise<void> {
@@ -278,11 +310,13 @@ async function drawerOpens(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c5Drawer');
   c5Party(ctx);
   try {
+    showWheels(ctx, '7777');
     for (let k = 0; k < 4; k++) {
       ctx.sfx('step');
       await ctx.wait(170);
     }
     ctx.sfx('open');
+    showWheels(ctx, null);
     open.setAlpha(1);
     await ctx.repaint();
     ctx.face(KIT, 'right');
@@ -306,6 +340,7 @@ async function drawerOpens(ctx: ScriptContext): Promise<void> {
   } finally {
     if (open.active) {
       open.setAlpha(0);
+      showWheels(ctx, null);
       showTicket(ctx, null);
     }
   }
@@ -320,7 +355,7 @@ const chalkDust: Script = async (ctx) => {
   if (!on(s, 'c5Drawer')) {
     await ctx.cutscene(async (c) => {
       await move5(c, PEANUT, P(276, 430), 'right');
-      await strictSays(c, t('Toot! (Kit Plum! First the exercise! Then the dust!)', 'Töröö! (Kit Plum! Erst die Aufgabe! Dann der Staub!)'));
+      await strictSays(c, t('Toot! (Kit Plum! First the ticket! Then the dust!)', 'Töröö! (Kit Plum! Erst die Eintrittskarte! Dann der Staub!)'));
     });
     return easy5(ctx);
   }
@@ -339,7 +374,7 @@ async function dustScene(ctx: ScriptContext): Promise<void> {
     const hand = P(ctx.player.x + KIT_REACH_HAND.side[0] * k, ctx.player.y + KIT_REACH_HAND.side[1] * k);
     for (let i = 0; i < 6; i++) {
       for (const f of [0, 1]) ctx.layerObj(`clap5${f}`).setAlpha(0);
-      holdAt(ctx, `clap5${i % 2}`, hand, 0, 0.62);
+      holdAt(ctx, `clap5${i % 2}`, hand, 0, CLAP.grip.y / CLAP.h);
       if (i % 2) {
         ctx.sfx('step');
         for (const c of [0, 1, 2]) ctx.layerObj(`cloud5${c}`).setAlpha(c === (i - 1) / 2 ? 1 : 0);
@@ -396,7 +431,7 @@ const takePointer: Script = async (ctx) => {
 async function toBigBen(ctx: ScriptContext): Promise<void> {
   await ctx.cutscene(async (c) => {
     c.sfx('open');
-    await classSays(c, t('Class trip! Hooray!', 'Klassenausflug! Hurra!'));
+    await classShouts(c, t('Class trip! Hooray!', 'Klassenausflug! Hurra!'));
     await c5Go(c, 'square', 'bus', { via: 'bus' });
   });
 }
@@ -415,7 +450,6 @@ const door: Script = async (ctx) => {
 
 async function ruleEight(ctx: ScriptContext, card: boolean): Promise<void> {
   const strokes = [0, 1].map((k) => ctx.layerObj(`rule8${k}`));
-  ctx.place(TWIGG, RULE_SPOT.x, RULE_SPOT.y, 'down');
   // After a load or a jump only the picture: she has written it already.
   if (!card) {
     cardDue = false;
@@ -423,6 +457,7 @@ async function ruleEight(ctx: ScriptContext, card: boolean): Promise<void> {
     return ctx.repaint();
   }
   strokes.forEach((o) => o.setAlpha(0));
+  ctx.place(TWIGG, RULE_SPOT.x, RULE_SPOT.y, 'down');
   await ctx.roomShown();
   await ctx.showTitle(t('The next Monday', 'Am nächsten Montag'), 2200);
   cardDue = false;
@@ -431,14 +466,15 @@ async function ruleEight(ctx: ScriptContext, card: boolean): Promise<void> {
   await ctx.tween(night, { alpha: 0 }, 500);
   await ctx.repaint();
   night.setAlpha(1);
-  const kit = ctx.walkTo(KIT, 236, 420);
+  const kit = ctx.walkTo(KIT, 206, 424);
   void ctx.animate(TWIGG, 'point');
   for (const o of strokes) {
     ctx.sfx('step');
     await ctx.tween(o, { alpha: 1 }, 750);
   }
   ctx.animate(TWIGG, null);
-  await kit;
+  const stands = AFTER_RULE(ctx.state)[0];
+  await Promise.all([ctx.walkTo(TWIGG, stands.x, stands.y), kit]);
   ctx.face(KIT, 'right');
   ctx.face(TWIGG, 'down');
   await say5(ctx, TWIGG, t('Rule number eight: BRING YOUR FRIENDS.', 'Regel Nummer acht: BRINGT EURE FREUNDE MIT.'));
@@ -452,7 +488,16 @@ async function goesHome(ctx: ScriptContext): Promise<void> {
     await c5Go(c, 'bedroom', 'door', { via: 'home' });
   });
 }
-c5Hooks.turns.c5Home = goesHome;
+/** On the last Monday the player may do a few things before the day is over. */
+const MONDAY_ACTS = 3;
+let actsBefore = 0;
+let mondays = 0;
+c5Hooks.turns.c5Home = async (ctx) => {
+  const acts = ctx.playerActs;
+  if (acts === actsBefore || ++mondays >= MONDAY_ACTS) return goesHome(ctx);
+  actsBefore = acts;
+  giveTurn(ctx, 'c5Home');
+};
 
 // ---- the hotspots ------------------------------------------------------------------------------------------------
 
@@ -465,6 +510,20 @@ const kitWrites: Script = async (ctx) => {
   await say5(ctx, KIT, t("I can write. But I don't know the numbers. SHE knows them!", 'Ich kann schreiben. Aber ich kenne die Zahlen nicht. SIE kennt sie!'));
   await easy5(ctx);
 };
+
+/** Peanut in Mrs Twigg claps the rubbers under her own nose. */
+async function dustyFace(ctx: ScriptContext): Promise<void> {
+  const a = ctx.actor(TWIGG);
+  const cloud = ctx.layerObj('cloud50');
+  ctx.sfx('step');
+  cloud.setPosition(a.x - CLOUD.w / 2, a.y - CLOUD.h - 110).setAlpha(1);
+  try {
+    await ctx.wait(500);
+    await ctx.tween(cloud, { alpha: 0 }, 700);
+  } finally {
+    if (cloud.active) cloud.setAlpha(0).setPosition(CLOUD_AT.x, CLOUD_AT.y);
+  }
+}
 
 const eatsChalk = plays(t('Crunch! TOOT!', 'Knack! TÖRÖÖ!'), KIT, t('Peanut! Chalk is not a biscuit!', 'Peanut! Kreide ist kein Keks!'));
 
@@ -493,7 +552,7 @@ const tankFun = (who: string, line: string): Script => async (ctx) => {
     c.sfx('pickup');
     await splashes(c, 1100);
     await tootSays(c);
-    if (who === 'class') await classSays(c, line);
+    if (who === 'class') await classShouts(c, line);
     else await say5(c, who, line);
   });
 };
@@ -534,7 +593,7 @@ export const CLASSROOM5_TABLE: C5Table = {
       ...verbs(['use', 'open', 'close', 'push', 'pull', 'pickup'], t('With my own hands! … Later. First the bus.', 'Mit meinen eigenen Händen! … Später. Erst der Bus.')),
     },
     peanut: {
-      lookat: t('Toot. (Smells of chalk. And of big sister teacher.)', 'Töröö. (Riecht nach Kreide. Und nach Lehrerin.)'),
+      lookat: t('Toot. (It smells of chalk. And of Mrs Twigg.)', 'Töröö. (Es riecht nach Kreide. Und nach Frau Twigg.)'),
       talkto: t('Toot? … (It has got no trunk. It cannot answer.)', 'Töröö? … (Es hat keinen Rüssel. Es kann nicht antworten.)'),
       ...verbs(['use', 'pickup', 'push', 'pull', 'open', 'close'], t('Toot! (Trunk! I have got my TRUNK back!)', 'Töröö! (Rüssel! Ich habe meinen RÜSSEL wieder!)')),
     },
@@ -560,7 +619,7 @@ export const CLASSROOM5_TABLE: C5Table = {
     [TP]: {
       lookat: t('Toot! (Nobody sleeps in my lesson! NOBODY!)', 'Töröö! (In meinem Unterricht schläft niemand! NIEMAND!)'),
       talkto: t('Toot! (Wake up and stand up!)', 'Töröö! (Wach auf und steh auf!)'),
-      use: t('Toot. (She is as deaf as Class 5T.)', 'Töröö. (Sie ist so taub wie die Klasse 5T.)'),
+      use: t('Toot. (She doesn\'t listen. Just like Class 5T.)', 'Töröö. (Sie hört nicht zu. Genau wie die 5T.)'),
     },
     [PT]: { lookat: plays(TOOT5, 'wanda', t('Louder, Peanut! … No. It snores on.', 'Lauter, Peanut! … Nein. Sie schnarcht weiter.')), use: plays(TOOT5, KIT, t("He wants to climb up! In Mrs Twigg's SHOES!", 'Er will hochklettern! In Frau Twiggs SCHUHEN!')) },
     twigg: { lookat: t('Sleep well. And stay asleep!', 'Schlaf gut. Und schlaf weiter!') },
@@ -576,7 +635,7 @@ export const CLASSROOM5_TABLE: C5Table = {
   rubbers5: {
     player: { lookat: byDay(t('Two board rubbers. Full of white DUST.', 'Zwei Tafelschwämme. Voller weißem STAUB.'), t('The rubbers are clean. She washed them herself.', 'Die Schwämme sind sauber. Sie hat sie selbst gewaschen.')), ...verbs(['use', 'pickup', 'push', 'open', 'close', 'pull'], chalkDust), talkto: byDay(t('Hello, you two! You are very dusty.', 'Hallo, ihr zwei! Ihr seid sehr staubig.'), t('Thank you, you two. That was a good cloud!', 'Danke, ihr zwei. Das war eine gute Wolke!')) },
     [TP]: { lookat: t('Toot. (Dirty! Who cleans them? Always me!)', 'Töröö. (Schmutzig! Wer macht sie sauber? Immer ich!)'), ...verbs(['use', 'pickup'], t('Toot! (Two rubbers, one trunk. Kit must do that!)', 'Töröö! (Zwei Schwämme, ein Rüssel. Das muss Kit machen!)')) },
-    [PT]: { ...verbs(['use', 'pickup', 'lookat'], plays(TOOT5, KIT, t("Now her face is white. She looks like a ghost. A happy ghost.", 'Jetzt ist ihr Gesicht weiß. Sie sieht aus wie ein Gespenst. Ein fröhliches Gespenst.'))) },
+    [PT]: { ...verbs(['use', 'pickup', 'lookat'], plays(TOOT5, KIT, t("Now her face is white. She looks like a ghost. A happy ghost.", 'Jetzt ist ihr Gesicht weiß. Sie sieht aus wie ein Gespenst. Ein fröhliches Gespenst.'), dustyFace)) },
     twigg: { ...verbs(['use', 'pickup', 'lookat'], t('Nobody touches those! NOBODY! That was a very long morning.', 'Die fasst niemand an! NIEMAND! Das war ein sehr langer Morgen.')) },
     peanut: { ...verbs(['use', 'pickup', 'lookat'], t('Toot! (Dust goes up my trunk! No, thank you!)', 'Töröö! (Staub geht mir in den Rüssel! Nein, danke!)')) },
   },
@@ -660,8 +719,8 @@ export const CLASSROOM5_TABLE: C5Table = {
   vase: {
     player: { lookat: t('Yellow flowers. Small ones. They do NOT sneeze.', 'Gelbe Blumen. Kleine. Sie niesen NICHT.'), ...verbs(['use', 'pickup'], t('Achoo! … That was ME.', 'Hatschi! … Das war ICH.')) },
     [TP]: { lookat: t('Toot. (They smell of… lunch? No! Stop it, trunk!)', 'Töröö. (Sie riechen nach … Mittagessen? Nein! Hör auf, Rüssel!)') },
-    [PT]: { ...verbs(['use', 'pickup', 'lookat'], plays(TOOT5, KIT, t('He ate one! Mrs Twigg ATE a flower!', 'Er hat eine gegessen! Frau Twigg hat eine Blume GEGESSEN!'))) },
-    twigg: { lookat: t('There were seven flowers. Now there are six.', 'Es waren sieben Blumen. Jetzt sind es sechs.') },
+    [PT]: { ...verbs(['use', 'pickup', 'lookat'], plays(TOOT5, KIT, t("No, Peanut! Those are for Mrs Twigg! … Oh. That's you.", 'Nein, Peanut! Die sind für Frau Twigg! … Oh. Das bist ja du.'))) },
+    twigg: { lookat: t('Flowers that do not sneeze. GOOD flowers.', 'Blumen, die nicht niesen. BRAVE Blumen.') },
   },
   mug: {
     player: { lookat: t('A mug with an elephant on it. She always liked them!', 'Eine Tasse mit einem Elefanten drauf. Sie mochte sie schon immer!'), ...verbs(['use', 'pickup'], t('Cold tea. No, thank you.', 'Kalter Tee. Nein, danke.')) },
@@ -688,7 +747,7 @@ export const CLASSROOM5_TABLE: C5Table = {
       lookat: t('Toot! (Sit straight! All of you! … They are waving at me!)', 'Töröö! (Sitzt gerade! Alle! … Sie winken mir!)'),
       talkto: async (ctx) => {
         await strictSays(ctx, t('Toot! (Good morning, class!)', 'Töröö! (Guten Morgen, Klasse!)'));
-        await classSays(ctx, t('Aww! It said good morning!', 'Ooh! Er hat Guten Morgen gesagt!'));
+        await classSays(ctx, t('Aww! He says good morning!', 'Ooh! Er sagt Guten Morgen!'));
       },
     },
     [PT]: {
@@ -721,6 +780,15 @@ export const CLASSROOM5_TABLE: C5Table = {
   },
   c5twigg: {
     player: {
+      onItem: {
+        give: {
+          ticket: async (ctx) => {
+            if (on(ctx.state, 'c5Signed')) return say5(ctx, TWIGG, t('It is signed. Put it in your bag, Kit Plum!', 'Sie ist unterschrieben. Steck sie in deine Tasche, Kit Plum!'));
+            await say5(ctx, KIT, t('No, Peanut. One foot is enough!', 'Nein, Peanut. Ein Fuß reicht!'));
+          },
+          pointer5: async (ctx) => say5(ctx, TWIGG, t('You carry it, Kit. I carry the class.', 'Du trägst ihn, Kit. Ich trage die Verantwortung.')),
+        },
+      },
       talkto: async (ctx) => {
         const s = ctx.state;
         if (monday(s)) {
@@ -774,7 +842,7 @@ export const CLASSROOM5_TABLE: C5Table = {
     twigg: { lookat: t('Kit Plum. … Thank you. That was only one time!', 'Kit Plum. … Danke. Das sage ich nur ein Mal!') },
   },
   wanda: {
-    player: { lookat: byDay(t('Wanda writes everything down. "For my book!"', 'Wanda schreibt alles auf. „Für mein Buch!“'), t('Wanda. She sits next to me now. Always.', 'Wanda. Sie sitzt jetzt neben mir. Immer.')) },
+    player: { talkto: (ctx) => (monday(ctx.state) ? say5(ctx, 'wanda', t('The peanut on her desk? Number Seven put it there. For Peanut.', 'Die Erdnuss auf ihrem Pult? Die hat Nummer Sieben hingelegt. Für Peanut.')) : c5AskHelper(ctx, 'wanda')), lookat: byDay(t('Wanda writes everything down. "For my book!"', 'Wanda schreibt alles auf. „Für mein Buch!“'), t('Wanda. She sits next to me now. Always.', 'Wanda. Sie sitzt jetzt neben mir. Immer.')) },
     [TP]: { lookat: t('Toot! (Wanda! Put that phone away!)', 'Töröö! (Wanda! Steck das Handy weg!)') },
     [PT]: { ...verbs(['lookat', 'use'], plays(TOOT5, 'wanda', t('An A for me? Thank you, Mrs Twigg!', 'Eine Eins für mich? Danke, Frau Twigg!'))) },
     twigg: { lookat: t('Wanda is laughing. I know why.', 'Wanda lacht. Ich weiß, warum.') },
@@ -791,6 +859,7 @@ export const CLASSROOM5_AMBIENTS: AmbientDef[] = [
     every: [130, 130],
     run: async (ctx) => {
       const k = Math.floor(ctx.gameTime / 260) % 2;
+      for (const f of [0, 1]) for (const id of ['cheer5', 'cheerf5']) ctx.layerObj(`${id}${f}`).setAlpha(cheering && f === k ? 1 : 0);
       for (const f of [0, 1]) ctx.layerObj(`splash5${f}`).setAlpha(splashing && f === k ? 1 : 0);
     },
   },

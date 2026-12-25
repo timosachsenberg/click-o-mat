@@ -198,7 +198,7 @@ export const C5_EXTRAS: Record<string, (s: GameState) => RoomActorPlacement[]> =
     { id: PEANUT, ...C5_PARK.kitchen.peanut!, facing: 'right' },
     { id: TWIGG, ...C5_PARK.kitchen.twigg!, facing: 'left' }, // (`startChapter5` keeps her outside until A1's knock)
   ],
-  classroom: (s) => (on(s, 'c5Goodbye') ? [{ id: TWIGG, x: 352, y: 428, facing: 'down' as Facing }] : []),
+  classroom: (s) => (on(s, 'c5Goodbye') ? [{ id: TWIGG, x: 448, y: 430, facing: 'left' as Facing }] : []),
   clockroom: (s) =>
     on(s, 'c5In')
       ? [
@@ -1144,7 +1144,6 @@ export async function startChapter5(ctx: ScriptContext): Promise<void> {
   try {
     ctx.place(TWIGG, AWAY.x, AWAY.y);
     await ctx.showTitle(L.TITLE, 2600);
-    await ctx.showTitle(L.TUESDAY, 1700);
   } finally {
     night = false;
     await ctx.repaint();

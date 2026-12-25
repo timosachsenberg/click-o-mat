@@ -78,22 +78,45 @@ export function rubbersOnLedge(): string {
   return ellipse(x + 37, y + 28, 35, 2.8, { fill: '#3a2414', opacity: 0.35 }) + rubberShape(x + 3, y + 7) + group(rubberShape(0, 0), `translate(${x + 39} ${y + 7}) rotate(-3)`) + path(puff(x + 37, y + 28, 10, 3, 4, 2), { fill: '#ffffff', opacity: 0.8 });
 }
 
-/** The rubbers in Kit's hands: 0 apart, 1 together. Frame 70×44. */
-export const CLAP = { w: 70, h: 44 };
+/** The rubbers in Kit's hands: 0 apart, 1 together. Her raised hand holds the
+ *  left one, the other arm (sleeve and hand) comes with the right one. The
+ *  grip — her raised hand — is in the middle, 32 px down; frame 110×92. */
+export const CLAP = { w: 110, h: 92, grip: { x: 55, y: 32 } };
 export function clap(f: number): string {
-  const g = f ? 0 : 13;
-  const one = (x: number, r: number, m: number) => group(inked('M-4 -16h8v32h-8z', WOOD, 1.6) + inked('M4 -15h9v30h-9z', '#5a6a8a', 1.5) + path('M12 -12v24', { stroke: '#ffffff', sw: 3 }), `translate(${x} 22) scale(${m} 1) rotate(${r})`);
-  return one(35 - 13 - g, f ? 0 : -10, 1) + one(35 + 13 + g, f ? 0 : -10, -1) + (f ? path('M35 2v-1M22 5l-4 -4M48 5l4 -4', { stroke: '#ffffff', sw: 3 }) : '');
+  const { x, y } = CLAP.grip;
+  const apart = f ? 0 : 17;
+  const one = (m: number) => group(inked('M-4 -15h7v30h-7z', WOOD, 1.6) + inked('M3 -14h8v28h-8z', '#5a6a8a', 1.5) + path('M10.6 -11v22', { stroke: '#ffffff', sw: 3 }), `scale(${m} 1)`);
+  const hx = x + 21 + apart;
+  const hy = y - 9 + (f ? 0 : 3);
+  const shoulder = `M${x + 2} ${y + 50}Q${hx + 6} ${y + 42} ${hx + 3} ${hy + 14}`;
+  return [
+    path(shoulder, { stroke: INK, sw: 12 }), path(shoulder, { stroke: '#2b3a67', sw: 8.6 }), path(shoulder, { stroke: '#3e5089', sw: 2 }),
+    group(one(1), `translate(${x} ${y - 9}) rotate(${f ? 0 : -14})`),
+    group(one(-1), `translate(${hx} ${hy}) rotate(${f ? 0 : 14})`),
+    inked(`M${hx - 4} ${hy + 2}q7 -5 10 1q1 8 -5 10q-7 0 -8 -5z`, '#f6cba2', 1.6),
+    f ? path(`M${x + 10} ${y - 30}v-7M${x} ${y - 27}l-5 -5M${x + 21} ${y - 27}l5 -5`, { stroke: '#ffffff', sw: 3 }) : '',
+  ].join('');
 }
 
 /** The white cloud of chalk dust, growing (0–2). Frame 210×180, its foot in the middle of the lower edge. */
 export const CLOUD = { w: 210, h: 180 };
+/** Round billows with one outline round them all (as the flower's gold dust). */
+function billows(x: number, y: number, rx: number, ry: number, seed: number): string {
+  const n = Math.max(7, Math.round(rx / 4.4));
+  const b = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2 + seed;
+    return [x + Math.cos(a) * rx * 0.72, y + Math.sin(a) * ry * 0.7, Math.min(rx, ry) * (0.36 + 0.1 * Math.sin(seed * 7 + i * 2.3))] as const;
+  });
+  const all = (d: number, dx: number, dy: number, fill: string, core: number) => ellipse(x + dx, y + dy, rx * core, ry * core, { fill }) + b.map(([bx, by, r]) => circle(bx + dx, by + dy, Math.max(1, r + d), { fill })).join('');
+  return all(2, 0, 0, '#8f8a80', 0.8) + all(0, 0, 0, '#dcd8ce', 0.78) + all(-1.6, -rx * 0.04, -ry * 0.08, '#ffffff', 0.74);
+}
 export function chalkCloud(f: number): string {
   const k = [0.5, 0.8, 1][f];
-  const blob = (x: number, y: number, rx: number, ry: number, n: number, seed: number) => path(puff(105 + x * k, 172 - y * k, rx * k, ry * k, n, seed), { fill: '#ffffff', stroke: '#b9b4a8', sw: 2, opacity: 0.93 });
-  const s = [blob(-40, 40, 38, 25, 7, 3), blob(42, 46, 38, 26, 7, 8), blob(0, 24, 42, 20, 7, 5), blob(-16, 96, 42, 32, 8, 11), blob(28, 112, 32, 26, 7, 14)];
-  s.push(path(`M${105 - 52 * k} ${172 - 44 * k}q10 -14 26 -12M${105 + 20 * k} ${172 - 118 * k}q12 -10 24 -2`, { stroke: '#d8d2c4', sw: 2.4 }));
-  return s.join('');
+  const c = (x: number, y: number, rx: number, ry: number, seed: number) => billows(105 + x * k, 172 - y * k, rx * k, ry * k, seed);
+  const s = [c(-46, 48, 42, 28, 0.3), c(48, 50, 42, 28, 1.1), c(-18, 104, 48, 34, 2.2), c(32, 122, 40, 30, 3.4), c(0, 58, 46, 30, 4.1)];
+  // Loose specks round it.
+  for (const [x, y, r] of [[-88, 88, 3], [-74, 122, 4], [84, 98, 4], [90, 70, 2.6], [-40, 150, 3], [66, 152, 3.4]]) s.push(circle(105 + x * k, 172 - y * k, r, { fill: '#ffffff', stroke: '#8f8a80', sw: 1 }));
+  return group(s.join(''), undefined, 'opacity="0.95"');
 }
 
 // ---- the drawer --------------------------------------------------------------------------------
@@ -101,7 +124,8 @@ export function chalkCloud(f: number): string {
 /** On the front of the desk, right of the name plate: a drawer with four number wheels. */
 export const DRAWER_BOX = { x: 252, y: 326, w: 82, h: 58 };
 export type DrawerState = 'locked' | 'open' | 'empty' | 'photo';
-export function drawer(state: DrawerState): string {
+/** `code`: what the four wheels show (by default nothing yet, or the right number). */
+export function drawer(state: DrawerState, code = state === 'locked' ? '0000' : '7777'): string {
   const { x, y } = DRAWER_BOX;
   const s: string[] = [];
   const out = state === 'locked' ? 0 : 1;
@@ -121,7 +145,7 @@ export function drawer(state: DrawerState): string {
   // The lock: a brass plate, four wheels.
   const lx = fx + fw / 2 - 25;
   s.push(inked(`M${lx} ${fy + 6}h50q3 0 3 3v11q0 3 -3 3h-50q-3 0 -3 -3v-11q0 -3 3 -3z`, '#e8c050', 1.6), path(`M${lx + 1} ${fy + 8.4}h44`, { stroke: '#fff2b0', sw: 1.4 }));
-  for (let k = 0; k < 4; k++) s.push(rect(lx + 2 + k * 12, fy + 8.6, 10, 12, { fill: '#fffdf2', stroke: INK, sw: 1.2 }, 2), text(lx + 7 + k * 12, fy + 18, out ? '7' : '0', { size: 10, fill: INK }));
+  for (let k = 0; k < 4; k++) s.push(rect(lx + 2 + k * 12, fy + 8.6, 10, 12, { fill: '#fffdf2', stroke: INK, sw: 1.2 }, 2), text(lx + 7 + k * 12, fy + 18, code[k], { size: 10, fill: INK }));
   return s.join('');
 }
 
