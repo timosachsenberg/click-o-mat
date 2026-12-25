@@ -421,7 +421,7 @@ async function guardAsks(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c5GuardAsked');
   ctx.setFlag('c5Heard', 'coo');
   await toGuard(ctx);
-  void move5(ctx, KIT, P(340, 438), 'right');
+  void move5(ctx, KIT, P(412, 438), 'right');
   look(ctx, GUARD, 'left');
   await guardSays(ctx, t('Are you a teacher? What does a teacher say?', 'Sind Sie Lehrerin? Was sagt eine Lehrerin?'));
   await tootTwigg(ctx, t('… Toot?', '… Töröö?'));
@@ -434,7 +434,9 @@ async function guardAsks(ctx: ScriptContext): Promise<void> {
   await say5(ctx, TWIGG, COO);
   void strut(ctx, 'pigeon5', PIGEON_HOME, 1700).then(() => ctx.state.currentRoom === 'square' && spr(ctx, 'pigeon5').active && dress(ctx));
   look(ctx, KIT, 'right');
-  await say5(ctx, KIT, t("Peanut says what he HEARS! He needs a teacher's words!", 'Peanut sagt, was er HÖRT! Er braucht die Wörter einer Lehrerin!'));
+  // (Two bubbles: in one, with the German under it, it covers the faces behind her.)
+  await say5(ctx, KIT, t('Peanut says what he HEARS!', 'Peanut sagt, was er HÖRT!'));
+  await say5(ctx, KIT, t("He needs a teacher's words!", 'Er braucht die Wörter einer Lehrerin!'));
   if (known(ctx.state)) ctx.toast(LESSON_TOAST[known(ctx.state)]);
 }
 
@@ -1046,7 +1048,7 @@ const TABLE: C5Table = {
     'peanut@twigg': {
       lookat: async (ctx) => {
         await tootTwigg(ctx, t('TOOT TOOT!', 'TÖRÖÖ TÖRÖÖ!'));
-        await say5(ctx, KIT, t('Not so loud, Peanut! Everybody is looking!', 'Nicht so laut, Peanut! Alle schauen schon!'));
+        await say5(ctx, KIT, t('Not so loud, Peanut!', 'Nicht so laut, Peanut!'));
       },
     },
   },
