@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle, untilClickMayAct } from './helpers.mjs';
+import { evaluateSafe, makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // "Folge dem Bass" — the adventure next to the demo: the title-screen game
 // picker, the German UI, the start inventory (the two-euro coin), the toilet
@@ -41,7 +41,7 @@ const box = await page.locator('canvas').boundingBox();
 const gx = (x) => box.x + (x / 960) * box.width;
 const gy = (y) => box.y + (y / 600) * box.height;
 const click = (x, y, opts = {}) => page.mouse.click(gx(x), gy(y), opts);
-const ev = (fn, arg) => page.evaluate(fn, arg);
+const ev = (fn, arg) => evaluateSafe(page, fn, arg);
 
 // --- title: picker + German menu
 check('launcher lists the game, the English game and the demo', await ev(() => window.__engine.launcher?.games.map((g) => g.id).join(',') === 'goa,english,demo'));

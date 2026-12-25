@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle, skipLine } from './helpers.mjs';
+import { evaluateSafe, makeSettle, skipLine } from './helpers.mjs';
 
 // Developer mode (?dev in the URL): the scene picker — a DEV button (or F4)
 // opens a list of scenes, a click jumps there; ?dev=<id> starts the game in
@@ -34,7 +34,7 @@ const start = async (url, prep) => {
   const click = (x, y, opts = {}) => page.mouse.click(box.x + (x / 960) * box.width, box.y + (y / 600) * box.height, opts);
   await click(480, 300); // start
   await page.waitForTimeout(1500);
-  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const ev = (fn, arg) => evaluateSafe(page, fn, arg);
   const settle = makeSettle(page, { stopAtChoices: true });
   await settle();
   return {

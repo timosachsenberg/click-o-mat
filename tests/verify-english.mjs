@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle, untilClickMayAct } from './helpers.mjs';
+import { evaluateSafe, makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!" — the English adventure for beginners: the title-screen
 // picker (SPIEL · ENGLISH · DEMO), the English UI, the German help (the DE
@@ -49,7 +49,7 @@ let box;
 const gx = (x) => box.x + (x / 960) * box.width;
 const gy = (y) => box.y + (y / 600) * box.height;
 const click = (x, y, opts = {}) => page.mouse.click(gx(x), gy(y), opts);
-const ev = (fn, arg) => page.evaluate(fn, arg);
+const ev = (fn, arg) => evaluateSafe(page, fn, arg);
 const wait = (ms) => page.waitForTimeout(ms);
 /** Poll `fn` until it is truthy (true), or give up after `ms` (false). */
 const until = async (fn, ms = 10000, every = 150) => {

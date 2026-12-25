@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync, mkdirSync } from 'fs';
 import { availableParallelism } from 'os';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
+import { evaluateSafe, makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!", chapter 4, "A Very Small Grandpa" (chapter4-spec.md
 // §9.10, items 1–16): the party of three — Kit, Peanut and Number Seven —
@@ -1103,7 +1103,7 @@ async function newTab(name) {
   page.on('crash', () => {
     tab.crashed = true;
   });
-  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const ev = (fn, arg) => evaluateSafe(page, fn, arg);
   const wait = (ms) => page.waitForTimeout(ms);
   const until = async (fn, ms = 10000, every = 150) => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(every)) if (await fn()) return true;
@@ -1119,7 +1119,7 @@ async function newTab(name) {
   };
   let box = null;
   const click = (x, y) => page.mouse.click(box.x + (x / 960) * box.width, box.y + (y / 600) * box.height);
-  const inPage = (fn, arg) => page.evaluate(fn, arg);
+  const inPage = (fn, arg) => evaluateSafe(page, fn, arg);
   /** The notes, read after the game's next frame (the recorder notes once a frame). */
   const notes = (since = 0) => ev((since) => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r((window.__rec ?? []).slice(since))))), since);
   const clock = () => ev(() => window.__clock?.() ?? 0);
