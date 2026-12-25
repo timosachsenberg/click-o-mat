@@ -122,6 +122,24 @@ export async function untilClickMayAct(page, timeout = 3000) {
 }
 
 /**
+ * `page.evaluate(fn, arg)`, safe for an async `fn` that ends in a busy moment
+ * of the game. Pressing Esc, say, fast-forwards the running scene in the very
+ * microtasks in which `fn` returns, and when Chromium 149 (the one CI's
+ * Playwright brings) collects garbage in them, it loses the promise it should
+ * report: "Promise was collected", which Playwright turns into "Execution
+ * context was destroyed, most likely because of a navigation", with the page
+ * still where it was. So the result is handed over in a task of its own.
+ */
+export function evaluateSafe(page, fn, arg) {
+  if (typeof fn !== 'function') return page.evaluate(fn, arg); // an expression
+  return page.evaluate(({ src, arg }) => {
+    const p = (0, eval)(`(${src})`)(arg);
+    if (typeof p?.then !== 'function') return p;
+    return new Promise((resolve, reject) => p.then((v) => setTimeout(() => resolve(v)), (err) => setTimeout(() => reject(err))));
+  }, { src: String(fn), arg });
+}
+
+/**
  * Build a suite's `settle()`: wait until the running interaction, cutscene or
  * dialog has finished, skipping speech lines on the way (see `skipLine`), and
  * a real click would act again (see `untilClickMayAct`).

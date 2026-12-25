@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import { makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
+import { evaluateSafe, makeSettle, tabLimit, untilClickMayAct } from './helpers.mjs';
 
 // "Just Add Water!", chapter 3 (chapter3-spec.md §9.8, items 1–11; item 12,
 // chapters 1 and 2 unchanged, is verify-english.mjs and verify-chapter2.mjs):
@@ -637,7 +637,7 @@ async function newDriver(name) {
   const gx = (x) => box.x + (x / 960) * box.width;
   const gy = (y) => box.y + (y / 600) * box.height;
   const click = (x, y) => page.mouse.click(gx(x), gy(y));
-  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const ev = (fn, arg) => evaluateSafe(page, fn, arg);
   const wait = (ms) => page.waitForTimeout(ms);
   const until = async (fn, ms = 10000, every = 150) => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(every)) if (await fn()) return true;
@@ -666,7 +666,7 @@ async function newDriver(name) {
   const listen = () => page.waitForFunction(() => !!window.__heard, null, { polling: 'raf', timeout: 30000 });
   /** Run `fn(arg)` in the page, with `window.__t` (pageLib): the timed steps
    *  of a check, in the frames the game reaches them. */
-  const inPage = (fn, arg) => page.evaluate(fn, arg);
+  const inPage = (fn, arg) => evaluateSafe(page, fn, arg);
   const heard = () => ev(() => window.__heard ?? []);
   const mark = async () => (await heard()).length;
   const said = async (line, since = 0) => (await heard()).slice(since).some((l) => (typeof line === 'string' ? l === line : line.test(l)));

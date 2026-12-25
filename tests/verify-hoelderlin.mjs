@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle, untilClickMayAct } from './helpers.mjs';
+import { evaluateSafe, makeSettle, untilClickMayAct } from './helpers.mjs';
 
 // "Folge dem Bass" — inside the Hölderlinturm: out of the Picasso, past the
 // Epplehaus onto the Neckarbrücke, along the promenade to the tower and in
@@ -31,7 +31,7 @@ const box = await page.locator('canvas').boundingBox();
 const gx = (x) => box.x + (x / 960) * box.width;
 const gy = (y) => box.y + (y / 600) * box.height;
 const click = (x, y, opts = {}) => page.mouse.click(gx(x), gy(y), opts);
-const ev = (fn, arg) => page.evaluate(fn, arg);
+const ev = (fn, arg) => evaluateSafe(page, fn, arg);
 /** Wait for the camera to settle, then click a world point (rooms may scroll). */
 const camY = () => ev(() => window.__engine.roomScene.cameras.main.scrollY);
 const camSettle = async () => {
