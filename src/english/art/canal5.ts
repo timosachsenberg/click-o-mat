@@ -145,13 +145,14 @@ export function boat5(loaded: boolean): string {
 }
 
 /** BETTY's mooring rope to the bollard on the towpath. */
-export const ROPE5 = { x: 636, y: 292, w: 62, h: 66 };
+export const ROPE5 = { x: 630, y: 292, w: 68, h: 66 };
 export function rope5(): string {
   const d = 'M44 8Q30 46 8 50';
-  return (
+  return group(
     inked('M1 62V48Q1 43 8 43Q15 43 15 48V62Z', '#4a4450', 2) + path('M-1 48H17', { stroke: INK, sw: 4 }) + path('M1 48H15', { stroke: '#7a7282', sw: 1.8 }) +
     path(d, { stroke: INK, sw: 4.6 }) + path(d, { stroke: '#e0b070', sw: 2.6 }) + path(d, { stroke: '#a8783a', sw: 2.6, extra: 'stroke-dasharray="2 3"' }) +
-    ellipse(8, 52, 7, 2.8, { stroke: INK, sw: 3.8 }) + ellipse(8, 52, 7, 2.8, { stroke: '#e0b070', sw: 2 })
+    ellipse(8, 52, 7, 2.8, { stroke: INK, sw: 3.8 }) + ellipse(8, 52, 7, 2.8, { stroke: '#e0b070', sw: 2 }),
+    'translate(6 0)'
   );
 }
 
@@ -245,7 +246,7 @@ export function can5Art(): string {
 }
 
 /** The can in Kit's hand, tipped over the capsule (its spout at the box's bottom left). */
-export const POUR5 = { w: 70, h: 56 };
+export const POUR5 = { w: 70, h: 66 };
 export function pour5(): string {
   return group(can5Art().replace(/^<ellipse[^>]*>/, ''), 'translate(6 18) rotate(-24 32 24)');
 }
@@ -333,7 +334,7 @@ export function birds5(): string {
 
 // ---- F6: the thought bubble, day one -------------------------------------------------------------------
 
-export const DAYONE = { w: 330, h: 206 };
+export const DAYONE = { w: 330, h: 212 };
 export function dayOne(): string {
   const s: string[] = [];
   s.push(billow(168, 88, 156, 80, 14, 77, '#fffaf0', { sw: 3, size: 0.8 }));
@@ -355,7 +356,7 @@ export function dayOne(): string {
   s.push(text(107, 40.5, "What's your name?", { size: 12.6, fill: '#2a1a34' }));
   s.push(inked('M184 26Q184 18 193 18H232Q241 18 241 27V38Q241 46 232 46H214L206 58L204 46H193Q184 46 184 38Z', '#ffffff', 2.2));
   s.push(text(212, 37, 'Toot.', { size: 13.5, fill: '#2a1a34' }));
-  return s.join('');
+  return group(s.join(''), 'translate(0 6)');
 }
 
 // ---- G3: the boat goes (a picture over the whole room) ------------------------------------------------------

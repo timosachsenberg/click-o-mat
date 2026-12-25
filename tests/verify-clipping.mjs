@@ -25,6 +25,7 @@ const MIN_EDGE = 3;
 /** Cuts that nobody sees, or that are meant: 'room/layer' → its sides and why. */
 const ALLOWED = {
   'bedroom/sky': { sides: 'left right top', why: 'behind the window frame' },
+  'bedroom/sky5': { sides: 'left right top', why: 'behind the window frame' },
   'bedroom/rain4': { sides: 'left right top bottom', why: 'behind the window frame' },
   'bedroom/shelfbooks': { sides: 'right', why: 'behind the ladder' },
   'bedroom/shoot4': { sides: 'top', why: 'the shoot comes out of the crack in the ceiling there' },
