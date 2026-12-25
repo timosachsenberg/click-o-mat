@@ -147,6 +147,9 @@ function kindOf(text) {
   return { kind: 'unknown', where: '?' };
 }
 
+/** Whether `text` is one of the game's own default answers ("It's nothing special."), wherever it stands. */
+const isGeneric = (text) => /^strings\.ts:/.test(texts().shared.lit.get(text) ?? '');
+
 // ---- static: the present tense -----------------------------------------------------------------------
 
 /** The plan's own few lines about what was ("was" and "said", §7). */
@@ -918,8 +921,9 @@ async function sweep(tab, list) {
       tab.ok(`${label}: every hotspot can be clicked${hidden.length ? ` (but maybe ${hidden.join(', ')}: people stand in front)` : ''}`, r.noSpot.every((x) => hidden.includes(x)), r.noSpot.join(', '));
       const mute = own.filter((x) => !x.texts.length && !x.changed);
       tab.ok(`${label}: every answer is a line (${own.length} own answers)`, mute.length === 0, list(mute, at));
-      const old = own.filter((x) => x.texts.some((l) => !['c5', 'shared'].includes(kindOf(l).kind)));
-      tab.ok(`${label}: no answer has a line of an older chapter`, old.length === 0, list(old, (x) => `${at(x)}: ${x.texts.filter((l) => !['c5', 'shared'].includes(kindOf(l).kind)).map((l) => `"${l}" (${kindOf(l).where})`).join(', ')}`));
+      const older = (l) => isGeneric(l) || !['c5', 'shared'].includes(kindOf(l).kind);
+      const old = own.filter((x) => x.texts.some(older));
+      tab.ok(`${label}: no answer has a default's line or one of an older chapter`, old.length === 0, list(old, (x) => `${at(x)}: ${x.texts.filter(older).map((l) => `"${l}" (${kindOf(l).where})`).join(', ')}`));
       const wrong = defs.filter((x) => !(DEFAULT_OF[r.who] ? DEFAULT_OF[r.who].test(kindOf(x.def).where) : kindOf(x.def).kind === 'c5'));
       tab.ok(`${label}: what has no answer gets this mind's own default (${defs.length} times)`, wrong.length === 0, list(wrong));
       const unsaid = defs.filter((x) => x.said && x.said.length !== 1);
