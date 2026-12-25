@@ -521,7 +521,7 @@ export function noseRim(): string {
 
 /** The vine that comes in with the giant flower: over the gears to a nose above the stairs. */
 const VINE_IN: Pt[] = [[474, 226], [456, 130], [428, 44], [360, 30], [300, 34], [252, 26], [222, 40], [217, 62]];
-export const VINEIN_BOX = B(196, 4, 304, 232);
+export const VINEIN_BOX = B(182, 4, 318, 232);
 export const vineIn = (): string => at(VINEIN_BOX, vine(VINE_IN, { w: 14, leaf: 24, every: 56, seed: 14, open: 'end' }));
 /** The way of the bump along it (from the window to the nose). */
 export const BUMP_WAY: Pt[] = VINE_IN;
