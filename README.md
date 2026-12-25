@@ -30,7 +30,8 @@ in a German Gymnasium), written with the words they already know. A **DE**
 button (or the G key) shows the German of every line, name, verb and choice
 under the English. Kit Plum has to give a talk at school today, *"My favourite
 animal. Bring a photo."* — and has no photo, but overnight Grandpa's
-Grow-a-Pet capsule turned into a baby elephant the size of a hamster.
+Grow-a-Pet capsule turned into a baby elephant the size of a hamster. Five
+chapters in twelve rooms take the two from there to their goodbye.
 
 The **title screen picks between the three** (SPIEL · ENGLISH · DEMO);
 `?game=goa` / `?game=english` / `?game=demo` select one directly, and the last
@@ -349,14 +350,36 @@ Once Wanda has come, *"What now, Wanda?"* gives the next step; *"What now,
 Grandpa?"* asks Grandpa on Peanut's back, and in the attic the cuckoo clock
 calls who acts next (*"CUCKOO! … MOUSE!"*).
 
+Chapter 5, *"A Very Mixed-Up Goodbye"*, is the last one. It starts in the
+kitchen after the party: **use the stairs** (a save from the end of chapter 4
+continues there). Tuesday, eight o'clock: the plant from the roof has grown all
+over London, it is on TV with its biggest flower on **Big Ben**, and Mrs Twigg
+rings at the door, for today is the class trip — to Big Ben. The flowers are
+awake now, and they sneeze. **ACHOO!** — and two who stand near have **swapped
+bodies**: Mrs Twigg sits in Peanut, and Peanut in Mrs Twigg. A tickle with
+Grandma's **duster** makes a flower sneeze again and changes them back (or
+round once more). The rule to play by: *what you can do depends on the
+**body**, what you know on the **head** in it*. An elephant's trunk can write,
+but only a teacher knows the numbers; whoever sits in an animal can only toot
+or squeak (the brackets say what it means), and Peanut in a human body only
+says what he has heard. A small **badge** over a swapped figure and on its
+picture shows who is inside, and its name says so, too (*Mrs Twigg
+(Peanut)*). The team changes on the way: Kit with Peanut and Mrs Twigg, then
+with Dad and Number Seven, then with Peanut. The rooms are the kitchen, the
+classroom, the canal and Kit's bedroom again, and two new ones, **Big Ben's
+square** and **the clock room**: six rooms. *"What now, Wanda?"* gives the
+next step; in the evening at the canal Grandpa does. At the end somebody very
+big comes for Peanut.
+
 - **German help:** the **DE** button next to the options gear (or the G key, or
   the options panel) shows the German under every English text — speech, the
   sentence line, verbs, dialog choices, toasts and title cards. It is off by
   default and remembered.
 - **Easy mode** (options ⚙, the row *Hints · Tipps*): Kit says much more clearly
   what to do next.
-- **Three characters** (chapter 4): a click on another picture top left, the
-  keys **1** (Kit), **2** (Peanut) and **3** (Number Seven), or a click on a
+- **More than one character** (chapters 4 and 5): a click on another picture
+  top left, the keys (in chapter 4 **1** Kit, **2** Peanut and **3** Number
+  Seven), or a click on a
   team member in the same room switches to them, into their room if they are
   somewhere else, also while the character is still walking. Each has their
   own things: **Give** an item to a team member in the same room. A click on
@@ -365,7 +388,11 @@ calls who acts next (*"CUCKOO! … MOUSE!"*).
   **"Next: …"** that says who and where (*Next: Seven, in Mouse Town*). A
   toast also comes with every switch into another room (*Next: YOU!* if it is
   that character's turn), and after 40 seconds without a click (25 in easy
-  mode) the character says the hint by itself.
+  mode) the character says the hint by itself. In chapter 5 the team has two or
+  three members, and the keys count the pictures from the top (**1** is always
+  Kit's body). A swap changes who is in a body, not the pictures: look at the
+  badge. **Use the duster with a flower** that is awake as often as you like,
+  nothing gets lost by it. Whoever leaves the team gives their things to Kit.
 - **Time to read:** lines stay up about three times as long as in the other
   games (about five letters a second at the default text speed, a bit over
   three and a half at the slowest; the German under a line gets less extra
@@ -656,6 +683,78 @@ comes). And for fun:
 - After the end: **talk to Grandpa** in his armchair, and Seven **looks at the
   singing plant** at the window: it has opened an eye, and it winks.
 
+**Chapter 5 — The kitchen.** After the end of chapter 4 **use the stairs**:
+Tuesday, eight o'clock. Who acts is named by the body, with the head in it in
+brackets. "Tickle the flower" always means Kit's body: **use the duster with
+the flower**.
+1. After a click (or **talk to Mrs Twigg**) the flower sneezes: Peanut and Mrs
+   Twigg have swapped and join the team (Kit 1, Peanut 2, Mrs Twigg 3).
+2. Kit: **pick up the duster** and tickle the flower. They change back — and,
+   oops, change again, and the flower sleeps.
+3. After a click the school bus is there (or **use the front door**).
+
+**The classroom.**
+1. Peanut (Mrs Twigg): **use the chalk**. The trunk writes four sums on the
+   board, 5+2, 10−3, 14:2 and 3+4.
+2. Kit: **use the drawer** and choose **7-7-7-7** — the ticket for the trip.
+   But an elephant's foot is no signature.
+3. Kit: **use the board rubbers**. Chalk dust wakes the flower, ACHOO: Mrs
+   Twigg is Mrs Twigg again and signs.
+4. Kit: **pick up the pointer**, or she won't go. After a click the class
+   leaves for Big Ben (or **use the door**).
+
+**Big Ben's square.** The class may only go up with a teacher in front, and
+Mrs Twigg is afraid of high places.
+1. Kit: **talk to Mrs Twigg** ("Never again!"), then tickle the flower:
+   Peanut isn't afraid.
+2. Mrs Twigg (Peanut): **talk to the guard**. "What does a teacher say?" —
+   Peanut only says what he heard last: a pigeon, the price of the peanuts,
+   the cuckoo in the loudspeaker.
+3. So he has to hear a teacher. Tickle the flower, and let the real Mrs Twigg
+   say her three rules, in any order: Kit **talks to the classmates** ("Let's
+   run!" — "DON'T RUN!"), **uses the bench** (Wanda climbs on it — "SIT
+   DOWN!") and **talks to Mrs Twigg** ("What page, please?" — "OPEN YOUR BOOKS
+   AT PAGE SEVEN!"). They only count from her own mouth.
+4. Tickle the flower, and Mrs Twigg (Peanut) **talks to the guard** again: the
+   door is open. The elephant has to wait in the square. Kit: **use the tower
+   door**.
+
+**The clock room.** The clock has stopped: the giant flower sits in it.
+1. The flower by the door sneezes, and Mrs Twigg is herself, up here. After a
+   click it gets Dad and Number Seven, too, and they join (Kit 1, Dad 2,
+   Number Seven 3).
+2. Number Seven (Dad): **use the mouse hole**. The clock mice know what is
+   wrong: something is in the flower's nose, and at twelve it sneezes VERY
+   big. They have cheese for him.
+3. Kit: tickle the flower, so Dad can tell it in English. The lever that
+   opens the clock is high up: Dad's body is tall enough but afraid, Number
+   Seven isn't afraid of anything.
+4. Number Seven: **give the cheese to Kit**. Kit: **use the cheese with the
+   pointer**, tickle the flower, and **use the cheese on the pointer with the
+   lever**: Dad (Number Seven) hangs on it, and the clock opens. Dad and
+   Number Seven change back and leave the team; Peanut is in it again (Kit 1,
+   Peanut 2).
+5. Kit's arm is too short for the big nose. Peanut, down in the square: **use
+   the little nose** — it sniffs him up. **Use the big nose**, choose **"Wait!"**
+   until it is wide open, then **"Pull!"**: a capsule without a name. There is no hurry, no clock runs.
+6. One last sneeze goes through the square, and it is evening.
+
+**The canal.**
+1. Grandpa knows the capsule: "They come in TWOS." Kit: **use the capsule
+   with the towpath**, **pick up the watering can** and **use it with the
+   capsule** — one drop: Peanut's mum.
+2. She only understands elephants. After a click, Kit: tickle the last flower,
+   and Kit sits in Peanut.
+3. Peanut (Kit): **talk to Peanut's mum**. Tell her the three things about
+   Peanut, in any order, then who you are — friend, family and teacher are all
+   right.
+4. After a click everybody is back in their own body. Kit: **give the scarf to
+   Peanut** and say goodbye. "Toot."
+
+Then it is Monday again, in the classroom, with a new rule on the wall; Kit
+goes home after a few clicks (or **use the door**), and on her shelf stands a
+postcard. THE END. The bedroom stays playable: **look at the postcard**.
+
 </details>
 
 ### Playing the demo
@@ -932,7 +1031,7 @@ hotspots and items, and script reactions.** Everything else in the engine
 | **Ambient events** — recurring non-blocking background activity (birds, shadows, weather: rain + lightning + thunder) | `engine/RoomScene.ts` |
 | **Regions** — walk-on/walk-off triggers with once + conditions | `engine/RoomScene.ts` |
 | **NPC hotspots** — clickable areas that follow moving actors | `engine/RoomScene.ts` |
-| **Multiple playable characters** (optional) — switchable party, per-character inventory, item passing, parked companions | `engine/GameState.ts`, `engine/Engine.ts` |
+| **Multiple playable characters** (optional) — switchable party, per-character inventory, item passing, parked companions, members leaving, badges on figure and portrait | `engine/GameState.ts`, `engine/Engine.ts` |
 | **Cutscene skipping** — Esc fast-forwards say/wait/walk/tween/zoom/pan to the end | `engine/Engine.ts` |
 | **Scale maps** — actor size as a function of position, for trails and non-linear perspective | `engine/Actor.ts` |
 | **Camera zoom and pans** — scripted pull-backs for reveals and vistas (`ctx.zoomCamera`), and pans to something off screen (`ctx.panCamera`, `ctx.followPlayer`) | `engine/ScriptContext.ts` |
@@ -1030,15 +1129,29 @@ src/
                        people of one room come with that room (art/cast/*.ts)
     art/cast/grandpa.ts  Grandpa (chapter 4): tiny in the parcel, small under
                        the bed and on Peanut's head, normal size after the drop
+    art/cast/guard.ts, art/cast/mama.ts  Chapter 5's new faces: the guard at Big
+                       Ben, Peanut's mum
     art/<room>.ts      Each room's art and its items' icons (art/underbed.ts,
                        art/mousetown.ts: chapter 4's new rooms; art/c4icons.ts:
-                       its new items)
+                       its new items; art/square.ts, art/clockroom.ts:
+                       chapter 5's; art/<room>5.ts: what it adds to older rooms)
+    art/flower.ts      Chapter 5's flower in three sizes, asleep to ACHOO
+    art/c5icons.ts, art/c5badges.ts  Its items; the five heads of the badges
     rooms/<room>.ts    bedroom, kitchen, market, canteen, classroom (chapter 1),
-                       attic, canal (2), roof (3), underbed, mousetown (4)
+                       attic, canal (2), roof (3), underbed, mousetown (4),
+                       square, clockroom (5)
+    rooms/<room>5.ts   Chapter 5 in the older rooms (kitchen5, classroom5,
+                       canal5, bedroom5); flower5.ts, play5.ts: its rooms'
+                       shared flower and staging helpers
+    moves.ts           The ways between rooms: ladders, hatches, doors, Wanda
+                       coming in behind Kit
     c2.ts, c3.ts       What the rooms of chapters 2 and 3 share (Wanda, the
                        phone, the hints, the player's turns)
     c4.ts              Chapter 4's party of three: the rules every room keeps,
                        the hints, the toasts, the shared scenes and dialogs
+    c5.ts              Chapter 5's: the swap, who is in the team when, answers
+                       by head and body, the hints, the way from room to room
+    swap.ts            Whose mind is in whose body (read by actors.ts, too)
     dev.ts             Dev scenes on a BASE of all story flags switched off
     music.ts           Procedural tracks (home, market, school, finale)
 public/
@@ -1237,7 +1350,9 @@ export const DEV_SCENES: DevScene[] = [
 
   The English game gives every scene a party: its chapter-1–3 scenes Kit
   alone (`devScene()` in `src/english/dev.ts`, with `party4(active, members)`),
-  so a jump into an older scene never keeps another member.
+  so a jump into an older scene never keeps another member. Its chapter-4 and
+  chapter-5 scenes name their members exactly (`c4Scene()`); chapter 5's 26 are
+  called `c5-…`, from `c5-kitchen` to `c5-end`.
 - A jump is a room transition like any other: the leaving room's `onExit` and
   the new room's `onEnter` run (intros included — Esc skips them), and the
   AUTO slot is refreshed. Like loading a save, it is refused while a scene or
@@ -1969,7 +2084,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (31 suites in
+The engine ships with an end-to-end Playwright harness (34 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -2057,7 +2172,7 @@ them, and the long stretches take about one and a half times as long.
 ```bash
 npm i                                  # playwright is a devDependency
 npx playwright install chromium        # one-time browser download
-npm test                               # all suites (~2 hours)
+npm test                               # all suites (~3 hours)
 node tests/run-all.mjs ink title       # just the suites matching those names
 node tests/run-all.mjs '!verify-chapter'  # all but the suites matching that name
 ```
