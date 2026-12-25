@@ -3,10 +3,13 @@ import type { GameState } from '../engine/GameState';
 import type { ScriptContext } from '../engine/ScriptContext';
 import type { AmbientDef, AssetManifest, Facing, HotspotDef, ItemDef, RoomActorPlacement, Script, ScriptOrLine, Vec2, VerbId } from '../engine/types';
 import { C5_ICONS } from './art/c5icons';
-import { DAD_CAST } from './art/cast/dad';
+import { DAD_C5_CAST } from './art/cast/dad';
 import { GRANDPA_CAST } from './art/cast/grandpa';
+import { GUARD_CAST } from './art/cast/guard';
+import { KIT_C5_CAST } from './art/cast/kit';
 import { SEVEN_CAST } from './art/cast/mouse';
-import { TWIGG_ACTOR } from './art/cast/twigg';
+import { PEANUT_C5_CAST, PEANUT_SCARF_CAST } from './art/cast/peanut';
+import { TWIGG_C5_CAST } from './art/cast/twigg';
 import { bodyName } from './actors';
 import { dropTurn, giveTurn, turnOpen, turnTaken, withC2Actors, withC2Casts } from './c2';
 import { charRoom, checkAnimal, hasActor, holds, idle, idleNudge, memberHere, moveMate, poseIf, resetIdle, say4, voiceAt } from './c4';
@@ -124,22 +127,24 @@ export const c5Hooks: C5Hooks = { enter: {}, exit: {}, sneeze: {}, tickle: {}, t
 
 // ---- casts, actors, spots -----------------------------------------------------------------
 
-/** Room-only cast lists (the art of §5 is added here as it is drawn: `dad-day`
- *  for `DAD_CAST`, `peanut-scarf`, the guard; the actors fall back until then). */
+/** Mrs Twigg's set for the chapter: without her pointer (it lies in the classroom, then Kit has it). */
+const TWIGG5 = TWIGG_C5_CAST.filter((a) => a.key === 'twigg-bare');
+
+/** Room-only cast lists. A set that is already loaded only gets the poses it lacks. */
 const C5_CAST: Record<string, NonNullable<AssetManifest['svgActors']>> = {
-  kitchen: [TWIGG_ACTOR, ...GRANDPA_CAST],
-  classroom: [TWIGG_ACTOR],
-  square: [TWIGG_ACTOR],
-  clockroom: [TWIGG_ACTOR, ...DAD_CAST, ...SEVEN_CAST],
-  canal: [TWIGG_ACTOR, ...GRANDPA_CAST, ...DAD_CAST],
+  kitchen: [...TWIGG5, ...PEANUT_C5_CAST, ...GRANDPA_CAST],
+  classroom: [...TWIGG5, ...PEANUT_C5_CAST],
+  square: [...TWIGG5, ...PEANUT_C5_CAST, ...GUARD_CAST],
+  clockroom: [...TWIGG5, ...PEANUT_C5_CAST, ...DAD_C5_CAST, ...SEVEN_CAST],
+  canal: [...TWIGG5, ...PEANUT_C5_CAST, ...PEANUT_SCARF_CAST, ...KIT_C5_CAST, ...GRANDPA_CAST, ...DAD_C5_CAST],
   bedroom: [],
 };
 
-/** A chapter-5 room's assets: its own, Wanda's sets and the chapter's cast in `room`. */
+/** A chapter-5 room's assets: its own, Wanda's sets and the chapter's cast in `room` (whose version of a set wins). */
 export function withC5Casts(assets: AssetManifest = {}, room: string): AssetManifest {
   const base = withC2Casts(assets);
-  const own = base.svgActors ?? [];
-  return { ...base, svgActors: [...own, ...(C5_CAST[room] ?? []).filter((a) => !own.includes(a))] };
+  const cast = C5_CAST[room] ?? [];
+  return { ...base, svgActors: [...(base.svgActors ?? []).filter((a) => !cast.some((c) => c.key === a.key)), ...cast] };
 }
 
 /** Everybody a chapter-5 scene may need, besides chapter 2's shared list. */

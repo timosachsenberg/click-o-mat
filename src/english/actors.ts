@@ -254,8 +254,8 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       const s = engine.state;
       const has = (set: string) => !!engine.roomScene?.textures.exists(`${set}-front-idle-0`);
-      // Chapter 5: her school clothes again.
-      if (c5()) return 'twigg';
+      // Chapter 5: her school clothes again, without the pointer (Kit takes it along).
+      if (c5()) return firstReady(['twigg-bare', 'twigg'], 'voice');
       if (s?.getFlag('c3Started')) {
         const posture = s.getFlag('c3TwiggJoined') ? 'twigg-sit' : s.getFlag('c3TwiggStopped') ? 'twigg-puff' : 'twigg-jog';
         const set = [posture, 'twigg-jog'].find(has);
@@ -463,6 +463,8 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return firstReady(['guard'], 'voice');
     },
+    /** The air his hat jumps into. */
+    headroom: 30,
     speed: 80,
   },
   /** Peanut's mum: a large layer of the canal does the moving, this is her voice. */
