@@ -448,7 +448,7 @@ export const KITCHEN5_TABLE: C5Table = {
     [PEANUT_IN_T]: { lookat: plays(LATE, KIT, t('Yes, Peanut. We are.', 'Ja, Peanut. Das sind wir.')) },
   },
   photos: {
-    player: { lookat: t('Mum in the bus. Dad in the bath. And me with my first tooth.', 'Mama im Bus. Papa in der Wanne. Und ich mit meinem ersten Zahn.') },
+    player: { lookat: t('Mum in the bus. Dad with his Viking hat. And me with my first tooth.', 'Mama im Bus. Papa mit seinem Wikingerhelm. Und ich mit meinem ersten Zahn.') },
     [TWIGG_IN_P]: { lookat: t('Toot. (Hm! Kit as a baby. Late for lunch, I think.)', 'Töröö. (Hm! Kit als Baby. Zu spät zum Mittagessen, glaube ich.)') },
     [PEANUT_IN_T]: { lookat: plays(TOOT5, KIT, t("That's ME, Peanut. Don't lick it!", 'Das bin ICH, Peanut. Nicht ablecken!')) },
   },
