@@ -629,8 +629,8 @@ const DAD = 'dad';
 /** Where the chapter-5 scenes put the members: `C5_PARK` of c5.ts by room
  *  (a copy: this file imports no chapter module). */
 const AT5: Record<string, Record<string, { x: number; y: number }>> = {
-  kitchen: { [KIT]: { x: 525, y: 425 }, [PEANUT]: { x: 440, y: 436 }, [TWIGG]: { x: 800, y: 425 } },
-  classroom: { [KIT]: { x: 458, y: 432 }, [PEANUT]: { x: 390, y: 436 }, [TWIGG]: { x: 720, y: 425 } },
+  kitchen: { [KIT]: { x: 525, y: 425 }, [PEANUT]: { x: 440, y: 436 }, [TWIGG]: { x: 838, y: 425 } },
+  classroom: { [KIT]: { x: 430, y: 434 }, [PEANUT]: { x: 236, y: 434 }, [TWIGG]: { x: 748, y: 396 } },
   square: { [KIT]: { x: 420, y: 420 }, [PEANUT]: { x: 350, y: 434 }, [TWIGG]: { x: 580, y: 415 } },
   clockroom: { [KIT]: { x: 460, y: 420 }, [PEANUT]: { x: 560, y: 432 }, [DAD]: { x: 620, y: 415 }, [SEVEN]: { x: 380, y: 434 } },
   canal: { [KIT]: { x: 700, y: 415 }, [PEANUT]: { x: 780, y: 425 } },
@@ -642,6 +642,7 @@ const at5 = (id: string, room: string, items: string[] = []): DevPartyMember => 
  *  them). Each has the exact party and items of its state (§1.4, §3). */
 export const C5_DEV_SCENES: DevScene[] = [
   c4Scene('c5-kitchen', 'C5 · kitchen: Tuesday morning', { ...C5, ...C5_FRESH }, KIT, [at5(KIT, 'kitchen')]),
+  c4Scene('c5-kitchen-swapped', 'C5 · kitchen: Mrs Twigg is an elephant', { ...C5_SWAPPED, ...C5_FRESH }, KIT, [at5(KIT, 'kitchen'), at5(PEANUT, 'kitchen'), at5(TWIGG, 'kitchen')]),
   c4Scene('c5-class', 'C5 · classroom: a locked drawer', C5_BUS, KIT, [at5(KIT, 'classroom', ['duster']), at5(PEANUT, 'classroom'), at5(TWIGG, 'classroom')]),
   c4Scene('c5-class-drawer', 'C5 · classroom: the ticket (chalk dust)', C5_DRAWER, KIT, [at5(KIT, 'classroom', ['duster', 'ticket']), at5(PEANUT, 'classroom'), at5(TWIGG, 'classroom')]),
   c4Scene('c5-square', 'C5 · Big Ben: Mrs Twigg says no', C5_REFUSED, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),

@@ -1775,7 +1775,30 @@ function hankyPose(view: View, f: number): TPose {
   return p;
 }
 
+/** She shakes a small trunk as if it were a hand: bent forward, the arm out
+ *  in front, up and down (2, in profile). */
+function shakePose(view: View, f: number): TPose {
+  const p = base(view);
+  p.breath = 0.6;
+  p.mouth = f ? 'a' : 'grin';
+  p.brows = 1.6;
+  p.free = 'hang';
+  p.look = [0.6, 0.9];
+  const sy = p.hip[1] - TORSO;
+  if (view === 'side') {
+    tuckSide(p, 0);
+    p.hands[1] = [p.hip[0] + 29, sy + (f ? 14 : 8)];
+    p.tilt = 9;
+  } else {
+    tuckFront(p);
+    p.hands[1] = [p.hip[0] + 22, sy + (f ? 18 : 12)];
+  }
+  p.overBend = 1;
+  return p;
+}
+
 const C5_POSES = {
+  shake: { frames: 2, frameRate: 5 },
   skip: { frames: 8, frameRate: 12 },
   tootface: { frames: 4, frameRate: 7 },
   straight: { frames: 2, frameRate: 1.5 },
@@ -1789,7 +1812,7 @@ function drawC5(key: string, bare: boolean) {
     const id = idsFor(key, variant, pose, f);
     const view: View = variant;
     const back = view === 'back';
-    const p = pose === 'skip' ? skipPose(view, f) : pose === 'tootface' ? tootfacePose(view, f) : pose === 'hanky' ? hankyPose(view, f) : straightPose(view, f, pose === 'straighttalk');
+    const p = pose === 'skip' ? skipPose(view, f) : pose === 'tootface' ? tootfacePose(view, f) : pose === 'hanky' ? hankyPose(view, f) : pose === 'shake' ? shakePose(view, f) : straightPose(view, f, pose === 'straighttalk');
     const q = back ? mirrored(p) : p;
     let art = view === 'side' ? drawSide(q, id, bare) : drawFront(q, back, id, bare);
     if (p.fx) art += back ? group(p.fx, `translate(${2 * CX} 0) scale(-1 1)`) : p.fx;
@@ -1800,6 +1823,7 @@ function drawC5(key: string, bare: boolean) {
 /** Chapter 5's Mrs Twigg, for a room's `assets.svgActors`: the `twigg` and
  *  `twigg-bare` sets (`twigg-bare` while Kit has the pointer) with their old
  *  poses, the same frames, and
+ *  - `shake` (2): bent forward, she shakes Peanut's trunk like a hand;
  *  - `skip` (8, a walk-like loop): Peanut's mind in her skips along;
  *  - `tootface` (4): lips out, one arm as a trunk, tooting; for a line
  *    `ctx.animate('twigg', 'tootface', { talk: 'tootface' })`;

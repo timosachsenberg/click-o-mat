@@ -21,6 +21,7 @@ import { group } from '../../game/art/toon';
 import { t } from '../lang';
 import { stepIn, wandaFollows, wandaSettled } from '../moves';
 import type { RoomModule } from '../module';
+import { KITCHEN5_AMBIENTS, KITCHEN5_GARDEN, KITCHEN5_HIDE, KITCHEN5_LAYERS, KITCHEN5_SPOTS, KITCHEN5_TABLE } from './kitchen5';
 import { BEDROOM_DONE, C2_SCHOOL, C3_ATTIC, C3_DAD, C3_DADREADY, C3_KITCHEN, I2, I3A, I3D, I3K, IEND, devScene } from '../dev';
 import {
   AWAY,
@@ -4801,13 +4802,19 @@ const LAYERS: LayerDef[] = [
 
 // ---- chapter 5 (chapter5-spec.md §2, A1–A3): the frame; its scenes come in through `c5Hooks` ----
 
-const c5Spots = lazy5(() => c5Hotspots({ old: c4Hotspots(), table: {} }));
-/** Chapter 4's kitchen as its end left it, without the evening's rain; black behind the title cards. */
+const c5Spots = lazy5(() => c5Hotspots({ old: c4Hotspots(), hide: KITCHEN5_HIDE, own: KITCHEN5_SPOTS, table: KITCHEN5_TABLE }));
+/** Chapter 4's kitchen as its end left it, without the evening's rain and the
+ *  tendril (the plant has grown: kitchen5.ts); black behind the title cards. */
 const c5Layers = lazy5((): LayerDef[] => [
   LAYERS.find((l) => l.id === 'garden')!,
-  ...c4Layers().filter((l) => !['rain4', 'rain4s', 'glass4', 'dusk4'].includes(l.id)),
+  ...KITCHEN5_GARDEN,
+  ...c4Layers().filter((l) => !['rain4', 'rain4s', 'glass4', 'dusk4', 'lampglow4', 'tendril4', 'tendrillid4', 'drop4', 'shine4'].includes(l.id)),
+  ...KITCHEN5_LAYERS,
+  ...LAYERS.filter((l) => l.id === 'sunbeam' || l.id === 'light'),
   { id: 'night5', depth: Layer.FRONT, x: 0, y: 0, w: KI.w, h: KI.h, svg: `<rect width="${KI.w}" height="${KI.h}" fill="#000000"/>`, visible: () => c5Night() },
 ]);
+
+const C5_ROOM_AMBIENTS: AmbientDef[] = [...C5_AMBIENTS, ...KITCHEN5_AMBIENTS];
 
 const room: RoomDef = {
   id: 'kitchen',
@@ -4899,7 +4906,7 @@ const room: RoomDef = {
 
   // Chapter 4 has its own (`C4_KITCHEN_AMBIENTS`): no skating loops, no Dad, no drip.
   get ambients() {
-    if (inC5()) return C5_AMBIENTS;
+    if (inC5()) return C5_ROOM_AMBIENTS;
     return inC4() ? C4_KITCHEN_AMBIENTS : AMBIENTS;
   },
 

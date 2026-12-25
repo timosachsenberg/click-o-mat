@@ -161,8 +161,8 @@ export function withC5Actors(own: RoomActorPlacement[]): RoomActorPlacement[] {
  *  along (`c5Go`), who join (`c5Party`), and `c5Enter`'s extras. A room may
  *  change its own row; `AT5` in dev.ts copies it. */
 export const C5_PARK: Record<string, Partial<Record<Body, Vec2>>> = {
-  kitchen: { player: P(525, 425), peanut: P(440, 436), twigg: P(800, 425) },
-  classroom: { player: P(458, 432), peanut: P(390, 436), twigg: P(720, 425) },
+  kitchen: { player: P(525, 425), peanut: P(440, 436), twigg: P(838, 425) },
+  classroom: { player: P(430, 434), peanut: P(236, 434), twigg: P(748, 396) },
   square: { player: P(420, 420), peanut: P(350, 434), twigg: P(580, 415) },
   clockroom: { player: P(460, 420), peanut: P(560, 432), twigg: P(245, 385), dad: P(620, 415), numberseven: P(380, 434) },
   canal: { player: P(700, 415), peanut: P(780, 425), twigg: P(480, 400), dad: P(400, 415) },
@@ -180,8 +180,8 @@ export const C5_WANDA: Record<string, Vec2> = {
 
 /** Where the pair of a flower stands for a sneeze: `[first, second]` of `PAIRS`. */
 export const C5_FLOWER_SPOTS: Record<string, readonly [Vec2, Vec2]> = {
-  kitchen: [P(800, 425), P(730, 436)],
-  classroom: [P(430, 428), P(360, 434)],
+  kitchen: [P(838, 425), P(778, 436)],
+  classroom: [P(440, 428), P(392, 438)],
   square: [P(560, 405), P(430, 425)],
   clockroom: [P(215, 410), P(150, 430)],
   canal: [P(860, 410), P(930, 425)],
@@ -194,11 +194,11 @@ export const C5_FLOWER_SPOTS: Record<string, readonly [Vec2, Vec2]> = {
 export const C5_EXTRAS: Record<string, (s: GameState) => RoomActorPlacement[]> = {
   kitchen: () => [
     { id: 'grandpa', x: 965, y: 370, facing: 'left' },
-    { id: 'grandma', x: 880, y: 430, facing: 'left' },
+    { id: 'grandma', x: 1106, y: 432, facing: 'left' },
     { id: PEANUT, ...C5_PARK.kitchen.peanut!, facing: 'right' },
     { id: TWIGG, ...C5_PARK.kitchen.twigg!, facing: 'left' }, // (`startChapter5` keeps her outside until A1's knock)
   ],
-  classroom: (s) => (on(s, 'c5Goodbye') ? [{ id: TWIGG, ...C5_PARK.classroom.twigg!, facing: 'down' as Facing }] : []),
+  classroom: (s) => (on(s, 'c5Goodbye') ? [{ id: TWIGG, x: 352, y: 428, facing: 'down' as Facing }] : []),
   clockroom: (s) =>
     on(s, 'c5In')
       ? [
