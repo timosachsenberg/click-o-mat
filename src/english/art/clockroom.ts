@@ -549,8 +549,8 @@ export const eyes = (): string => [6, 16].map((x) => ellipse(x, 6, 3.6, 4.2, { f
 export const pigeon = (up: boolean): string => path(up ? 'M4 22Q14 18 20 20Q14 6 24 4Q32 12 30 20Q42 18 46 24Q34 28 26 26Q14 28 4 22Z' : 'M4 16Q14 13 20 15Q30 14 46 19Q36 22 32 22Q30 34 20 36Q18 26 20 22Q10 22 4 16Z', { fill: '#7a5c50', opacity: 0.55 });
 export const notes = (): string => ['#ffffff', '#ffe08a', '#bfe8ff'].map((c, i) => group(path('M0 0V-18L10 -21V-3', { stroke: INK, sw: 5 }) + path('M0 0V-18L10 -21V-3', { stroke: c, sw: 2.4 }) + ellipse(-3, 0, 4.6, 3.4, { fill: c, stroke: INK, sw: 1.6 }) + ellipse(7, -3, 4.6, 3.4, { fill: c, stroke: INK, sw: 1.6 }), `translate(${16 + i * 26} ${44 - i * 9}) rotate(${-8 + i * 9})`)).join('');
 export const CAPSULE_SIZE = { w: 34, h: 22 };
-/** The last capsule: blank, no name on it. */
-export const capsule = (): string => inked('M12 3H22A8 8 0 0 1 22 19H12A8 8 0 0 1 12 3Z', '#f4f0e4', 2.4) + path('M17 3H22A8 8 0 0 1 22 19H17Z', { fill: '#e8433a', stroke: INK, sw: 2.2 }) + path('M9 7.4h12', { stroke: '#ffffff', sw: 2, opacity: 0.9 });
+/** The last capsule: blank, no name on it (the colours of its icon and of the towpath's). */
+export const capsule = (): string => inked('M12 3H22A8 8 0 0 1 22 19H12A8 8 0 0 1 12 3Z', '#b9a4e8', 2.4) + path('M17 3H22A8 8 0 0 1 22 19H17Z', { fill: '#f4ecff', stroke: INK, sw: 2.2 }) + path('M9 7.4h12', { stroke: '#ffffff', sw: 2, opacity: 0.9 });
 /** What is left of the cheese, in Dad's mouth (30×24). */
 export const cheeseBite = (): string => inked('M3 16L23 4Q28 9 27 16Z', '#ffd84a', 2.2) + path('M3 16h24v3q0 2 -3 2h-18q-3 0 -3 -2Z', { fill: '#f2b632', stroke: INK, sw: 2 }) + circle(19, 11, 2.2, { fill: '#e09a1c' });
 export const stars = (): string => [[14, 22], [44, 8], [76, 18], [102, 10]].map(([x, y], i) => path(`M${x} ${y - 9}l2.6 6l6.4 .6l-4.8 4.2l1.4 6.2l-5.6 -3.4l-5.6 3.4l1.4 -6.2l-4.8 -4.2l6.4 -.6Z`, { fill: i % 2 ? '#fff6b0' : '#ffd23c', stroke: INK, sw: 1.8 })).join('');

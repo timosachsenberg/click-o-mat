@@ -5,7 +5,7 @@ import {
   doorOpen, hatch, lamp, lampGlow, poster, shelfBooks,
 } from '../art/bedroom';
 import { BEACH5, BIGCARD, CARD5, beachArt, bigCard, card5, eve5, skyEvening } from '../art/bedroom5';
-import { C5_AMBIENTS, type C5Table, KIT, activeSays5, c5Go, c5Hooks, c5Hotspots, lazy5, move5, say5 } from '../c5';
+import { C5_AMBIENTS, type C5Table, KIT, activeSays5, c5Hooks, c5Hotspots, lazy5, move5, say5 } from '../c5';
 import { t } from '../lang';
 
 /**
@@ -79,12 +79,6 @@ const theEnd: Script = async (ctx) => {
 
 c5Hooks.enter.bedroom = async (ctx, via) => {
   if (via === 'home') await ctx.cutscene(theEnd);
-};
-
-/** The way here from the classroom (H1's turn): the end is reached, so a cut scene lands in the open room. */
-c5Hooks.turns.c5Home ??= async (ctx) => {
-  ctx.setFlag('chapter5Done');
-  await c5Go(ctx, 'bedroom', 'door', { via: 'home' });
 };
 
 // ---- the open room: a quiet line for everything -----------------------------------------------------

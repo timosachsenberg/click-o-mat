@@ -485,6 +485,8 @@ async function ruleEight(ctx: ScriptContext, card: boolean): Promise<void> {
 }
 async function goesHome(ctx: ScriptContext): Promise<void> {
   await ctx.cutscene(async (c) => {
+    // The end is reached: Esc from here on lands in the open bedroom.
+    c.setFlag('chapter5Done');
     c.sfx('open');
     await c5Go(c, 'bedroom', 'door', { via: 'home' });
   });

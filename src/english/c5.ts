@@ -174,7 +174,7 @@ export const C5_WANDA: Record<string, Vec2> = {
   kitchen: P(390, 414),
   classroom: P(600, 430),
   square: P(806, 438),
-  clockroom: P(704, 430),
+  clockroom: P(684, 430), // (her line in E1 ends short of Dad's face)
   canal: P(620, 405),
 };
 

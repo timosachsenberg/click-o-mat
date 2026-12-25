@@ -436,9 +436,10 @@ async function moving(ctx: ScriptContext, rest: string, ids: [string, string], f
 
 async function whereAmI(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
-  // Peanut's body stays down in the square; his mind has come up in hers.
+  // Peanut's body stays down in the square (a member in another room has no
+  // actor here); his mind has come up in hers.
   if (s.chars[PEANUT]) s.chars[PEANUT].room = 'square';
-  ctx.place(PEANUT, AWAY.x, AWAY.y);
+  if (hasActor(ctx, PEANUT)) ctx.place(PEANUT, AWAY.x, AWAY.y);
   if (!swapped(s)) await setSwap(ctx, 'twigg');
   ctx.place(KIT, 56, 372, 'right');
   ctx.place(TWIGG, 70, 392, 'right');

@@ -203,7 +203,7 @@ c5Hooks.turns.c5Trip = async (ctx) => {
     ctx.sfx('toot');
     await closeUp(ctx, P(816, 292), 1.7, 550);
     void ctx.animate(TWIGG, 'shake', { talk: 'shake' });
-    await ctx.tween(ctx.actor(TWIGG).sprite, { angle: -9 }, 300);
+    void ctx.tween(ctx.actor(TWIGG).sprite, { angle: -9 }, 300);
     await say5(ctx, TWIGG, t('Good morning, Peanut. Very friendly.', 'Guten Morgen, Peanut. Sehr freundlich.'));
     flower.show(ctx, 'awake', 0);
     await closeUp(ctx, P(730, 225), 1, 450);
@@ -219,14 +219,14 @@ c5Hooks.turns.c5Trip = async (ctx) => {
     ctx.face(PEANUT, 'left');
     await strictSays(ctx, t('Toot! (Kit Plum! Why am I SO SMALL?)', 'Töröö! (Kit Plum! Warum bin ich SO KLEIN?)'));
     await say5(ctx, KIT, t("Oh no. She's in the elephant. And the elephant is in HER!", 'Oh nein. Sie ist im Elefanten. Und der Elefant ist in IHR!'));
-    await say5(ctx, 'wanda', t('This is the best Tuesday of my life.', 'Das ist der beste Dienstag meines Lebens.'));
+    // (The two go to the flower meanwhile.)
+    await Promise.all([say5(ctx, 'wanda', t('This is the best Tuesday of my life.', 'Das ist der beste Dienstag meines Lebens.')), pairToFlower(ctx)]);
   } finally {
     if (hasActor(ctx, TWIGG)) ctx.actor(TWIGG).sprite.setAngle(0);
     cam.setZoom(1);
     if (table.active) table.setDepth(depth[0]);
     if (leaf.active) leaf.setDepth(depth[1]);
   }
-  await pairToFlower(ctx);
   flower.free(ctx);
   giveTurn(ctx, 'c5Rule');
 };
