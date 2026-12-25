@@ -122,7 +122,8 @@ import {
   wordGag,
 } from '../c2';
 import { C3_EASY, c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
-import { C5_AMBIENTS, c5, c5Enter, c5Exit, c5Hotspots, c5Music, lazy5, withC5Actors, withC5Casts } from '../c5';
+import { c5, c5Enter, c5Exit, c5Music, withC5Actors, withC5Casts } from '../c5';
+import { CANAL5_AMBIENTS, CANAL5_ASSETS, CANAL5_DIALOGS, canal5Layers, canal5Spots, canal5Walk } from './canal5';
 import { C2_CANAL, C3_BELLOWS, C3_FLASK, I2, I3, I3F, I4, devScene } from '../dev';
 import { t } from '../lang';
 import { alongWay, hopTo, wandaFollows } from '../moves';
@@ -2329,9 +2330,57 @@ const ACTORS = withC2Actors([
   { id: 'dog', x: V.dog.x, y: V.dog.y },
 ]);
 
-// ---- chapter 5 (chapter5-spec.md F1–G3): the frame; its scenes come in through `c5Hooks` ----
+// ---- chapter 5 (chapter5-spec.md F1–G3): the evening's picture, scenes and lines are in `canal5.ts` ----
 
-const c5Spots = lazy5(() => c5Hotspots({ old: hotspots, table: {} }));
+/** The picture of chapters 2 and 3. */
+const LAYERS: LayerDef[] = [
+  { id: 'far', depth: Layer.BEHIND, w: W, h: H, svg: farArt() },
+  // Bus thirty on the bridge (the finale): behind the parapet.
+  { id: 'bus', depth: Layer.BEHIND, x: -BUS.w, y: BUS.y, w: BUS.w, h: BUS.h, svg: busBridgeArt(), alpha: 0 },
+  { id: 'bg', depth: Layer.BEHIND, w: W, h: H, svg: bgArt() },
+  { id: 'classfar', depth: Layer.BEHIND, x: CLASSFAR.x, y: CLASSFAR.y, anim: 'canal-classfar', visible: (s) => !!s.getFlag('clubHere') && !s.getFlag('peanutOut') },
+  // BETTY: two places (before and after F2b).
+  { id: 'boat', depth: Layer.BEHIND, ...boxed(BOAT_BOX), svg: cut(BOAT_BOX.x, BOAT_BOX.y, boatArt()), visible: (s) => !s.getFlag('boatMoved') },
+  {
+    id: 'boat2',
+    depth: Layer.BEHIND,
+    ...boxed({ ...BOAT_BOX, x: BOAT_BOX.x + CN.boat.moved }),
+    svg: cut(BOAT_BOX.x, BOAT_BOX.y, boatArt()),
+    visible: (s) => !!s.getFlag('boatMoved'),
+  },
+  { id: 'dogup', depth: Layer.BEHIND, ...boxed(DOGUP), svg: dogUpArt(), alpha: 0 },
+  { id: 'rope', depth: Layer.BEHIND, ...boxed(ROPE_BOX), svg: ropeArt(false), visible: (s) => !s.getFlag('boatMoved') },
+  { id: 'rope2', depth: Layer.BEHIND, ...boxed(ROPE_BOX), svg: ropeArt(true), visible: (s) => !!s.getFlag('boatMoved') },
+  { id: 'ropepull', depth: Layer.BEHIND, x: ROPE_ENDS.at.x, y: ROPE_ENDS.at.y, w: ROPEPULL.w, h: ROPEPULL.h, svg: ropePullArt(), alpha: 0 },
+  { id: 'sign', depth: Layer.BEHIND, ...boxed(SIGN_BOX), svg: signArt() },
+  // The lone crate (tiny Peanut stands on it after the POPs).
+  { id: 'crate', depth: Layer.BEHIND, ...boxed(CRATE_BOX), svg: crateArt() },
+  // Giant Peanut in the lock, Mrs Twigg on his head, his fountain, the lock's water.
+  { id: 'giant', depth: Layer.BEHIND, ...boxed(GIANT), svg: (s) => giantLockArt(!!s.getFlag('twiggDown')), visible: (s) => !s.getFlag('peanutOut') },
+  { id: 'hat', depth: Layer.BEHIND, ...boxed(HAT), svg: hatArt(), alpha: 0 },
+  { id: 'twigghead', depth: Layer.BEHIND, ...boxed(TWIGG_HEAD), svg: twiggHeadArt(), visible: (s) => !s.getFlag('twiggDown') && !s.getFlag('peanutOut') },
+  { id: 'fountain', depth: Layer.BEHIND, x: FOUNTAIN.x, y: FOUNTAIN.y, anim: 'canal-fountain', visible: (s) => !s.getFlag('peanutOut') },
+  { id: 'lockwater', depth: Layer.BEHIND, x: LOCKWATER.x, y: LOCKWATER.y, anim: 'canal-lockwater', visible: (s) => !s.getFlag('peanutOut') },
+  { id: 'lockcalm', depth: Layer.BEHIND, x: LOCKWATER.x, y: LOCKWATER.y, anim: 'canal-lockcalm', visible: (s) => !!s.getFlag('peanutOut') },
+  // After the POPs: his umbrella and toy on the towpath, in front of the class waving round the crate.
+  { id: 'classnear', depth: 352, x: CLASSNEAR.x, y: CLASSNEAR.y, anim: 'canal-classnear', visible: (s) => !!s.getFlag('peanutSmall') && !inC3(s) },
+  { id: 'leftovers', depth: 355, ...boxed(LEFTOVERS), svg: leftoversArt(), visible: (s) => !!s.getFlag('peanutSmall') && !inC3(s) },
+  // On the crate (F3–F4): the club skating round him (the far half of the
+  // ring, behind the crate), the crate again in front of them, and Peanut.
+  { id: 'skatering', depth: 352, x: SKATERING.x, y: SKATERING.y, anim: 'canal-skatering', visible: onCrateState },
+  { id: 'cratefront', depth: 354, ...boxed(CRATE_BOX), svg: crateArt(), visible: onCrateState },
+  { id: 'giantcrate', depth: 356, ...boxed(GIANTCRATE), svg: giantCrateArt(), visible: onCrateState },
+  { id: 'nut', depth: 357, x: 0, y: 0, w: NUT.w, h: NUT.h, svg: nutArt(), alpha: 0 },
+  { id: 'light', depth: Layer.FRONT, w: W, h: H, svg: lightArt(), alpha: 0.08 },
+  // Staging (transient: alpha 0 between scenes).
+  { id: 'twiggslide', depth: Layer.FRONT, x: 0, y: 0, w: SLIDE.w, h: SLIDE.h, svg: slideArt(), alpha: 0 },
+  { id: 'splash', depth: Layer.FRONT, x: 0, y: 0, w: SPLASH.w, h: SPLASH.h, svg: splashArt(), alpha: 0 },
+  { id: 'splashamb', depth: Layer.FRONT, x: 0, y: 0, w: SPLASH.w, h: SPLASH.h, svg: splashArt(), alpha: 0 },
+  { id: 'puff', depth: Layer.FRONT, x: 0, y: 0, w: PUFF.w, h: PUFF.h, svg: puffArt(), alpha: 0 },
+  { id: 'polaroid', depth: Layer.FRONT, x: 0, y: 0, w: POLAROID.w, h: POLAROID.h, svg: polaroidArt(), alpha: 0 },
+  // Chapter 3 (spec §2.7).
+  ...c3Layers(),
+];
 
 const room: RoomDef = {
   id: 'canal',
@@ -2343,58 +2392,13 @@ const room: RoomDef = {
     return engine.state?.getFlag('clubHere') && !engine.state.getFlag('c3Started') ? 'finale' : 'market';
   },
   get assets() {
-    if (c5(engine.state)) return withC5Casts(ASSETS_C3, 'canal');
+    if (c5(engine.state)) return withC5Casts(CANAL5_ASSETS, 'canal');
     return engine.state?.getFlag('c3Started') ? ASSETS_C3 : ASSETS_C2;
   },
-  layers: [
-    { id: 'far', depth: Layer.BEHIND, w: W, h: H, svg: farArt() },
-    // Bus thirty on the bridge (the finale): behind the parapet.
-    { id: 'bus', depth: Layer.BEHIND, x: -BUS.w, y: BUS.y, w: BUS.w, h: BUS.h, svg: busBridgeArt(), alpha: 0 },
-    { id: 'bg', depth: Layer.BEHIND, w: W, h: H, svg: bgArt() },
-    { id: 'classfar', depth: Layer.BEHIND, x: CLASSFAR.x, y: CLASSFAR.y, anim: 'canal-classfar', visible: (s) => !!s.getFlag('clubHere') && !s.getFlag('peanutOut') },
-    // BETTY: two places (before and after F2b).
-    { id: 'boat', depth: Layer.BEHIND, ...boxed(BOAT_BOX), svg: cut(BOAT_BOX.x, BOAT_BOX.y, boatArt()), visible: (s) => !s.getFlag('boatMoved') },
-    {
-      id: 'boat2',
-      depth: Layer.BEHIND,
-      ...boxed({ ...BOAT_BOX, x: BOAT_BOX.x + CN.boat.moved }),
-      svg: cut(BOAT_BOX.x, BOAT_BOX.y, boatArt()),
-      visible: (s) => !!s.getFlag('boatMoved'),
-    },
-    { id: 'dogup', depth: Layer.BEHIND, ...boxed(DOGUP), svg: dogUpArt(), alpha: 0 },
-    { id: 'rope', depth: Layer.BEHIND, ...boxed(ROPE_BOX), svg: ropeArt(false), visible: (s) => !s.getFlag('boatMoved') },
-    { id: 'rope2', depth: Layer.BEHIND, ...boxed(ROPE_BOX), svg: ropeArt(true), visible: (s) => !!s.getFlag('boatMoved') },
-    { id: 'ropepull', depth: Layer.BEHIND, x: ROPE_ENDS.at.x, y: ROPE_ENDS.at.y, w: ROPEPULL.w, h: ROPEPULL.h, svg: ropePullArt(), alpha: 0 },
-    { id: 'sign', depth: Layer.BEHIND, ...boxed(SIGN_BOX), svg: signArt() },
-    // The lone crate (tiny Peanut stands on it after the POPs).
-    { id: 'crate', depth: Layer.BEHIND, ...boxed(CRATE_BOX), svg: crateArt() },
-    // Giant Peanut in the lock, Mrs Twigg on his head, his fountain, the lock's water.
-    { id: 'giant', depth: Layer.BEHIND, ...boxed(GIANT), svg: (s) => giantLockArt(!!s.getFlag('twiggDown')), visible: (s) => !s.getFlag('peanutOut') },
-    { id: 'hat', depth: Layer.BEHIND, ...boxed(HAT), svg: hatArt(), alpha: 0 },
-    { id: 'twigghead', depth: Layer.BEHIND, ...boxed(TWIGG_HEAD), svg: twiggHeadArt(), visible: (s) => !s.getFlag('twiggDown') && !s.getFlag('peanutOut') },
-    { id: 'fountain', depth: Layer.BEHIND, x: FOUNTAIN.x, y: FOUNTAIN.y, anim: 'canal-fountain', visible: (s) => !s.getFlag('peanutOut') },
-    { id: 'lockwater', depth: Layer.BEHIND, x: LOCKWATER.x, y: LOCKWATER.y, anim: 'canal-lockwater', visible: (s) => !s.getFlag('peanutOut') },
-    { id: 'lockcalm', depth: Layer.BEHIND, x: LOCKWATER.x, y: LOCKWATER.y, anim: 'canal-lockcalm', visible: (s) => !!s.getFlag('peanutOut') },
-    // After the POPs: his umbrella and toy on the towpath, in front of the class waving round the crate.
-    { id: 'classnear', depth: 352, x: CLASSNEAR.x, y: CLASSNEAR.y, anim: 'canal-classnear', visible: (s) => !!s.getFlag('peanutSmall') && !inC3(s) },
-    { id: 'leftovers', depth: 355, ...boxed(LEFTOVERS), svg: leftoversArt(), visible: (s) => !!s.getFlag('peanutSmall') && !inC3(s) },
-    // On the crate (F3–F4): the club skating round him (the far half of the
-    // ring, behind the crate), the crate again in front of them, and Peanut.
-    { id: 'skatering', depth: 352, x: SKATERING.x, y: SKATERING.y, anim: 'canal-skatering', visible: onCrateState },
-    { id: 'cratefront', depth: 354, ...boxed(CRATE_BOX), svg: crateArt(), visible: onCrateState },
-    { id: 'giantcrate', depth: 356, ...boxed(GIANTCRATE), svg: giantCrateArt(), visible: onCrateState },
-    { id: 'nut', depth: 357, x: 0, y: 0, w: NUT.w, h: NUT.h, svg: nutArt(), alpha: 0 },
-    { id: 'light', depth: Layer.FRONT, w: W, h: H, svg: lightArt(), alpha: 0.08 },
-    // Staging (transient: alpha 0 between scenes).
-    { id: 'twiggslide', depth: Layer.FRONT, x: 0, y: 0, w: SLIDE.w, h: SLIDE.h, svg: slideArt(), alpha: 0 },
-    { id: 'splash', depth: Layer.FRONT, x: 0, y: 0, w: SPLASH.w, h: SPLASH.h, svg: splashArt(), alpha: 0 },
-    { id: 'splashamb', depth: Layer.FRONT, x: 0, y: 0, w: SPLASH.w, h: SPLASH.h, svg: splashArt(), alpha: 0 },
-    { id: 'puff', depth: Layer.FRONT, x: 0, y: 0, w: PUFF.w, h: PUFF.h, svg: puffArt(), alpha: 0 },
-    { id: 'polaroid', depth: Layer.FRONT, x: 0, y: 0, w: POLAROID.w, h: POLAROID.h, svg: polaroidArt(), alpha: 0 },
-    // Chapter 3 (spec §2.7).
-    ...c3Layers(),
-  ],
-  walkArea: [P(200, 356), P(1392, 356), P(1392, 444), P(200, 444)],
+  get layers() {
+    return c5(engine.state) ? canal5Layers() : LAYERS;
+  },
+  walkArea: (s) => (c5(s) ? canal5Walk(s) : [P(200, 356), P(1392, 356), P(1392, 444), P(200, 444)]),
   holes: (s) => {
     const holes: Vec2[][] = [[P(508, 358), P(532, 358), P(532, 372), P(508, 372)]];
     if (s.getFlag('peanutOut') && !s.getFlag('peanutSmall')) holes.push([P(1168, 358), P(1246, 358), P(1246, 370), P(1168, 370)]);
@@ -2402,14 +2406,14 @@ const room: RoomDef = {
   },
   scaling: { yTop: 356, scaleTop: 1.0, yBottom: 444, scaleBottom: 1.1 },
   get actors() {
-    return c5(engine.state) ? withC5Actors(ACTORS) : ACTORS;
+    return c5(engine.state) ? withC5Actors([]) : ACTORS;
   },
   entries: { steps: { x: STEPS_SPOT.x, y: STEPS_SPOT.y, facing: 'right' } },
   get hotspots() {
-    return c5(engine.state) ? c5Spots() : hotspots;
+    return c5(engine.state) ? canal5Spots() : hotspots;
   },
   get ambients() {
-    return c5(engine.state) ? C5_AMBIENTS : AMBIENTS;
+    return c5(engine.state) ? CANAL5_AMBIENTS : AMBIENTS;
   },
   onExit: async (ctx) => {
     dropTurn();
@@ -2580,7 +2584,7 @@ const C3_WORDS = { ...C3_CHALK, c3TwiggStopped: true, c3TwiggPhoto: true, c3Twig
 export const CANAL: RoomModule = {
   room,
   items: ITEMS,
-  dialogs: { school2, twiggTop, chalkrule, twigg3 },
+  dialogs: { school2, twiggTop, chalkrule, twigg3, ...CANAL5_DIALOGS },
   icons: CANAL_ICONS,
   devScenes: [
     devScene('c2-canal', 'Ch2 · canal arrival', 'canal', 'steps', { ...C2_CANAL, 'once:c2Canal': false }, I3),

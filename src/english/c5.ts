@@ -1012,6 +1012,7 @@ export const C5_TURNS: Array<{ key: string; room: string; due: (s: GameState) =>
   { key: 'c5Mum', room: 'canal', due: (s) => on(s, 'c5Mum') && !on(s, 'c5KitSwap') && !on(s, 'once:c5MumAsks') },
   { key: 'c5Back', room: 'canal', due: (s) => on(s, 'c5Friend') && !on(s, 'c5Back') },
   { key: 'c5Bye', room: 'canal', due: (s) => on(s, 'c5Scarf') && !on(s, 'c5Goodbye') },
+  { key: 'c5Monday', room: 'canal', due: (s) => on(s, 'c5Goodbye') && !on(s, 'chapter5Done') },
   { key: 'c5Home', room: 'classroom', due: (s) => on(s, 'c5Goodbye') && !on(s, 'chapter5Done') },
 ];
 
