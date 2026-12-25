@@ -48,7 +48,7 @@ export const SQ = {
   /** The houses' feet, and the road in front of them. */
   street: 302,
   /** The tower's layer. */
-  tower: { x: 446, y: 0, w: 328, h: 352 },
+  tower: { x: 446, y: 0, w: 344, h: 362 },
   /** The clock's face: centre and radius. */
   dial: { x: 607, y: 104, r: 43 },
   door: { x: 566, y: 208, w: 82, h: 138 },
@@ -63,11 +63,11 @@ export const SQ = {
   /** The lamppost with the two loudspeakers. */
   speaker: { x: 306, y: 108, w: 84, h: 248 },
   statue: { x: 848, y: 156, w: 112, h: 206 },
-  stall: { x: 0, y: 104, w: 186, h: 256 },
+  stall: { x: 0, y: 104, w: 208, h: 256 },
   /** The stall's front, over Mr Bellows. */
-  counter: { x: 0, y: 270, w: 186, h: 92 },
+  counter: { x: 0, y: 260, w: 186, h: 102 },
   classmates: { x: 180, y: 242, w: 166, h: 122 },
-  bench: { x: 366, y: 286, w: 104, h: 72 },
+  bench: { x: 366, y: 286, w: 118, h: 72 },
 } as const;
 
 const at = (b: { x: number; y: number }, svg: string) => `<g transform="translate(${-b.x} ${-b.y})">${svg}</g>`;
@@ -402,7 +402,7 @@ export const zzz = (): string => [[10, 54, 22], [27, 38, 18], [42, 24, 14]].map(
 // ---- the nose at the vine's end (E2) ----------------------------------------------------------
 
 const NK = SQ.nose.w / VINENOSE.w;
-export const NOSEVINE = { x: 680, y: 144, w: 226, h: 188 };
+export const NOSEVINE = { x: 680, y: 134, w: 226, h: 198 };
 /** The vine from the tower down to the nose. */
 export const noseVine = (): string => at(NOSEVINE, vine(NOSE_VINE.slice(0, FREE + 1), { w: VINENOSE.stem * NK, wEnd: 13, leaf: 23, every: 46, seed: 17, open: 'both' }));
 
