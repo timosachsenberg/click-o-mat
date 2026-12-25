@@ -200,7 +200,7 @@ await start('c5-square-in', { 'once:c5UpHere': false });
 {
   const w = await go('gate', 'clockroom');
   checkWay('ch5 square → clockroom', w, 45);
-  checkWanda('ch5 square → clockroom', w, P(684, 430));
+  checkWanda('ch5 square → clockroom', w, P(614, 430));
 }
 
 // --- a click on her on her way, leaving before she is in, Esc ------------------------------------
