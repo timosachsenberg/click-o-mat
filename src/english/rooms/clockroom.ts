@@ -594,7 +594,7 @@ async function lookAtLever(ctx: ScriptContext): Promise<void> {
   closeTurn(ctx, 'c5Lever');
   ctx.setFlag('once:c5LeverTold');
   // Everybody under the lever, whoever is who.
-  await Promise.all([move5(ctx, KIT, P(540, 398), 'right'), move5(ctx, DAD, P(800, 384), 'down'), move5(ctx, SEVEN, P(868, 420), 'left')]);
+  await Promise.all([move5(ctx, KIT, P(540, 398), 'right'), move5(ctx, DAD, P(800, 384), 'down'), move5(ctx, SEVEN, P(868, 440), 'left')]); // (low, so his line runs under Wanda's face)
   await say5(ctx, KIT, L.BIG_LEVER);
   if (swapped(ctx.state)) return; // (the player was quick: they have changed again)
   await say5(ctx, DAD, L.I_CANT);
