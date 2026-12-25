@@ -1,12 +1,13 @@
 import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
-import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomActorPlacement, type RoomDef, type Script, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
+import { Layer, type AmbientDef, type AssetManifest, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomActorPlacement, type RoomDef, type Script, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
 import { t } from '../lang';
 import { stepIn } from '../moves';
 import type { RoomModule } from '../module';
 import { C2, C2_FRESH, CANTEEN_DONE, I1, I2, devScene } from '../dev';
 import { EASY, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, talkToWanda, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { C5_AMBIENTS, c5, c5Enter, c5Exit, c5Hotspots, c5Music, lazy5, withC5Actors, withC5Casts } from '../c5';
 import { KIT_PHONE_CAST } from '../art/cast/kit';
 import { PEANUT_CAT } from '../art/cast/peanut';
 import { TWIGG_ACTOR } from '../art/cast/twigg';
@@ -1658,6 +1659,21 @@ const ACTORS: RoomActorPlacement[] = withC2Actors([
   { id: 'peanutvoice', x: AWAY.x, y: AWAY.y },
 ]);
 
+// Static, chapter 2 included: the handover happens in the classroom Kit is
+// already in, so no room entry would load a chapter-2-only cast in time.
+const ASSETS: AssetManifest = withC2Casts({
+  svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST],
+  svgImages: [...CLASSDOOR_FRAMES, ...WINDOW_EARS_FRAMES],
+  anims: [
+    { key: 'classroom-classdoor', textures: CLASSDOOR_FRAMES.map((f) => f.key), frameRate: 4 },
+    { key: 'classroom-windowears', textures: WINDOW_EARS_FRAMES.map((f) => f.key), frameRate: 2 },
+  ],
+});
+
+// ---- chapter 5 (chapter5-spec.md B1–B4, H1): the frame; its scenes come in through `c5Hooks` ----
+
+const c5Spots = lazy5(() => c5Hotspots({ old: HOTSPOTS, table: {} }));
+
 const room: RoomDef = {
   id: 'classroom',
   name: t("Mrs Twigg's classroom", 'Frau Twiggs Klassenzimmer'),
@@ -1727,29 +1743,32 @@ const room: RoomDef = {
   scaling: { yTop: 320, scaleTop: 0.94, yBottom: 445, scaleBottom: 1.1 },
 
   get music() {
+    if (c5(engine.state)) return c5Music(engine.state, 'classroom');
     return engine.state?.getFlag('c2Started') ? 'school' : engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
   },
-  // Static, chapter 2 included: the handover happens in the classroom Kit is
-  // already in, so no room entry would load a chapter-2-only cast in time.
-  assets: withC2Casts({
-    svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST],
-    svgImages: [...CLASSDOOR_FRAMES, ...WINDOW_EARS_FRAMES],
-    anims: [
-      { key: 'classroom-classdoor', textures: CLASSDOOR_FRAMES.map((f) => f.key), frameRate: 4 },
-      { key: 'classroom-windowears', textures: WINDOW_EARS_FRAMES.map((f) => f.key), frameRate: 2 },
-    ],
-  }),
+  get assets() {
+    return c5(engine.state) ? withC5Casts(ASSETS, 'classroom') : ASSETS;
+  },
 
   entries: {
     door: { x: 70, y: 410, facing: 'right' },
   },
 
-  actors: ACTORS,
+  get actors() {
+    return c5(engine.state) ? withC5Actors(ACTORS) : ACTORS;
+  },
 
-  onExit: async () => dropTurn(),
+  onExit: async (ctx) => {
+    dropTurn();
+    if (c5(ctx.state)) return c5Exit(ctx, 'classroom');
+  },
   async onEnter(ctx) {
     const s = ctx.state;
     stage = 0;
+    if (c5(s)) {
+      dropTurn();
+      return c5Enter(ctx, 'classroom');
+    }
     // Turns aren't saved: back in one of chapter 2's (a reload), it is given
     // again, in order — the opening's while Kit's plan is still to come,
     // Wanda's (behind it) while she has not joined: the fish wait in the mug.
@@ -1771,135 +1790,141 @@ const room: RoomDef = {
       if (ctx.easyMode) await dropHint(ctx);
     }
   },
-  ambients: [
-    {
-      // Wanda and the fish after the player's turn (classLeaves hands it over).
-      every: [200, 200],
-      run: async (ctx) => {
-        if (turnTaken(ctx, WANDA_TURN) && !ctx.flag('wandaJoined')) await ctx.cutscene((c) => wandaJoins(c));
-      },
-    },
-    {
-      // The chapter-2 starter (spec §1.3): once chapter 1 has ended and
-      // nothing else runs, the handover in a cutscene of its own (so an Esc
-      // in the finale never reaches it). It covers the end of the finale,
-      // every save made after it, and the dev scene classroom-end.
-      every: [200, 200],
-      run: async (ctx) => {
-        if (!ctx.busy && ctx.flag('chapterDone') && !ctx.flag('c2Started')) await ctx.cutscene((c) => startChapter2(c));
-      },
-    },
-    {
-      // The opening's rest after the player's turn (startChapter2 hands it over).
-      every: [200, 200],
-      run: async (ctx) => {
-        if (!turnTaken(ctx, OPENING_TURN)) return;
-        await ctx.cutscene(async (c) => {
-          await c.once('c2Opening', openingRest);
-        });
-      },
-    },
-    {
-      // Chapter 2: the class at the door shouts for the elephant.
-      every: [6000, 9000],
-      run: async (ctx) => {
-        if (ctx.busy || !classAtDoor(ctx.state)) return;
-        shoutWant = !shoutWant;
-        await classSay(ctx, shoutWant ? t('We want the elephant!', 'Wir wollen den Elefanten!') : t('ELEPHANT!', 'ELEFANT!'));
-      },
-    },
-    {
-      // Bubbles rise in the fish tank.
-      every: [900, 1800],
-      run: async (ctx) => {
-        if (st(ctx.state) >= ST.DRUNK && !fishHome(ctx.state)) return;
-        const b = ctx.layerObj('bubbles');
-        b.setPosition(BUBBLES.x, BUBBLES.y + 12).setAlpha(0);
-        await ctx.tween(b, { y: BUBBLES.y - 6, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
-        await ctx.tween(b, { y: BUBBLES.y - 14, alpha: 0 }, 500, { skippable: false });
-      },
-    },
-    {
-      // A pigeon lands on the window ledge outside, pecks, and leaves.
-      every: [16000, 30000],
-      run: async (ctx) => {
-        const p = ctx.layerObj('pigeon');
-        p.setPosition(PIGEON.x + 14, PIGEON.y - 18).setAlpha(0);
-        await ctx.tween(p, { x: PIGEON.x, y: PIGEON.y, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
-        for (let k = 0; k < 3; k++) {
-          await ctx.wait(500 + Math.random() * 700);
-          await ctx.tween(p, { y: PIGEON.y + 2, yoyo: true }, 120, { skippable: false });
-        }
-        await ctx.wait(900);
-        await ctx.tween(p, { x: PIGEON.x + 24, y: PIGEON.y - 22, alpha: 0, ease: 'Sine.easeIn' }, 600, { skippable: false });
-      },
-    },
-    {
-      // A few heads bob.
-      every: [1200, 3200],
-      run: async (ctx) => {
-        if (st(ctx.state) >= ST.GIANT) return;
-        const b = pick(BOBBING);
-        const h = ctx.layerObj(b.id);
-        const y = HEAD_BOX(b).y;
-        await ctx.tween(h, { y: y - 3, yoyo: true, repeat: Math.random() < 0.5 ? 1 : 0, ease: 'Sine.easeInOut' }, 180, { skippable: false });
-        h.y = y;
-      },
-    },
-    {
-      // Before the talk: a paper ball across the back rows — and Mrs Twigg
-      // spins round.
-      every: [13000, 22000],
-      run: async (ctx) => {
-        const s = ctx.state;
-        if (ctx.busy || !on(s, 'lateSaid') || on(s, 'talkStarted')) return;
-        const ball = ctx.layerObj('paperball');
-        const left = Math.random() < 0.5;
-        const [x0, x1] = left ? [740, 400] : [400, 740];
-        ball.setPosition(x0, 262).setAlpha(1);
-        ctx.face('twigg', 'up');
-        await Promise.all([
-          ctx.tween(ball, { x: x1 }, 900, { skippable: false }),
-          (async () => {
-            await ctx.tween(ball, { y: 214, ease: 'Sine.easeOut' }, 450, { skippable: false });
-            await ctx.tween(ball, { y: 266, ease: 'Sine.easeIn' }, 450, { skippable: false });
-          })(),
-        ]);
-        ball.setAlpha(0);
-        if (ctx.busy) {
-          // Something started meanwhile: face the class again, unless that
-          // scene has already turned her some other way.
-          if (ctx.actor('twigg').facing === 'up') ctx.face('twigg', 'down');
-          return;
-        }
-        ctx.face('twigg', 'down');
-        await ctx.say('twigg', t("Don't throw things!", 'Nicht mit Sachen werfen!'));
-      },
-    },
-    {
-      // During the talk, Kit's school bag wiggles now and then (the mouse!).
-      every: [5000, 11000],
-      run: async (ctx) => {
-        const s = ctx.state;
-        if (!on(s, 'talkStarted') || st(s) >= ST.MOUSE) return;
-        const bag = ctx.layerObj('bagbydesk');
-        await ctx.tween(bag, { x: BAG_BOX.x + 2, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' }, 70, { skippable: false });
-        bag.x = BAG_BOX.x;
-      },
-    },
-    {
-      // Dust drifts in the sunbeam.
-      every: [2500, 4500],
-      run: async (ctx) => {
-        const d = ctx.layerObj('dust');
-        await ctx.tween(d, { y: 6, alpha: 0.8, ease: 'Sine.easeInOut' }, 2200, { skippable: false });
-        await ctx.tween(d, { y: 0, alpha: 0.4, ease: 'Sine.easeInOut' }, 2200, { skippable: false });
-      },
-    },
-  ],
+  get ambients() {
+    return c5(engine.state) ? C5_AMBIENTS : AMBIENTS;
+  },
 
-  hotspots: HOTSPOTS,
+  get hotspots() {
+    return c5(engine.state) ? c5Spots() : HOTSPOTS;
+  },
 };
+
+const AMBIENTS: AmbientDef[] = [
+  {
+    // Wanda and the fish after the player's turn (classLeaves hands it over).
+    every: [200, 200],
+    run: async (ctx) => {
+      if (turnTaken(ctx, WANDA_TURN) && !ctx.flag('wandaJoined')) await ctx.cutscene((c) => wandaJoins(c));
+    },
+  },
+  {
+    // The chapter-2 starter (spec §1.3): once chapter 1 has ended and
+    // nothing else runs, the handover in a cutscene of its own (so an Esc
+    // in the finale never reaches it). It covers the end of the finale,
+    // every save made after it, and the dev scene classroom-end.
+    every: [200, 200],
+    run: async (ctx) => {
+      if (!ctx.busy && ctx.flag('chapterDone') && !ctx.flag('c2Started')) await ctx.cutscene((c) => startChapter2(c));
+    },
+  },
+  {
+    // The opening's rest after the player's turn (startChapter2 hands it over).
+    every: [200, 200],
+    run: async (ctx) => {
+      if (!turnTaken(ctx, OPENING_TURN)) return;
+      await ctx.cutscene(async (c) => {
+        await c.once('c2Opening', openingRest);
+      });
+    },
+  },
+  {
+    // Chapter 2: the class at the door shouts for the elephant.
+    every: [6000, 9000],
+    run: async (ctx) => {
+      if (ctx.busy || !classAtDoor(ctx.state)) return;
+      shoutWant = !shoutWant;
+      await classSay(ctx, shoutWant ? t('We want the elephant!', 'Wir wollen den Elefanten!') : t('ELEPHANT!', 'ELEFANT!'));
+    },
+  },
+  {
+    // Bubbles rise in the fish tank.
+    every: [900, 1800],
+    run: async (ctx) => {
+      if (st(ctx.state) >= ST.DRUNK && !fishHome(ctx.state)) return;
+      const b = ctx.layerObj('bubbles');
+      b.setPosition(BUBBLES.x, BUBBLES.y + 12).setAlpha(0);
+      await ctx.tween(b, { y: BUBBLES.y - 6, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
+      await ctx.tween(b, { y: BUBBLES.y - 14, alpha: 0 }, 500, { skippable: false });
+    },
+  },
+  {
+    // A pigeon lands on the window ledge outside, pecks, and leaves.
+    every: [16000, 30000],
+    run: async (ctx) => {
+      const p = ctx.layerObj('pigeon');
+      p.setPosition(PIGEON.x + 14, PIGEON.y - 18).setAlpha(0);
+      await ctx.tween(p, { x: PIGEON.x, y: PIGEON.y, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
+      for (let k = 0; k < 3; k++) {
+        await ctx.wait(500 + Math.random() * 700);
+        await ctx.tween(p, { y: PIGEON.y + 2, yoyo: true }, 120, { skippable: false });
+      }
+      await ctx.wait(900);
+      await ctx.tween(p, { x: PIGEON.x + 24, y: PIGEON.y - 22, alpha: 0, ease: 'Sine.easeIn' }, 600, { skippable: false });
+    },
+  },
+  {
+    // A few heads bob.
+    every: [1200, 3200],
+    run: async (ctx) => {
+      if (st(ctx.state) >= ST.GIANT) return;
+      const b = pick(BOBBING);
+      const h = ctx.layerObj(b.id);
+      const y = HEAD_BOX(b).y;
+      await ctx.tween(h, { y: y - 3, yoyo: true, repeat: Math.random() < 0.5 ? 1 : 0, ease: 'Sine.easeInOut' }, 180, { skippable: false });
+      h.y = y;
+    },
+  },
+  {
+    // Before the talk: a paper ball across the back rows — and Mrs Twigg
+    // spins round.
+    every: [13000, 22000],
+    run: async (ctx) => {
+      const s = ctx.state;
+      if (ctx.busy || !on(s, 'lateSaid') || on(s, 'talkStarted')) return;
+      const ball = ctx.layerObj('paperball');
+      const left = Math.random() < 0.5;
+      const [x0, x1] = left ? [740, 400] : [400, 740];
+      ball.setPosition(x0, 262).setAlpha(1);
+      ctx.face('twigg', 'up');
+      await Promise.all([
+        ctx.tween(ball, { x: x1 }, 900, { skippable: false }),
+        (async () => {
+          await ctx.tween(ball, { y: 214, ease: 'Sine.easeOut' }, 450, { skippable: false });
+          await ctx.tween(ball, { y: 266, ease: 'Sine.easeIn' }, 450, { skippable: false });
+        })(),
+      ]);
+      ball.setAlpha(0);
+      if (ctx.busy) {
+        // Something started meanwhile: face the class again, unless that
+        // scene has already turned her some other way.
+        if (ctx.actor('twigg').facing === 'up') ctx.face('twigg', 'down');
+        return;
+      }
+      ctx.face('twigg', 'down');
+      await ctx.say('twigg', t("Don't throw things!", 'Nicht mit Sachen werfen!'));
+    },
+  },
+  {
+    // During the talk, Kit's school bag wiggles now and then (the mouse!).
+    every: [5000, 11000],
+    run: async (ctx) => {
+      const s = ctx.state;
+      if (!on(s, 'talkStarted') || st(s) >= ST.MOUSE) return;
+      const bag = ctx.layerObj('bagbydesk');
+      await ctx.tween(bag, { x: BAG_BOX.x + 2, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' }, 70, { skippable: false });
+      bag.x = BAG_BOX.x;
+    },
+  },
+  {
+    // Dust drifts in the sunbeam.
+    every: [2500, 4500],
+    run: async (ctx) => {
+      const d = ctx.layerObj('dust');
+      await ctx.tween(d, { y: 6, alpha: 0.8, ease: 'Sine.easeInOut' }, 2200, { skippable: false });
+      await ctx.tween(d, { y: 0, alpha: 0.4, ease: 'Sine.easeInOut' }, 2200, { skippable: false });
+    },
+  },
+];
 
 const ARRIVAL = { ...CANTEEN_DONE };
 const TALK = { ...ARRIVAL, lateSaid: true, talkStarted: true };

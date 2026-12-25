@@ -88,6 +88,7 @@ import {
   type C4Arrival,
   type C4Table,
 } from '../c4';
+import { C5_AMBIENTS, c5, c5Enter, c5Exit, c5Hotspots, c5Music, c5Night, lazy5, startChapter5, withC5Actors, withC5Casts } from '../c5';
 import { DAD_CAST } from '../art/cast/dad';
 import { GRANDMA_WATER_CAST } from '../art/cast/grandma';
 import {
@@ -2751,6 +2752,7 @@ for (const h of HOTSPOTS) {
 // `wandaEntrance.kitchen`).
 
 const inC4 = () => !!engine.state && c4(engine.state);
+const inC5 = () => c5(engine.state);
 const f4 = (s: GameState, k: string) => !!s.getFlag(k);
 
 /** Seven's spot at the leaf's foot: the end of every climb, and his parking spot (§2.6). */
@@ -3935,6 +3937,8 @@ function partyRefusal(s: GameState): string | null {
 /** Up the stairs to the bedroom, for every member (the bedroom stages the arrival). */
 async function stairsUp4(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
+  // After the end, whoever goes to bed: night, and chapter 5.
+  if (f4(s, 'chapter4Done')) return startChapter5(ctx);
   const no = partyRefusal(s);
   if (no) return activeSays(ctx, no);
   const id = s.activeChar;
@@ -4795,6 +4799,16 @@ const LAYERS: LayerDef[] = [
   { id: 'light', depth: Layer.FRONT, x: 0, y: 0, w: KI.w, h: KI.h, svg: `<rect width="${KI.w}" height="${KI.h}" fill="#fff0c0"/>`, alpha: 0.05 },
 ];
 
+// ---- chapter 5 (chapter5-spec.md §2, A1–A3): the frame; its scenes come in through `c5Hooks` ----
+
+const c5Spots = lazy5(() => c5Hotspots({ old: c4Hotspots(), table: {} }));
+/** Chapter 4's kitchen as its end left it, without the evening's rain; black behind the title cards. */
+const c5Layers = lazy5((): LayerDef[] => [
+  LAYERS.find((l) => l.id === 'garden')!,
+  ...c4Layers().filter((l) => !['rain4', 'rain4s', 'glass4', 'dusk4'].includes(l.id)),
+  { id: 'night5', depth: Layer.FRONT, x: 0, y: 0, w: KI.w, h: KI.h, svg: `<rect width="${KI.w}" height="${KI.h}" fill="#000000"/>`, visible: () => c5Night() },
+]);
+
 const room: RoomDef = {
   id: 'kitchen',
   name: t('the kitchen', 'die Küche'),
@@ -4802,6 +4816,7 @@ const room: RoomDef = {
 
   // Chapter 4: the kitchen at five o'clock in the rain (`c4Layers`).
   get layers() {
+    if (inC5()) return c5Layers();
     return inC4() ? c4Layers() : LAYERS;
   },
 
@@ -4811,6 +4826,7 @@ const room: RoomDef = {
 
   // Chapter 4: the rain, then (from F1) the finale's music.
   get music() {
+    if (inC5()) return c5Music(engine.state, 'kitchen');
     return inC4() ? (c4Music(engine.state, 'kitchen') ?? 'home') : 'home';
   },
 
@@ -4818,6 +4834,7 @@ const room: RoomDef = {
   // chapter 3 Dad and the plant's voice; chapter 4 the party's sets, big
   // Grandpa and Grandma with her headphones (and no Dad).
   get assets() {
+    if (inC5()) return withC5Casts(withC4Casts(ASSETS4, 'kitchen'), 'kitchen');
     if (inC4()) return withC4Casts(ASSETS4, 'kitchen');
     if (inC3()) return withC2Casts(ASSETS3);
     return inC2() ? withC2Casts(ASSETS) : ASSETS;
@@ -4831,6 +4848,7 @@ const room: RoomDef = {
   },
 
   get actors() {
+    if (inC5()) return withC5Actors(ACTORS);
     if (inC4()) return withC4Actors([...ACTORS, { id: 'everybody', x: AWAY.x, y: AWAY.y }], 'kitchen');
     if (inC3()) return withC2Actors(ACTORS3);
     return inC2() ? withC2Actors(ACTORS) : ACTORS;
@@ -4849,6 +4867,7 @@ const room: RoomDef = {
     // Chapter 3: home on a Saturday — Grandma skates again, Dad sings.
     dropTurn();
     dadGoing = null;
+    if (c5(ctx.state)) return c5Enter(ctx, 'kitchen');
     if (c4(ctx.state)) return c4Enter(ctx, 'kitchen');
     const ch2 = ctx.flag('c2Started');
     const ch3 = c3(ctx.state);
@@ -4874,16 +4893,19 @@ const room: RoomDef = {
   onExit: async (ctx) => {
     dropTurn();
     dadGoing = null;
+    if (c5(ctx.state)) return c5Exit(ctx, 'kitchen');
     if (c4(ctx.state)) return c4Exit(ctx, 'kitchen');
   },
 
   // Chapter 4 has its own (`C4_KITCHEN_AMBIENTS`): no skating loops, no Dad, no drip.
   get ambients() {
+    if (inC5()) return C5_AMBIENTS;
     return inC4() ? C4_KITCHEN_AMBIENTS : AMBIENTS;
   },
 
   // Chapter 4: `withC4` over the kept ones, the new ones and the party's (§2.6).
   get hotspots() {
+    if (inC5()) return c5Spots();
     return inC4() ? c4Hotspots() : HOTSPOTS;
   },
 };

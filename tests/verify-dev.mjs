@@ -439,7 +439,7 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
     return { party: s.party, entry: window.__engine.rooms[s.room].entries[s.entry] };
   });
   check('English: every chapter-1–3 scene has a solo party of Kit in its room at its entry',
-    await g.ev(() => window.__engine.devScenes.filter((s) => !s.id.startsWith('c4-')).every((s) => s.party && s.party.active === 'player' && s.party.members.length === 1 &&
+    await g.ev(() => window.__engine.devScenes.filter((s) => !/^c[45]-/.test(s.id)).every((s) => s.party && s.party.active === 'player' && s.party.members.length === 1 &&
       s.party.members[0].id === 'player' && s.party.members[0].room === s.room && s.party.members[0].entry === s.entry &&
       s.party.members[0].items[0] === 'phone')));
   check('English ?dev= boot: a party of exactly Kit, at the scene\'s entry, with the start items and the scene\'s',

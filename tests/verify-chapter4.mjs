@@ -299,7 +299,7 @@ function pageLib() {
       const text = o.text;
       const g = text === '▼' ? null : german(text);
       const l = {
-        i: L.length, text, de: g ?? null, noGerman: g === undefined, room: s.currentRoom, active: s.activeChar, c4: !!s.getFlag('c4Started'),
+        i: L.length, text, de: g ?? null, noGerman: g === undefined, room: s.currentRoom, active: s.activeChar, c4: !!s.getFlag('c4Started') && !s.getFlag('c5Started'),
         scene: !!e.busy && !e.interruptible, t: R.t, w: performance.now(), frame: R.frame, who: null, voice: false, seen: false,
       };
       // The speaker: the actor holding the line as its `speech` (assigned once
@@ -345,7 +345,7 @@ function pageLib() {
     ui.toast = function (message) {
       try {
         const s = e.state, g = german(message);
-        window.__toasts.push({ i: window.__toasts.length, text: message, de: g ?? null, noGerman: g === undefined, room: s.currentRoom, active: s.activeChar, c4: !!s.getFlag('c4Started'), t: R.t, w: performance.now() });
+        window.__toasts.push({ i: window.__toasts.length, text: message, de: g ?? null, noGerman: g === undefined, room: s.currentRoom, active: s.activeChar, c4: !!s.getFlag('c4Started') && !s.getFlag('c5Started'), t: R.t, w: performance.now() });
         push({ k: 'toast', text: message });
       } catch {
         /* the recorder never stops a toast */
@@ -3798,6 +3798,12 @@ const SWEEP_C4_FILES = ['c4.ts', 'rooms/underbed.ts', 'rooms/mousetown.ts', 'art
 const SWEEP_SHARED_FILES = ['strings.ts', 'lang.ts', 'dev.ts', 'index.ts', 'module.ts', 'music.ts', 'actors.ts'];
 /** The revisited rooms: chapter 4's part of each runs from its `// ---- chapter 4` line to its `// ---- the room` line. */
 const SWEEP_C4_SECTIONS = ['rooms/bedroom.ts', 'rooms/attic.ts', 'rooms/kitchen.ts'];
+/** Chapter 5's files, and its part of any other file: from a `// ---- chapter 5`
+ *  line to the next `// ---- the room`, `// ---- chapter 1…4` or `const room`
+ *  line (else the end). None of it may be heard before `c5Started`; the
+ *  kitchen's stairs start it after the end of chapter 4, and what is shown
+ *  from then on is not chapter 4's (`c4` in the records). */
+const SWEEP_C5_FILES = ['c5.ts', 'swap.ts', 'rooms/square.ts', 'rooms/clockroom.ts', 'art/square.ts', 'art/clockroom.ts', 'art/c5icons.ts'];
 /** The chapter-1–3 texts the spec has in chapter 4: those it marks (ch1),
  *  (ch2), (ch3) or (existing) — "reused byte for byte" —, and those it
  *  writes for chapter 4 that chapters 1–3 happen to have too. */
@@ -3936,7 +3942,7 @@ function sweepSources() {
       if (c[0] === 'x' && c.length === 3) return String.fromCharCode(parseInt(c.slice(1), 16));
       return { n: '\n', t: '\t', r: '\r', 0: '\0' }[c] ?? c;
     });
-  const out = { c4: new Map(), ch13: new Map(), shared: new Map(), templates: [], sections: {} };
+  const out = { c4: new Map(), ch13: new Map(), c5: new Map(), shared: new Map(), templates: [], sections: {} };
   for (const file of englishFiles()) {
     const rel = file.slice(SRC.length).replace(/\\/g, '/');
     const src = readFileSync(file, 'utf8');
@@ -3954,9 +3960,14 @@ function sweepSources() {
       if (open !== null) ranges.push([open, -1]); // no end: the check below fails
       out.sections[rel] = ranges;
     }
+    const c5 = [];
+    lines.forEach((l, i) => {
+      if (/^\/\/ ---- chapter 5\b/.test(l)) c5.push([i + 1, Infinity]);
+      else if (c5.length && c5.at(-1)[1] === Infinity && /^(\/\/ ---- (the room|chapter [1-4])\b|const room\b)/.test(l)) c5.at(-1)[1] = i + 1;
+    });
     for (const m of src.matchAll(re)) {
       const line = src.slice(0, m.index).split('\n').length;
-      const kind = SWEEP_SHARED_FILES.includes(rel) ? 'shared' : SWEEP_C4_FILES.includes(rel) || ranges.some(([a, b]) => line >= a && line < b) ? 'c4' : 'ch13';
+      const kind = SWEEP_C5_FILES.includes(rel) || (!SWEEP_SHARED_FILES.includes(rel) && c5.some(([a, b]) => line >= a && line < b)) ? 'c5' : SWEEP_SHARED_FILES.includes(rel) ? 'shared' : SWEEP_C4_FILES.includes(rel) || ranges.some(([a, b]) => line >= a && line < b) ? 'c4' : 'ch13';
       const where = `${rel}:${line}`;
       if (m[1] === '`' && m[2].includes('${')) {
         const parts = m[2].split(/\$\{[^}]*\}/).map((p) => unesc(p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -3966,14 +3977,14 @@ function sweepSources() {
   }
   return (SWEEP_SRC = out);
 }
-/** A text's chapter: { kind: 'shared' | 'ch13' | 'c4' | 'unknown', where }.
+/** A text's chapter: { kind: 'shared' | 'ch13' | 'c4' | 'c5' | 'unknown', where }.
  *  The shared files first (UI strings, names), then chapters 1–3 — a text
  *  they write is theirs, also where chapter 4 writes it again —, then
- *  chapter 4; literal texts before run-time templates. */
+ *  chapter 4, then chapter 5; literal texts before run-time templates. */
 function sweepKind(text) {
   const s = sweepSources();
-  for (const kind of ['shared', 'ch13', 'c4']) if (s[kind].has(text)) return { kind, where: s[kind].get(text) };
-  for (const kind of ['shared', 'ch13', 'c4']) {
+  for (const kind of ['shared', 'ch13', 'c4', 'c5']) if (s[kind].has(text)) return { kind, where: s[kind].get(text) };
+  for (const kind of ['shared', 'ch13', 'c4', 'c5']) {
     const tp = s.templates.find((x) => x.kind === kind && x.re.test(text));
     if (tp) return { kind, where: tp.where };
   }
@@ -4033,7 +4044,7 @@ function sweepLib() {
   /** A record of a text shown now: its interaction, the state's chapter and watched flags, its German. */
   const note = (text, extra = {}) => {
     const e = E(), s = e.state;
-    return { k: S.k, after: S.kLast, text: String(text), active: s.activeChar, room: s.currentRoom, c4: !!s.getFlag('c4Started'), fl: S.watch.filter((f) => !!s.getFlag(f)), skipping: !!e.skipping, ...lookup(String(text)), ...extra };
+    return { k: S.k, after: S.kLast, text: String(text), active: s.activeChar, room: s.currentRoom, c4: !!s.getFlag('c4Started') && !s.getFlag('c5Started'), fl: S.watch.filter((f) => !!s.getFlag(f)), skipping: !!e.skipping, ...lookup(String(text)), ...extra };
   };
   const hook = () => {
     const e = E(), rs = e?.roomScene, ui = e?.uiScene;
@@ -4800,14 +4811,14 @@ function sweepJudge(tab, units) {
   const devs = [], ch13 = [], unknown = [];
   for (const x of judged) {
     if (x.cls.kind === 'unknown') unknown.push(x);
-    if (x.cls.kind !== 'ch13') continue;
+    if (x.cls.kind !== 'ch13' && x.cls.kind !== 'c5') continue;
     const ok = sweepAllowed(x, recOf(x));
     if (!ok) ch13.push(x);
     else if (ok.dev) devs.push({ ...x, why: ok.why, dev: ok.dev });
   }
   const count = (kind) => c4texts.filter((x) => x.kind === kind).length;
   report(
-    `§9.10.7 no chapter-1–3 text in chapter 4: ${count('line')} lines, ${count('title card')} title cards, ${count('toast')} toasts, ${count('choice')} choices (a text of chapters 1–3's code — also where chapter 4 writes it again —, unless the spec reuses it)`,
+    `§9.10.7 no chapter-1–3 (or chapter-5) text in chapter 4: ${count('line')} lines, ${count('title card')} title cards, ${count('toast')} toasts, ${count('choice')} choices (a text of chapters 1–3's code — also where chapter 4 writes it again —, unless the spec reuses it)`,
     ch13,
     (x) => `${x.kind} ${x.who ?? ''}: "${x.text}" (${x.cls.where})`
   );
@@ -7346,7 +7357,7 @@ PAGE_EXT.push(function partyLib() {
     /** Where c4Items puts the six items, judged by §3.1: [] when right. */
     items() {
       const e = E(), s = e.state, on = (k) => !!s.getFlag(k);
-      if (!on('c4Started')) return { problems: [], inv: null };
+      if (!on('c4Started') || on('c5Started')) return { problems: [], inv: null };
       const inv = (id) => (s.party.includes(id) ? (s.chars[id]?.inventory ?? []) : []);
       const holders = (item) => s.party.filter((id) => inv(id).includes(item));
       const shownIn = (room, id) => {
@@ -7641,7 +7652,7 @@ PAGE_EXT.push(function partyLib() {
       await T.verbOn('use', exit);
       await T.must(() => T.settled() && !T.fading(), `after Use ${exit}`, { ms: 120000, skip: true });
       out.after = { room: s().chars[member]?.room ?? null, active: s().activeChar, shown: e.roomScene.roomDef.id, built: !!e.roomScene.actors.get(member), lines: T.since(m).lines.map((l) => l.text) };
-      out.flags = { jobs: !!s().getFlag('c4Jobs'), done: !!s().getFlag('chapter4Done'), table: !!s().getFlag('c4Table'), chair: !!s().getFlag('c4Chair'), napkins: !!s().getFlag('c4Napkins') };
+      out.flags = { jobs: !!s().getFlag('c4Jobs'), done: !!s().getFlag('chapter4Done'), c5: !!s().getFlag('c5Started'), party: s().party.join(), table: !!s().getFlag('c4Table'), chair: !!s().getFlag('c4Chair'), napkins: !!s().getFlag('c4Napkins') };
       await P.calm(800);
       out.exitHooks = P.hooksSince(h0);
       out.liveExit = P.liveCheck({ need, before: before2, label: `after Use ${exit}` });
@@ -8458,7 +8469,7 @@ async function partyDeadEnds(tab, ids) {
   const scenes = (await partyOpen(tab, ids[0])).filter((s) => ids.includes(s.id));
   tab.ok(`§9.10.10 the scenes ${ids.join(', ')}`, scenes.length === ids.length, scenes.map((s) => s.id).join(', '));
   const bad = [];
-  let runs = 0, walks = 0, noWalk = 0, left = 0, refused = 0, handed = 0;
+  let runs = 0, walks = 0, noWalk = 0, left = 0, refused = 0, toC5 = 0, handed = 0;
   for (const sc of scenes) {
     for (const { id: member } of sc.members) {
       const r = await partyIn(
@@ -8504,6 +8515,10 @@ async function partyDeadEnds(tab, ids) {
         // §2.6: after its own job a member's kitchen exits refuse until the party.
         if (r.after.room !== 'kitchen' || !r.after.lines.some((l) => /^(Not now|Toot! \(Not now|Squeak! \(Not now)/.test(l))) p.push(`the kitchen's ${r.exit} after ${job} let ${MEMBER_NAME[member]} go (to the ${r.after.room}): ${r.after.lines.join(' | ')}`);
         else refused++;
+      } else if (r.room2 === 'kitchen' && r.exit === 'stairs' && r.flags.done) {
+        // After the end of chapter 4 the kitchen's stairs start chapter 5: Tuesday morning, Kit alone in the kitchen.
+        if (r.flags.c5 && r.flags.party === 'player' && r.after.active === 'player' && r.after.room === (member === 'player' ? 'kitchen' : null) && r.after.shown === 'kitchen') toC5++;
+        else p.push(`the stairs after the end did not start chapter 5 (c5Started ${r.flags.c5}, party ${r.flags.party}, ${r.after.active} in the ${r.after.shown})`);
       } else if (r.after.room !== PARTY_EXIT_TO[r.room2][r.exit] || r.after.active !== member || r.after.shown !== r.after.room || !r.after.built) {
         p.push(`${r.exit} of the ${r.room2} led to the ${r.after.room} (shown ${r.after.shown}, active ${r.after.active}): ${r.after.lines.join(' | ')}`);
       } else left++;
@@ -8514,14 +8529,14 @@ async function partyDeadEnds(tab, ids) {
       }
       if (r.items0.length || r.items1.length) p.push(`items: ${[...r.items0, ...r.items1].join('; ')}`);
       if (p.length) bad.push(`${who}: ${p.join('; ')}`);
-      else console.log(`    [${tab.name}] ok: ${who} — row ${r.row} (${MEMBER_NAME[r.who] ?? r.who}), ${how}; ${r.after.room === r.room2 ? `${r.exit} refused after ${job} (§2.6): "${r.after.lines.join(' ')}"` : `out by ${r.exit} → ${r.after.room}`}`);
+      else console.log(`    [${tab.name}] ok: ${who} — row ${r.row} (${MEMBER_NAME[r.who] ?? r.who}), ${how}; ${r.after.room === r.room2 ? `${r.flags.c5 ? `${r.exit} starts chapter 5` : `${r.exit} refused after ${job} (§2.6): "${r.after.lines.join(' ')}"`}` : `out by ${r.exit} → ${r.after.room}`}`);
     }
   }
   for (const b of bad) console.log(`    [${tab.name}] ${b}`);
   const members = scenes.reduce((a, s) => a + s.members.length, 0);
   tab.ok(
-    `§9.10.10 no dead ends: each of the ${members} members of ${scenes.length} dev scenes switches in, its row's hotspot (or its way to the room of its step) is shown and reached — the feet end on its walkTo, ±12 px, and a fixed walkTo lies in the walk area (a live one beside a member the engine clamps) (${walks} walks, ${noWalk} without a walkTo) —, and it leaves the room (${left}; ${refused} refused by the kitchen after the member's own job, §2.6); no item with nobody, none stray (§3.1)`,
-    bad.length === 0 && runs === members && walks >= Math.ceil(members / 3) && left + refused === members,
+    `§9.10.10 no dead ends: each of the ${members} members of ${scenes.length} dev scenes switches in, its row's hotspot (or its way to the room of its step) is shown and reached — the feet end on its walkTo, ±12 px, and a fixed walkTo lies in the walk area (a live one beside a member the engine clamps) (${walks} walks, ${noWalk} without a walkTo) —, and it leaves the room (${left}; ${refused} refused by the kitchen after the member's own job, §2.6; ${toC5} into chapter 5 by the stairs after the end); no item with nobody, none stray (§3.1)`,
+    bad.length === 0 && runs === members && walks >= Math.ceil(members / 3) && left + refused + toC5 === members && toC5 === scenes.filter((x) => x.id === 'c4-end').flatMap((x) => x.members).length,
     `${bad.length} wrong`
   );
   tab.ok(`§9.10.16 the ${left} exits taken: ${handed} handed their arrival to the next room's c4Enter, and peekArrival() is null in and after every c4Enter`, !bad.some((b) => /peekArrival\(\) not null/.test(b)) && handed >= Math.min(left, 1), `${handed} arrivals handed on`);

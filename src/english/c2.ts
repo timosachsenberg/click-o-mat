@@ -7,6 +7,7 @@ import { KIT_PHONE_CAST } from './art/cast/kit';
 import { WANDA_CAST, WANDA_MOUSE_CAST } from './art/cast/wanda';
 import { c3GoalLines, peanutSay } from './c3';
 import { c4GoalLines, c4KitX, c4TalkToWanda, c4WandaHint, kitSay, phone4Use, placeWanda4, wandaInView4, wandaSpot4 } from './c4';
+import { c5GoalLines } from './c5';
 import { t } from './lang';
 import { takeFollow, wandaComesIn, wandaComesTo, wandaSettled } from './moves';
 
@@ -38,7 +39,7 @@ import { takeFollow, wandaComesIn, wandaComesTo, wandaSettled } from './moves';
  * §9.7) likewise: `c4.ts` and this file import each other, and every
  * chapter-4 hand-over here (`goalLines` → `c4GoalLines`, Talk to Wanda →
  * D10, the phone → `phone4`, Wanda's spot by Kit's stored position) is
- * gated by `c4Started`.
+ * gated by `c4Started`; chapter 5's (`goalLines` → `c5GoalLines`) by `c5Started`.
  *
  * The rule of all chapter-2 dialogs (spec §5): no cutscene and no second
  * dialog inside a dialog choice. A choice that needs one ends the dialog and
@@ -676,6 +677,7 @@ const CANAL_ROWS: Goal[] = [
  * own (`c3GoalLines` in `c3.ts`, chapter3-spec.md §4.4).
  */
 export function goalLines(s: GameState, room: string): { wanda: string; kit: string | null } {
+  if (on(s, 'c5Started')) return c5GoalLines(s);
   if (on(s, 'c4Started')) return c4GoalLines(s);
   if (on(s, 'c3Started')) return c3GoalLines(s, room);
   const rows = [...CLASS_ROWS, ...(room === 'market' ? MARKET_ROWS : []), ...HOUSE_ROWS, ...MARKET_ROWS, ...CANAL_ROWS];

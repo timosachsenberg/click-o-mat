@@ -122,6 +122,7 @@ import {
   wordGag,
 } from '../c2';
 import { C3_EASY, c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
+import { C5_AMBIENTS, c5, c5Enter, c5Exit, c5Hotspots, c5Music, lazy5, withC5Actors, withC5Casts } from '../c5';
 import { C2_CANAL, C3_BELLOWS, C3_FLASK, I2, I3, I3F, I4, devScene } from '../dev';
 import { t } from '../lang';
 import { alongWay, hopTo, wandaFollows } from '../moves';
@@ -2319,15 +2320,30 @@ const ASSETS = {
 const ASSETS_C2 = withC2Casts(ASSETS);
 const ASSETS_C3 = withC2Casts({ ...ASSETS, svgActors: [...ASSETS.svgActors, ...TWIGG_JOG_CAST] });
 
+const ACTORS = withC2Actors([
+  ...['twigg', 'grandma', 'dollop', 'bellows', 'peanutcat', 'peanut'].map((id) => ({ id, x: AWAY.x, y: AWAY.y })),
+  { id: 'classvoice', x: AWAY.x, y: AWAY.y },
+  { id: 'twiggvoice', x: V.twiggTop.x, y: V.twiggTop.y },
+  { id: 'everybody', x: V.everybodyLock.x, y: V.everybodyLock.y },
+  { id: 'echovoice', x: V.echo.x, y: V.echo.y },
+  { id: 'dog', x: V.dog.x, y: V.dog.y },
+]);
+
+// ---- chapter 5 (chapter5-spec.md F1–G3): the frame; its scenes come in through `c5Hooks` ----
+
+const c5Spots = lazy5(() => c5Hotspots({ old: hotspots, table: {} }));
+
 const room: RoomDef = {
   id: 'canal',
   name: t('the canal', 'der Kanal'),
   size: { w: W, h: H },
   get music() {
+    if (c5(engine.state)) return c5Music(engine.state, 'canal');
     // Chapter 3: a quiet Saturday, the market's tune (spec §2.7).
     return engine.state?.getFlag('clubHere') && !engine.state.getFlag('c3Started') ? 'finale' : 'market';
   },
   get assets() {
+    if (c5(engine.state)) return withC5Casts(ASSETS_C3, 'canal');
     return engine.state?.getFlag('c3Started') ? ASSETS_C3 : ASSETS_C2;
   },
   layers: [
@@ -2385,52 +2401,24 @@ const room: RoomDef = {
     return holes;
   },
   scaling: { yTop: 356, scaleTop: 1.0, yBottom: 444, scaleBottom: 1.1 },
-  actors: withC2Actors([
-    ...['twigg', 'grandma', 'dollop', 'bellows', 'peanutcat', 'peanut'].map((id) => ({ id, x: AWAY.x, y: AWAY.y })),
-    { id: 'classvoice', x: AWAY.x, y: AWAY.y },
-    { id: 'twiggvoice', x: V.twiggTop.x, y: V.twiggTop.y },
-    { id: 'everybody', x: V.everybodyLock.x, y: V.everybodyLock.y },
-    { id: 'echovoice', x: V.echo.x, y: V.echo.y },
-    { id: 'dog', x: V.dog.x, y: V.dog.y },
-  ]),
+  get actors() {
+    return c5(engine.state) ? withC5Actors(ACTORS) : ACTORS;
+  },
   entries: { steps: { x: STEPS_SPOT.x, y: STEPS_SPOT.y, facing: 'right' } },
-  hotspots,
-  ambients: [
-    {
-      // Peanut toots and splashes the boat.
-      every: [20000, 30000],
-      run: async (ctx) => {
-        if (ctx.flag('peanutOut') || !idle(ctx) || !onScreen(ctx, 640)) return;
-        ctx.sfx('toot');
-        void splash(ctx, 540, 250, 'splashamb');
-        await ctx.say('peanutvoice', TOOT);
-      },
-    },
-    {
-      // The club comes after the school call, once the player has had a turn
-      // (c2.ts giveTurn; the call hands it over): a cutscene of its own.
-      every: [200, 200],
-      run: async (ctx) => {
-        if (ctx.flag('clubCalled') && !ctx.flag('clubHere') && turnTaken(ctx, CLUB_TURN)) await ctx.cutscene((c) => clubArrives(c));
-      },
-    },
-    {
-      // Mrs Twigg, up on his head.
-      every: [25000, 40000],
-      run: async (ctx) => {
-        if (ctx.flag('twiggDown') || ctx.flag('peanutOut') || !idle(ctx) || !onScreen(ctx, TWIGG_ON_HEAD.x)) return;
-        await twiggSays(ctx, DRINK);
-      },
-    },
-    // Chapter 3: her lap, the drum after the player's turn, the roof.
-    twiggLap,
-    drumStarter,
-    roofStarter,
-  ],
-  onExit: async () => dropTurn(),
+  get hotspots() {
+    return c5(engine.state) ? c5Spots() : hotspots;
+  },
+  get ambients() {
+    return c5(engine.state) ? C5_AMBIENTS : AMBIENTS;
+  },
+  onExit: async (ctx) => {
+    dropTurn();
+    if (c5(ctx.state)) return c5Exit(ctx, 'canal');
+  },
   onEnter: async (ctx) => {
     dropTurn(); // turns aren't saved: the club's is given again below
     ctx.setFlag('canalSeen');
+    if (c5(ctx.state)) return c5Enter(ctx, 'canal');
     if (inC3(ctx.state)) {
       await c3Enter(ctx);
       return;
@@ -2458,6 +2446,39 @@ const room: RoomDef = {
     await ctx.once('c2Canal', firstEntry);
   },
 };
+
+const AMBIENTS: AmbientDef[] = [
+  {
+    // Peanut toots and splashes the boat.
+    every: [20000, 30000],
+    run: async (ctx) => {
+      if (ctx.flag('peanutOut') || !idle(ctx) || !onScreen(ctx, 640)) return;
+      ctx.sfx('toot');
+      void splash(ctx, 540, 250, 'splashamb');
+      await ctx.say('peanutvoice', TOOT);
+    },
+  },
+  {
+    // The club comes after the school call, once the player has had a turn
+    // (c2.ts giveTurn; the call hands it over): a cutscene of its own.
+    every: [200, 200],
+    run: async (ctx) => {
+      if (ctx.flag('clubCalled') && !ctx.flag('clubHere') && turnTaken(ctx, CLUB_TURN)) await ctx.cutscene((c) => clubArrives(c));
+    },
+  },
+  {
+    // Mrs Twigg, up on his head.
+    every: [25000, 40000],
+    run: async (ctx) => {
+      if (ctx.flag('twiggDown') || ctx.flag('peanutOut') || !idle(ctx) || !onScreen(ctx, TWIGG_ON_HEAD.x)) return;
+      await twiggSays(ctx, DRINK);
+    },
+  },
+  // Chapter 3: her lap, the drum after the player's turn, the roof.
+  twiggLap,
+  drumStarter,
+  roofStarter,
+];
 
 const ITEMS: Record<string, ItemDef> = {
   numberseven: {

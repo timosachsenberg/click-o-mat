@@ -52,6 +52,7 @@ import {
   wrong4,
   wrongEasy4,
 } from '../c4';
+import { C5_AMBIENTS, c5, c5Enter, c5Exit, c5Hotspots, c5Music, lazy5, withC5Actors, withC5Casts } from '../c5';
 import { c3, c3Items, giveRoofTurn, roofStarter } from '../c3';
 import { t } from '../lang';
 import { type Ladder, crawlIn, crawlOut, ladderDown, ladderUp, wandaFollows } from '../moves';
@@ -2813,12 +2814,22 @@ const BASE_LAYERS: LayerDef[] = [
   { id: 'ring', depth: Layer.FRONT, ...RING_BOX, svg: ringText(), visible: () => false },
 ];
 
+// ---- chapter 5 (chapter5-spec.md H2): the frame; its scene comes in through `c5Hooks` ----
+
+const c5Spots = lazy5(() => c5Hotspots({ old: c4Hotspots(), table: {} }));
+/** Chapter 4's room without the rain, the tutorial's arrow and the plant (it has said goodbye). */
+const c5Layers = lazy5((): LayerDef[] => [
+  { id: 'sky', depth: Layer.BEHIND, x: SKY.x, y: SKY.y, w: SKY.w, h: SKY.h, svg: sky() },
+  ...c4Layers().filter((l) => !['rain4', 'rain4tint', 'shoot4', 'arrow4', 'tendril3'].includes(l.id)),
+]);
+
 const room: RoomDef = {
   id: 'bedroom',
   name: t("Kit's bedroom", 'Kits Zimmer'),
   size: { w: BR.w, h: BR.h },
   // Chapter 4 has its own layer list (§2.2); chapters 1–3 the one below.
   get layers() {
+    if (c5(engine.state)) return c5Layers();
     return c4s(engine.state) ? c4Layers() : BASE_LAYERS;
   },
 
@@ -2846,6 +2857,7 @@ const room: RoomDef = {
   // Chapter 2 adds Wanda, Number Seven and the phone voices (spec §2.2).
   get actors() {
     // Chapter 4: the party, tiny Grandpa and the chapter's voices (c4.ts).
+    if (c5(engine.state)) return withC5Actors(OWN_ACTORS);
     if (c4s(engine.state)) return withC4Actors(OWN_ACTORS, 'bedroom');
     if (!engine.state?.getFlag('c2Started')) return OWN_ACTORS;
     // Chapter 3: the plant's voice under the hatch.
@@ -2854,11 +2866,13 @@ const room: RoomDef = {
 
   // Chapter 4: the rain (c4.ts's `c4Music` starts it on entry too).
   get music() {
+    if (c5(engine.state)) return c5Music(engine.state, 'bedroom');
     return c4s(engine.state) ? 'c4-rain' : 'home';
   },
 
   // Wanda's casts and Kit's phone poses only in chapter 2 (chapter 1 boots without them).
   get assets() {
+    if (c5(engine.state)) return withC5Casts(c4Assets(), 'bedroom');
     if (c4s(engine.state)) return c4Assets();
     return engine.state?.getFlag('c2Started') ? withC2Casts(BASE_ASSETS) : BASE_ASSETS;
   },
@@ -2866,6 +2880,7 @@ const room: RoomDef = {
 
   async onEnter(ctx) {
     dropTurn();
+    if (c5(ctx.state)) return c5Enter(ctx, 'bedroom');
     if (c4(ctx.state)) {
       ctx.layerObj('tendril3')
         .setOrigin((TENDRIL3_PIVOT.x - TENDRIL3_BOX.x) / TENDRIL3_BOX.w, (TENDRIL3_PIVOT.y - TENDRIL3_BOX.y) / TENDRIL3_BOX.h)
@@ -2906,16 +2921,19 @@ const room: RoomDef = {
     dropTurn();
     // Leaving opens the door again.
     ctx.setFlag('doorClosed', false);
+    if (c5(ctx.state)) return c5Exit(ctx, 'bedroom');
     if (c4(ctx.state)) await c4Exit(ctx, 'bedroom');
   },
 
   // Chapter 4 has its own ambients (the shared ones of c4.ts and this room's).
   get ambients() {
+    if (c5(engine.state)) return C5_AMBIENTS;
     return c4s(engine.state) ? C4_BEDROOM_AMBIENTS : BASE_AMBIENTS;
   },
 
   // Chapter 4: every hotspot through withC4 (R1), with the party's own.
   get hotspots() {
+    if (c5(engine.state)) return c5Spots();
     return c4s(engine.state) ? c4Hotspots() : BASE_HOTSPOTS;
   },
 };
