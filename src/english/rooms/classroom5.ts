@@ -504,7 +504,7 @@ export const CLASSROOM5_TABLE: C5Table = {
       talkto: byDay(t('Psst! … It keeps quiet. Rule number one!', 'Psst! … Es bleibt still. Regel Nummer eins!'), t('Good morning! … Everything is normal again. Nearly.', 'Guten Morgen! … Alles ist wieder normal. Fast.')),
       ...verbs(['push', 'pull'], t('Better not. Mrs Twigg sees everything. In EVERY body.', 'Lieber nicht. Frau Twigg sieht alles. In JEDEM Körper.')),
       ...verbs(['use', 'open', 'close', 'pickup'], inTurn(
-        byDay(t('No time for that. The bus is waiting!', 'Dafür ist keine Zeit. Der Bus wartet!'), t('Not today. I have a letter at home.', 'Heute nicht. Zu Hause wartet ein Brief auf mich.')),
+        byDay(t('No time for that. The bus is waiting!', 'Dafür ist keine Zeit. Der Bus wartet!'), t('Not today. Today I follow ALL the rules. All EIGHT.', 'Heute nicht. Heute halte ich ALLE Regeln ein. Alle ACHT.')),
         t('That is not my thing. And Mrs Twigg is looking.', 'Das gehört mir nicht. Und Frau Twigg guckt.'),
         t('I leave it here. My bag is full of peanuts.', 'Das lasse ich hier. Meine Tasche ist voller Erdnüsse.')
       )),
@@ -574,7 +574,7 @@ export const CLASSROOM5_TABLE: C5Table = {
     peanut: { ...verbs(['use', 'pickup', 'lookat'], t('Toot. (Not a biscuit. I know that now.)', 'Töröö. (Kein Keks. Das weiß ich jetzt.)')) },
   },
   rubbers5: {
-    player: { lookat: byDay(t('Two board rubbers. Full of white DUST.', 'Zwei Tafelschwämme. Voller weißem STAUB.'), t('The rubbers are clean. She washed them herself.', 'Die Schwämme sind sauber. Sie hat sie selbst gewaschen.')), ...verbs(['use', 'pickup', 'push', 'open', 'close', 'pull'], chalkDust), talkto: t('Hello, you two! You are very dusty.', 'Hallo, ihr zwei! Ihr seid sehr staubig.') },
+    player: { lookat: byDay(t('Two board rubbers. Full of white DUST.', 'Zwei Tafelschwämme. Voller weißem STAUB.'), t('The rubbers are clean. She washed them herself.', 'Die Schwämme sind sauber. Sie hat sie selbst gewaschen.')), ...verbs(['use', 'pickup', 'push', 'open', 'close', 'pull'], chalkDust), talkto: byDay(t('Hello, you two! You are very dusty.', 'Hallo, ihr zwei! Ihr seid sehr staubig.'), t('Thank you, you two. That was a good cloud!', 'Danke, ihr zwei. Das war eine gute Wolke!')) },
     [TP]: { lookat: t('Toot. (Dirty! Who cleans them? Always me!)', 'Töröö. (Schmutzig! Wer macht sie sauber? Immer ich!)'), ...verbs(['use', 'pickup'], t('Toot! (Two rubbers, one trunk. Kit must do that!)', 'Töröö! (Zwei Schwämme, ein Rüssel. Das muss Kit machen!)')) },
     [PT]: { ...verbs(['use', 'pickup', 'lookat'], plays(TOOT5, KIT, t("Now her face is white. She looks like a ghost. A happy ghost.", 'Jetzt ist ihr Gesicht weiß. Sie sieht aus wie ein Gespenst. Ein fröhliches Gespenst.'))) },
     twigg: { ...verbs(['use', 'pickup', 'lookat'], t('Nobody touches those! NOBODY! That was a very long morning.', 'Die fasst niemand an! NIEMAND! Das war ein sehr langer Morgen.')) },
@@ -584,8 +584,8 @@ export const CLASSROOM5_TABLE: C5Table = {
     player: {
       lookat: byDay(t("Mrs Twigg's drawer. Four little wheels with numbers.", 'Frau Twiggs Schublade. Vier kleine Räder mit Zahlen.'), t('The drawer is always open now. Rule number eight!', 'Die Schublade ist jetzt immer offen. Regel Nummer acht!')),
       ...verbs(['use', 'open', 'pull', 'push', 'pickup'], tryDrawer),
-      close: t('It is always closed. That is the problem.', 'Sie ist immer zu. Das ist ja das Problem.'),
-      talkto: t('Open, Sesame! … No. Numbers, please.', 'Sesam, öffne dich! … Nein. Zahlen, bitte.'),
+      close: byDay(t('It is always closed. That is the problem.', 'Sie ist immer zu. Das ist ja das Problem.'), t('No! He must see the class.', 'Nein! Er muss doch die Klasse sehen.')),
+      talkto: byDay(t('Open, Sesame! … No. Numbers, please.', 'Sesam, öffne dich! … Nein. Zahlen, bitte.'), t('Hello, little Peanut in the photo!', 'Hallo, kleiner Peanut auf dem Foto!')),
     },
     [TP]: {
       lookat: t('Toot! (Four numbers. I know them. And I CANNOT SAY them!)', 'Töröö! (Vier Zahlen. Ich kenne sie. Und ich kann sie NICHT SAGEN!)'),
@@ -645,7 +645,7 @@ export const CLASSROOM5_TABLE: C5Table = {
     [PT]: { ...verbs(['use', 'pickup', 'lookat'], plays(TOOT5, KIT, t('Not with your teeth, Peanut! Books are for reading!', 'Nicht mit den Zähnen, Peanut! Bücher sind zum Lesen da!'))) },
   },
   fishtank: {
-    player: { lookat: byDay(t('Fish and Chips. They look at Mrs Twigg. Mrs Twigg looks at them.', 'Fish und Chips. Sie schauen Frau Twigg an. Frau Twigg schaut sie an.'), t('Fish and Chips. Dry floor, happy fish.', 'Fish und Chips. Trockener Boden, glückliche Fische.')), talkto: t('Sorry, Fish! Sorry, Chips! He only wants to play.', 'Entschuldigung, Fish! Entschuldigung, Chips! Er will nur spielen.'), ...verbs(['use', 'pickup', 'push'], t('One splashing person is enough.', 'Einer, der planscht, reicht.')) },
+    player: { lookat: byDay(t('Fish and Chips. They look at Mrs Twigg. Mrs Twigg looks at them.', 'Fish und Chips. Sie schauen Frau Twigg an. Frau Twigg schaut sie an.'), t('Fish and Chips. Dry floor, happy fish.', 'Fish und Chips. Trockener Boden, glückliche Fische.')), talkto: byDay(t('Sorry, Fish! Sorry, Chips! He only wants to play.', 'Entschuldigung, Fish! Entschuldigung, Chips! Er will nur spielen.'), t('Hello, you two! Do you miss the splashing, too?', 'Hallo, ihr zwei! Fehlt euch das Planschen auch?')), ...verbs(['use', 'pickup', 'push'], byDay(t('One splashing person is enough.', 'Einer, der planscht, reicht.'), t('One little splash. For Peanut.', 'Ein kleiner Platscher. Für Peanut.'))) },
     [TP]: { lookat: t('Toot! (Get MY hands out of that water!)', 'Töröö! (Nimm MEINE Hände aus dem Wasser!)'), use: t('Toot. (I am not thirsty. … Slurp. … Nobody saw that.)', 'Töröö. (Ich habe keinen Durst. … Schlürf. … Das hat keiner gesehen.)') },
     [PT]: { ...verbs(['use', 'push', 'pull', 'pickup'], tankFun('class', t('AGAIN! AGAIN!', 'NOCH MAL! NOCH MAL!'))), ...verbs(['lookat', 'talkto'], tankFun(KIT, t('Peanut! The fish LIVE in there!', 'Peanut! Da WOHNEN die Fische drin!'))) },
     twigg: { lookat: t('Why is my sleeve wet? No. I do not want to know.', 'Warum ist mein Ärmel nass? Nein. Ich will es nicht wissen.') },
@@ -669,7 +669,7 @@ export const CLASSROOM5_TABLE: C5Table = {
     [PT]: { ...verbs(['use', 'pickup', 'lookat'], plays(TOOT5, KIT, t('He drinks with his NOSE. It doesn\'t work any more.', 'Er trinkt mit der NASE. Das klappt nicht mehr.'))) },
   },
   door: {
-    player: { lookat: byDay(t('Out there: the corridor, the bus, Big Ben.', 'Da draußen: der Flur, der Bus, Big Ben.'), t('Home. There is a letter, Dad says.', 'Nach Hause. Da ist Post, sagt Papa.')) },
+    player: { lookat: byDay(t('Out there: the corridor, the bus, Big Ben.', 'Da draußen: der Flur, der Bus, Big Ben.'), t('Home. My room is very quiet now.', 'Nach Hause. In meinem Zimmer ist es jetzt sehr still.')) },
     [TP]: { lookat: t('Toot! (Close the door! Nobody must see me like this!)', 'Töröö! (Macht die Tür zu! So darf mich keiner sehen!)') },
     [PT]: { lookat: plays(TOOT5, KIT, t('Not yet, Peanut. First the ticket.', 'Noch nicht, Peanut. Erst die Eintrittskarte.')) },
     '*': { ...verbs(['use', 'open'], door) },
