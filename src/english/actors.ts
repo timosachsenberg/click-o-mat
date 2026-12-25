@@ -276,6 +276,7 @@ export const ACTORS: Record<string, ActorDef> = {
      *  from the frames: the head's top, less 2 px. */
     get headroom() {
       const key = engine.roomScene?.actors.get('twigg')?.sprite.texture.key ?? '';
+      if (key.includes('-sittalk-') || key.startsWith('twigg-bare-front-sit-')) return 17; // chapter 5, on the clock room's stairs
       const m = /^twigg-(puff|sit)-(front|back|side)-(\w+)-\d+$/.exec(key);
       if (!m) return 0;
       const pose = m[3] === 'idle' || m[3] === 'talk' ? m[1] : m[3];
@@ -348,6 +349,9 @@ export const ACTORS: Record<string, ActorDef> = {
     },
     /** His lines start just above the shower cap, or the horns. */
     get headroom() {
+      // Chapter 5: Number Seven's mind in him crouches (measured: the hair's top, less 2 px).
+      const crouch = /^dad-day-(front|back|side)-crouch/.exec(engine.roomScene?.actors.get('dad')?.sprite.texture.key ?? '');
+      if (crouch) return crouch[1] === 'side' ? 66 : 59;
       return DAD_HEADROOM[this.textureSet as string] ?? 0;
     },
     baseScale: 1.0,

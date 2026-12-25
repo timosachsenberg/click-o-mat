@@ -1775,7 +1775,33 @@ function hankyPose(view: View, f: number): TPose {
   return p;
 }
 
+/** On the clock room's stairs: seated as in the finale (`RIDE_SEAT` above the
+ *  frame bottom), feet on the floor, holding on tight, her eyes shut. */
+function stairsPose(f: number, talk: boolean): TPose {
+  const p = base('front');
+  p.sit = true;
+  const seat = SOLE - RIDE_SEAT;
+  p.hip = [CX, seat - 5];
+  p.legs = [-1, 1].map((side) => {
+    const ankle: Pt = [CX + side * 5.4, ANKLE];
+    const knee: Pt = [CX + side * 8.6, seat + 1];
+    return { hip: [CX + side * 5, seat - 4] as Pt, knee, ankle, rot: 0, lift: 0 };
+  }) as [LegJ, LegJ];
+  p.free = 'hang';
+  // Both hands on the step's edge beside her.
+  p.hands = [[CX - 22, seat + 1], [CX + 22, seat + 1]];
+  p.blink = true;
+  p.breath = talk ? 1 : [0.6, 1.8][f];
+  p.mouth = talk ? (['a', 'e'] as TMouth[])[f] : 'firm';
+  p.brows = talk ? [2.2, 1.2][f] : 1.8;
+  p.headDy = talk ? [0, -0.6][f] : 0;
+  p.tilt = talk ? [-3, 2][f] : [-2, -3][f];
+  return p;
+}
+
 const C5_POSES = {
+  sit: { frames: 2, frameRate: 1.4 },
+  sittalk: { frames: 2, frameRate: 6 },
   skip: { frames: 8, frameRate: 12 },
   tootface: { frames: 4, frameRate: 7 },
   straight: { frames: 2, frameRate: 1.5 },
@@ -1789,9 +1815,9 @@ function drawC5(key: string, bare: boolean) {
     const id = idsFor(key, variant, pose, f);
     const view: View = variant;
     const back = view === 'back';
-    const p = pose === 'skip' ? skipPose(view, f) : pose === 'tootface' ? tootfacePose(view, f) : pose === 'hanky' ? hankyPose(view, f) : straightPose(view, f, pose === 'straighttalk');
+    const p = pose === 'skip' ? skipPose(view, f) : pose === 'tootface' ? tootfacePose(view, f) : pose === 'hanky' ? hankyPose(view, f) : pose.startsWith('sit') ? stairsPose(f, pose === 'sittalk') : straightPose(view, f, pose === 'straighttalk');
     const q = back ? mirrored(p) : p;
-    let art = view === 'side' ? drawSide(q, id, bare) : drawFront(q, back, id, bare);
+    let art = view === 'side' && !q.sit ? drawSide(q, id, bare) : drawFront(q, back, id, bare);
     if (p.fx) art += back ? group(p.fx, `translate(${2 * CX} 0) scale(-1 1)`) : p.fx;
     return q.roll ? group(art, `rotate(${r1(q.roll)} ${CX} ${SOLE})`) : art;
   };
@@ -1804,6 +1830,7 @@ function drawC5(key: string, bare: boolean) {
  *  - `tootface` (4): lips out, one arm as a trunk, tooting; for a line
  *    `ctx.animate('twigg', 'tootface', { talk: 'tootface' })`;
  *  - `straight` (2) and `straighttalk` (2): very upright, chin up;
- *  - `hanky` (4): she blows her nose.
+ *  - `hanky` (4): she blows her nose;
+ *  - `sit` (2) and `sittalk` (2): on the clock room's stairs, eyes shut.
  *  The loader skips frames that are in already and rasterizes the new ones. */
 export const TWIGG_C5_CAST: SvgActorAsset[] = [TWIGG_ACTOR, TWIGG_BARE_ACTOR].map((a) => ({ ...a, poses: { ...a.poses, ...C5_POSES }, draw: drawC5(a.key, a.key === 'twigg-bare') }));
