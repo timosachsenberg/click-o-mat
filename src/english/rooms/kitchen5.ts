@@ -147,7 +147,7 @@ c5Hooks.opening = async (ctx) => {
   const kitComes = arrive();
   // From the green window to the table and the TV.
   await ctx.panCamera(1000, undefined, 10);
-  await ctx.wait(500);
+  await ctx.wait(200);
   await Promise.all([ctx.panCamera(790, undefined, 1900), say5(ctx, 'grandpa', t("It's in the garden. It's in the street…", 'Sie ist im Garten. Sie ist auf der Straße …'))]);
   await say5(ctx, 'grandma', t("It's on TV! Look! It's at Big Ben!", 'Sie ist im Fernsehen! Schaut! Sie ist am Big Ben!'));
   const beak = ctx.layerObj('tv5t');
@@ -162,15 +162,22 @@ c5Hooks.opening = async (ctx) => {
     ctx.shake(90, 0.002);
     await ctx.wait(260);
   }
+  // Grandma skates to the door.
+  const grandma = ctx.walkTo('grandma', GRANDMA_PARK.x, GRANDMA_PARK.y);
   ctx.sfx('open');
   const door = ctx.layerObj('dooropen').setAlpha(1);
   ctx.place(TWIGG, DOORSTEP.x, DOORSTEP.y, 'left');
   ctx.face('grandpa', 'right');
   await ctx.panCamera(900, undefined, 500);
-  await Promise.all([say5(ctx, TWIGG, t("Kit Plum! You're late! Today is our class trip!", 'Kit Plum! Du bist zu spät! Heute ist unser Klassenausflug!')), ctx.walkTo(TWIGG, 1010, 425)]);
+  // She comes in as she talks, and the camera with her.
+  await Promise.all([
+    say5(ctx, TWIGG, t("Kit Plum! You're late! Today is our class trip!", 'Kit Plum! Du bist zu spät! Heute ist unser Klassenausflug!')),
+    ctx.walkTo(TWIGG, C5_PARK.kitchen.twigg!.x + 60, C5_PARK.kitchen.twigg!.y),
+    ctx.panCamera(700, undefined, 2600),
+    grandma,
+  ]);
   door.setAlpha(0);
   ctx.face('grandpa', 'left');
-  await Promise.all([ctx.walkTo('grandma', GRANDMA_PARK.x, GRANDMA_PARK.y), ctx.walkTo(TWIGG, C5_PARK.kitchen.twigg!.x + 60, C5_PARK.kitchen.twigg!.y), ctx.panCamera(700, undefined, 1000)]);
   ctx.face(TWIGG, 'left');
   ctx.face('grandma', 'left');
 };
@@ -194,18 +201,18 @@ c5Hooks.turns.c5Trip = async (ctx) => {
     ctx.face(PEANUT, 'right');
     void ctx.animate(PEANUT, 'trunkwave');
     ctx.sfx('toot');
-    await closeUp(ctx, P(816, 292), 1.7, 700);
+    await closeUp(ctx, P(816, 292), 1.7, 550);
     void ctx.animate(TWIGG, 'shake', { talk: 'shake' });
     await ctx.tween(ctx.actor(TWIGG).sprite, { angle: -9 }, 300);
     await say5(ctx, TWIGG, t('Good morning, Peanut. Very friendly.', 'Guten Morgen, Peanut. Sehr freundlich.'));
     flower.show(ctx, 'awake', 0);
-    await closeUp(ctx, P(730, 225), 1, 600);
+    await closeUp(ctx, P(730, 225), 1, 450);
     await swap(ctx, 'twigg', { walk: false });
     ctx.actor(TWIGG).sprite.setAngle(0);
     ctx.animate(TWIGG, null);
     ctx.animate(PEANUT, null);
     c5Party(ctx);
-    await ctx.wait(700);
+    await ctx.wait(400);
     await tootSays(ctx);
     // Down on the floor she sees how small she is.
     await hop(ctx, PEANUT, P(778, 436), 24, 420);
@@ -231,7 +238,7 @@ c5Hooks.tickle.kitchen = async (ctx) => {
   ctx.setFlag('c5KitchenAsleep');
   flower.show(ctx, 'awake', 0);
   await Promise.all([pairToFlower(ctx), ctx.walkTo(KIT, TICKLE_SPOT.x, TICKLE_SPOT.y), ctx.panCamera(720, undefined, 700)]);
-  await tickles(ctx, 6);
+  await tickles(ctx, 5);
   await swap(ctx, 'twigg', { walk: false });
   await say5(ctx, TWIGG, t("I'm me! I'm ME! Do NOT tickle that plant again!", 'Ich bin ich! Ich bin ICH! Kitzle diese Pflanze NICHT noch einmal!'));
   // Peanut is glad too: he hugs her leg.
@@ -249,11 +256,10 @@ c5Hooks.tickle.kitchen = async (ctx) => {
   flower.show(ctx, 'asleep', 0);
   await say5(ctx, 'grandma', t('And now the flower sleeps. Shhh!', 'Und jetzt schläft die Blume. Pssst!'));
   flower.free(ctx);
-  await move5(ctx, PEANUT, P(770, 436), 'left');
   ctx.sfx('toot');
   ctx.shake(200, 0.002);
   ctx.toast(t('Beep, beep! The school bus!', 'Tuut, tuut! Der Schulbus!'));
-  await ctx.wait(500);
+  await move5(ctx, PEANUT, P(770, 436), 'left');
   giveTurn(ctx, 'c5Bus');
 };
 

@@ -324,9 +324,9 @@ async function drawerOpens(ctx: ScriptContext): Promise<void> {
     open.setAlpha(0);
     ctx.sfx('pickup');
     showTicket(ctx, 0);
-    const comes = move5(ctx, TWIGG, P(448, 430), 'left', { pose: 'skip' });
     await say5(ctx, KIT, t('"BIG BEN. One class. The teacher signs here."', '„BIG BEN. Eine Klasse. Die Lehrerin unterschreibt hier.“'));
-    await comes;
+    // (Only now: Kit's line would cover her face.)
+    await move5(ctx, TWIGG, P(448, 430), 'left', { pose: 'skip' });
     // Peanut takes the pen in her hand.
     await draws(ctx, [P(158, 98), P(162, 124), P(180, 136)], 700);
     showTicket(ctx, 1);
@@ -442,6 +442,7 @@ const door: Script = async (ctx) => {
   if (monday(s)) return goesHome(ctx);
   if (on(s, 'c5Signed') && holds(s, 'pointer5', KIT)) return toBigBen(ctx);
   if (on(s, 'c5Signed')) await say5(ctx, KIT, t('Wait! Mrs Twigg wants her pointer.', 'Warte! Frau Twigg will ihren Zeigestock.'));
+  else if (on(s, 'c5Drawer')) await say5(ctx, KIT, t('A foot is not a name. Mrs Twigg must sign the ticket!', 'Ein Fuß ist kein Name. Frau Twigg muss die Eintrittskarte unterschreiben!'));
   else await say5(ctx, KIT, t('No ticket, no trip. We stay here.', 'Keine Eintrittskarte, kein Ausflug. Wir bleiben hier.'));
   await easy5(ctx);
 };
@@ -633,7 +634,7 @@ export const CLASSROOM5_TABLE: C5Table = {
     peanut: { ...verbs(['use', 'pickup', 'lookat'], t('Toot. (Not a biscuit. I know that now.)', 'Töröö. (Kein Keks. Das weiß ich jetzt.)')) },
   },
   rubbers5: {
-    player: { lookat: byDay(t('Two board rubbers. Full of white DUST.', 'Zwei Tafelschwämme. Voller weißem STAUB.'), t('The rubbers are clean. She washed them herself.', 'Die Schwämme sind sauber. Sie hat sie selbst gewaschen.')), ...verbs(['use', 'pickup', 'push', 'open', 'close', 'pull'], chalkDust), talkto: byDay(t('Hello, you two! You are very dusty.', 'Hallo, ihr zwei! Ihr seid sehr staubig.'), t('Thank you, you two. That was a good cloud!', 'Danke, ihr zwei. Das war eine gute Wolke!')) },
+    player: { lookat: byDay(t('Two board rubbers. Full of white DUST.', 'Zwei Tafelschwämme. Voll mit weißem STAUB.'), t('The rubbers are clean. She washed them herself.', 'Die Schwämme sind sauber. Sie hat sie selbst gewaschen.')), ...verbs(['use', 'pickup', 'push', 'open', 'close', 'pull'], chalkDust), talkto: byDay(t('Hello, you two! You are very dusty.', 'Hallo, ihr zwei! Ihr seid sehr staubig.'), t('Thank you, you two. That was a good cloud!', 'Danke, ihr zwei. Das war eine gute Wolke!')) },
     [TP]: { lookat: t('Toot. (Dirty! Who cleans them? Always me!)', 'Töröö. (Schmutzig! Wer macht sie sauber? Immer ich!)'), ...verbs(['use', 'pickup'], t('Toot! (Two rubbers, one trunk. Kit must do that!)', 'Töröö! (Zwei Schwämme, ein Rüssel. Das muss Kit machen!)')) },
     [PT]: { ...verbs(['use', 'pickup', 'lookat'], plays(TOOT5, KIT, t("Now her face is white. She looks like a ghost. A happy ghost.", 'Jetzt ist ihr Gesicht weiß. Sie sieht aus wie ein Gespenst. Ein fröhliches Gespenst.'), dustyFace)) },
     twigg: { ...verbs(['use', 'pickup', 'lookat'], t('Nobody touches those! NOBODY! That was a very long morning.', 'Die fasst niemand an! NIEMAND! Das war ein sehr langer Morgen.')) },
@@ -792,6 +793,9 @@ export const CLASSROOM5_TABLE: C5Table = {
       talkto: async (ctx) => {
         const s = ctx.state;
         if (monday(s)) {
+          // (A step back: her question doesn't cover Mrs Twigg's face.)
+          await ctx.walkTo(KIT, 330, 428);
+          ctx.face(KIT, 'right');
           await say5(ctx, KIT, t('Do you miss him, too?', 'Vermissen Sie ihn auch?'));
           return say5(ctx, TWIGG, t('Teachers do not miss elephants. … A bit.', 'Lehrerinnen vermissen keine Elefanten. … Ein bisschen.'));
         }
