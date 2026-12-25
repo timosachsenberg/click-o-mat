@@ -36,6 +36,7 @@ import {
   hands,
   looseLeaf,
   noseVine,
+  openDial,
   peanutStall,
   speaker,
   squareCity,
@@ -127,6 +128,8 @@ function show(ctx: ScriptContext, id: Prop, shown: boolean): void {
 /** The pigeon who stays (it has lines and sits down for a teacher), and two who only walk about. */
 const PIGEON_HOME = P(716, 436);
 const ON_COUNTER = P(118, 292);
+/** How far Mr Bellows goes down behind it when he pecks like a pigeon (E4). */
+const DUCK = 78;
 const pigeonAt = (p: Vec2) => ({ x: p.x - 22, y: p.y - PIGEON5.foot });
 const LEAVES = [
   { id: 'sway1', x: 492, y: 118, a: -28 },
@@ -144,7 +147,7 @@ const LAYERS: LayerDef[] = [
   { id: 'city5', depth: Layer.BEHIND, w: SQ.w, h: SQ.h, svg: squareCity() },
   { id: 'bus5', depth: Layer.BEHIND, x: SQ.w + 20, y: 178, image: 'sq-bus' },
   { id: 'tower5', depth: Layer.BEHIND, ...box(SQ.tower), svg: bigBen() },
-  { id: 'hands5', depth: Layer.BEHIND, ...HANDS, svg: (s) => hands(...time(s)) },
+  { id: 'hands5', depth: Layer.BEHIND, ...HANDS, svg: (s) => (on(s, 'c5LeverDone') ? openDial(...time(s)) : hands(...time(s))) },
   { id: 'door5', depth: Layer.BEHIND, ...box(SQ.door), svg: (s) => towerDoor(on(s, 'c5In')) },
   ...LEAVES.map(({ id, x, y }): LayerDef => ({ id, depth: Layer.BEHIND, x, y, ...LEAF, svg: looseLeaf() })),
   { ...prop('leaf5'), depth: Layer.BEHIND, ...LEAF, svg: looseLeaf() },
@@ -232,6 +235,7 @@ const BY_GUARD = P(622, 402);
 const BY_DOOR = P(607, 364);
 /** Kit stands nearer to us, so that her lines aren't over Mrs Twigg's face. */
 const KIT_BY_GUARD = P(640, 434);
+const KIT_WAITS = P(356, 434);
 
 /** `who` says `line` in `pose` with its talking twin (`ctx.animate`'s `talk`). */
 async function sayPosed(ctx: ScriptContext, who: string, pose: string, talk: string, line: string): Promise<void> {
@@ -421,7 +425,8 @@ async function guardAsks(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c5GuardAsked');
   ctx.setFlag('c5Heard', 'coo');
   await toGuard(ctx);
-  void move5(ctx, KIT, P(412, 438), 'right');
+  // (Beside Peanut's body, not in front of it.)
+  void move5(ctx, KIT, KIT_WAITS, 'right');
   look(ctx, GUARD, 'left');
   await guardSays(ctx, t('Are you a teacher? What does a teacher say?', 'Sind Sie Lehrerin? Was sagt eine Lehrerin?'));
   await tootTwigg(ctx, t('… Toot?', '… Töröö?'));
@@ -729,7 +734,17 @@ async function lastSneeze(ctx: ScriptContext): Promise<void> {
   };
   await peck(2);
   await say5(ctx, 'bellows', t('Coo! Coo!', 'Gurr! Gurr!'));
-  await voiceAt(ctx, 'pigeonvoice', P(ON_COUNTER.x, ON_COUNTER.y + 22), PRICE);
+  // He pecks down there now: only his hair looks over the counter, and the bubble stands over the pigeon alone.
+  const foot = bellows.sprite.originY;
+  const down = { v: 0 };
+  const { width, height } = bellows.sprite.frame;
+  const duck = (v: number, ms: number) => ctx.tween(down, { v, ease: 'Sine.easeInOut', onUpdate: () => bellows.sprite.active && bellows.sprite.setOrigin(bellows.sprite.originX, foot - down.v).setCrop(0, 0, width, height * (1 - down.v)) }, ms); // (cut at his feet: the stall's front ends there)
+  await duck(DUCK / bellows.sprite.displayHeight, 420);
+  void ctx.tween(pigeon, { y: ON_COUNTER.y - 9, yoyo: true, repeat: 3, ease: 'Quad.easeOut' }, 170);
+  await voiceAt(ctx, 'pigeonvoice', P(ON_COUNTER.x, ON_COUNTER.y + 88), PRICE);
+  if (pigeon.active) pigeon.setPosition(ON_COUNTER.x, ON_COUNTER.y);
+  await duck(0, 350);
+  if (bellows.sprite.active) bellows.sprite.setOrigin(bellows.sprite.originX, foot).setCrop();
   // The guard and the silver man have changed, too. Nobody can see it.
   all('right');
   await ctx.wait(2400);
@@ -868,17 +883,31 @@ const TOOTS = t('Toot toot TOOT!', 'Töröö töröö TÖRÖÖ!');
 
 const DONT_PUSH_HIM = t("He's working. Don't push!", 'Er arbeitet. Nicht schubsen!');
 const MY_FRIENDS = t("They're my friends. I don't push them.", 'Das sind meine Freunde. Ich schubse sie nicht.');
-const NO_FALL = t("He doesn't fall. He's a professional.", 'Er fällt nicht um. Er ist ein Profi.');
+const NO_FALL = t("He doesn't fall. He's very good at this.", 'Er fällt nicht um. Er kann das sehr gut.');
 const SHOO = t("Shoo! … It doesn't go. It lives here.", 'Husch! … Sie geht nicht weg. Sie wohnt hier.');
 const SO_SMALL = t("I don't push him. He's so small!", 'Ich schubse ihn nicht. Er ist so klein!');
 const PUSHES_BACK = t('No. She pushes back.', 'Nein. Sie schubst zurück.');
 const NO_MOVE = byState((s) => (swapped(s) ? t("Come on, Peanut! … He's heavy now.", 'Komm, Peanut! … Er ist jetzt schwer.') : t("Teachers don't move. They say: MOVE!", 'Lehrer bewegen sich nicht. Sie sagen: BEWEGUNG!')));
 
+/** The class answers `line`; once they read (`c5In`), everybody gets the same answer. */
+const classSays = (ctx: ScriptContext, line: string) => (on(ctx.state, 'c5In') ? voiceAt(ctx, 'classvoice', P(262, 390), t("Shhh! We're reading!", 'Pssst! Wir lesen!')) : voiceAt(ctx, 'classvoice', P(262, 372), line));
+const kitToClass = (ctx: ScriptContext) => (on(ctx.state, 'c5Refused') && !on(ctx.state, 'c5In') ? letsRun(ctx) : classSays(ctx, t('Can we go up? Please? Please?', 'Dürfen wir hoch? Bitte? Bitte?')));
+const peanutToClass = async (ctx: ScriptContext) => {
+  await say5(ctx, PEANUT, t('Toot! (Hello, friends!)', 'Töröö! (Hallo, Freunde!)'));
+  await classSays(ctx, t('Aww! Hello, Peanut!', 'Ooh! Hallo, Peanut!'));
+};
+/** The pointer goes to the tower with Kit. */
+const pointerToTwigg = async (ctx: ScriptContext) => {
+  if (!swapped(ctx.state)) return say5(ctx, TWIGG, t('Later, Kit. You hold it. HIGH places need both my hands!', 'Später, Kit. Halt du ihn. An HOHEN Orten brauche ich beide Hände!'));
+  await tootTwigg(ctx, TOOTS);
+  await say5(ctx, KIT, t("No, Peanut. It isn't a trunk.", 'Nein, Peanut. Das ist kein Rüssel.'));
+};
+
 const TABLE: C5Table = {
   clock5: {
     player: { lookat: byState(clockLook), talkto: t('Hello, Ben! … He only says BONG.', 'Hallo, Ben! … Er sagt nur BONG.'), use: HIGH, pickup: t("Pick up Big Ben? It isn't my bag.", 'Big Ben mitnehmen? Er ist doch nicht meine Tasche.') },
     twigg: { lookat: t('A clock! I love clocks. From DOWN here.', 'Eine Uhr! Ich liebe Uhren. Von hier UNTEN.'), talkto: t("You're never late. Very good!", 'Du bist nie zu spät. Sehr gut!'), use: t('Up there? Never again!', 'Da hoch? Nie wieder!'), push: t('Nobody pushes Big Ben. Nobody!', 'Niemand schubst Big Ben. Niemand!') },
-    peanut: { lookat: t('Toot! (A very, very big watch!)', 'Töröö! (Eine sehr, sehr große Armbanduhr!)'), talkto: t('Toot! (Bong! … It didn\'t answer.)', 'Töröö! (Bong! … Sie antwortet nicht.)') },
+    peanut: { lookat: t('Toot! (A very, very big watch!)', 'Töröö! (Eine sehr, sehr große Armbanduhr!)'), talkto: t("Toot! (Bong! … It doesn't answer.)", 'Töröö! (Bong! … Sie antwortet nicht.)') },
     'twigg@peanut': { lookat: t('Toot. (Late. We are ALL late.)', 'Töröö. (Spät. Wir sind ALLE spät dran.)'), talkto: t('Toot! (Good morning, Ben!)', 'Töröö! (Guten Morgen, Ben!)') },
     'peanut@twigg': { lookat: BONG, talkto: BONG },
   },
@@ -914,11 +943,8 @@ const TABLE: C5Table = {
   classmates5: {
     player: {
       lookat: byState((s) => (on(s, 'c5In') ? t('Page seven. ALL of them. Peanut is a good teacher!', 'Seite sieben. ALLE. Peanut ist ein guter Lehrer!') : t("My classmates. They're waiting. They don't like waiting.", 'Meine Klassenkameraden. Sie warten. Sie warten nicht gern.'))),
-      talkto: async (ctx) => {
-        if (!on(ctx.state, 'c5Refused')) return voiceAt(ctx, 'classvoice', P(262, 372), t('Can we go up? Please? Please?', 'Dürfen wir hoch? Bitte? Bitte?'));
-        if (on(ctx.state, 'c5In')) return voiceAt(ctx, 'classvoice', P(262, 390), t("Shhh! We're reading!", 'Pssst! Wir lesen!'));
-        return letsRun(ctx);
-      },
+      talkto: kitToClass,
+      use: kitToClass,
       push: MY_FRIENDS,
       pull: MY_FRIENDS,
     },
@@ -927,28 +953,26 @@ const TABLE: C5Table = {
       lookat: t('One, two, three, four, five… Good. All here.', 'Eins, zwei, drei, vier, fünf … Gut. Alle da.'),
       talkto: async (ctx) => {
         await say5(ctx, TWIGG, t('Good morning, class!', 'Guten Morgen, Klasse!'));
-        await voiceAt(ctx, 'classvoice', P(262, 372), t('Good morning, Mrs Twigg!', 'Guten Morgen, Frau Twigg!'));
+        await classSays(ctx, t('Good morning, Mrs Twigg!', 'Guten Morgen, Frau Twigg!'));
       },
     },
     peanut: {
       lookat: t('Toot! (So many ties! And I have got no tie.)', 'Töröö! (So viele Krawatten! Und ich habe keine Krawatte.)'),
-      talkto: async (ctx) => {
-        await say5(ctx, PEANUT, TOOT);
-        await voiceAt(ctx, 'classvoice', P(262, 372), t('Aww! Hello, Peanut!', 'Ooh! Hallo, Peanut!'));
-      },
+      talkto: peanutToClass,
+      use: peanutToClass,
     },
     'twigg@peanut': {
-      lookat: t("Toot! (They're not in a line! WHY are they not in a line?)", 'Töröö! (Sie stehen nicht in einer Reihe! WARUM stehen sie nicht in einer Reihe?)'),
+      lookat: byState((s) => (on(s, 'c5In') ? t("Toot! (They're READING! All of them! Page seven!)", 'Töröö! (Sie LESEN! Alle! Seite sieben!)') : t("Toot! (They're not in a line! WHY are they not in a line?)", 'Töröö! (Sie stehen nicht in einer Reihe! WARUM stehen sie nicht in einer Reihe?)'))),
       talkto: async (ctx) => {
         await say5(ctx, PEANUT, t('Toot! (Hands out of your pockets!)', 'Töröö! (Hände aus den Taschen!)'), { pose: 'strict' });
-        await voiceAt(ctx, 'classvoice', P(262, 372), t("Aww! He's so cute!", 'Ooh! Ist der süß!'));
+        await classSays(ctx, t("Aww! He's so cute!", 'Ooh! Ist der süß!'));
       },
     },
     'peanut@twigg': {
       lookat: t('Hooray!', 'Hurra!'),
       talkto: async (ctx) => {
         await tootTwigg(ctx, TOOT);
-        await voiceAt(ctx, 'classvoice', P(262, 372), t("Ha ha! She's funny today!", 'Ha ha! Sie ist heute lustig!'));
+        await classSays(ctx, t("Ha ha! She's funny today!", 'Ha ha! Sie ist heute lustig!'));
       },
     },
   },
@@ -962,7 +986,7 @@ const TABLE: C5Table = {
     },
     twigg: { lookat: t('A bench. For SITTING.', 'Eine Bank. Zum SITZEN.'), use: t('I sit down after the lesson.', 'Ich setze mich nach der Stunde hin.'), push: t('The bench stays here. Benches are good at that.', 'Die Bank bleibt hier. Das können Bänke gut.') },
     peanut: { lookat: t('Toot. (A bed for birds.)', 'Töröö. (Ein Bett für Vögel.)'), use: t('Toot! (Too high for my bottom!)', 'Töröö! (Zu hoch für meinen Po!)') },
-    'twigg@peanut': { lookat: t("Toot. (I want to sit. I've got FOUR tired legs.)", 'Töröö. (Ich will sitzen. Ich habe VIER müde Beine.)'), use: t('Toot! (I can\'t get up there! How embarrassing!)', 'Töröö! (Ich komme da nicht hoch! Wie peinlich!)') },
+    'twigg@peanut': { lookat: t("Toot. (I want to sit. I've got FOUR tired legs.)", 'Töröö. (Ich will sitzen. Ich habe VIER müde Beine.)'), use: t('Toot! (I can\'t get up there! And everybody is looking!)', 'Töröö! (Ich komme da nicht hoch! Und alle gucken!)') },
   },
   gate: {
     player: { ...door(t('A very old door. And then stairs. MANY stairs.', 'Eine sehr alte Tür. Und dann Treppen. VIELE Treppen.')), onItem: { use: { ticket: showTicket }, give: { ticket: showTicket } } },
@@ -989,7 +1013,7 @@ const TABLE: C5Table = {
       pickup: t("No! It's got a face. I don't pick faces.", 'Nein! Sie hat ein Gesicht. Gesichter pflücke ich nicht.'),
       onItem: { use: { duster: tickle, pointer5: t("The pointer doesn't tickle. It goes: ouch!", 'Der Zeigestock kitzelt nicht. Der macht: aua!'), ticket: t('Flowers go in without a ticket.', 'Blumen kommen ohne Karte rein.') } },
     },
-    twigg: { lookat: t('That is the flower with the bad manners.', 'Das ist die Blume mit den schlechten Manieren.'), talkto: t("Hand in front of your nose, please! … It hasn't got hands.", 'Bitte Hand vor die Nase! … Sie hat keine Hände.'), use: t("I don't touch it. NEVER AGAIN.", 'Ich fasse sie nicht an. NIE WIEDER.'), pickup: t('Do NOT pick the flowers!', 'Blumen pflücken verboten!') },
+    twigg: { lookat: t('That flower sneezes at people. Very rude!', 'Diese Blume niest Leute an. Sehr unhöflich!'), talkto: t("Hand in front of your nose, please! … It hasn't got hands.", 'Bitte Hand vor die Nase! … Sie hat keine Hände.'), use: t("I don't touch it. NEVER AGAIN.", 'Ich fasse sie nicht an. NIE WIEDER.'), pickup: t('Do NOT pick the flowers!', 'Blumen pflücken verboten!') },
     peanut: { lookat: t('Toot. (It looks nice. But then: ACHOO!)', 'Töröö. (Sie sieht nett aus. Aber dann: HATSCHI!)'), talkto: t('Toot! (Hello, little nose!)', 'Töröö! (Hallo, kleine Nase!)'), use: t('Toot! (My trunk says hello. It isn\'t ticklish there.)', 'Töröö! (Mein Rüssel sagt Hallo. Da ist sie nicht kitzlig.)') },
     'twigg@peanut': { lookat: t('Toot! (YOU! You did this to me!)', 'Töröö! (DU! Du hast das mit mir gemacht!)'), talkto: t('Toot! (Say sorry! NOW!)', 'Töröö! (Sag Entschuldigung! SOFORT!)'), use: t('Toot! (Sneeze! I want my hair back!)', 'Töröö! (Nies! Ich will meine Haare zurück!)') },
   },
@@ -1015,7 +1039,7 @@ const TABLE: C5Table = {
     player: { lookat: byState((s) => (on(s, 'c5In') ? t('Even the pigeon sits down!', 'Sogar die Taube setzt sich hin!') : t('A London pigeon. It knows one word.', 'Eine Londoner Taube. Sie kennt ein Wort.'))), talkto: pigeonTalk, use: pigeonTalk, push: SHOO, pull: SHOO, pickup: t("It doesn't want to come with me.", 'Sie will nicht mit mir kommen.') },
     twigg: { lookat: t("A pigeon. It isn't in my class.", 'Eine Taube. Sie ist nicht in meiner Klasse.'), talkto: pigeonTalk, pickup: t("Birds sit on my hat. I don't carry them.", 'Vögel sitzen auf meinem Hut. Ich trage sie nicht.') },
     peanut: { lookat: t('Toot! (It flies! I want that, too!)', 'Töröö! (Sie fliegt! Das will ich auch!)'), talkto: pigeonTalk, pickup: t('Toot! (Come here! I only want to say hello!)', 'Töröö! (Komm her! Ich will nur Hallo sagen!)') },
-    'twigg@peanut': { lookat: t('Toot! (It looks at me. I look back.)', 'Töröö! (Sie sieht mich an. Ich sehe zurück.)'), talkto: pigeonTalk },
+    'twigg@peanut': { lookat: t('Toot! (It looks at me. I look back.)', 'Töröö! (Sie schaut mich an. Ich schaue zurück.)'), talkto: pigeonTalk },
     'peanut@twigg': { lookat: t('Coo?', 'Gurr?'), talkto: pigeonTalk },
   },
   guard: {
@@ -1066,7 +1090,7 @@ const TABLE: C5Table = {
       talkto: kitToTwigg,
       push: NO_MOVE,
       pull: NO_MOVE,
-      onItem: { use: { duster: (ctx) => (swapped(ctx.state) ? tootTwigg(ctx, TOOTS) : say5(ctx, TWIGG, t('Hee hee! … STOP that, Kit Plum!', 'Hihi! … Hör SOFORT auf, Kit Plum!'))) } },
+      onItem: { give: { pointer5: pointerToTwigg }, use: { pointer5: pointerToTwigg, duster: (ctx) => (swapped(ctx.state) ? tootTwigg(ctx, TOOTS) : say5(ctx, TWIGG, t('Hee hee! … STOP that, Kit Plum!', 'Hihi! … Hör SOFORT auf, Kit Plum!'))) } },
     },
     peanut: { lookat: byState((s) => (on(s, 'c5Refused') ? t('Toot. (She is afraid. She can have one of my peanuts.)', 'Töröö. (Sie hat Angst. Sie darf eine von meinen Erdnüssen haben.)') : t('Toot. (She smells like chalk.)', 'Töröö. (Sie riecht nach Kreide.)'))) },
     'twigg@peanut': { lookat: t('Toot! (That is MY body! And he JUMPS with it!)', 'Töröö! (Das ist MEIN Körper! Und er HÜPFT damit!)') },
@@ -1168,7 +1192,7 @@ const room: RoomDef = {
     const late = !!engine.state && on(engine.state, 'c5CapsuleOut');
     return withC5Casts(late ? { ...ASSETS, svgActors: [...ASSETS.svgActors!, ...DAD_C5_CAST] } : ASSETS, 'square');
   },
-  actors: withC5Actors([{ id: 'bellows', x: BELLOWS_FEET.x, y: BELLOWS_FEET.y, facing: 'down' }, { id: GUARD, x: 692, y: 392, facing: 'down' }]),
+  actors: withC5Actors([{ id: 'bellows', x: BELLOWS_FEET.x, y: BELLOWS_FEET.y, facing: 'down' }, { id: GUARD, x: 692, y: 406, facing: 'down' }]),
   get hotspots() {
     return spots();
   },

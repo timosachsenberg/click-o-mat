@@ -1,3 +1,4 @@
+import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import { type AmbientDef, type HotspotDef, Layer, type LayerDef, type Rect, type Script, type Vec2 } from '../../engine/types';
@@ -7,7 +8,7 @@ import {
   CAL5_BOX, CLOCK5_BOX, DUSTER, DUSTER_BOX, JUNGLE_BOX, TV_BOX, TV_VOICE, VINES5_BOX,
   calendarTuesday, clockEight, duster, dusterHanging, jungle, tv, vines5,
 } from '../art/kitchen5';
-import { KI } from '../art/kitchen';
+import { HAND_BOX, KI, minuteHand } from '../art/kitchen';
 import { type C5Table, C5_LINES, C5_PARK, KIT, PEANUT, TWIGG, c5AskHelper, c5Go, c5Hooks, c5Party, easy5, flowerPair, hasActor, holds, idle, move5, say5, swap, tickle, voiceAt } from '../c5';
 import { giveTurn } from '../c2';
 import { t } from '../lang';
@@ -61,6 +62,8 @@ export const KITCHEN5_GARDEN: LayerDef[] = [{ id: 'jungle5', depth: Layer.BEHIND
 export const KITCHEN5_LAYERS: LayerDef[] = [
   { id: 'calendar5', depth: Layer.BEHIND, ...box(CAL5_BOX), svg: local(CAL5_BOX, calendarTuesday()) },
   { id: 'clock5', depth: Layer.BEHIND, ...box(CLOCK5_BOX), svg: local(CLOCK5_BOX, clockEight()) },
+  // The room's minute hand (kitchen.ts turns and ticks it), over the new face and on the hour.
+  { id: 'clockhand', depth: Layer.BEHIND, ...box(HAND_BOX), svg: minuteHand(0) },
   { id: 'vines5', depth: Layer.BEHIND, ...box(VINES5_BOX), svg: vines5() },
   { id: 'duster5', depth: Layer.BEHIND, ...box(DUSTER_BOX), svg: local(DUSTER_BOX, dusterHanging()), visible: dusterHangs },
   { id: 'tv50', depth: 407, ...box(TV_BOX), svg: local(TV_BOX, tv(0, false)) },
@@ -147,7 +150,9 @@ c5Hooks.opening = async (ctx) => {
   const kitComes = arrive();
   // From the green window to the table and the TV.
   await ctx.panCamera(1000, undefined, 10);
-  await ctx.wait(200);
+  // (The caption first, then the talk: one text at a time.)
+  await ctx.wait(1100);
+  engine.uiScene.dropToast(C5_LINES.TUESDAY);
   await Promise.all([ctx.panCamera(790, undefined, 1900), say5(ctx, 'grandpa', t("It's in the garden. It's in the street…", 'Sie ist im Garten. Sie ist auf der Straße …'))]);
   await say5(ctx, 'grandma', t("It's on TV! Look! It's at Big Ben!", 'Sie ist im Fernsehen! Schaut! Sie ist am Big Ben!'));
   const beak = ctx.layerObj('tv5t');
@@ -156,7 +161,8 @@ c5Hooks.opening = async (ctx) => {
   tvTalks = false;
   beak.setAlpha(0);
   await kitComes;
-  ctx.toast(t('Knock, knock!', 'Klopf, klopf!'));
+  const knock = t('Knock, knock!', 'Klopf, klopf!');
+  ctx.toast(knock);
   for (let k = 0; k < 2; k++) {
     ctx.sfx('step');
     ctx.shake(90, 0.002);
@@ -168,7 +174,8 @@ c5Hooks.opening = async (ctx) => {
   const door = ctx.layerObj('dooropen').setAlpha(1);
   ctx.place(TWIGG, DOORSTEP.x, DOORSTEP.y, 'left');
   ctx.face('grandpa', 'right');
-  await ctx.panCamera(900, undefined, 500);
+  await ctx.panCamera(900, undefined, 600);
+  engine.uiScene.dropToast(knock);
   // She comes in as she talks, and the camera with her.
   await Promise.all([
     say5(ctx, TWIGG, t("Kit Plum! You're late! Today is our class trip!", 'Kit Plum! Du bist zu spät! Heute ist unser Klassenausflug!')),
@@ -254,6 +261,8 @@ c5Hooks.tickle.kitchen = async (ctx) => {
   flower.show(ctx, 'blink', 0);
   await ctx.wait(400);
   flower.show(ctx, 'asleep', 0);
+  // (Further to the right: her line stands over her, not over Grandpa.)
+  await ctx.panCamera(800, undefined, 500);
   await say5(ctx, 'grandma', t('And now the flower sleeps. Shhh!', 'Und jetzt schläft die Blume. Pssst!'));
   flower.free(ctx);
   ctx.sfx('toot');
@@ -322,6 +331,8 @@ const PEANUT_IN_T = 'peanut@twigg';
 /** What Peanut has heard people say today. */
 const LATE = t("You're late!", 'Du bist zu spät!');
 const FRIENDLY = t('Very friendly!', 'Sehr freundlich!');
+/** Kit's line before the first sneeze, and once the two are mixed up. */
+const bySwap = (before: string, after: string): Script => (ctx) => say5(ctx, KIT, on(ctx.state, 'c5Swapped') ? after : before);
 
 export const KITCHEN5_TABLE: C5Table = {
   '*': {
@@ -329,7 +340,7 @@ export const KITCHEN5_TABLE: C5Table = {
       talkto: (ctx) => say5(ctx, KIT, on(ctx.state, 'c5Swapped') ? t("It doesn't answer. Good! Today EVERYTHING is mixed up.", 'Keine Antwort. Gut! Heute ist ALLES verdreht.') : t('Shhh! Mrs Twigg can hear me.', 'Pst! Frau Twigg kann mich hören.')),
       ...verbs(['use', 'open', 'close', 'pickup'], inTurn(
         (ctx) => say5(ctx, KIT, on(ctx.state, 'c5Swapped') ? t('Not now. There is an elephant in the wrong body!', 'Jetzt nicht. Da steckt ein Elefant im falschen Körper!') : t('Not now. My TEACHER is in our kitchen!', 'Jetzt nicht. Meine LEHRERIN steht in unserer Küche!')),
-        t('That stays here. I only take what tickles.', 'Das bleibt hier. Ich nehme nur, was kitzelt.')
+        bySwap(t("That stays here. It's Grandma's.", 'Das bleibt hier. Das gehört Oma.'), t('That stays here. I only take what tickles.', 'Das bleibt hier. Ich nehme nur, was kitzelt.'))
       )),
       ...verbs(['push', 'pull'], t('Grandma likes it where it is.', 'Oma mag es dort, wo es ist.')),
     },
@@ -406,7 +417,7 @@ export const KITCHEN5_TABLE: C5Table = {
   },
   vines5: {
     player: {
-      lookat: t('One seed in a bucket. And now: a jungle!', 'Ein Samen in einem Eimer. Und jetzt: ein Dschungel!'),
+      lookat: t('One capsule in a bucket. And now: a jungle!', 'Eine Kapsel in einem Eimer. Und jetzt: ein Dschungel!'),
       ...verbs(['use', 'pull', 'pickup'], t("I pull, and it pulls back. It's strong!", 'Ich ziehe, und sie zieht zurück. Sie ist stark!')),
     },
     [TWIGG_IN_P]: { lookat: t('Toot! (Green! Everywhere! Who cleans this kitchen?)', 'Töröö! (Grün! Überall! Wer putzt diese Küche?)') },
@@ -424,8 +435,8 @@ export const KITCHEN5_TABLE: C5Table = {
   },
   stairs: {
     player: { lookat: t('My room is up there. My bed, too. Hmm…', 'Da oben ist mein Zimmer. Und mein Bett. Hmm …'), ...verbs(['use', 'open'], t('Not now. Today is our class trip!', 'Jetzt nicht. Heute ist unser Klassenausflug!')) },
-    [TWIGG_IN_P]: { lookat: t('Toot! (Fourteen stairs! With THESE legs?)', 'Töröö! (Vierzehn Stufen! Mit DIESEN Beinen?)'), use: t("Toot! (I don't go into a pupil's bedroom!)", 'Töröö! (Ich gehe nicht in ein Schülerzimmer!)') },
-    [PEANUT_IN_T]: { ...verbs(['use', 'lookat'], plays(TOOT5, KIT, t('No, Peanut! Teachers don\'t slide down the banister!', 'Nein, Peanut! Lehrerinnen rutschen nicht das Geländer runter!'))) },
+    [TWIGG_IN_P]: { lookat: t('Toot! (Fourteen stairs! With THESE legs?)', 'Töröö! (Vierzehn Stufen! Mit DIESEN Beinen?)'), use: t("Toot! (I don't go into Kit's bedroom!)", 'Töröö! (Ich gehe nicht in Kits Zimmer!)') },
+    [PEANUT_IN_T]: { ...verbs(['use', 'lookat'], plays(TOOT5, KIT, t("No, Peanut! Teachers don't slide down the stairs!", 'Nein, Peanut! Lehrerinnen rutschen nicht die Treppe runter!'))) },
   },
   stairdoor: {
     player: { lookat: t('Our cupboard under the stairs. There is a leaf in it, too.', 'Unser Schrank unter der Treppe. Da ist auch ein Blatt drin.'), ...verbs(['use', 'open'], t('Full of leaves! I close it again.', 'Voller Blätter! Ich mache sie wieder zu.')) },
@@ -439,7 +450,7 @@ export const KITCHEN5_TABLE: C5Table = {
   },
   biscuitjar: {
     player: { lookat: t('An elephant for biscuits. He is empty. Hello, Peanut!', 'Ein Elefant für Kekse. Er ist leer. Hallo, Peanut!'), ...verbs(['use', 'open', 'pickup'], t('Only crumbs. Somebody with a trunk was here.', 'Nur Krümel. Jemand mit einem Rüssel war hier.')) },
-    [TWIGG_IN_P]: { lookat: t('Toot! (Another elephant! Good morning, colleague!)', 'Töröö! (Noch ein Elefant! Guten Morgen, Kollege!)') },
+    [TWIGG_IN_P]: { lookat: t('Toot! (Another elephant! Good morning, my friend!)', 'Töröö! (Noch ein Elefant! Guten Morgen, mein Freund!)') },
     [PEANUT_IN_T]: { ...verbs(['use', 'open', 'pickup', 'lookat'], plays(TOOT5, 'grandma', t('A biscuit for the teacher? First your homework!', 'Ein Keks für die Lehrerin? Erst deine Hausaufgaben!'))) },
   },
   calendar: {
@@ -454,21 +465,21 @@ export const KITCHEN5_TABLE: C5Table = {
   },
   oven: {
     player: { lookat: t('Cold. Nobody cooks in a jungle.', 'Kalt. Im Dschungel kocht keiner.'), ...verbs(['use', 'open'], t('No! There is a leaf in it. It is sleeping.', 'Nein! Da ist ein Blatt drin. Es schläft.')) },
-    [TWIGG_IN_P]: { lookat: t('Toot! (I look like a very small elephant in this glass. Oh. I AM one.)', 'Töröö! (In diesem Glas sehe ich aus wie ein sehr kleiner Elefant. Oh. Ich BIN einer.)') },
-    [PEANUT_IN_T]: { lookat: plays(TOOT5, 'wanda', t('He says hello to the teacher in the glass. How polite!', 'Er grüßt die Lehrerin im Glas. Wie höflich!')) },
+    [TWIGG_IN_P]: { lookat: t('Toot! (I look like a very small elephant in this door. Oh. I AM one.)', 'Töröö! (In dieser Scheibe sehe ich aus wie ein sehr kleiner Elefant. Oh. Ich BIN einer.)') },
+    [PEANUT_IN_T]: { lookat: plays(TOOT5, 'wanda', t('He says hello to the teacher in the door. How friendly!', 'Er grüßt die Lehrerin in der Scheibe. Wie freundlich!')) },
   },
   platecupboard: {
-    player: { lookat: t('Plates, cups, and a vine that wants tea.', 'Teller, Tassen und eine Ranke, die Tee möchte.'), ...verbs(['use', 'open'], t("I'm not hungry. I've got an elephant in a teacher!", 'Ich habe keinen Hunger. Ich habe einen Elefanten in einer Lehrerin!')) },
+    player: { lookat: t('Plates, cups, and a vine that wants tea.', 'Teller, Tassen und eine Ranke, die Tee möchte.'), ...verbs(['use', 'open'], bySwap(t("I'm not hungry. My teacher is here!", 'Ich habe keinen Hunger. Meine Lehrerin ist da!'), t("I'm not hungry. I've got an elephant in a teacher!", 'Ich habe keinen Hunger. Ich habe einen Elefanten in einer Lehrerin!'))) },
     [TWIGG_IN_P]: { lookat: t('Toot. (So many plates. And nobody asks me for tea.)', 'Töröö. (So viele Teller. Und niemand bietet mir Tee an.)') },
     [PEANUT_IN_T]: { ...verbs(['use', 'open'], plays(TOOT5, 'grandma', t('NOT the plates! Slowly, Peanut! … Phew.', 'NICHT die Teller! Langsam, Peanut! … Puh.'))) },
   },
   goldfish: {
-    player: { lookat: t("Bubbles. He's the only normal one here.", 'Bubbles. Er ist hier der einzige Normale.'), talkto: t("Good morning, Bubbles! Don't sneeze, please.", 'Guten Morgen, Bubbles! Bitte nicht niesen.'), ...verbs(['use', 'pickup', 'push'], t('No. Stay in your bowl. A swap with a FISH? Help!', 'Nein. Bleib im Glas. Ein Tausch mit einem FISCH? Hilfe!')) },
+    player: { lookat: t("Bubbles. He's the only normal one here.", 'Bubbles. Er ist hier der einzige Normale.'), talkto: t("Good morning, Bubbles! Don't sneeze, please.", 'Guten Morgen, Bubbles! Bitte nicht niesen.'), ...verbs(['use', 'pickup', 'push'], bySwap(t('No. Stay in your bowl. My teacher is looking!', 'Nein. Bleib im Glas. Meine Lehrerin guckt!'), t('No. Stay in your bowl. A swap with a FISH? Help!', 'Nein. Bleib im Glas. Ein Tausch mit einem FISCH? Hilfe!'))) },
     [TWIGG_IN_P]: { lookat: t('Toot? (Why is that fish as big as me?)', 'Töröö? (Warum ist dieser Fisch so groß wie ich?)'), talkto: t('Toot! (Sit up straight, fish!)', 'Töröö! (Sitz gerade, Fisch!)') },
     [PEANUT_IN_T]: { ...verbs(['use', 'lookat', 'talkto', 'pickup'], plays(TOOT5, KIT, t("Don't drink that, Peanut! Somebody LIVES in there!", 'Trink das nicht, Peanut! Da WOHNT jemand drin!'))) },
   },
   teapot: {
-    player: { lookat: t('Tea for Mrs Twigg? Which Mrs Twigg?', 'Tee für Frau Twigg? Für welche Frau Twigg?'), ...verbs(['use', 'pickup'], t("It's hot. Elephants like cold water.", 'Er ist heiß. Elefanten mögen kaltes Wasser.')) },
+    player: { lookat: bySwap(t('Tea for Mrs Twigg?', 'Tee für Frau Twigg?'), t('Tea for Mrs Twigg? Which Mrs Twigg?', 'Tee für Frau Twigg? Für welche Frau Twigg?')), ...verbs(['use', 'pickup'], t("It's hot. Elephants like cold water.", 'Er ist heiß. Elefanten mögen kaltes Wasser.')) },
     [TWIGG_IN_P]: { lookat: t('Toot! (TEA! Oh, please! A very small cup!)', 'Töröö! (TEE! Oh, bitte! Eine sehr kleine Tasse!)'), use: t("Toot. (I can't hold a cup. This is the worst morning of my life.)", 'Töröö. (Ich kann keine Tasse halten. Das ist der schlimmste Morgen meines Lebens.)') },
     [PEANUT_IN_T]: { ...verbs(['use', 'lookat', 'pickup'], plays(TOOT5, KIT, t('Hot, Peanut! … He looks for his trunk to blow.', 'Heiß, Peanut! … Er sucht seinen Rüssel zum Pusten.'))) },
   },
@@ -478,7 +489,7 @@ export const KITCHEN5_TABLE: C5Table = {
     [PEANUT_IN_T]: { lookat: plays(TOOT5, KIT, t('Yes, you can touch the lamp now. No, DON\'T!', 'Ja, du kommst jetzt an die Lampe ran. Nein, NICHT!')) },
   },
   table: {
-    player: { lookat: t("Yesterday's party. Hats, cups, crumbs.", 'Die Party von gestern. Hüte, Tassen, Krümel.'), use: t('Breakfast? Later. First: two mixed-up heads.', 'Frühstück? Später. Zuerst: zwei verdrehte Köpfe.') },
+    player: { lookat: t("Yesterday's party. Hats, cups, crumbs.", 'Die Party von gestern. Hüte, Tassen, Krümel.'), use: bySwap(t('Breakfast? Not now. My teacher is here!', 'Frühstück? Jetzt nicht. Meine Lehrerin ist da!'), t('Breakfast? Later. First: two mixed-up heads.', 'Frühstück? Später. Zuerst: zwei verdrehte Köpfe.')) },
     [TWIGG_IN_P]: { lookat: t('Toot! (I stood ON a table! With my FEET! Shame on me!)', 'Töröö! (Ich stand AUF einem Tisch! Mit den FÜSSEN! Schäm dich, Twigg!)') },
     [PEANUT_IN_T]: { ...verbs(['use', 'lookat'], plays(TOOT5, KIT, t("No, Peanut. You can't dance on the table. Not today.", 'Nein, Peanut. Du kannst nicht auf dem Tisch tanzen. Heute nicht.'))) },
   },
@@ -494,7 +505,7 @@ export const KITCHEN5_TABLE: C5Table = {
   },
   partybox: {
     player: { lookat: t('Our party box. Now it is a table for the TV.', 'Unsere Partykiste. Jetzt ist sie ein Tisch für den Fernseher.'), ...verbs(['open', 'use', 'push'], t('Not with the TV on it.', 'Nicht mit dem Fernseher drauf.')) },
-    [TWIGG_IN_P]: { lookat: t('Toot! (P-A-R-T-Y. At last a good spelling!)', 'Töröö! (P-A-R-T-Y. Endlich richtig geschrieben!)') },
+    [TWIGG_IN_P]: { lookat: t('Toot! (P-A-R-T-Y. No mistakes! At last!)', 'Töröö! (P-A-R-T-Y. Keine Fehler! Endlich!)') },
     [PEANUT_IN_T]: { lookat: plays(TOOT5, KIT, t('The cheese? Number Seven has got it. All of it.', 'Der Käse? Den hat Nummer Sieben. Den ganzen.')) },
   },
   grandmachair: {
@@ -513,7 +524,7 @@ export const KITCHEN5_TABLE: C5Table = {
     [PEANUT_IN_T]: { lookat: plays(TOOT5, 'grandma', t("You want it on your head? It isn't a hat, dear.", 'Du willst ihn auf den Kopf setzen? Das ist kein Hut, mein Lieber.')) },
   },
   clock: {
-    player: { lookat: t("Eight o'clock. School! And my teacher is an elephant.", 'Acht Uhr. Schule! Und meine Lehrerin ist ein Elefant.') },
+    player: { lookat: bySwap(t("Eight o'clock. School! And my teacher is HERE.", 'Acht Uhr. Schule! Und meine Lehrerin ist HIER.'), t("Eight o'clock. School! And my teacher is an elephant.", 'Acht Uhr. Schule! Und meine Lehrerin ist ein Elefant.')) },
     [TWIGG_IN_P]: { lookat: t("Toot! (Eight o'clock! I am NEVER late! Quick!)", 'Töröö! (Acht Uhr! Ich bin NIE zu spät! Schnell!)') },
     [PEANUT_IN_T]: { lookat: plays(LATE, 'wanda', t('Now he even LOOKS at the clock like her!', 'Jetzt SCHAUT er sogar auf die Uhr wie sie!')) },
   },
@@ -524,7 +535,7 @@ export const KITCHEN5_TABLE: C5Table = {
   },
   shoes: {
     player: { lookat: t('Ten shoes. Elephants need four.', 'Zehn Schuhe. Elefanten brauchen vier.') },
-    [TWIGG_IN_P]: { lookat: t('Toot! (I have got four feet and NO shoes. In front of a pupil!)', 'Töröö! (Ich habe vier Füße und KEINE Schuhe. Vor einer Schülerin!)') },
+    [TWIGG_IN_P]: { lookat: t('Toot! (I have got four feet and NO shoes. In front of Kit Plum!)', 'Töröö! (Ich habe vier Füße und KEINE Schuhe. Vor Kit Plum!)') },
     [PEANUT_IN_T]: { ...verbs(['use', 'lookat', 'pickup'], plays(TOOT5, KIT, t('He counts his feet. One, two… and where are the others?', 'Er zählt seine Füße. Eins, zwei … und wo sind die anderen?'))) },
   },
   frontdoor: {
@@ -586,6 +597,9 @@ export const KITCHEN5_TABLE: C5Table = {
     player: {
       talkto: async (ctx) => {
         if (on(ctx.state, 'c5Swapped')) return plays(LATE, KIT, t('I know, Peanut. I know.', 'Ich weiß, Peanut. Ich weiß.'))(ctx);
+        // (A step back: her line covers neither Mrs Twigg nor Grandpa.)
+        await ctx.walkTo(KIT, 690, 430);
+        ctx.face(KIT, 'right');
         await say5(ctx, KIT, t('Good morning, Mrs Twigg! Sorry! The plant…', 'Guten Morgen, Frau Twigg! Entschuldigung! Die Pflanze …'));
       },
       ...verbs(['use', 'push', 'pull', 'pickup'], async (ctx) => say5(ctx, KIT, on(ctx.state, 'c5Swapped') ? t('He holds my hand. That is nice. And very strange.', 'Er hält meine Hand. Das ist schön. Und sehr seltsam.') : t("She's my TEACHER!", 'Sie ist meine LEHRERIN!'))),
@@ -622,7 +636,7 @@ export const KITCHEN5_TABLE: C5Table = {
     [PEANUT_IN_T]: { ...verbs(['lookat', 'use'], plays(TOOT5, KIT, t('Oof! Not so hard, Peanut! … A hug from Mrs Twigg!', 'Uff! Nicht so fest, Peanut! … Eine Umarmung von Frau Twigg!'), (c) => skips(c, 700))) },
   },
   wanda: {
-    player: { talkto: (ctx) => c5AskHelper(ctx, 'wanda'), use: t('Wanda is busy. She is laughing.', 'Wanda hat zu tun. Sie lacht.') },
+    player: { talkto: (ctx) => c5AskHelper(ctx, 'wanda'), use: bySwap(t('Wanda is busy. She writes everything down.', 'Wanda hat zu tun. Sie schreibt alles auf.'), t('Wanda is busy. She is laughing.', 'Wanda hat zu tun. Sie lacht.')) },
     [TWIGG_IN_P]: { lookat: t('Toot! (Wanda! Stop laughing! That is my LAST word!)', 'Töröö! (Wanda! Hör auf zu lachen! Das ist mein LETZTES Wort!)') },
     [PEANUT_IN_T]: { ...verbs(['lookat', 'use'], plays(TOOT5, 'wanda', t('Good morning, Mrs Twigg! No homework today? Great!', 'Guten Morgen, Frau Twigg! Heute keine Hausaufgaben? Toll!'))) },
   },

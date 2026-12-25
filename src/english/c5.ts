@@ -171,7 +171,7 @@ export const C5_PARK: Record<string, Partial<Record<Body, Vec2>>> = {
 
 /** Wanda's spot by room (she is where Kit is). */
 export const C5_WANDA: Record<string, Vec2> = {
-  kitchen: P(390, 414),
+  kitchen: P(306, 416), // (clear of Kit at the duster)
   classroom: P(600, 430),
   square: P(806, 438),
   clockroom: P(614, 430), // (her line in E1 ends short of Dad's face)
@@ -1107,6 +1107,11 @@ export async function c5Enter(ctx: ScriptContext, room: string): Promise<void> {
   ctx.playMusic(c5Music(s, room));
   await ctx.repaint();
   if (via === 'start') return; // `startChapter5` goes on from here
+  if (room === 'kitchen' && !via && !on(s, 'c5Swapped') && !on(s, 'once:c5Morning')) {
+    night = true;
+    await ctx.repaint();
+    await morning(ctx);
+  }
   await c5Hooks.enter[room]?.(ctx, via);
   // The hook may have gone on to another room.
   if (ctx.state !== engine.state || s.currentRoom !== room) return;
@@ -1165,6 +1170,13 @@ export async function startChapter5(ctx: ScriptContext): Promise<void> {
   arrival = 'start';
   night = true;
   await ctx.goToRoom('kitchen', 'stairs', { ownScene: true });
+  await morning(ctx);
+  giveTurn(ctx, 'c5Trip');
+}
+
+/** The cards and A1. Its once key is set as it begins: a save from before that (the AUTO slot, when the tab was closed in it) plays it from the start (`c5Enter`). */
+async function morning(ctx: ScriptContext): Promise<void> {
+  ctx.setFlag('once:c5Morning');
   try {
     ctx.place(TWIGG, AWAY.x, AWAY.y);
     await ctx.showTitle(L.TITLE, 2600);
@@ -1174,7 +1186,6 @@ export async function startChapter5(ctx: ScriptContext): Promise<void> {
   }
   await c5Hooks.opening?.(ctx);
   if (!placed(ctx, TWIGG)) ctx.place(TWIGG, C5_PARK.kitchen.twigg!.x, C5_PARK.kitchen.twigg!.y, 'left');
-  giveTurn(ctx, 'c5Trip');
 }
 
 /** `make`, once, at the first call (a room's `hotspots` getter: every module is loaded then). */

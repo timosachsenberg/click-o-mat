@@ -112,6 +112,12 @@ export const C5_ONCE_KEYS = [
   'c5Square',
   'c5Canal',
   'c5PeanutPrice',
+  'c5SquareSwap',
+  'c5CuckooJob',
+  // scenes a save from the middle of them plays again
+  'c5Morning', // A1
+  'c5RuleEight', // H1
+  'c5TheEnd', // H2
   'c5Coo',
 ] as const;
 
@@ -650,8 +656,8 @@ export const C5_DEV_SCENES: DevScene[] = [
   c4Scene('c5-kitchen-swapped', 'C5 · kitchen: Mrs Twigg is an elephant', { ...C5_SWAPPED, ...C5_FRESH }, KIT, [at5(KIT, 'kitchen'), at5(PEANUT, 'kitchen'), at5(TWIGG, 'kitchen')]),
   c4Scene('c5-class', 'C5 · classroom: a locked drawer', C5_BUS, KIT, [at5(KIT, 'classroom', ['duster']), at5(PEANUT, 'classroom'), at5(TWIGG, 'classroom')]),
   c4Scene('c5-class-drawer', 'C5 · classroom: the ticket (chalk dust)', C5_DRAWER, KIT, [at5(KIT, 'classroom', ['duster', 'ticket']), at5(PEANUT, 'classroom'), at5(TWIGG, 'classroom')]),
-  c4Scene('c5-square-new', 'C5 · Big Ben: the class arrives', { ...C5_SIGNED, 'once:c5Square': false }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
-  c4Scene('c5-square', 'C5 · Big Ben: Mrs Twigg says no', C5_REFUSED, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
+  c4Scene('c5-square-new', 'C5 · Big Ben: the class arrives', { ...C5_SIGNED, 'once:c5Square': false, 'once:c5SquareSwap': false, 'once:c5CuckooJob': false }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
+  c4Scene('c5-square', 'C5 · Big Ben: Mrs Twigg says no', { ...C5_REFUSED, 'once:c5SquareSwap': false, 'once:c5CuckooJob': false }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
   c4Scene('c5-square-swapped', 'C5 · Big Ben: Peanut is the teacher', { ...C5_REFUSED, c5Swap: 'twigg' }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
   c4Scene('c5-lessons', 'C5 · Big Ben: all three lessons', C5_LESSONS, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
   c4Scene('c5-square-in', 'C5 · Big Ben: the tower door is open', { ...C5_IN, c5Swap: 'twigg' }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
