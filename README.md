@@ -2007,12 +2007,21 @@ front of what another member needs, switches between every two rooms (also
 faster than the fade), that a switch, a load or a jump stages no arrival, and
 that the parcel's close-up and the finale's picture show what they should;
 about 80 minutes on four CPUs, three tabs at a time, by far the slowest
-suite). The jobs of the three chapter suites run side by side in as many tabs
-as the free memory holds (`tabLimit` in `tests/helpers.mjs`);
-`C2_PARALLEL=<n>`, `C3_PARALLEL=<n>` and `C4_PARALLEL=<n>` set the number,
-`C2_JOBS=<names>`, `C3_JOBS=<names>` and `C4_JOBS=<names>` run only some jobs,
-and `C4_SHARD=<k>/<n>` runs the `k`-th of `n` parts of `verify-chapter4` (what
-the CI does).
+suite) and its fifth (`verify-chapter5`: the seam from the kitchen party, a
+save made there and nothing of chapter 5 in the older chapters' scenes; the
+chapter played through with the German help on and the hint asked before
+every step, and with Esc in every scene, a save and a load after every step
+and two extra sneezes at every flower that is awake; every hotspot with every
+body and every mind and every verb; badge, name and portrait after a sneeze, a
+load and a jump; the guard's riddle with none to three lessons; the wrong
+tries; the hint of every step, for every member; the time of every scene (a
+warning above 45 s, a failure above 60 s); every speaker in the picture; the
+end, without Peanut and without the scarf; about 45 minutes). The jobs of the
+four chapter suites run side by side in as many tabs as the free memory holds
+(`tabLimit` in `tests/helpers.mjs`); `C2_PARALLEL=<n>` to `C5_PARALLEL=<n>`
+set the number, `C2_JOBS=<names>` to `C5_JOBS=<names>` run only some jobs, and
+`C4_SHARD=<k>/<n>` and `C5_SHARD=<k>/<n>` run the `k`-th of `n` parts of
+`verify-chapter4` and `verify-chapter5` (what the CI does).
 The design asks for every stretch without a click to stay under 60 s at the
 normal text speed, German help off. At the English game's reading pace
 (`readingPace: 3`) the long scenes are cut to fit, and five are split by a turn
@@ -2056,11 +2065,11 @@ node tests/run-all.mjs '!verify-chapter'  # all but the suites matching that nam
 The runner starts its own Vite dev server (suites need the dev-only
 `window.__engine` debug hook) and writes failure screenshots to
 `tests/screenshots/` (git-ignored). The same suites run in CI on every push to
-main (`.github/workflows/test.yml`), in five parts side by side (about half an
-hour): the engine and the adventure, chapters 1 to 3 of the English game, and
-its chapter 4 in three parts. The suites drive the demo, so their URL
+main (`.github/workflows/test.yml`), in seven parts side by side (about half an
+hour): the engine and the adventure, chapters 1 to 3 of the English game, its
+chapter 4 in three parts and its chapter 5 in two. The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3` and `verify-chapter4` to the English game). To
+`verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3`, `verify-chapter4` and `verify-chapter5` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG
