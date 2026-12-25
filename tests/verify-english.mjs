@@ -307,6 +307,8 @@ const SELF_STARTING = `(() => {
 const selfStarting = () => ev(SELF_STARTING);
 // Some scenes end in a dialog waiting for a choice (Mrs Twigg's question, the
 // talk): a jump is refused then, so the next scene starts from its link.
+// Chapter 5's last sneeze ends the picture on the square: it goes on at the canal.
+const ENDS_IN = { 'c5-sneeze': 'canal' };
 let inDialog = false;
 for (const s of scenes) {
   const before = errors.length;
@@ -337,6 +339,11 @@ for (const s of scenes) {
   await until(() => ev((r) => window.__engine.roomScene?.roomDef?.id === r && window.__engine.state.currentRoom === r, s.room), 15000);
   await page.waitForTimeout(400);
   await settle();
+  const endsIn = ENDS_IN[s.id] ?? s.room;
+  if (endsIn !== s.room) {
+    await until(() => ev((r) => window.__engine.roomScene?.roomDef?.id === r && !window.__engine.busy, endsIn), 60000);
+    await settle();
+  }
   // Two scenes start a scene of their own from a room ambient, a moment
   // after the room is in (on a cold load, more than a second): the handover
   // to chapter 2 (classroom-end) and the evening (c2-evening: the card, then
@@ -350,7 +357,7 @@ for (const s of scenes) {
     await settle();
   }
   inDialog = await ev(() => window.__engine.dialogMode);
-  check(`dev scene ${s.id}`, ok !== false && (await room()) === s.room && errors.length === before, errors.slice(before).join(' | '));
+  check(`dev scene ${s.id}`, ok !== false && (await room()) === endsIn && errors.length === before, errors.slice(before).join(' | '));
 }
 
 // Kit's phone call in the finale: 'phone' with its talking variant
