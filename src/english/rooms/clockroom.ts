@@ -557,10 +557,10 @@ async function onlySqueaks(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('once:c5Squeaks');
   const sp = ctx.actor(SEVEN).sprite;
   const at = P(sp.x, sp.y);
-  const nose = (async () => {
-    for (let i = 0; i < 3; i++) await jump(ctx, SEVEN, at, 260, 18);
-  })();
-  await nose;
+  // (Kit steps out from under his line.)
+  const kit = hasActor(ctx, KIT) && ctx.actor(KIT).x < 600 ? move5(ctx, KIT, P(640, 416), 'left') : null;
+  for (let i = 0; i < 3; i++) await jump(ctx, SEVEN, at, 260, 18);
+  await kit;
   await say5(ctx, SEVEN, L.SQUEAKS, { pose: 'wave' });
   if (hasActor(ctx, KIT)) ctx.face(KIT, sp.x < ctx.actor(KIT).x ? 'left' : 'right');
   await say5(ctx, KIT, L.NO_MOUSE);

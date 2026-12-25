@@ -569,7 +569,7 @@ export const sound = (word: string, fill: string, size: number): string => group
 
 /** The picture-in-picture (room box) and where everybody stands in it. */
 export const INSET = B(200, 34, 440, 286);
-export const INSET_SPOT = { seven: { x: 330, y: 226 }, mice: { x: 500, y: 292 } };
+export const INSET_SPOT = { seven: { x: 352, y: 226 }, mice: { x: 452, y: 292 } };
 
 const FURS: Array<[string, string, string, string]> = [
   ['#c9b08a', '#9c8460', '#e6d2ae', '#f6ead0'],
