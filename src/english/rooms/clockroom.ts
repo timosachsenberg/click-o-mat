@@ -934,7 +934,7 @@ async function everybodyPulls(ctx: ScriptContext): Promise<void> {
   await Promise.all([noise(ctx, 'plop', 420, 130, 500), ctx.tween(st, { angle: 12, yoyo: true, repeat: 1 }, 300), ctx.tween(cap, { x: 560, y: 404, angle: 800, ease: 'Bounce.easeOut' }, 700)]);
   gone(ctx, 'stars');
   // It rolls to Kit; everybody gets up.
-  const rolls = ctx.tween(cap, { x: 440, y: 424, angle: 0, ease: 'Quad.easeOut' }, 1100);
+  const rolls = ctx.tween(cap, { x: 516, y: 426, angle: 0, ease: 'Quad.easeOut' }, 1100);
   await Promise.all(
     heap.map(async ({ id, up: at }) => {
       await ctx.tween(ctx.actor(id).sprite, { angle: 0, originX: 0.5, x: at.x, y: at.y }, 380);
@@ -948,7 +948,7 @@ async function everybodyPulls(ctx: ScriptContext): Promise<void> {
   ctx.place(SEVEN, CK.seat.x, CK.seat.y - HAIR, 'right');
   await Promise.all([jump(ctx, PEANUT, P(214, 420), 380, 14), jump(ctx, SEVEN, P(150, 430), 520, 20)]);
   await rolls;
-  await move5(ctx, KIT, P(418, 416), 'right');
+  await move5(ctx, KIT, P(484, 416), 'right'); // (her line clear of Dad's face)
   await say5(ctx, KIT, L.A_CAPSULE);
   gone(ctx, 'capsule');
   stage.giant = null;
