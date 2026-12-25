@@ -547,9 +547,11 @@ async function dayOneScene(ctx: ScriptContext): Promise<void> {
   const bubble = layer(ctx, 'dayone5');
   bubble.setOrigin(1, 1).setPosition(p.x - 14, 312);
   await ctx.tween(bubble, { alpha: 1 }, 700);
-  await ctx.wait(4200);
+  await ctx.wait(3200);
   await ctx.tween(bubble, { alpha: 0 }, 600);
   await asPeanut(ctx, t("And I said: that's a funny name.", 'Und ich habe gesagt: Das ist ein lustiger Name.'));
+  // Why he leaves. Now, while Kit still understands her.
+  await mumSays(ctx, t('We go home now. To India.', 'Wir fahren jetzt nach Hause. Nach Indien.'));
 }
 
 // ---- G1: everybody is home ----------------------------------------------------------------------------------------------
