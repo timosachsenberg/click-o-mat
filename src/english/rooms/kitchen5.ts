@@ -191,17 +191,17 @@ c5Hooks.turns.c5Trip = async (ctx) => {
   const leaf = ctx.layerObj('toastleaf4');
   const depth = [table.depth, leaf.depth];
   const cam = ctx.scene.cameras.main;
+  // Kit steps out of the way meanwhile.
+  const kitAside = ctx.walkTo(KIT, 610, 430).then(() => hasActor(ctx, KIT) && ctx.face(KIT, 'right'));
   try {
-    await Promise.all([ctx.panCamera(730, undefined, 700), move5(ctx, TWIGG, SHAKE_SPOT, 'left'), ctx.walkTo(PEANUT, 778, 432), ctx.walkTo(KIT, 610, 430)]);
-    ctx.face(KIT, 'right');
+    await Promise.all([ctx.panCamera(730, undefined, 700), move5(ctx, TWIGG, SHAKE_SPOT, 'left'), ctx.walkTo(PEANUT, 778, 432)]);
     // He hops onto the table: now his trunk is as high as her hand.
     table.setDepth(343);
     leaf.setDepth(343.1);
-    await hop(ctx, PEANUT, TABLE_TOP, 34, 520);
+    await Promise.all([hop(ctx, PEANUT, TABLE_TOP, 34, 520), closeUp(ctx, P(816, 292), 1.7, 700)]);
     ctx.face(PEANUT, 'right');
     void ctx.animate(PEANUT, 'trunkwave');
     ctx.sfx('toot');
-    await closeUp(ctx, P(816, 292), 1.7, 550);
     void ctx.animate(TWIGG, 'shake', { talk: 'shake' });
     void ctx.tween(ctx.actor(TWIGG).sprite, { angle: -9 }, 300);
     await say5(ctx, TWIGG, t('Good morning, Peanut. Very friendly.', 'Guten Morgen, Peanut. Sehr freundlich.'));
@@ -212,10 +212,10 @@ c5Hooks.turns.c5Trip = async (ctx) => {
     ctx.animate(TWIGG, null);
     ctx.animate(PEANUT, null);
     c5Party(ctx);
-    await ctx.wait(400);
-    await tootSays(ctx);
+    await ctx.wait(200);
+    await kitAside;
     // Down on the floor she sees how small she is.
-    await hop(ctx, PEANUT, P(778, 436), 24, 420);
+    await Promise.all([tootSays(ctx), ctx.wait(900).then(() => hop(ctx, PEANUT, P(778, 436), 24, 420))]);
     ctx.face(PEANUT, 'left');
     await strictSays(ctx, t('Toot! (Kit Plum! Why am I SO SMALL?)', 'Töröö! (Kit Plum! Warum bin ich SO KLEIN?)'));
     await say5(ctx, KIT, t("Oh no. She's in the elephant. And the elephant is in HER!", 'Oh nein. Sie ist im Elefanten. Und der Elefant ist in IHR!'));

@@ -262,7 +262,7 @@ function noseArt(r: number, y: number, kind: NoseState, sw: number, squash: numb
     s.push(ellipse(nx - m * nr * 0.06, ny - nh * 0.16, nr * 0.72, nh * 0.66, { fill: '#2e0c16', extra: tilt }));
     if (m < 0 && capsule) {
       const c = nr * 0.5;
-      s.push(ellipse(nx + c * 0.1, ny + nh * 0.12, c, c * 0.72, { fill: '#e8323a', stroke: INK, sw: sw * 0.6 }), path(`M${n1(nx - c * 0.5)} ${n1(ny)}q${n1(c * 0.4)} ${n1(-c * 0.4)} ${n1(c * 0.8)} ${n1(-c * 0.2)}`, { stroke: '#ffffff', sw: sw * 0.6 }));
+      s.push(ellipse(nx + c * 0.1, ny + nh * 0.12, c, c * 0.72, { fill: '#c9b6f2', stroke: INK, sw: sw * 0.6 }), path(`M${n1(nx - c * 0.5)} ${n1(ny)}q${n1(c * 0.4)} ${n1(-c * 0.4)} ${n1(c * 0.8)} ${n1(-c * 0.2)}`, { stroke: '#ffffff', sw: sw * 0.6 }));
     }
   }
   return s.join('');

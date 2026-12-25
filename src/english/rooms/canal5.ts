@@ -217,7 +217,7 @@ const L = {
   HRRRM: t('Hrrrm. Hrrrrrm?', 'Hrrrm. Hrrrrrm?'),
 };
 
-c5Hooks.enter.canal = async (ctx) => {
+c5Hooks.enter.canal = async (ctx, via) => {
   reset();
   const s = ctx.state;
   if (on(s, 'c5Goodbye')) {
@@ -231,14 +231,24 @@ c5Hooks.enter.canal = async (ctx) => {
   if (on(s, 'c5Mum') && !on(s, 'c5KitSwap') && !on(s, 'once:c5MumAsks') && hasActor(ctx, PEANUT)) ctx.place(PEANUT, HUG.x, HUG.y, 'right');
   if (mumHere(s)) restPose(ctx);
   await ctx.repaint();
-  if (!on(s, 'c5CapsuleDown') && !on(s, 'c5Mum') && !on(s, 'once:c5Canal')) await ctx.cutscene(lastCapsule);
+  // F1 comes after a turn of the player's (`c5Evening`): the last sneeze has just played.
+  if (via && lastCapsuleDue(s)) await ctx.cutscene(comesIn);
 };
 
-/** F1: evening, everybody is there, the capsule in Kit's hand. */
-const lastCapsule: Script = async (ctx) => {
-  ctx.setFlag('once:c5Canal');
+/** F1 is still to come (the turn `c5Evening`, `C5_TURNS`). */
+const lastCapsuleDue = (s: GameState): boolean => !on(s, 'c5CapsuleDown') && !on(s, 'c5Mum') && !on(s, 'once:c5Canal');
+
+/** Evening: Kit walks up to the others. */
+const comesIn: Script = async (ctx) => {
   ctx.place(KIT, 470, 418, 'right');
   await ctx.roomShown();
+  facingAll(ctx, 'right');
+  await move5(ctx, KIT, KIT_AT, 'left');
+};
+
+/** F1: everybody is there, the capsule in Kit's hand. */
+const lastCapsule: Script = async (ctx) => {
+  ctx.setFlag('once:c5Canal');
   facingAll(ctx, 'right');
   await move5(ctx, KIT, KIT_AT, 'left');
   // The capsule on her open hand.
@@ -251,10 +261,14 @@ const lastCapsule: Script = async (ctx) => {
   await fade(ctx, 'caphand5', 0, 300);
 };
 
+c5Hooks.turns.c5Evening = lastCapsule;
+
 // ---- F2: the capsule, the can, the one drop ----------------------------------------------------------------
 
 const putCapsule: Script = async (ctx) => {
   await ctx.cutscene(async () => {
+    // First Grandpa says what it is.
+    if (lastCapsuleDue(ctx.state)) await lastCapsule(ctx);
     ctx.setFlag('c5CapsuleDown');
     await move5(ctx, KIT, AT_CAPSULE, 'right');
     void ctx.animate(KIT, 'crouch');

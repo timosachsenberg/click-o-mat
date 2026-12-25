@@ -196,7 +196,7 @@ export const C5_EXTRAS: Record<string, (s: GameState) => RoomActorPlacement[]> =
     { id: 'grandpa', x: 965, y: 370, facing: 'left' },
     { id: 'grandma', x: 1106, y: 432, facing: 'left' },
     { id: PEANUT, ...C5_PARK.kitchen.peanut!, facing: 'right' },
-    { id: TWIGG, ...C5_PARK.kitchen.twigg!, facing: 'left' }, // (`startChapter5` keeps her outside until A1's knock)
+    { id: TWIGG, x: C5_PARK.kitchen.twigg!.x + 60, y: C5_PARK.kitchen.twigg!.y, facing: 'left' }, // where A1 leaves her (`startChapter5` keeps her outside until the knock)
   ],
   classroom: (s) => (on(s, 'c5Goodbye') ? [{ id: TWIGG, x: 448, y: 430, facing: 'left' as Facing }] : []),
   square: (s) => [
@@ -1009,6 +1009,7 @@ export const C5_TURNS: Array<{ key: string; room: string; due: (s: GameState) =>
   { key: 'c5Lever', room: 'clockroom', due: (s) => on(s, 'c5Told') && !on(s, 'c5LeverDone') && !on(s, 'once:c5LeverTold') },
   { key: 'c5Nose', room: 'clockroom', due: (s) => on(s, 'c5LeverDone') && !on(s, 'c5NoseSeen') },
   { key: 'c5Last', room: 'clockroom', due: (s) => on(s, 'c5CapsuleOut') && !on(s, 'c5Sneezed') },
+  { key: 'c5Evening', room: 'canal', due: (s) => on(s, 'c5Sneezed') && !on(s, 'c5CapsuleDown') && !on(s, 'c5Mum') && !on(s, 'once:c5Canal') },
   { key: 'c5Mum', room: 'canal', due: (s) => on(s, 'c5Mum') && !on(s, 'c5KitSwap') && !on(s, 'once:c5MumAsks') },
   { key: 'c5Back', room: 'canal', due: (s) => on(s, 'c5Friend') && !on(s, 'c5Back') },
   { key: 'c5Bye', room: 'canal', due: (s) => on(s, 'c5Scarf') && !on(s, 'c5Goodbye') },
