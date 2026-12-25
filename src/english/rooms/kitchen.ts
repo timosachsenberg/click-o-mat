@@ -4808,7 +4808,7 @@ const c5Spots = lazy5(() => c5Hotspots({ old: c4Hotspots(), hide: KITCHEN5_HIDE,
 const c5Layers = lazy5((): LayerDef[] => [
   LAYERS.find((l) => l.id === 'garden')!,
   ...KITCHEN5_GARDEN,
-  ...c4Layers().filter((l) => !['rain4', 'rain4s', 'glass4', 'dusk4', 'lampglow4', 'tendril4', 'tendrillid4', 'drop4', 'shine4'].includes(l.id)),
+  ...c4Layers().filter((l) => !['rain4', 'rain4s', 'glass4', 'dusk4', 'lampglow4', 'tendril4', 'tendrillid4', 'drop4', 'shine4', 'clockhand'].includes(l.id)),
   ...KITCHEN5_LAYERS,
   ...LAYERS.filter((l) => l.id === 'sunbeam' || l.id === 'light'),
   { id: 'night5', depth: Layer.FRONT, x: 0, y: 0, w: KI.w, h: KI.h, svg: `<rect width="${KI.w}" height="${KI.h}" fill="#000000"/>`, visible: () => c5Night() },

@@ -25,7 +25,7 @@ export function jungle(): string {
     vine([[x - 10, y + h - 20], [x + 50, y + 100], [x + 96, y + 130], [x + 150, y + 74], [x + w + 14, y + 96]], { w: 15, leaf: 30, every: 44, seed: 3, open: 'both' }),
     vine([[x + 30, y + h + 10], [x + 20, y + 90], [x + 52, y + 40], [x + 34, y - 14]], { w: 11, leaf: 24, every: 40, seed: 9, open: 'both' }),
     vine([[x + w - 30, y + h + 10], [x + w - 16, y + 110], [x + w - 48, y + 52], [x + w - 28, y - 14]], { w: 12, leaf: 26, every: 42, seed: 12, open: 'both' }),
-    group(flowerArt('small', 'asleep', { z: false }), `translate(${x + 118} ${y + 84}) scale(0.56) rotate(-8 ${bud.cx} ${bud.cy})`),
+    group(flowerArt('small', 'asleep', { z: false }), `translate(${x + 118} ${y + 16}) scale(0.56) rotate(-8 ${bud.cx} ${bud.cy})`),
   ].join('');
 }
 

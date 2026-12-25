@@ -1,3 +1,4 @@
+import { engine } from '../../engine/Engine';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import { type AmbientDef, type AssetManifest, type HotspotDef, Layer, type LayerDef, type Script, type Vec2 } from '../../engine/types';
 import {
@@ -78,7 +79,10 @@ const theEnd: Script = async (ctx) => {
 };
 
 c5Hooks.enter.bedroom = async (ctx, via) => {
-  if (via === 'home') await ctx.cutscene(theEnd);
+  // (Also when the tab was closed in the middle of it: the AUTO save is from the door.)
+  if (!(await ctx.once('c5TheEnd')) && via !== 'home') return;
+  await ctx.cutscene(theEnd);
+  engine.autosave(); // (seen: Continue lands in the open room)
 };
 
 // ---- the open room: a quiet line for everything -----------------------------------------------------

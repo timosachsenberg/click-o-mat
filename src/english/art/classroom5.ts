@@ -1,6 +1,6 @@
 import { INK, circle, ellipse, group, inked, line, linear, defs, path, puff, rect, text, type Pt } from '../../game/art/toon';
 import { CL } from './classroom';
-import { FLOWERS, flowerArt, vine, vineLeaf } from './flower';
+import { FLOWERS, flowerArt, vine } from './flower';
 
 /**
  * Mrs Twigg's classroom in chapter 5: a sleeping flower hangs over the board,
@@ -201,14 +201,13 @@ export function penHand(): string {
 export const VINES5C_BOX = { x: 0, y: 0, w: 960, h: 305 };
 export function classVines(): string {
   const s: string[] = [];
-  s.push(vine([[-10, 24], [70, 8], [160, 40], [236, 34], [300, 44], [420, 36], [520, 50], [640, 38], [690, 58]], { w: 13, wEnd: 8, leaf: 27, every: 56, seed: 61, open: 'start' }));
+  s.push(vine([[-10, 24], [70, 8], [160, 40], [236, 34], [300, 44], [420, 30], [520, 34], [640, 26], [700, 12]], { w: 13, wEnd: 8, leaf: 27, every: 56, seed: 61, open: 'start' }));
   // Down beside the board, and round the door.
-  s.push(vine([[652, 44], [662, 96], [650, 150], [664, 204], [654, 236]], { w: 10, wEnd: 5, leaf: 22, every: 40, seed: 66, open: 'start' }));
+  s.push(vine([[644, 30], [650, 92], [640, 150], [650, 204], [642, 236]], { w: 10, wEnd: 5, leaf: 17, every: 40, seed: 66, open: 'start' }));
   s.push(vine([[104, 22], [116, 80], [106, 140], [118, 196], [110, 236]], { w: 10, wEnd: 5, leaf: 22, every: 42, seed: 68, open: 'start' }));
   // In through the window, over the shelf.
   s.push(vine([[974, 30], [900, 46], [838, 40], [812, 70], [818, 130], [806, 186], [814, 214]], { w: 12, wEnd: 6, leaf: 26, every: 46, seed: 71, open: 'start' }));
   s.push(vine([[966, 240], [944, 222], [952, 180], [940, 150]], { w: 9, wEnd: 5, leaf: 20, every: 34, seed: 74, open: 'start' }));
-  s.push(vineLeaf(690, 42, 20, 160), vineLeaf(722, 40, 18, 10));
   return s.join('');
 }
 

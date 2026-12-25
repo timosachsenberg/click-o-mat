@@ -334,6 +334,25 @@ export function hands(h: number, m: number): string {
   return hand((h % 12) * 30 + m / 2, 22, 3) + hand(m * 6, 34, 2.2) + circle(mx, my, 3.8, { fill: GOLD, stroke: INK, sw: 1.5 });
 }
 
+/** The clock's face pushed open (`c5LeverDone`): it hangs inwards on its right
+ *  edge, half turned, the hands still on it, and the clock room shows. */
+export function openDial(h: number, m: number): string {
+  const r = SQ.dial.r - 1;
+  const c = 44;
+  const k = 0.46;
+  const s = [
+    defs(`<radialGradient id="sqRoom" cx="0.4" cy="0.62" r="0.7"><stop offset="0" stop-color="#c97b3c"/><stop offset="1" stop-color="#4a2430"/></radialGradient>`, `<clipPath id="sqRoomClip"><circle cx="${c}" cy="${c}" r="${r}"/></clipPath>`),
+    circle(c, c, r, { fill: 'url(#sqRoom)', stroke: INK, sw: 1.8 }),
+  ];
+  // A big wheel and a beam in there.
+  const teeth = Array.from({ length: 10 }, (_, i) => rect(-3, -19, 6, 7, { fill: GOLD_SH, stroke: INK, sw: 1.2 }).replace('/>', ` transform="rotate(${i * 36})"/>`)).join('');
+  s.push(group(line([0, 66], [88, 62], '#34202c', 5) + group(teeth + circle(0, 0, 14, { fill: GOLD_SH, stroke: INK, sw: 1.6 }) + circle(0, 0, 6, { fill: '#5a2c30', stroke: INK, sw: 1.4 }), 'translate(20 42)'), undefined, 'clip-path="url(#sqRoomClip)"'));
+  const face = [circle(0, 0, r, { fill: '#f3e8c4', stroke: INK, sw: 2 }), circle(0, 0, r - 12, { stroke: '#2b4a78', sw: 1.6 })];
+  for (let i = 0; i < 12; i++) face.push(line([Math.sin((i * Math.PI) / 6) * (r - 9), -Math.cos((i * Math.PI) / 6) * (r - 9)], [Math.sin((i * Math.PI) / 6) * (r - 3), -Math.cos((i * Math.PI) / 6) * (r - 3)], '#1f3558', 2.6));
+  s.push(group(face.join('') + group(hands(h, m), `translate(${-c} ${-c})`), `translate(${n1(c + r * (1 - k))} ${c}) scale(${k} 1)`));
+  return s.join('');
+}
+
 /** The tower's door: shut until the guard lets them in (`c5In`), then a
  *  leaf stands open and stairs go up into the warm light. */
 export function towerDoor(open: boolean): string {
