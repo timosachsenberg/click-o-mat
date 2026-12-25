@@ -352,6 +352,9 @@ async function dustScene(ctx: ScriptContext): Promise<void> {
     flower.show(ctx, 'awake', 0);
     await swap(ctx, 'twigg', { walk: false });
     c5Party(ctx);
+    // She holds one out and looks at it.
+    ctx.face(TWIGG, 'left');
+    await ctx.animate(TWIGG, 'shake', 900);
     void ctx.animate(TWIGG, 'straight', { talk: 'straighttalk' });
     ctx.face(TWIGG, 'down');
     await say5(ctx, TWIGG, t('My hands! My beautiful hands!', 'Meine Hände! Meine schönen Hände!'));

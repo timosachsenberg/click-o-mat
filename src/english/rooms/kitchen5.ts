@@ -132,9 +132,8 @@ c5Hooks.opening = async (ctx) => {
   const kitComes = arrive();
   // From the green window to the table and the TV.
   await ctx.panCamera(1000, undefined, 10);
-  await ctx.wait(700);
-  await ctx.panCamera(790, undefined, 1900);
-  await say5(ctx, 'grandpa', t("It's in the garden. It's in the street…", 'Sie ist im Garten. Sie ist auf der Straße …'));
+  await ctx.wait(500);
+  await Promise.all([ctx.panCamera(790, undefined, 1900), say5(ctx, 'grandpa', t("It's in the garden. It's in the street…", 'Sie ist im Garten. Sie ist auf der Straße …'))]);
   await say5(ctx, 'grandma', t("It's on TV! Look! It's at Big Ben!", 'Sie ist im Fernsehen! Schaut! Sie ist am Big Ben!'));
   const beak = ctx.layerObj('tv5t');
   tvTalks = true;
@@ -153,8 +152,7 @@ c5Hooks.opening = async (ctx) => {
   ctx.place(TWIGG, DOORSTEP.x, DOORSTEP.y, 'left');
   ctx.face('grandpa', 'right');
   await ctx.panCamera(900, undefined, 500);
-  await say5(ctx, TWIGG, t("Kit Plum! You're late! Today is our class trip!", 'Kit Plum! Du bist zu spät! Heute ist unser Klassenausflug!'));
-  await ctx.walkTo(TWIGG, 1120, 412);
+  await Promise.all([say5(ctx, TWIGG, t("Kit Plum! You're late! Today is our class trip!", 'Kit Plum! Du bist zu spät! Heute ist unser Klassenausflug!')), ctx.walkTo(TWIGG, 1120, 412)]);
   door.setAlpha(0);
   ctx.face('grandpa', 'left');
   await Promise.all([ctx.walkTo('grandma', GRANDMA_PARK.x, GRANDMA_PARK.y), ctx.walkTo(TWIGG, C5_PARK.kitchen.twigg!.x + 60, C5_PARK.kitchen.twigg!.y), ctx.panCamera(700, undefined, 1300)]);
@@ -216,7 +214,7 @@ c5Hooks.tickle.kitchen = async (ctx) => {
   ctx.setFlag('c5KitchenAsleep');
   flower.show(ctx, 'awake', 0);
   await Promise.all([pairToFlower(ctx), ctx.walkTo(KIT, TICKLE_SPOT.x, TICKLE_SPOT.y), ctx.panCamera(720, undefined, 700)]);
-  await tickles(ctx, 8);
+  await tickles(ctx, 6);
   await swap(ctx, 'twigg', { walk: false });
   await say5(ctx, TWIGG, t("I'm me! I'm ME! Do NOT tickle that plant again!", 'Ich bin ich! Ich bin ICH! Kitzle diese Pflanze NICHT noch einmal!'));
   // Peanut is glad too: he hugs her leg.
@@ -224,7 +222,7 @@ c5Hooks.tickle.kitchen = async (ctx) => {
   void ctx.animate(PEANUT, 'trunkwave');
   await say5(ctx, 'wanda', t('So… you tickle it, and they change?', 'Also … du kitzelst sie, und sie tauschen?'));
   // Kit shows her how. Oh.
-  await tickles(ctx, 4);
+  await tickles(ctx, 3);
   ctx.animate(PEANUT, null);
   await swap(ctx, 'twigg', { walk: false });
   await tootSays(ctx);

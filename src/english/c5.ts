@@ -1143,8 +1143,8 @@ export async function startChapter5(ctx: ScriptContext): Promise<void> {
   await ctx.goToRoom('kitchen', 'stairs', { ownScene: true });
   try {
     ctx.place(TWIGG, AWAY.x, AWAY.y);
-    await ctx.showTitle(L.TITLE, 3500);
-    await ctx.showTitle(L.TUESDAY, 2500);
+    await ctx.showTitle(L.TITLE, 2600);
+    await ctx.showTitle(L.TUESDAY, 1700);
   } finally {
     night = false;
     await ctx.repaint();
