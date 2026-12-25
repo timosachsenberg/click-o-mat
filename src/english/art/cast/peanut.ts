@@ -54,8 +54,8 @@ const DUST = {
 };
 
 type View = 'front' | 'side' | 'back';
-type Eyes = 'open' | 'blink' | 'squeeze' | 'happy' | 'half' | 'white' | 'whiteShut';
-type Mouth = 'smile' | 'open' | 'o' | 'grin';
+type Eyes = 'open' | 'blink' | 'squeeze' | 'happy' | 'half' | 'white' | 'whiteShut' | 'stern';
+type Mouth = 'smile' | 'open' | 'o' | 'grin' | 'firm';
 
 /** One frame of Peanut, in design units. */
 export interface PeanutFrame {
@@ -100,6 +100,9 @@ export interface PeanutFrame {
   /** Front/back: the ears blown back — squeezed to this share of their
    *  width (`slide`). */
   earFlat?: number;
+  /** Chapter 5: Kit's red and yellow scarf round his neck; its ends swing by
+   *  this much (-1..1, 0 at rest). */
+  scarf?: number;
   /** The whole figure lifted (design units), so nothing dips under the
    *  ground line (`slide` leans back about his feet). */
   rise?: number;
@@ -230,7 +233,7 @@ function trunk(fr: PeanutFrame, col: typeof P, X: Ink): string {
 
 // ---- head -------------------------------------------------------------------------------
 
-function eye(x: number, y: number, rx: number, ry: number, e: Eyes, look: number, X: Ink, col: typeof P): string {
+function eye(x: number, y: number, rx: number, ry: number, e: Eyes, look: number, X: Ink, col: typeof P, inner = 1): string {
   const sw = 1.5 * X.lw;
   switch (e) {
     case 'blink':
@@ -252,6 +255,13 @@ function eye(x: number, y: number, rx: number, ry: number, e: Eyes, look: number
       s.push(ellipse(lx - rx * 0.32, y - ry * 0.4, rx * 0.36, ry * 0.3, { fill: '#ffffff' }));
       s.push(circle(lx + rx * 0.38, y + ry * 0.12, rx * 0.17, { fill: '#ffffff' }));
       if (e === 'half') s.push(path(`M${f1(x - rx * 1.05)} ${f1(y - 0.5)}A${f1(rx * 1.05)} ${f1(ry * 1.05)} 0 0 1 ${f1(x + rx * 1.05)} ${f1(y - 0.5)}Z`, { fill: col.grey, stroke: INK, sw }));
+      if (e === 'stern') {
+        // A lid and a heavy brow slanting down to the nose (`inner` side).
+        const a: Pt = [x - inner * rx * 1.08, y - ry * 0.72];
+        const b: Pt = [x + inner * rx * 1.08, y - ry * 0.02];
+        s.push(path(`M${f1(a[0])} ${f1(a[1])}L${f1(b[0])} ${f1(b[1])}Q${f1(x + inner * rx * 0.5)} ${f1(y - ry * 1.5)} ${f1(a[0])} ${f1(a[1])}Z`, { fill: col.grey, stroke: INK, sw }));
+        s.push(path(`M${f1(a[0] - inner)} ${f1(a[1] - 0.6)}L${f1(b[0] + inner)} ${f1(b[1] - 0.6)}`, { stroke: INK, sw: 2.6 * X.lw }));
+      }
       return s.join('');
     }
   }
@@ -267,6 +277,7 @@ function tuft(x: number, y: number, X: Ink, col: typeof P, lean = 0): string {
 }
 
 function mouthAt(x: number, y: number, m: Mouth, X: Ink, wide: number): string {
+  if (m === 'firm') return path(`M${x - wide * 0.8} ${y + wide * 0.45}Q${x} ${y + wide * 0.05} ${x + wide * 0.8} ${y + wide * 0.45}`, { stroke: INK, sw: 1.7 * X.lw });
   if (m === 'smile') return path(`M${x - wide} ${y}Q${x} ${y + wide * 0.7} ${x + wide} ${y - 0.3}`, { stroke: INK, sw: 1.5 * X.lw });
   const h = m === 'o' ? wide * 0.9 : m === 'grin' ? wide * 0.6 : wide * 1.05;
   const w = m === 'o' ? wide * 0.6 : wide;
@@ -326,7 +337,7 @@ function headFront(fr: PeanutFrame, col: typeof P, X: Ink): string {
   s.push(mouthAt(0, 8, fr.mouth, X, 6));
   s.push(trunk(fr, col, X));
   s.push(eye(-8, -3.5, 5.8, 7.1, fr.eyes, fr.look, X, col));
-  s.push(eye(8, -3.5, 5.8, 7.1, fr.eyes, fr.look, X, col));
+  s.push(eye(8, -3.5, 5.8, 7.1, fr.eyes, fr.look, X, col, -1));
   return s.join('');
 }
 
@@ -409,6 +420,57 @@ const HEAD_FRONT: Pt = [0, -37];
 const SIT_SIDE: Pt = [6, -40];
 const SIT_FRONT: Pt = [0, -39];
 
+/** Kit's scarf round his neck (chapter 5): it was very, very long on Kit, on
+ *  him it goes round four times. Bands of red and yellow, no pattern and no
+ *  id; drawn between body and head (which hides the top roll). */
+function scarfArt(view: View, sway: number, b: number, X: Ink): string {
+  const RED = '#d8352a';
+  const YELLOW = '#f6c632';
+  const w = 4.4;
+  // The ends first (behind the rolls), each a sampled centre line.
+  const rolls: Pt[][] = [];
+  const ends: Pt[][] = [];
+  const k = sway;
+  if (view === 'side') {
+    // Across the neck, from behind his ears down to his chest.
+    for (const [d, h] of [[15, 15], [20, 15.4], [25, 13.6]]) {
+      const c: Pt = [11 - 0.61 * d, -37 + 0.79 * d];
+      rolls.push([[c[0] - 0.79 * h, c[1] - 0.61 * h], [c[0] - 0.61 * 2.6, c[1] + 0.79 * 2.6], [c[0] + 0.79 * h, c[1] + 0.61 * h]]);
+    }
+    // One end down his chest, one down his flank (they fly back when he runs).
+    ends.push([[5, -13], [6.4 - k * 3, -7], [6 - k * 6, -1.6 - Math.abs(k) * 1.6]]);
+    ends.push([[-12, -25], [-17.4 - Math.abs(k) * 5, -18 - Math.abs(k) * 3], [-18.6 - Math.abs(k) * 9, -9 - Math.abs(k) * 8 - k * 2]]);
+  } else {
+    const back = view === 'back';
+    for (const [y, h] of back ? [[-24, 14.6], [-19, 15.6]] : [[-21, 14.4], [-16, 15.6], [-11, 14]]) rolls.push([[-h, y - 2.4], [0, y + 2.2], [h, y - 2.4]]);
+    const m = back ? -1 : 1;
+    ends.push([[m * 8, -14], [m * (10.4 + k * 1.6), -8], [m * (10.6 + k * 3.4), -1.8]]);
+    ends.push([[m * 11.6, -15], [m * (16.6 + k), -10.4], [m * (18.6 + k * 2.6), -5]]);
+  }
+  const line = (pts: Pt[]) => sample(pts, 8).map(([x, y]) => [x, y + b] as Pt);
+  const stripes = (c: Pt[]): string => {
+    let s = '';
+    // Three steps of red, two of yellow: it reads as Kit's red scarf.
+    for (let i = 0; i < c.length - 1; i += 5) {
+      s += path(poly(c.slice(i, i + 4), false), { stroke: RED, sw: w, extra: 'style="stroke-linecap:butt"' });
+      if (i + 3 < c.length - 1) s += path(poly(c.slice(i + 3, i + 6), false), { stroke: YELLOW, sw: w, extra: 'style="stroke-linecap:butt"' });
+    }
+    return s;
+  };
+  const ink = (c: Pt[]) => path(poly(c, false), { stroke: INK, sw: w + 2.4 * X.lw });
+  // The fringe at an end.
+  const fringe = (c: Pt[]) => {
+    const t = c[c.length - 1];
+    const u = c[c.length - 3];
+    const l = Math.hypot(t[0] - u[0], t[1] - u[1]) || 1;
+    const [dx, dy] = [(t[0] - u[0]) / l, (t[1] - u[1]) / l];
+    return [-1, 0, 1].map((i) => path(`M${f1(t[0] - dy * i * 1.7)} ${f1(t[1] + dx * i * 1.7)}l${f1(dx * 3)} ${f1(dy * 3)}`, { stroke: i ? RED : YELLOW, sw: 1.3 * X.lw })).join('');
+  };
+  const el = ends.map(line);
+  const rl = rolls.map(line);
+  return el.map((c) => ink(c) + fringe(c) + stripes(c)).join('') + rl.map(ink).join('') + rl.map(stripes).join('');
+}
+
 /** Peanut in design units (ground at y = 0). */
 export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, detail: true }): string {
   const col = fr.dusty ? { ...P, ...DUST } : P;
@@ -425,6 +487,7 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
       s.push(path(`M-14 ${-25 + b}Q-8 ${-31.5 + b} 0 ${-31 + b}`, { stroke: P.shine, sw: 2 * X.lw, opacity: fr.dusty ? 0 : 0.6 }));
       s.push(legAt(-9.5, -13 + b, L[2], col, X, false, 'side', true));
       s.push(legAt(8.5, -13 + b, L[3], col, X, false, 'side', true));
+      if (fr.scarf !== undefined) s.push(scarfArt(view, fr.scarf, b, X));
       const [hx, hy] = HEAD_SIDE;
       s.push(group(headSide(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
     } else {
@@ -447,6 +510,7 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
       s.push(shaded(ellD(0, -16 + b, 17.5, 13), col.grey, col.shade, -8, -23 + b, 0.85, 2.2 * X.lw));
       s.push(legAt(-6, -11 + b, L[2], col, X, false, 'front', false, 10));
       s.push(legAt(6, -11 + b, L[3], col, X, false, 'front', false, 10));
+      if (fr.scarf !== undefined) s.push(scarfArt(view, fr.scarf, b, X));
       const [hx, hy] = HEAD_FRONT;
       s.push(group(headFront(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
     } else {
@@ -473,6 +537,7 @@ export function peanutFigure(view: View, fr: PeanutFrame, X: Ink = { lw: 1, deta
       s.push(shadedBack(ellD(0, -17 + b, 17.5, 13.4), col, -11, -26 + b, 2.2 * X.lw));
       s.push(legAt(-8.6, -10 + b, L[0], col, X, false, 'none', false, 10));
       s.push(legAt(8.6, -10 + b, L[1], col, X, false, 'none', false, 10));
+      if (fr.scarf !== undefined) s.push(scarfArt(view, fr.scarf, b, X));
       s.push(tail(0, -14 + b, fr.tail, col, X, fr.tail >= 0 ? 1 : -1, 1));
       const [hx, hy] = HEAD_FRONT;
       s.push(group(headBack(fr, col, X) + (fr.rider ?? ''), `translate(${f1(hx + fr.head.dx)} ${f1(hy + b + fr.head.dy)}) rotate(${fr.head.tilt})`));
@@ -1267,3 +1332,153 @@ export const PEANUT_BIG_RIDER_CAP = chapter4Set('peanut-big-rider-cap', { ...BIG
 export const PEANUT_RIDER_CAST: SvgActorAsset[] = [PEANUT_RIDER, PEANUT_RIDER_CAP];
 /** Room-only (underbed): the big sets. */
 export const PEANUT_BIG_CAST: SvgActorAsset[] = [PEANUT_BIG, PEANUT_BIG_RIDER, PEANUT_BIG_RIDER_CAP];
+
+// ---- chapter 5 --------------------------------------------------------------------------
+
+/** A head-local point in body coordinates (the head's place and tilt). */
+function onHead(view: View, fr: PeanutFrame, p: Pt): Pt {
+  const [hx, hy] = view === 'side' ? HEAD_SIDE : HEAD_FRONT;
+  const t = (fr.head.tilt * Math.PI) / 180;
+  return [hx + fr.head.dx + p[0] * Math.cos(t) - p[1] * Math.sin(t), hy + fr.head.dy + fr.bob + p[0] * Math.sin(t) + p[1] * Math.cos(t)];
+}
+
+/** Mrs Twigg's mind in him: very straight, heavy brows, the trunk raised like
+ *  a warning finger that wags (`talk`: the mouth goes too). */
+function strictFrame(view: View, f: number, talk: boolean): PeanutFrame {
+  const fr = base(view);
+  const wag = f % 2 ? 1 : -1;
+  fr.bob = -1.6;
+  fr.eyes = 'stern';
+  fr.mouth = talk ? (f % 2 ? 'o' : 'open') : 'firm';
+  fr.ear = -8;
+  fr.earScale = 0.92;
+  fr.tuft = 0;
+  fr.look = view === 'side' ? 0.8 : 0;
+  fr.head = { dx: view === 'side' ? -1.5 : 0, dy: -2.4 - (talk && f % 2 ? 0.8 : 0), tilt: view === 'side' ? -5 : 0 };
+  fr.trunkW = [9.6, 4.8];
+  if (view === 'side') fr.trunk = [[15.5, 0], [21.6, 5], [27.4, 2.4], [29 + wag * 0.4, -5], [29.4 + wag * 1.6, -13], [29.4 + wag * 3.4, -21]];
+  else {
+    const m = view === 'back' ? -1 : 1;
+    fr.trunk = ([[0, -1], [3, 6.4], [11, 9.6], [18.6, 5], [20.6 + wag * 0.4, -4], [20.8 + wag * 1.6, -13], [20.8 + wag * 3.6, -21.6]] as Pt[]).map(([x, y]) => [m * x, y] as Pt);
+    fr.trunkUp = true;
+  }
+  return fr;
+}
+
+/** A stub of white chalk at the trunk's tip, pointing along the trunk, and
+ *  the dust falling from it. */
+function chalkArt(tip: Pt, dir: Pt, f: number, X: Ink): string {
+  const e: Pt = [tip[0] + dir[0] * 9, tip[1] + dir[1] * 9];
+  const c = `M${f1(tip[0] - dir[0] * 2)} ${f1(tip[1] - dir[1] * 2)}L${f1(e[0])} ${f1(e[1])}`;
+  return (
+    path(c, { stroke: INK, sw: 4.4 + 2.2 * X.lw, extra: 'style="stroke-linecap:butt"' }) +
+    path(`M${f1(tip[0] - dir[0] * 1.2)} ${f1(tip[1] - dir[1] * 1.2)}L${f1(e[0] - dir[0] * 1.4)} ${f1(e[1] - dir[1] * 1.4)}`, { stroke: '#ffffff', sw: 4.4, extra: 'style="stroke-linecap:butt"' }) +
+    [0, 1, 2].map((i) => circle(e[0] - 3 + ((i * 5 + f * 3) % 8), e[1] + 6 + ((i * 6 + f * 5) % 15), 1.1, { fill: '#ffffff', opacity: 0.85 })).join('')
+  );
+}
+
+/** Writing on the board with the trunk: stretched up, the tip going round in
+ *  small letters (4). From behind he faces a board on the wall (the trunk
+ *  goes up past his head), in profile one in front of him. */
+function chalkFrame(view: View, f: number, X: Ink): PeanutFrame {
+  const fr = base(view);
+  const a = (f / 4) * Math.PI * 2;
+  const wx = Math.cos(a) * 2.8;
+  const wy = Math.sin(a) * 2.4;
+  const line: Pt[] =
+    view === 'side'
+      ? [[15.5, -1], [22, -2.6], [27, -9], [29.6, -17], [32, -25]]
+      : view === 'back'
+        ? [[1, 2], [3, -12], [6.4, -23], [11, -32], [15, -40]]
+        : [[0, 0], [0.8, -8], [3.6, -17], [8, -25], [12, -32]];
+  fr.trunk = line.map(([x, y], i) => [x + wx * (i / 4) ** 2, y + wy * (i / 4) ** 2] as Pt);
+  fr.trunkUp = true;
+  fr.trunkW = [9.6, 4.8];
+  fr.eyes = view === 'side' && f === 3 ? 'half' : 'stern';
+  fr.mouth = 'firm';
+  fr.ear = [0, 5, 2, 6][f];
+  fr.tail = [0.6, 0, -0.6, 0][f];
+  fr.head = { dx: wx * 0.3, dy: -2.4, tilt: view === 'side' ? -12 : 0 };
+  fr.look = view === 'side' ? 1 : 0;
+  fr.extra = () => {
+    const tip = onHead(view, fr, fr.trunk[4]);
+    const q = onHead(view, fr, fr.trunk[3]);
+    const l = Math.hypot(tip[0] - q[0], tip[1] - q[1]) || 1;
+    return chalkArt(tip, [(tip[0] - q[0]) / l, (tip[1] - q[1]) / l], f, X);
+  };
+  return fr;
+}
+
+/** Pulling with all his might: the trunk taut, eyes squeezed, feet braced,
+ *  leaning back, sweat flying (4). In profile the trunk goes straight ahead;
+ *  from the front and behind out to the screen's right. */
+function pullFrame(view: View, f: number, X: Ink): PeanutFrame {
+  const fr = base(view);
+  const t = [0, 0.6, 1, 0.7][f]; // the heave
+  fr.eyes = 'squeeze';
+  fr.mouth = 'grin';
+  fr.ear = view === 'side' ? 18 + t * 10 : 12 + t * 8;
+  fr.earScale = 1 + t * 0.08;
+  fr.tuft = -3;
+  fr.tail = f % 2 ? 1 : -1;
+  fr.trunkUp = true;
+  fr.trunkW = [9.6 - t, 5];
+  if (view === 'side') {
+    fr.lean = -7 - t * 7;
+    fr.rise = 2.4 + t * 1.8;
+    fr.legs = [-0.9, -1, -1.1, -0.8].map((v) => v * (0.8 + t * 0.3));
+    fr.bob = 1;
+    fr.head = { dx: 2.4 - t * 1.6, dy: 1.5, tilt: 0 };
+    // Straight ahead on the screen, whatever the lean.
+    const s = -Math.tan((fr.lean * Math.PI) / 180);
+    fr.trunk = [15.5, 25, 34, 42.5 + (1 - t)].map((x, i) => [x, 1 + (x - 15.5) * s + (i % 2 ? 0.5 : -0.3) * (f % 2 ? 1 : -1)] as Pt);
+  } else {
+    fr.head = { dx: -2 - t * 3.4, dy: 1.6, tilt: -4 - t * 4 };
+    fr.legs = [0, 0.4 * t, 0, 0];
+    fr.trunk = ([[0, 0], [8, 6.4], [20, 7.6], [34, 7 + t * 2], [46 + t * 2, 7 + t * 4]] as Pt[]);
+  }
+  fr.extra = (v) => {
+    const drop = (x: number, y: number) => path(`M${f1(x)} ${f1(y - 3)}Q${f1(x + 2.2)} ${f1(y)} ${f1(x)} ${f1(y + 1.4)}Q${f1(x - 2.2)} ${f1(y)} ${f1(x)} ${f1(y - 3)}Z`, { fill: '#bfe8ff', stroke: INK, sw: 0.8 * X.lw });
+    const m = v === 'side' ? -14 : -30;
+    return drop(m - t * 4, -57 - t * 5) + (f % 2 ? drop(m + 10, -64) : drop(m - 9, -48));
+  };
+  return fr;
+}
+
+const C5_POSES = {
+  strict: { frames: 2, frameRate: 3 },
+  stricttalk: { frames: 2, frameRate: 6 },
+  chalk: { frames: 4, frameRate: 8 },
+  pull: { frames: 4, frameRate: 8 },
+};
+
+/** Chapter 5's tiny Peanut, for a room's `assets.svgActors`: the `peanut` set
+ *  with its old poses (the same frames, which the loader skips) and `strict`
+ *  / `stricttalk` (Mrs Twigg's mind in him), `chalk` (she writes with his
+ *  trunk) and `pull` (the capsule out of the flower's nose). */
+const PEANUT_C5: SvgActorAsset = {
+  ...PEANUT_TINY,
+  poses: { ...POSES, ...C5_POSES },
+  draw: (variant, pose, f) => {
+    if (!(pose in C5_POSES)) return PEANUT_TINY.draw(variant, pose, f);
+    const v = viewOf(variant);
+    return framed(TINY, v, pose === 'chalk' ? chalkFrame(v, f, TINY.X) : pose === 'pull' ? pullFrame(v, f, TINY.X) : strictFrame(v, f, pose === 'stricttalk'));
+  },
+};
+export const PEANUT_C5_CAST: SvgActorAsset[] = [PEANUT_C5];
+
+/** Peanut with Kit's scarf (from G2 on): idle, walk, talk, toot, and
+ *  chapter 4's `trunkwave` for the goodbye. */
+export const PEANUT_SCARF: SvgActorAsset = {
+  key: 'peanut-scarf',
+  width: TINY.w,
+  height: TINY.h,
+  poses: { idle: POSES.idle, walk: POSES.walk, talk: POSES.talk, toot: POSES.toot, trunkwave: POSES.trunkwave },
+  draw: (variant, pose, f) => {
+    const v = viewOf(variant);
+    const { fr } = poseFrame(v, pose, f, TINY.X);
+    fr.scarf = pose === 'walk' ? 0.55 + 0.45 * Math.sin((f / 6) * Math.PI * 4) : pose === 'toot' ? (f ? 0.35 : -0.1) : pose === 'trunkwave' ? (f ? 0.6 : 0) : [0, 0, 0.1, 0.2, 0.2, 0.1, 0, 0][f] ?? 0;
+    return framed(TINY, v, fr, pose === 'toot' ? (f ? 0.7 : -0.7) : 0);
+  },
+};
+export const PEANUT_SCARF_CAST: SvgActorAsset[] = [PEANUT_SCARF];
