@@ -940,7 +940,7 @@ const TABLE: C5Table = {
       use: t('No swimming today. No giants, please!', 'Heute wird nicht geschwommen. Keine Riesen, bitte!'),
       onItem: { use: { capsule5: wrong5(NOT_AGAIN, 10), can5: wrong5(LAST_DROP, 10) } },
     },
-    peanut: { lookat: t('Toot! (My bath! I was SO big there!)', 'Töröö! (Mein Bad! Da war ich SO groß!)'), use: t('Toot. (No bath now. I must see this!)', 'Töröö. (Jetzt kein Bad. Das muss ich sehen!)') },
+    peanut: { lookat: t('Toot! (My pool! I was SO big there!)', 'Töröö! (Mein Schwimmbecken! Da war ich SO groß!)'), use: t('Toot. (No swimming now. I must see this!)', 'Töröö. (Jetzt nicht schwimmen. Das muss ich sehen!)') },
     'player@peanut': { lookat: t('Toot. (I can see a very small elephant. Me!)', 'Töröö. (Ich sehe einen sehr kleinen Elefanten. Mich!)') },
   },
   boatspot5: {
@@ -1229,14 +1229,14 @@ function gateElephants(): C5Table[string] {
   const push = t('Toot! (Hnnng! … I was better at that when I was big.)', 'Töröö! (Hnnng! … Als ich groß war, konnte ich das besser.)');
   return {
     player: { talkto: t('Open slowly, please. Very slowly.', 'Geht bitte langsam auf. Ganz langsam.') },
-    peanut: { lookat: t('Toot! (I sat between them. It was a nice bath!)', 'Töröö! (Ich saß dazwischen. Das war ein schönes Bad!)'), talkto: t('Toot! (Hello, bath!)', 'Töröö! (Hallo, Bad!)'), use: push, push },
+    peanut: { lookat: t('Toot! (I sat between them. It was a nice pool!)', 'Töröö! (Ich saß dazwischen. Das war ein schönes Schwimmbecken!)'), talkto: t('Toot! (Hello, pool!)', 'Töröö! (Hallo, Schwimmbecken!)'), use: push, push },
     'player@peanut': { lookat: t('Toot. (He sat between them. He was so BIG!)', 'Töröö. (Er saß dazwischen. Er war so GROSS!)'), talkto: t('Toot! (Open! … No. Good.)', 'Töröö! (Geht auf! … Nein. Gut.)'), use: t('Toot. (Not now. A mum is waiting.)', 'Töröö. (Jetzt nicht. Eine Mama wartet.)') },
   };
 }
 
 function gates() {
   return {
-    lookat: by((s: GameState) => (away(s) ? t('BETTY went through there. Left, left…', 'Da ist die BETTY durchgefahren. Links, links …') : bye(s) ? t('The gates open for BETTY soon. Too soon.', 'Bald gehen die Tore für die BETTY auf. Zu bald.') : t('Peanut had a bath between them. A BIG bath.', 'Dazwischen hat Peanut gebadet. SEHR groß gebadet.'))),
+    lookat: by((s: GameState) => (away(s) ? t('BETTY went through there. Left, left…', 'Da ist die BETTY durchgefahren. Links, links …') : bye(s) ? t('The gates open for BETTY soon. Too soon.', 'Bald gehen die Tore für die BETTY auf. Zu bald.') : t('Peanut sat between them. In a VERY small pool.', 'Dazwischen saß Peanut. In einem SEHR kleinen Schwimmbecken.'))),
     push: t('Grandpa does that. He knows boats.', 'Das macht Opa. Er kennt sich mit Booten aus.'),
     open: t('Grandpa does that. He knows boats.', 'Das macht Opa. Er kennt sich mit Booten aus.'),
     use: t('Grandpa does that. He knows boats.', 'Das macht Opa. Er kennt sich mit Booten aus.'),

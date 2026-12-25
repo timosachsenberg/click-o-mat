@@ -127,7 +127,7 @@ export function beachArt(): string {
     s.push(path(`M${f1(x)} ${f1(y)}q${f1(6 + (y - 180) * 0.12)} -4 ${f1(12 + (y - 180) * 0.24)} 0`, { stroke: '#ffffff', sw: 2, opacity: 0.55 }));
   }
   s.push(group(inked('M0 13H62L56 23H6Z', '#1e2430', 1.8) + inked('M-1 9H64V14H-1Z', '#d8322a', 1.4) + inked('M9 9V-3H50V9Z', '#2f7a4a', 1.6) + inked('M6 -3H53V-7H6Z', '#a8482e', 1.4) + inked('M14 -7V-17H19V-7Z', '#2a2a30', 1.3) + path('M17 -20q-6 -5 1 -9t-1 -9', { stroke: '#ffffff', sw: 2.6, opacity: 0.8 }), 'translate(424 170)'));
-  // His mum has a bath.
+  // His mum stands in the sea.
   s.push(group(group(mamaIdle(0), 'scale(.56)'), 'translate(590 92)'));
   const wl = 92 + MAMA_BOX.feet * 0.56 - 42;
   s.push(path(`M574 ${wl + 4}Q600 ${wl - 4} 700 ${wl}T850 ${wl + 2}V298H574Z`, { fill: 'url(#bc5Sea)' }) + path(`M574 ${wl + 4}Q600 ${wl - 4} 700 ${wl}T850 ${wl + 2}M604 ${wl + 13}q14 -5 28 0t28 0M730 ${wl + 13}q14 -5 28 0t28 0`, { stroke: '#ffffff', sw: 3.2 }));
