@@ -752,8 +752,9 @@ Mrs Twigg is afraid of high places.
    Peanut** and say goodbye. "Toot."
 
 Then it is Monday again, in the classroom, with a new rule on the wall; Kit
-goes home after a few clicks (or **use the door**), and on her shelf stands a
-postcard. THE END. The bedroom stays playable: **look at the postcard**.
+goes home after a few clicks (or **use the door**), and on her desk, next to the
+glass, stands a postcard. THE END. The bedroom stays playable: **look at the
+postcard**, or **use the bed** to say good night.
 
 </details>
 
@@ -2131,7 +2132,8 @@ body and every mind and every verb; badge, name and portrait after a sneeze, a
 load and a jump; the guard's riddle with none to three lessons; the wrong
 tries; the hint of every step, for every member; the time of every scene (a
 warning above 45 s, a failure above 60 s); every speaker in the picture; the
-end, without Peanut and without the scarf; about 45 minutes). The jobs of the
+end, without Peanut and without the scarf, and a tab closed in the middle of
+a scene; about 45 minutes). The jobs of the
 four chapter suites run side by side in as many tabs as the free memory holds
 (`tabLimit` in `tests/helpers.mjs`); `C2_PARALLEL=<n>` to `C5_PARALLEL=<n>`
 set the number, `C2_JOBS=<names>` to `C5_JOBS=<names>` run only some jobs, and

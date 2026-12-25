@@ -151,7 +151,7 @@ c5Hooks.opening = async (ctx) => {
   // From the green window to the table and the TV.
   await ctx.panCamera(1000, undefined, 10);
   // (The caption first, then the talk: one text at a time.)
-  await ctx.wait(1100);
+  await ctx.wait(900);
   engine.uiScene.dropToast(C5_LINES.TUESDAY);
   await Promise.all([ctx.panCamera(790, undefined, 1900), say5(ctx, 'grandpa', t("It's in the garden. It's in the street…", 'Sie ist im Garten. Sie ist auf der Straße …'))]);
   await say5(ctx, 'grandma', t("It's on TV! Look! It's at Big Ben!", 'Sie ist im Fernsehen! Schaut! Sie ist am Big Ben!'));
@@ -174,7 +174,7 @@ c5Hooks.opening = async (ctx) => {
   const door = ctx.layerObj('dooropen').setAlpha(1);
   ctx.place(TWIGG, DOORSTEP.x, DOORSTEP.y, 'left');
   ctx.face('grandpa', 'right');
-  await ctx.panCamera(900, undefined, 600);
+  await ctx.panCamera(900, undefined, 300);
   engine.uiScene.dropToast(knock);
   // She comes in as she talks, and the camera with her.
   await Promise.all([

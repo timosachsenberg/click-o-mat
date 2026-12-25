@@ -26,7 +26,8 @@ import { pageLib } from './pageLib.mjs';
 //   hints-*               5  the next step for every reachable state
 //   timing-*              5  each scene at its own pace, German help off
 //   seam-*, end-*         6  from chapter 4; chapters 1-4 without chapter 5;
-//                            the last evening
+//                            the tab closed at the chapter's seams; the last
+//                            evening
 //   static-*                 past forms in chapter 5's sources (one German per
 //                            English text: verify-chapter4 `static-gloss`,
 //                            which reads every file of the game)
@@ -513,7 +514,7 @@ async function newTab(name) {
   page.on('crash', () => (tab.crashed = true));
   const ev = (fn, arg) => evaluateSafe(page, fn, arg);
   const gather = async () => {
-    const d = await ev(() => ({ lines: window.__lines ?? [], toasts: window.__toasts ?? [], misses: [...(window.__engine?.glossMisses ?? [])] })).catch(() => null);
+    const d = await ev(() => ({ lines: window.__lines ?? [], toasts: window.__toasts ?? [], misses: [...(window.__engine?.glossMisses ?? [])], again: window.__again ?? 0 })).catch(() => null);
     if (d) tab.pages.push(d);
   };
   // C5_BEAT=<s>: what the page does, every so often (for a job that hangs).
@@ -565,6 +566,8 @@ async function newTab(name) {
         ALL_TOASTS.push(...p.toasts.map((l) => ({ ...l, job: name })));
         for (const m of p.misses) MISSES.push(`[${name}] ${m}`);
       }
+      const again = tab.pages.reduce((n, p) => n + p.again, 0);
+      if (again) console.log(`    [${name}] ${again} clicks did nothing and were made again`);
       tab.ok('no page errors', tab.errors.length === 0, tab.errors.slice(0, 5).join(' | '));
       await context.close().catch(() => {});
     },
@@ -640,10 +643,10 @@ const STEPS = [
 ];
 /** The longest stretch of each step as measured (seconds of game time). */
 const TIMING = {
-  A1: 43.9, A2: 44.6, A3a: 10.9, A3: 40.4, B1: 43.2, B2: 23.8, B3: 34.2, B4: 34, B5: 11.5, C1: 16.7, C1b: 28.6, C2a: 13.5, C2: 32.7,
-  C3: 15.3, C5a: 11.2, L1: 13.2, L2: 17.3, L3: 16.4, C5c: 6.3, C4: 28.8, D1: 30.6, D2: 32.3, D3: 37, D4: 21.3, D5: 28.2, D5b: 36.9,
-  D6a: 5.8, D6b: 8.1, D6c: 17, D6: 38, E1: 28.4, E2: 27.4, E3: 20.9, E4: 26.6, F1: 20.2, F2a: 7.9, F2b: 7.1, F2: 24, F3: 21.4,
-  F4: 24.5, F5: 39.7, G1: 30.6, G2: 26.6, G3: 28.1, H1: 27.2, H2: 28.1, end: 12.7,
+  A1: 44.4, A2: 44.6, A3a: 10.9, A3: 40.9, B1: 43.7, B2: 23.6, B3: 34.2, B4: 34, B5: 11.5, C1: 16.9, C1b: 28.8, C2a: 13.5, C2: 32.7,
+  C3: 15.3, C5a: 11.2, L1: 15.6, L2: 19.7, L3: 16.4, C5c: 6.3, C4: 28.8, D1: 30, D2: 32.6, D3: 36.9, D4: 20.5, D5: 28, D5b: 36.6,
+  D6a: 5.8, D6b: 8.1, D6c: 17, D6: 40.1, E1: 27.5, E2: 27.4, E3: 19.8, E4: 27.4, F1: 20.2, F2a: 7.9, F2b: 7.1, F2: 24.2, F3: 21.4,
+  F4: 25.9, F5: 39.7, G1: 31, G2: 26.5, G3: 28.4, H1: 27.3, H2: 28.1, end: 12.7,
 };
 const stepAt = (id) => {
   const i = STEPS.findIndex((s) => s.id === id);
@@ -1046,6 +1049,7 @@ const WRONG = [
   [8, put('Kit at the little nose', 'c5-sniff', [], { player: { room: 'square', pos: { x: 344, y: 424 } } }, K), K, ['use', null, 'vinenose'], "It doesn't like MY smell."],
   [9, 'c5-nose', K, ['use', null, 'bignose'], 'My arm is too short. This is a job for a trunk!'],
   [10, put('the can without the capsule', 'c5-canal', [], { player: { items: ['duster', 'capsule5', 'can5'] } }), K, ['use', 'can5', 'path5'], "Not yet! It's the LAST drop!"],
+  [10, put('the can on the capsule in the bag', 'c5-canal', [], { player: { items: ['duster', 'capsule5', 'can5'] } }), K, ['combine', 'can5', 'capsule5'], 'Not in my hand! It needs a lot of room. First the towpath!'],
   [10, 'c5-canal', K, ['use', 'capsule5', 'sun5'], 'Not there. It needs a lot of room!'],
   [11, 'c5-mum', K, ['use', null, 'flower5'], 'My hand? No. The duster!'],
   [12, 'c5-scarf', K, ['give', 'duster', 'c5peanut'], 'No. Something from ME.'],
@@ -1057,9 +1061,9 @@ async function wrongTries(tab, list) {
   for (const [n, def, who, [verb, item, spot], want, picks] of list) {
     await tab.jump(def, { quiet: 600 });
     await tab.as(who);
-    const what = `step ${n}, ${NAME[who]}${typeof def === 'string' ? ` in ${def}` : ` (${def.id})`}: ${verb} ${item ? item + ' → ' : ''}${spot}`;
+    const what = `step ${n}, ${NAME[who]}${typeof def === 'string' ? ` in ${def}` : ` (${def.id})`}: ${verb} ${item ? item + (verb === 'combine' ? ' + ' : ' → ') : ''}${spot}`;
     const s0 = await tab.state();
-    const r = await tab.step({ do: [verb, item, spot], picks }, { skip: true });
+    const r = await tab.step(verb === 'combine' ? { combine: [item, spot] } : { do: [verb, item, spot], picks }, { skip: true });
     const s1 = await tab.state(), lines = said(r);
     const moved = [...differs({ s: story(s0) }, { s: story(s1) }), ...differs({ p: s0.party, i: s0.items, r: s0.room, a: s0.active }, { p: s1.party, i: s1.items, r: s1.room, a: s1.active })];
     tab.ok(`${what}: "${want}", and nothing has moved`, lines.includes(want) && !moved.length, `${lines.join(' | ')}${moved.length ? '; ' + moved.join('; ') : ''}`);
@@ -1089,8 +1093,15 @@ const WRONG_JOBS = [
         return { out, lines: T.since(m).lines.length };
       });
       const early = r.out.filter((x) => !x.open);
-      tab.ok(`step 9: "Pull!" before the nose is open: "Toot. (It's shut.)", and no capsule (${early.length} times)`, early.length > 1 && early.every((x) => x.said.includes("Toot. (It's shut.)") && !x.out), JSON.stringify(r.out));
+      const SHUT = "Toot. (It's shut.)", STUCK = "Toot. (Too small! I'm stuck!)";
+      tab.ok(`step 9: "Pull!" before the nose is open: "${SHUT}", then "${STUCK}" at the half open one, and no capsule`, early[0]?.said.includes(SHUT) && early[1]?.said.includes(STUCK) && early.every((x) => (x.said.includes(SHUT) || x.said.includes(STUCK)) && !x.out), JSON.stringify(r.out));
       tab.ok('step 9: "Wait!" at the open nose is no dead end, and "Pull!" at the next one gets the capsule', r.out.at(-1)?.out === true, JSON.stringify(r.out.at(-1)));
+      // Step 7 before the news: the cheese on the pointer goes up, and first Dad tells it.
+      await tab.jump(put('the lever before the news', 'c5-clock-swapped', ['C5_MICE', ONCE], { player: { items: ['duster', 'cheesepointer'] }, numberseven: { items: [] } }));
+      await tab.as(K);
+      const early7 = await tab.step({ do: ['use', 'cheesepointer', 'lever'], until: 'c5Told' }, { skip: true });
+      const s7 = await tab.state();
+      tab.ok('step 7 before the news: Dad tells it first, and the lever still waits for the cheese', !!s7.flags.c5Told && !s7.flags.c5LeverDone && !s7.swap && s7.row === 'D6c' && s7.items[K].includes('cheesepointer'), `${said(early7).join(' | ')}; next ${s7.row}`);
       // Step 13: the first two goodbyes end in "No.", each is offered once, then only "Toot." is left.
       await tab.jump('c5-goodbye', { quiet: 0 });
       const bye = await tab.ev(async () => {
@@ -1375,6 +1386,53 @@ const SEAM_JOBS = [
   { name: 'seam-old-canal', run: (tab) => oldChapters(tab, ['canal', 'bedroom']) },
 ];
 
+/** The tab is closed while a scene that starts by itself runs, after `line`:
+ *  the AUTO save (made at the room's door) is opened in a new page. */
+async function closedAfter(tab, line) {
+  await tab.ev((line) => window.__t.must(() => window.__t.said(line), `"${line}" never came`, { ms: 120000, skip: true }), line);
+  await tab.ev(() => {
+    // (Kept in the quick slot: the new page makes an AUTO save of its own.)
+    const e = window.__engine, key = (slot) => e.slotKey(slot);
+    localStorage.setItem(key(0), localStorage.getItem(key(4)));
+  });
+  await tab.start('c5-end');
+  await tab.ev(async () => {
+    const e = window.__engine, s = e.state;
+    window.__t.key('F9');
+    await window.__t.must(() => e.state !== s, 'the save never loaded', { ms: 15000 });
+  });
+}
+/** What the page has heard since it was opened. */
+const heard = (tab, line) => tab.ev((line) => window.__t.said(line), line);
+SEAM_JOBS.push({
+  name: 'seam-closed',
+  run: async (tab) => {
+    // Tuesday morning.
+    await tab.start('c4-end');
+    await tab.ev((d) => window.__t.act(...d, { wait: false }), STEPS[0].do);
+    await closedAfter(tab, "It's in the garden. It's in the street…");
+    await tab.playOut({ skip: true });
+    let s = await tab.state();
+    const bad = stepWrong(STEPS[0], s);
+    tab.ok('the tab closed on Tuesday morning: the save plays it again, from the card on', !bad.length && (await heard(tab, /Chapter 5/)) && (await heard(tab, "Kit Plum! You're late! Today is our class trip!")), bad.join('; '));
+    // The next Monday, and THE END.
+    await tab.start('c5-goodbye', { quiet: 0 });
+    await tab.setFlags({ 'once:c5RuleEight': false, 'once:c5TheEnd': false }); // (a dev scene counts them as told)
+    await tab.playOut({ until: 'c5Goodbye', picks: ['Bye, Peanut!', 'See you soon!', 'Toot.'], skip: true });
+    await closedAfter(tab, 'Rule number eight: BRING YOUR FRIENDS.');
+    await tab.ev(() => window.__t.must(() => window.__t.said('There is NOW!'), 'rule number eight did not come again', { ms: 60000, skip: true }));
+    tab.ok('the tab closed on Monday: rule number eight comes again', await heard(tab, 'Rule number eight: BRING YOUR FRIENDS.'));
+    await closedAfter(tab, '"TOOT."');
+    await tab.playOut({ until: 'chapter5Done', skip: true });
+    tab.ok('the tab closed on the last evening: the postcard and THE END come again', (await heard(tab, '"TOOT."')) && (await heard(tab, 'THE END')));
+    // Once seen, the save opens the quiet room.
+    await closedAfter(tab, 'THE END');
+    await tab.quiet(6000);
+    s = await tab.state();
+    tab.ok('after THE END the save opens the bedroom, and nothing is told again', s.room === 'bedroom' && !(await heard(tab, 'THE END')) && !(await heard(tab, '"TOOT."')), s.room);
+  },
+});
+
 /** Peanut's actors in the picture (his own, his voice's place, on Kit, as a cat). */
 const peanuts = (tab) => tab.ev(() => [...window.__engine.roomScene.actors].filter(([id, a]) => /peanut/i.test(id) && a.x > -100).map(([id]) => id));
 const END_JOBS = [
@@ -1393,8 +1451,7 @@ async function playEnd(tab) {
   await tab.playOut({ until: 'room:classroom', skip: true });
   const monday = await tab.state();
   tab.ok('Monday, the classroom: Kit alone, no Peanut, no scarf', !(await peanuts(tab)).length && same(monday.party, [K]) && !monday.flags.scarfOn && !monday.items[K].length, JSON.stringify([monday.party, monday.items, await peanuts(tab)]));
-  const r = await tab.playOut({ until: 'chapter5Done', skip: true });
-  void r;
+  await tab.playOut({ until: 'chapter5Done', skip: true });
   const s = await tab.state();
   const last = await tab.ev(() => {
     const e = window.__engine;
@@ -1410,6 +1467,8 @@ async function playEnd(tab) {
     const at = await tab.ev(() => window.__engine.state.currentRoom);
     tab.ok(`the open bedroom: ${verb} ${spot} answers, and Kit stays`, lines.length > 0 && at === 'bedroom', `${lines.join(' | ')} (${at})`);
   }
+  const night = said(await tab.act('use', null, 'bed'));
+  tab.ok('her bed closes the day: good night, THE END, and the room stays open', night[0] === 'Good night, Peanut. … Toot.' && night.includes('THE END') && (await tab.state()).room === 'bedroom', night.join(' | '));
   tab.ok('the bedroom: no Peanut', !(await peanuts(tab)).length && !(await tab.ev(() => !!window.__t.spot('c5peanut'))), (await peanuts(tab)).join(', '));
   const s1 = await tab.state();
   await saveTwice(tab, 'the last evening', s1);

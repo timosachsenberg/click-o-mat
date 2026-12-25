@@ -157,7 +157,7 @@ const TABLE: C5Table = {
   place: {
     player: {
       lookat: t('His place. I keep it free.', 'Sein Platz. Ich halte ihn frei.'),
-      talkto: t('Good night, Peanut. Wherever you are.', 'Gute Nacht, Peanut. Wo du auch bist.'),
+      talkto: t('Good night, Peanut in India!', 'Gute Nacht, Peanut in Indien!'),
       use: t('No. This place is taken.', 'Nein. Dieser Platz ist besetzt.'),
       push: t('No. This place is taken.', 'Nein. Dieser Platz ist besetzt.'),
     },

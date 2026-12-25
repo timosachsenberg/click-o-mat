@@ -347,18 +347,23 @@ export function pageLib(watch) {
         .filter(Boolean);
       const step = Math.max(2, Math.min(bx.w, bx.h) / 14);
       let best = null;
-      for (let y = bx.y + 1; y < bx.y + bx.h; y += step) {
-        for (let x = bx.x + 1; x < bx.x + bx.w; x += step) {
-          if (rs.hotspotAt({ x, y })?.id !== id) continue;
-          // A click on a party member goes to them first (RoomScene
-          // partyMemberAt): never there, unless it is that member's own hotspot.
-          const mate = mateAt({ x, y });
-          if (member ? mate !== member : mate) continue;
-          const { sx, sy } = T.screen(x, y);
-          const onScreen = sx > 6 && sx < 954 && sy > 6 && sy < 444 && T.clearOfUi(sx, sy);
-          const clear = Math.min(80, ...others.map((b) => Math.max(b.x - x, x - b.right, b.y - y, y - b.bottom)));
-          const score = (onScreen ? 0 : 1e6) - clear * 100 + Math.hypot(x - mid.x, y - mid.y);
-          if (!best || score < best.score) best = { x, y, sx, sy, onScreen, score };
+      // (A few px inside its edge, where there is room: the browser rounds a
+      //  click to a pixel, and a point on the very edge can miss.)
+      for (const inset of [Math.max(1, Math.min(6, bx.w / 4, bx.h / 4)), 1]) {
+        if (best?.onScreen) break;
+        for (let y = bx.y + inset; y <= bx.y + bx.h - inset; y += step) {
+          for (let x = bx.x + inset; x <= bx.x + bx.w - inset; x += step) {
+            if (rs.hotspotAt({ x, y })?.id !== id) continue;
+            // A click on a party member goes to them first (RoomScene
+            // partyMemberAt): never there, unless it is that member's own hotspot.
+            const mate = mateAt({ x, y });
+            if (member ? mate !== member : mate) continue;
+            const { sx, sy } = T.screen(x, y);
+            const onScreen = sx > 6 && sx < 954 && sy > 6 && sy < 444 && T.clearOfUi(sx, sy);
+            const clear = Math.min(80, ...others.map((b) => Math.max(b.x - x, x - b.right, b.y - y, y - b.bottom)));
+            const score = (onScreen ? 0 : 1e6) - clear * 100 + Math.hypot(x - mid.x, y - mid.y);
+            if (!best || score < best.score) best = { x, y, sx, sy, onScreen, score };
+          }
         }
       }
       return best;
@@ -408,12 +413,13 @@ export function pageLib(watch) {
       }
       return best ?? near;
     },
-    /** Click the room at `point()` once a click would act there, and make
-     *  sure the room took it (its interaction count moved; `stamp`: note it
-     *  as the suite's timed click). Returns the point. */
+    /** Click the room at `point()` once a click would act there and the
+     *  picture doesn't shake (a shaken point is a few px off), and make sure
+     *  the room took it (its interaction count moved; `stamp`: note it as the
+     *  suite's timed click). Returns the point. */
     async room(point, label, { stamp = false } = {}) {
       for (let k = 0; k < 4; k++) {
-        await T.must(() => T.idle() && !E().choicesShowing && E().clickMayAct && !T.fading(), `no moment to click (${label})`, { ms: 60000 });
+        await T.must(() => T.idle() && !E().choicesShowing && E().clickMayAct && !T.fading() && !E().roomScene.cameras.main.shakeEffect.isRunning, `no moment to click (${label})`, { ms: 60000 });
         const p = point();
         if (!p) throw new Error(`nothing to click (${label}) in the ${E().state.currentRoom} as ${E().state.activeChar}`);
         if (p.onScreen === false) throw new Error(`not on screen (${label})`);

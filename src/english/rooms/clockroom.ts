@@ -1063,6 +1063,9 @@ const byLever = (up: Script, down: string): Script => async (ctx) => (on(ctx.sta
 
 const KIT_NEEDS_IT = wrong5(t('Squeak! (No! He eats it, and then he sleeps. Kit needs it!)', 'Piep! (Nein! Er isst ihn, und dann schläft er. Kit braucht ihn!)'), 6, 7);
 
+/** Kit holds the cheese up to the flower: it smells it, but only the duster makes it sneeze. */
+const NO_CHEESE_FLOWER = t('It smells the cheese. But only the duster tickles!', 'Sie riecht den Käse. Aber nur der Staubwedel kitzelt!');
+
 const C5_TABLE: C5Table = {
   flower5: {
     player: {
@@ -1071,7 +1074,7 @@ const C5_TABLE: C5Table = {
       use: nearFlower(t("My fingers don't tickle. The duster does!", 'Meine Finger kitzeln nicht. Der Staubwedel schon!')),
       push: nearFlower(t("No. It's friendly to me. I'm friendly to it.", 'Nein. Sie ist freundlich zu mir. Ich bin freundlich zu ihr.')),
       pickup: nearFlower(t("No! It doesn't want to live in a vase. It's free here.", 'Nein! Sie will nicht in einer Vase wohnen. Hier ist sie frei.')),
-      onItem: { use: { duster: async (ctx) => (on(ctx.state, 'c5DadSwap') ? tickle(ctx) : nearFlower('')(ctx)) } },
+      onItem: { use: { duster: async (ctx) => (on(ctx.state, 'c5DadSwap') ? tickle(ctx) : nearFlower('')(ctx)), cheesepointer: nearFlower(NO_CHEESE_FLOWER), cheese5: nearFlower(NO_CHEESE_FLOWER) } },
     },
     dad: {
       lookat: t('What a face! It can sing, I know it.', 'Was für ein Gesicht! Sie kann singen, das weiß ich.'),
