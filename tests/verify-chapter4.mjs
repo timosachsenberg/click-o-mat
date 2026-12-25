@@ -176,6 +176,7 @@ const PAST_ALLOW = new Map([
   ['hundred', 'a number: "A pool for a hundred mice!" (kitchen)'],
   ['united', 'a name: the scoreboard\'s "MICE UNITED" (mousetown)'],
   ['worried', 'an adjective after "is": "He\'s worried about Grandpa" (c4.ts)'],
+  ['continued', 'the fixed formula "To be continued!" at the end of the chapter (kitchen)'],
   ['closed', 'an adjective after "is": "The fridge is closed." (kitchen), "The door is closed now." (bedroom)'],
   ['tired', 'an adjective after "am": "I\'m SO tired!" (kitchen)'],
 ]);
