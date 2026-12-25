@@ -153,14 +153,14 @@ function houses(): string {
   s.push(inked(poly([[128, 128], [181, 84], [236, 128], [236, f], [128, f]]), '#f3e2bd', 2.6), path('M122 131L181 81L242 131', { stroke: INK, sw: 9 }), path('M122 131L181 81L242 131', { stroke: '#8a5a48', sw: 5 }));
   s.push(circle(181, 116, 10, { fill: GLASS, stroke: INK, sw: 2 }), path('M171 116h20M181 106v20', { stroke: TRIM, sw: 2 }));
   for (const x of [144, 196]) s.push(sash(x, 142, 24, 40, '#e88a9a'));
-  s.push(rect(128, 212, 108, 20, { fill: '#2f6f5a', stroke: INK, sw: 2 }), text(182, 227, 'BOOKS', { size: 13, fill: '#ffe9a8', spacing: 3 }));
+  s.push(rect(128, 212, 108, 20, { fill: '#2f6f5a', stroke: INK, sw: 2 }), text(205, 227, 'BOOKS', { size: 10.5, fill: '#ffe9a8', spacing: 1 }));
   s.push(rect(138, 238, 52, 48, { fill: '#ffe9b8', stroke: INK, sw: 2 }));
   ['#d8433f', '#3f7fc0', '#ffc23a', '#5a9a52', '#a05ab0', '#e8804a'].forEach((c, i) => s.push(rect(142 + i * 8, 262 - (i % 3) * 4, 7, 22 + (i % 3) * 4, { fill: c, stroke: INK, sw: 1.2 })));
   s.push(inked(`M200 ${f}V240h28V${f}z`, '#2f6f5a', 2), rect(205, 245, 18, 26, { fill: GLASS, stroke: INK, sw: 1.4 }), circle(223, 278, 2, { fill: GOLD }));
   // 3: yellow brick, a corner café.
   s.push(chimney(332, 116, 2), inked(poly([[238, 116], [378, 122], [378, f], [238, f]]), 'url(#sqStock)', 2.6), rect(234, 110, 150, 9, { fill: TRIM, stroke: INK, sw: 2 }));
   for (const y of [132, 184]) for (const x of [252, 298, 344]) s.push(sash(x, y, 20, y === 132 ? 32 : 26, y === 184 ? '#9ac8e8' : undefined));
-  s.push(rect(238, 226, 140, 18, { fill: '#b0453c', stroke: INK, sw: 2 }), text(308, 240, 'TEA & CAKES', { size: 12, fill: '#fff0cc', spacing: 1 }));
+  s.push(rect(238, 226, 140, 18, { fill: '#b0453c', stroke: INK, sw: 2 }), text(290, 239, 'TEA & CAKES', { size: 10.5, fill: '#fff0cc', spacing: 0.6 }));
   s.push(rect(248, 250, 72, 36, { fill: '#fff0c8', stroke: INK, sw: 2 }), path('M284 250v36', { stroke: INK, sw: 1.6 }));
   for (const x of [262, 302]) s.push(inked(`M${x - 9} 284l2 -12h14l2 12z`, '#f0a0b8', 1.4), circle(x, 269, 3, { fill: '#e8323a', stroke: INK, sw: 1 }));
   s.push(inked(`M334 ${f}V250h30V${f}z`, '#7a3a34', 2), rect(339, 255, 20, 24, { fill: GLASS, stroke: INK, sw: 1.4 }));
@@ -402,18 +402,30 @@ export const zzz = (): string => [[10, 54, 22], [27, 38, 18], [42, 24, 14]].map(
 // ---- the nose at the vine's end (E2) ----------------------------------------------------------
 
 const NK = SQ.nose.w / VINENOSE.w;
+/** Where the nose hangs on the vine, in its own box: it turns there. */
+export const NOSE_JOINT = { x: VINENOSE.joint.x * NK, y: VINENOSE.joint.y * NK };
 export const NOSEVINE = { x: 680, y: 134, w: 226, h: 198 };
 /** The vine from the tower down to the nose. */
 export const noseVine = (): string => at(NOSEVINE, vine(NOSE_VINE.slice(0, FREE + 1), { w: VINENOSE.stem * NK, wEnd: 13, leaf: 23, every: 46, seed: 17, open: 'both' }));
 
-/** The bump that runs up the vine: a swollen piece of stem with Peanut's ears drawn on it. */
-export const BUMP = { w: 52, h: 46 };
+/** The bump that runs up the vine to the right: a small elephant under the green
+ *  skin, seen from above (so it is right on every bend), ears out, trunk first. */
+export const BUMP = { w: 84, h: 72 };
 export function bump(): string {
+  const m = 36;
+  const ear = (k: number) =>
+    inked(`M46 ${m + k * 10}Q50 ${m + k * 32} 32 ${m + k * 33}Q14 ${m + k * 32} 17 ${m + k * 20}Q20 ${m + k * 10} 34 ${m + k * 9}Z`, '#5fbd55', 2.6) +
+    path(`M39 ${m + k * 15}Q41 ${m + k * 26} 31 ${m + k * 27}Q23 ${m + k * 26} 24 ${m + k * 20}`, { stroke: '#2f7a36', sw: 2.2 });
   return (
-    inked('M3 23Q10 14 16 8Q26 0 36 8Q42 14 49 23Q42 32 36 38Q26 46 16 38Q10 32 3 23Z', '#4aa84a', 2.6) +
-    path('M12 30Q20 42 34 36Q42 30 46 24', { stroke: '#2f7a36', sw: 4, opacity: 0.8 }) +
-    path('M14 15Q24 5 36 12', { stroke: '#8ee07a', sw: 3 }) +
-    path('M18 21q-6 -6 -4 4q2 6 6 3M34 21q6 -6 4 4q-2 6 -6 3M23 25q3 3 6 0', { stroke: '#2f7a36', sw: 2 })
+    ear(-1) +
+    ear(1) +
+    // The trunk pushes on ahead; the rest of him comes after.
+    inked(`M4 ${m}Q8 ${m - 9} 18 ${m - 14}Q34 ${m - 21} 49 ${m - 14}Q56 ${m - 10} 60 ${m - 8}Q72 ${m - 8} 79 ${m}Q72 ${m + 8} 60 ${m + 8}Q56 ${m + 10} 49 ${m + 14}Q34 ${m + 21} 18 ${m + 14}Q8 ${m + 9} 4 ${m}Z`, '#4aa84a', 2.6) +
+    path(`M12 ${m + 9}Q30 ${m + 18} 48 ${m + 9}Q58 ${m + 4} 72 ${m + 4}`, { stroke: '#2f7a36', sw: 3.4, opacity: 0.7 }) +
+    path(`M16 ${m - 9}Q30 ${m - 16} 44 ${m - 11}`, { stroke: '#8ee07a', sw: 3.2 }) +
+    path(`M62 ${m - 6}q3 6 0 12M68 ${m - 5}q3 5 0 10`, { stroke: '#2f7a36', sw: 1.8 }) +
+    // His eyes, shut tight: wheeeee!
+    path(`M47 ${m - 9}l6 3l-7 2M47 ${m + 9}l6 -3l-7 -2`, { stroke: INK, sw: 2.2 })
   );
 }
 
