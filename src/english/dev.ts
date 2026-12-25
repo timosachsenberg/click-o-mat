@@ -638,7 +638,7 @@ const AT5: Record<string, Record<string, { x: number; y: number }>> = {
   classroom: { [KIT]: { x: 430, y: 434 }, [PEANUT]: { x: 236, y: 434 }, [TWIGG]: { x: 748, y: 396 } },
   square: { [KIT]: { x: 344, y: 424 }, [PEANUT]: { x: 280, y: 436 }, [TWIGG]: { x: 466, y: 414 } },
   clockroom: { [KIT]: { x: 460, y: 420 }, [PEANUT]: { x: 560, y: 432 }, [DAD]: { x: 850, y: 404 }, [SEVEN]: { x: 380, y: 434 } },
-  canal: { [KIT]: { x: 700, y: 415 }, [PEANUT]: { x: 760, y: 425 } },
+  canal: { [KIT]: { x: 648, y: 415 }, [PEANUT]: { x: 730, y: 425 } },
   bedroom: { [KIT]: { x: 600, y: 440 } },
 };
 const at5 = (id: string, room: string, items: string[] = []): DevPartyMember => ({ id, room, pos: AT5[room][id], facing: 'down', items });
@@ -666,11 +666,11 @@ export const C5_DEV_SCENES: DevScene[] = [
   c4Scene('c5-evening', 'C5 · canal: evening, everybody is there', { ...C5_SNEEZED, 'once:c5Canal': false, 'once:c5MumAsks': false }, KIT, [at5(KIT, 'canal', ['duster', 'capsule5']), at5(PEANUT, 'canal')]),
   c4Scene('c5-canal', 'C5 · canal: the last capsule', { ...C5_SNEEZED, 'once:c5MumAsks': false }, KIT, [at5(KIT, 'canal', ['duster', 'capsule5']), at5(PEANUT, 'canal')]),
   c4Scene('c5-mum', "C5 · canal: Peanut's mum", C5_MUM, KIT, [at5(KIT, 'canal', ['duster']), at5(PEANUT, 'canal')]),
-  c4Scene('c5-kit-swapped', 'C5 · canal: Kit is Peanut', C5_KIT, PEANUT, [at5(KIT, 'canal', ['duster']), at5(PEANUT, 'canal')]),
+  c4Scene('c5-kit-swapped', 'C5 · canal: Kit is Peanut', C5_KIT, PEANUT, [{ ...at5(KIT, 'canal', ['duster']), pos: { x: 572, y: 410 } }, at5(PEANUT, 'canal')]),
   c4Scene('c5-scarf', 'C5 · canal: something from Kit', C5_BACK, KIT, [at5(KIT, 'canal', ['duster', 'scarf5'])]),
   c4Scene('c5-goodbye', 'C5 · canal: the last word', C5_SCARF, KIT, [at5(KIT, 'canal', ['duster'])]),
   c4Scene('c5-water', 'C5 · canal: the boat has gone', C5_GOODBYE, KIT, [{ ...at5(KIT, 'canal'), pos: { x: 782, y: 410 } }]),
-  c4Scene('c5-monday', 'C5 · classroom: the next Monday', C5_GOODBYE, KIT, [at5(KIT, 'classroom')]),
+  c4Scene('c5-monday', 'C5 · classroom: the next Monday', C5_GOODBYE, KIT, [{ ...at5(KIT, 'classroom'), pos: { x: 206, y: 424 } }]),
   c4Scene('c5-end', 'C5 · bedroom: the end', C5_END, KIT, [at5(KIT, 'bedroom')]),
 ];
 

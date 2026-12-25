@@ -46,6 +46,8 @@ export const bedroom5Layers = lazy5((): LayerDef[] => [
   { id: 'beach5', depth: F, ...BEACH5, svg: beachArt(), alpha: 0 },
 ]);
 
+const THE_END = t('THE END', 'ENDE');
+
 // ---- the scenes ---------------------------------------------------------------------------------
 
 /** Left of the glass and the postcard, so both can be seen. */
@@ -69,7 +71,7 @@ const theEnd: Script = async (ctx) => {
   await ctx.wait(700);
   const dim = ctx.layerObj('dim5');
   await ctx.tween(dim, { alpha: 1 }, 900);
-  await ctx.showTitle(t('THE END', 'ENDE'), 3200);
+  await ctx.showTitle(THE_END, 3200);
   const beach = ctx.layerObj('beach5');
   await ctx.tween(beach, { alpha: 1 }, 1300);
   dim.setAlpha(0);
@@ -123,11 +125,26 @@ const again: Script = async (ctx) => {
 const EMPTY_GLASS = t('No more water. … Not today.', 'Kein Wasser mehr. … Heute nicht.');
 const TOMORROW = t('Tomorrow. Today I only look at my postcard.', 'Morgen. Heute schaue ich nur meine Postkarte an.');
 
+/** Her bed closes the day, and the story once more. (The room stays open.) */
+const goodNight: Script = async (ctx) => {
+  await ctx.cutscene(async () => {
+    await activeSays5(ctx, t('Good night, Peanut. … Toot.', 'Gute Nacht, Peanut. … Töröö.'));
+    const dim = ctx.layerObj('dim5');
+    try {
+      await ctx.tween(dim, { alpha: 1 }, 900);
+      await ctx.showTitle(THE_END, 3200);
+      await ctx.tween(dim, { alpha: 0 }, 900);
+    } finally {
+      if (dim.active) dim.setAlpha(0);
+    }
+  });
+};
+
 const TABLE: C5Table = {
   postcard5: { player: { lookat: again, use: again, open: again, pickup: t('It stays here. Next to the glass.', 'Sie bleibt hier. Neben dem Glas.'), talkto: t('Toot, Peanut.', 'Töröö, Peanut.') } },
   glass: {
     player: {
-      lookat: t('The glass is empty. It all started here.', 'Das Glas ist leer. Hier hat alles angefangen.'),
+      lookat: t('The empty glass. My elephant story starts here.', 'Das leere Glas. Hier fängt meine Elefantengeschichte an.'),
       use: EMPTY_GLASS,
       pickup: EMPTY_GLASS,
       talkto: t('Thank you, glass.', 'Danke, Glas.'),
@@ -143,7 +160,7 @@ const TABLE: C5Table = {
   },
   toys: {
     player: {
-      lookat: t('Five elephants. There were six.', 'Fünf Elefanten. Es waren mal sechs.'),
+      lookat: t('Five elephants. Number six is in India.', 'Fünf Elefanten. Nummer sechs ist in Indien.'),
       talkto: t('Say Toot! … No. They are only toys.', 'Sagt Töröö! … Nein. Das sind nur Spielsachen.'),
       pickup: t('They all look out of the window. I like that.', 'Sie schauen alle aus dem Fenster. Das mag ich.'),
       use: t('They all look out of the window. I like that.', 'Sie schauen alle aus dem Fenster. Das mag ich.'),
@@ -157,7 +174,7 @@ const TABLE: C5Table = {
       use: t('It is warm outside. A bit like India.', 'Draußen ist es warm. Ein bisschen wie in Indien.'),
     },
   },
-  fairylights: { player: { talkto: t('One, two, three… seven. Good night, lights.', 'Eins, zwei, drei … sieben. Gute Nacht, Lichter.'), lookat: t('Small lights. He always counted them. Up to seven.', 'Kleine Lichter. Er hat sie immer gezählt. Bis sieben.'), use: t('They can stay on tonight.', 'Heute Nacht dürfen sie an bleiben.') } },
+  fairylights: { player: { talkto: t('One, two, three… seven. Good night, lights.', 'Eins, zwei, drei … sieben. Gute Nacht, Lichter.'), lookat: t('Small lights. He can count them. Up to seven.', 'Kleine Lichter. Er kann sie zählen. Bis sieben.'), use: t('They can stay on tonight.', 'Heute Nacht dürfen sie anbleiben.') } },
   poster: {
     player: {
       lookat: t('ELEPHANTS ARE MY FAVOURITE ANIMALS. Still true!', 'ELEFANTEN SIND MEINE LIEBLINGSTIERE. Das stimmt immer noch!'),
@@ -170,32 +187,33 @@ const TABLE: C5Table = {
   bed: {
     player: {
       lookat: t('My bed. A lot of room now. Too much room.', 'Mein Bett. Jetzt ist da viel Platz. Zu viel Platz.'),
-      use: t('Not yet. I want to look at the stars.', 'Noch nicht. Ich will die Sterne anschauen.'),
+      use: goodNight,
+      open: goodNight,
     },
   },
   underbed: { player: { talkto: t('Hello, old peanut. You look like someone.', 'Hallo, alte Erdnuss. Du siehst aus wie jemand.'), lookat: t('No lamp, no Grandpa. Only one old peanut.', 'Keine Lampe, kein Opa. Nur eine alte Erdnuss.'), pickup: t('The old peanut stays there. For later.', 'Die alte Erdnuss bleibt da. Für später.') } },
   mousehole: { player: { lookat: t('There is light in the mouse hole. They are playing football.', 'Im Mauseloch ist Licht. Sie spielen Fußball.'), talkto: t('Good night, Number Seven!', 'Gute Nacht, Nummer Sieben!'), use: t('My arm is too big again. OK.', 'Mein Arm ist wieder zu groß. Okay.') } },
   carpet: { player: { talkto: t('Hello, yellow elephant. How is your day?', 'Hallo, gelber Elefant. Wie ist dein Tag?'), lookat: t('Elephants on the carpet. They walk round and round.', 'Elefanten auf dem Teppich. Sie laufen immer im Kreis.'), use: t('It is a very good carpet for thinking.', 'Das ist ein sehr guter Teppich zum Nachdenken.') } },
-  desk: { player: { talkto: t('Good job, desk. You had an elephant on you.', 'Gut gemacht, Schreibtisch. Auf dir saß ein Elefant.'), lookat: t('A tidy desk! Mrs Twigg would smile. Maybe.', 'Ein ordentlicher Schreibtisch! Frau Twigg würde lächeln. Vielleicht.'), use: TOMORROW } },
-  lamp: { player: { talkto: t('Be nice, lamp. No more Grandpas in you!', 'Sei brav, Lampe. Keine Opas mehr in dir!'), lookat: t('The lamp is back on the desk.', 'Die Lampe steht wieder auf dem Schreibtisch.'), use: t('It stays on. I want to write a letter.', 'Sie bleibt an. Ich will einen Brief schreiben.') } },
+  desk: { player: { talkto: t('Good job, desk. An elephant on your back! Every day!', 'Gut gemacht, Schreibtisch. Ein Elefant auf deinem Rücken! Jeden Tag!'), lookat: t('A tidy desk! Mrs Twigg would smile. Maybe.', 'Ein ordentlicher Schreibtisch! Frau Twigg würde lächeln. Vielleicht.'), use: TOMORROW } },
+  lamp: { player: { talkto: t('Be nice, lamp. No more Grandpas in you!', 'Sei brav, Lampe. Keine Opas mehr in dir!'), lookat: t('The lamp is back on the desk.', 'Die Lampe steht wieder auf dem Schreibtisch.'), use: t('It stays on. For my postcard.', 'Sie bleibt an. Für meine Postkarte.') } },
   homework: { player: { talkto: t('You can wait, page seven. You are good at it.', 'Du kannst warten, Seite sieben. Das kannst du gut.'), lookat: t('Page seven. Peanut can do it, too.', 'Seite sieben. Peanut kann das auch.'), use: TOMORROW } },
   clock: { player: { lookat: t("Seven o'clock. In India it's night now.", 'Sieben Uhr. In Indien ist jetzt Nacht.'), talkto: t("No RRRING today, please.", 'Heute kein RRRING, bitte.') } },
-  chair: { player: { talkto: t('You can sit down, chair. Ha.', 'Setz dich ruhig, Stuhl. Ha.'), lookat: t('My chair. I sit here and think of him.', 'Mein Stuhl. Hier sitze ich und denke an ihn.'), use: t("I don't want to sit. I want to dance. A bit.", 'Ich will nicht sitzen. Ich will tanzen. Ein bisschen.') } },
+  chair: { player: { talkto: t('You can sit down, chair. Ha.', 'Setz dich ruhig, Stuhl. Ha.'), lookat: t('My chair. I sit here and think of him.', 'Mein Stuhl. Hier sitze ich und denke an ihn.'), use: t('This is my postcard chair now.', 'Das ist jetzt mein Postkarten-Stuhl.') } },
   shelf: { player: { talkto: t('Keep his place free, shelf. OK?', 'Halt seinen Platz frei, Regal. Okay?'), lookat: t('My shelf. One place is free.', 'Mein Regal. Ein Platz ist frei.'), use: t('Everything is in the right place.', 'Alles ist am richtigen Platz.') } },
-  books: { player: { talkto: t('Sorry, books. He only ate ONE page.', 'Tut mir leid, Bücher. Er hat nur EINE Seite gegessen.'), lookat: t('Page seven has got a trunk print on it.', 'Auf Seite sieben ist ein Rüsselabdruck.'), use: t('I read him page seven every evening.', 'Ich habe ihm jeden Abend Seite sieben vorgelesen.') } },
-  football: { player: { talkto: t('Tomorrow, ball. You against Wanda and me.', 'Morgen, Ball. Du gegen Wanda und mich.'), lookat: t('He kicked it with his trunk. Goal!', 'Er hat ihn mit dem Rüssel geschossen. Tor!'), use: t('Not alone. Tomorrow with Wanda!', 'Nicht allein. Morgen mit Wanda!'), pickup: t('Not alone. Tomorrow with Wanda!', 'Nicht allein. Morgen mit Wanda!') } },
+  books: { player: { talkto: t('Sorry, books. Elephants eat paper.', 'Tut mir leid, Bücher. Elefanten fressen Papier.'), lookat: t('Page seven has got a trunk print on it.', 'Auf Seite sieben ist ein Rüsselabdruck.'), use: t('Page seven. His favourite page.', 'Seite sieben. Seine Lieblingsseite.') } },
+  football: { player: { talkto: t('Tomorrow, ball. You against Wanda and me.', 'Morgen, Ball. Du gegen Wanda und mich.'), lookat: t('He kicks it with his trunk. Always a goal!', 'Er schießt ihn mit dem Rüssel. Immer ein Tor!'), use: t('Not alone. Tomorrow with Wanda!', 'Nicht allein. Morgen mit Wanda!'), pickup: t('Not alone. Tomorrow with Wanda!', 'Nicht allein. Morgen mit Wanda!') } },
   cupboard: { player: { talkto: t('Nobody in there? … Good. That\'s new.', 'Niemand da drin? … Gut. Das ist neu.'), lookat: t('My school scarf is not in there. It is in India.', 'Mein Schulschal ist nicht da drin. Er ist in Indien.'), open: t('Uniforms. All very small. Phew.', 'Uniformen. Alle ganz klein. Puh.'), use: t('Uniforms. All very small. Phew.', 'Uniformen. Alle ganz klein. Puh.') } },
   hatch: { player: { talkto: t('Hello up there! … Nobody sings. Good.', 'Hallo da oben! … Niemand singt. Gut.'), lookat: t('The attic. It is very quiet up there.', 'Der Dachboden. Da oben ist es sehr still.'), open: t('No capsules tonight. I promise!', 'Keine Kapseln heute Abend. Versprochen!'), use: t('No capsules tonight. I promise!', 'Keine Kapseln heute Abend. Versprochen!'), pull: t('No capsules tonight. I promise!', 'Keine Kapseln heute Abend. Versprochen!') } },
   door: {
     player: {
       lookat: t('I can hear Dad downstairs. He is singing again.', 'Unten höre ich Papa. Er singt wieder.'),
-      open: t('Later. I want to stay here for a bit.', 'Später. Ich will noch ein bisschen hier bleiben.'),
-      use: t('Later. I want to stay here for a bit.', 'Später. Ich will noch ein bisschen hier bleiben.'),
+      open: t('No. It is evening, and I am at home. That is good.', 'Nein. Es ist Abend, und ich bin zu Hause. Das ist gut.'),
+      use: t('No. It is evening, and I am at home. That is good.', 'Nein. Es ist Abend, und ich bin zu Hause. Das ist gut.'),
       close: t('No. I like the song.', 'Nein. Ich mag das Lied.'),
       talkto: t('GOOD NIGHT, DAD!', 'GUTE NACHT, PAPA!'),
     },
   },
-  '*': { player: { lookat: t('My room. It is nice and quiet. Very quiet.', 'Mein Zimmer. Es ist schön ruhig. Sehr ruhig.'), talkto: t('Toot? … No. That was my word.', 'Töröö? … Nein. Das war mein Wort.'), use: t('Not now. It is a quiet evening.', 'Jetzt nicht. Es ist ein stiller Abend.') } },
+  '*': { player: { lookat: t('My room. It is nice and quiet. Very quiet.', 'Mein Zimmer. Es ist schön ruhig. Sehr ruhig.'), talkto: t('Toot? … No. That is only me.', 'Töröö? … Nein. Das bin nur ich.'), use: t('Not now. It is a quiet evening.', 'Jetzt nicht. Es ist ein stiller Abend.') } },
 };
 
 export const bedroom5Spots = lazy5(() => c5Hotspots({ own: spots, table: TABLE }));

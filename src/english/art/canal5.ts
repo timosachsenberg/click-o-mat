@@ -140,7 +140,7 @@ export const ROOF5 = { y: BO.y + 252 * BK, x0: BO.x + 262 * BK, x1: BO.x + 466 *
 
 /** `loaded`: the roof is clear for Peanut's mum, the dog sits wide awake at the bow, and the boat lies lower. */
 export function boat5(loaded: boolean): string {
-  const s = group(dusk(loaded ? 'cn5Boat1' : 'cn5Boat0', group(boatArt(false, loaded) + (loaded ? group(cushionDog(483, 282, true), 'translate(0 0)') : ''), `scale(${BK})`), 0.8), `translate(${f1(BO.x - BOAT5.x)} ${f1(BO.y - BOAT5.y)})`);
+  const s = group(dusk(loaded ? 'cn5Boat1' : 'cn5Boat0', group(boatArt(false, loaded) + (loaded ? cushionDog(483, 282, true, false) : ''), `scale(${BK})`), 0.8), `translate(${f1(BO.x - BOAT5.x)} ${f1(BO.y - BOAT5.y)})`);
   return s;
 }
 
@@ -232,7 +232,7 @@ export function vine5(): string {
 // ---- small things ------------------------------------------------------------------------------------
 
 /** Grandma's green watering can on the towpath. */
-export const CAN5 = { x: 434, y: 398, w: 58, h: 42 };
+export const CAN5 = { x: 344, y: 400, w: 58, h: 42 };
 export function can5Art(): string {
   return (
     ellipse(32, 37, 20, 4, { fill: '#2a1c30', opacity: 0.25 }) +
@@ -255,10 +255,10 @@ export function pour5(): string {
 export const CAP5 = { x: 872, y: 408, w: 44, h: 28 };
 export function cap5Art(inHand = false): string {
   return (
-    (inHand ? '' : ellipse(23, 23, 17, 3.6, { fill: '#2a1c30', opacity: 0.28 })) +
+    (inHand ? '' : ellipse(22, 20, 10, 2.4, { fill: '#2a1c30', opacity: 0.28 })) +
     group(
       inked('M10 5H32A8 8 0 0 1 32 21H10A8 8 0 0 1 10 5Z', '#b9a4e8', 2) + path('M21 6H32A7 7 0 0 1 32 20H21Z', { fill: '#f4ecff' }) + path('M21 5V21', { stroke: INK, sw: 1.6 }) + path('M9 9Q12 7.6 18 7.6', { stroke: '#ffffff', sw: 2, opacity: 0.85 }),
-      inHand ? 'translate(21 13) rotate(-8) scale(0.5) translate(-21 -13)' : 'rotate(-8 21 13)'
+      'translate(21 13) rotate(-8) scale(0.6) translate(-21 -13)'
     )
   );
 }

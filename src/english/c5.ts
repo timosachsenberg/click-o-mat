@@ -174,7 +174,7 @@ export const C5_WANDA: Record<string, Vec2> = {
   kitchen: P(390, 414),
   classroom: P(600, 430),
   square: P(806, 438),
-  clockroom: P(684, 430), // (her line in E1 ends short of Dad's face)
+  clockroom: P(614, 430), // (her line in E1 ends short of Dad's face)
   canal: P(620, 405),
 };
 
@@ -183,7 +183,7 @@ export const C5_FLOWER_SPOTS: Record<string, readonly [Vec2, Vec2]> = {
   kitchen: [P(838, 425), P(778, 436)],
   classroom: [P(440, 428), P(392, 438)],
   square: [P(590, 404), P(430, 428)],
-  clockroom: [P(78, 424), P(134, 437)],
+  clockroom: [P(78, 424), P(170, 437)],
   canal: [P(860, 410), P(930, 425)],
 };
 
@@ -448,6 +448,7 @@ export const C5_ITEMS: Record<string, ItemDef> = {
     name: t('capsule without a name', 'Kapsel ohne Namen'),
     icon: 'icon-capsule5',
     lookAt: t("A capsule. It hasn't got a name.", 'Eine Kapsel. Sie hat keinen Namen.'),
+    combine: { can5: wrong5(t('Not in my hand! It needs a lot of room. First the towpath!', 'Nicht in meiner Hand! Sie braucht viel Platz. Erst der Treidelpfad!'), 10) },
   },
   can5: {
     id: 'can5',
@@ -533,8 +534,9 @@ export interface C5Row {
   who: Body;
   /** Said by a person: Wanda, from F1 on Grandpa, or Kit to herself. */
   helper: RowText;
-  /** In the acting body's own voice, by `mind@body` (Kit's is the helper line). */
-  thought?: Partial<Record<WhoKey, string>>;
+  /** In the acting body's own voice, by `mind@body` (Kit's is the helper line,
+   *  unless that one speaks TO her: then her own words stand here). */
+  thought?: Partial<Record<WhoKey, RowText>>;
   /** Easy mode: exactly what to click. */
   easy: RowText;
 }
@@ -542,11 +544,18 @@ export interface C5Row {
 const kitIn = (s: GameState, room: string): boolean => charRoom(s, KIT) === room;
 const kitHas = (s: GameState, item: string): boolean => holds(s, item, KIT);
 const lessons = (s: GameState): number => ['c5Lesson1', 'c5Lesson2', 'c5Lesson3'].filter((k) => on(s, k)).length;
+/** What to ask for next in the square (`bench`: the second one, in the speaker's words). */
+const nextLesson = (s: GameState, bench: string): string =>
+  !on(s, 'c5Lesson1')
+    ? t('What does Mrs Twigg say when we RUN?', 'Was sagt Frau Twigg, wenn wir RENNEN?')
+    : !on(s, 'c5Lesson2')
+      ? bench
+      : t('What does Mrs Twigg say about our books?', 'Was sagt Frau Twigg über unsere Bücher?');
 const TICKLE_EASY = t('Kit: use the duster with the flower.', 'Kit: Benutze den Staubwedel mit der Blume.');
 
 /** §4's table as rows, in story order: the first open one is the next step. */
 export const C5_ROWS: C5Row[] = [
-  { id: 'A1', step: 0, open: (s) => !on(s, 'c5Swapped'), who: KIT, helper: t('Mrs Twigg is here! Say hello, Kit!', 'Frau Twigg ist da! Sag Hallo, Kit!'), easy: t('Kit: talk to Mrs Twigg.', 'Kit: Rede mit Frau Twigg.') },
+  { id: 'A1', step: 0, open: (s) => !on(s, 'c5Swapped'), who: KIT, helper: t('Mrs Twigg is here! Say hello, Kit!', 'Frau Twigg ist da! Sag Hallo, Kit!'), thought: { player: t('Mrs Twigg is here! I must say hello!', 'Frau Twigg ist da! Ich muss Hallo sagen!') }, easy: t('Kit: talk to Mrs Twigg.', 'Kit: Rede mit Frau Twigg.') },
   {
     id: 'A3a', step: 1, open: (s) => !on(s, 'c5KitchenAsleep') && !kitHas(s, 'duster'), who: KIT,
     helper: t('The flower must sneeze again! What tickles?', 'Die Blume muss noch einmal niesen! Was kitzelt?'),
@@ -579,6 +588,7 @@ export const C5_ROWS: C5Row[] = [
   {
     id: 'B5', step: 0, open: (s) => !on(s, 'c5Refused') && kitIn(s, 'classroom') && !kitHas(s, 'pointer5'), who: KIT,
     helper: t('Mrs Twigg wants her pointer. Bring it, Kit!', 'Frau Twigg will ihren Zeigestock. Bring ihn mit, Kit!'),
+    thought: { player: t('She wants her pointer. I must bring it!', 'Sie will ihren Zeigestock. Ich muss ihn mitbringen!') },
     easy: t('Kit: pick up the pointer.', 'Kit: Nimm den Zeigestock.'),
   },
   {
@@ -587,7 +597,8 @@ export const C5_ROWS: C5Row[] = [
   },
   {
     id: 'C1', step: 4, open: (s) => !on(s, 'c5Refused'), who: KIT,
-    helper: t('Teachers go first. Ask Mrs Twigg, Kit!', 'Lehrer gehen zuerst. Frag Frau Twigg, Kit!'), easy: t('Kit: talk to Mrs Twigg.', 'Kit: Rede mit Frau Twigg.'),
+    helper: t('Teachers go first. Ask Mrs Twigg, Kit!', 'Lehrer gehen zuerst. Frag Frau Twigg, Kit!'),
+    thought: { player: t('Teachers go first. I must ask Mrs Twigg!', 'Lehrer gehen zuerst. Ich muss Frau Twigg fragen!') }, easy: t('Kit: talk to Mrs Twigg.', 'Kit: Rede mit Frau Twigg.'),
   },
   {
     id: 'C2a', step: 5, open: (s) => !on(s, 'c5GuardAsked') && !swapped(s), who: KIT,
@@ -604,12 +615,8 @@ export const C5_ROWS: C5Row[] = [
   },
   {
     id: 'C5b', step: 5, open: (s) => !on(s, 'c5In') && lessons(s) < 3, who: KIT,
-    helper: (s) =>
-      !on(s, 'c5Lesson1')
-        ? t('What does Mrs Twigg say when we RUN?', 'Was sagt Frau Twigg, wenn wir RENNEN?')
-        : !on(s, 'c5Lesson2')
-          ? t('What does Mrs Twigg say when I stand on a bench?', 'Was sagt Frau Twigg, wenn ich auf einer Bank stehe?')
-          : t('What does Mrs Twigg say about our books?', 'Was sagt Frau Twigg über unsere Bücher?'),
+    helper: (s) => nextLesson(s, t('What does Mrs Twigg say when somebody stands on a bench?', 'Was sagt Frau Twigg, wenn jemand auf einer Bank steht?')),
+    thought: { player: (s) => nextLesson(s, t('What does Mrs Twigg say when I stand on a bench?', 'Was sagt Frau Twigg, wenn ich auf einer Bank stehe?')) },
     easy: (s) =>
       !on(s, 'c5Lesson1')
         ? t('Kit: talk to the classmates.', 'Kit: Rede mit den Klassenkameraden.')
@@ -641,10 +648,10 @@ export const C5_ROWS: C5Row[] = [
     easy: t('Number Seven: use the mouse hole.', 'Nummer Sieben: Benutze das Mauseloch.'),
   },
   {
-    id: 'D4', step: 6, open: (s) => !on(s, 'c5Told') && swapped(s) === 'dad', who: KIT,
+    id: 'D4', step: 6, open: (s) => !on(s, 'c5Told') && !on(s, 'c5LeverDone') && swapped(s) === 'dad', who: KIT,
     helper: t('Dad knows it. But he can only squeak. Change them back!', 'Papa weiß es. Aber er kann nur piepen. Tausch sie zurück!'), easy: TICKLE_EASY,
   },
-  { id: 'D5', step: 6, open: (s) => !on(s, 'c5Told'), who: KIT, helper: t('Dad has got news! Talk to him!', 'Papa hat Neuigkeiten! Rede mit ihm!'), easy: t('Kit: talk to Dad.', 'Kit: Rede mit Papa.') },
+  { id: 'D5', step: 6, open: (s) => !on(s, 'c5Told') && !on(s, 'c5LeverDone'), who: KIT, helper: t('Dad has got news! Talk to him!', 'Papa hat Neuigkeiten! Rede mit ihm!'), easy: t('Kit: talk to Dad.', 'Kit: Rede mit Papa.') },
   {
     id: 'D6a', step: 7, open: (s) => !on(s, 'c5LeverDone') && holds(s, 'cheese5', SEVEN), who: SEVEN,
     helper: t('Number Seven has got cheese. Kit needs it!', 'Nummer Sieben hat Käse. Kit braucht ihn!'),
@@ -660,7 +667,7 @@ export const C5_ROWS: C5Row[] = [
   },
   {
     id: 'D6c', step: 7, open: (s) => !on(s, 'c5LeverDone') && swapped(s) !== 'dad', who: KIT,
-    helper: t("Dad has got long arms. Number Seven isn't afraid. Mix them!", 'Papa hat lange Arme. Nummer Sieben hat keine Angst. Misch sie!'), easy: TICKLE_EASY,
+    helper: t("Dad has got long arms. Number Seven isn't afraid. Change them!", 'Papa hat lange Arme. Nummer Sieben hat keine Angst. Tausch sie!'), easy: TICKLE_EASY,
   },
   {
     id: 'D6d', step: 7, open: (s) => !on(s, 'c5LeverDone'), who: KIT,
@@ -668,7 +675,8 @@ export const C5_ROWS: C5Row[] = [
   },
   {
     id: 'E1', step: 8, open: (s) => !on(s, 'c5NoseSeen'), who: KIT,
-    helper: t("Something is in the flower's nose. Look, Kit!", 'Etwas ist in der Nase der Blume. Schau, Kit!'), easy: t('Kit: use the big nose.', 'Kit: Benutze die große Nase.'),
+    helper: t("Something is in the flower's nose. Look, Kit!", 'Etwas ist in der Nase der Blume. Schau, Kit!'),
+    thought: { player: t("Something is in the flower's nose. I must look!", 'Etwas ist in der Nase der Blume. Ich muss nachschauen!') }, easy: t('Kit: use the big nose.', 'Kit: Benutze die große Nase.'),
   },
   {
     id: 'E2', step: 8, open: (s) => !on(s, 'c5Sniffed'), who: PEANUT,
@@ -685,7 +693,8 @@ export const C5_ROWS: C5Row[] = [
   { id: 'E4', step: 0, open: (s) => !on(s, 'c5Sneezed'), who: KIT, helper: t('Look out! The last sneeze is coming!', 'Achtung! Der letzte Nieser kommt!'), easy: t('Kit: look at the flower.', 'Kit: Schau die Blume an.') },
   {
     id: 'F2a', step: 10, open: (s) => !on(s, 'c5CapsuleDown'), who: KIT,
-    helper: t('Put it on the towpath, Kit. There is a lot of room.', 'Leg sie auf den Treidelpfad, Kit. Da ist viel Platz.'), easy: t('Kit: use the capsule with the towpath.', 'Kit: Benutze die Kapsel mit dem Treidelpfad.'),
+    helper: t('Put it on the towpath, Kit. There is a lot of room.', 'Leg sie auf den Treidelpfad, Kit. Da ist viel Platz.'),
+    thought: { player: t('The towpath! There is a lot of room.', 'Der Treidelpfad! Da ist viel Platz.') }, easy: t('Kit: use the capsule with the towpath.', 'Kit: Benutze die Kapsel mit dem Treidelpfad.'),
   },
   {
     id: 'F2b', step: 10, open: (s) => !on(s, 'c5Mum') && !kitHas(s, 'can5'), who: KIT,
@@ -693,7 +702,8 @@ export const C5_ROWS: C5Row[] = [
   },
   {
     id: 'F2c', step: 10, open: (s) => !on(s, 'c5Mum'), who: KIT,
-    helper: t('One drop on the capsule, Kit. The LAST one!', 'Ein Tropfen auf die Kapsel, Kit. Der LETZTE!'), easy: t('Kit: use the watering can with the capsule.', 'Kit: Benutze die Gießkanne mit der Kapsel.'),
+    helper: t('One drop on the capsule, Kit. The LAST one!', 'Ein Tropfen auf die Kapsel, Kit. Der LETZTE!'),
+    thought: { player: t('One drop on the capsule. The LAST one!', 'Ein Tropfen auf die Kapsel. Der LETZTE!') }, easy: t('Kit: use the watering can with the capsule.', 'Kit: Benutze die Gießkanne mit der Kapsel.'),
   },
   {
     id: 'F4', step: 11, open: (s) => !on(s, 'c5KitSwap'), who: KIT,
@@ -723,8 +733,9 @@ export function c5Thought(s: GameState, id: Body): string {
   const row = c5Row(s);
   const key = whoKey(s, id);
   if (!row) return ANSWERS[key] ?? L.QUIET;
-  if (id === KIT && key === KIT) return textOf(s, row.helper);
-  if (row.who === id) return row.thought?.[key] ?? ANSWERS[key] ?? textOf(s, row.helper);
+  const thought = row.thought?.[key];
+  if (id === KIT && key === KIT) return textOf(s, thought ?? row.helper);
+  if (row.who === id) return thought ? textOf(s, thought) : (ANSWERS[key] ?? textOf(s, row.helper));
   const mind = mindOf(s, id);
   if (id === PEANUT) return NAMED.toot[row.who];
   if (id === SEVEN) return NAMED.squeak[row.who];

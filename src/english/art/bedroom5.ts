@@ -1,8 +1,8 @@
-import { INK, circle, defs, ellipse, glow, group, inked, linear, path, poly, rect, rng, text, type Pt } from '../../game/art/toon';
+import { INK, circle, defs, ellipse, glow, grainOverlay, group, inked, linear, path, poly, rect, rng, text, vignette, type Pt } from '../../game/art/toon';
 import { BR, sky } from './bedroom';
 import { billow, dusk } from './canal5';
 import { MAMA_BOX, mamaIdle } from './cast/mama';
-import { PEANUT_SCARF } from './cast/peanut';
+import { peanutScarfBig } from './cast/peanut';
 
 /**
  * Kit's room in the last scene of chapter 5: the next Monday, evening, tidy,
@@ -143,7 +143,7 @@ export function beachArt(): string {
   const px = 386;
   const py = 424;
   s.push(ellipse(px, py - 2, 92, 10, { fill: '#1e3a6a', opacity: 0.35 }));
-  s.push(group(PEANUT_SCARF.draw('front', 'idle', 0), `translate(${f1(px - (PEANUT_SCARF.width * PK) / 2)} ${f1(py + 10 - PEANUT_SCARF.height * PK)}) scale(${PK})`));
+  s.push(group(peanutScarfBig(PK, 3.4), `translate(${px} ${f1(py + 10 - 2 * PK)})`));
   s.push(
     inked('M340 304H381Q384 322 376 331Q362 338 348 331Q339 322 340 304Z', '#2a2440', 3) + inked('M390 304H431Q432 322 423 331Q409 338 395 331Q387 322 390 304Z', '#2a2440', 3) +
       path('M380 308Q386 304 391 308M340 307L322 300M431 307L450 300', { stroke: INK, sw: 4.4 }) + path('M342 304H380M391 304H430', { stroke: '#ff5a8a', sw: 4 }) +
@@ -170,5 +170,6 @@ export function beachArt(): string {
   // A cold drink, and a little crab who looks at the homework.
   s.push(inked('M250 352H288L283 404H255Z', '#ff9a4a', 2.6) + rect(254, 356, 30, 6, { fill: '#ffd9a0' }) + path('M274 352L288 326', { stroke: INK, sw: 6 }) + path('M274 352L288 326', { stroke: '#ffffff', sw: 3 }) + inked(poly([[246, 344], [268, 328], [270, 346]]), '#f0485a', 2));
   s.push(group(path('M-14 6l-10 6M-12 10l-8 8M14 6l10 6M12 10l8 8', { stroke: INK, sw: 3 }) + ellipse(0, 4, 17, 11, { fill: '#ff6a4a', stroke: INK, sw: 2.4 }) + path('M-5 -6V-13M5 -6V-13', { stroke: INK, sw: 2.4 }) + circle(-5, -15, 3.6, { fill: '#ffffff', stroke: INK, sw: 1.6 }) + circle(5, -15, 3.6, { fill: '#ffffff', stroke: INK, sw: 1.6 }) + circle(-6, -15, 1.5, { fill: INK }) + circle(4, -15, 1.5, { fill: INK }) + inked('M-18 0q-12 -4 -9 -14l5 5l4 -6q4 8 0 15z', '#ff6a4a', 2) + inked('M18 0q12 -4 9 -14l-5 5l-4 -6q-4 8 0 15z', '#ff6a4a', 2) + path('M-5 6q5 4 10 0', { stroke: INK, sw: 2 }), 'translate(706 326)'));
+  s.push(grainOverlay(w, h) + vignette('bc5Vig', w, h, 0.32));
   return s.join('');
 }

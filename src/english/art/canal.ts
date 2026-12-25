@@ -792,7 +792,7 @@ export function bgArt(): string {
 export const BOAT_BOX = { x: 220, y: 192, w: 296, h: 160 };
 
 /** The red cushion with the brown-and-white dog curled up on it, asleep (or awake). */
-export function cushionDog(cx: number, y: number, awake: boolean): string {
+export function cushionDog(cx: number, y: number, awake: boolean, asks = true): string {
   const s: string[] = [];
   const { w, h } = CN.cushion;
   const x = cx - w / 2;
@@ -824,7 +824,7 @@ export function cushionDog(cx: number, y: number, awake: boolean): string {
     s.push(ellipse(cx - 16, dy - 20, 2, 1.6, { fill: INK }));
     s.push(circle(cx - 9, dy - 25, 2.4, { fill: '#ffffff', stroke: INK, sw: 0.9 }) + circle(cx - 3, dy - 25, 2.4, { fill: '#ffffff', stroke: INK, sw: 0.9 }));
     s.push(circle(cx - 9.6, dy - 25, 1.1, { fill: INK }) + circle(cx - 3.6, dy - 25, 1.1, { fill: INK }));
-    s.push(text(cx + 14, dy - 30, '?', { size: 14, fill: '#ffffff', stroke: INK, sw: 2.6 }));
+    if (asks) s.push(text(cx + 14, dy - 30, '?', { size: 14, fill: '#ffffff', stroke: INK, sw: 2.6 }));
   }
   return s.join('');
 }

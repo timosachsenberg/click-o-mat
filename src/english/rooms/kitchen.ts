@@ -2827,9 +2827,10 @@ const L4 = {
   partyKit: t("Not now! Grandpa's party!", 'Jetzt nicht! Opas Party!'),
   partyPeanut: t('Toot! (Not now! The party!)', 'Töröö! (Jetzt nicht! Die Party!)'),
   partySeven: t('Squeak! (Not now! The party!)', 'Piep! (Jetzt nicht! Die Party!)'),
-  tbcKit: t('To be continued!', 'Fortsetzung folgt!'),
-  tbcPeanut: t('Toot! (To be continued!)', 'Töröö! (Fortsetzung folgt!)'),
-  tbcSeven: t('Squeak! (To be continued!)', 'Piep! (Fortsetzung folgt!)'),
+  // The front door after the end: the way on is the stairs (chapter 5).
+  bedKit: t("Not now. It's late. To bed! Up the stairs!", 'Jetzt nicht. Es ist spät. Ab ins Bett! Die Treppe hoch!'),
+  bedPeanut: t("Toot. (It's late. The bed is up the stairs!)", 'Töröö. (Es ist spät. Das Bett ist die Treppe hoch!)'),
+  bedSeven: t("Squeak. (It's late. The bed is up the stairs!)", 'Piep. (Es ist spät. Das Bett ist die Treppe hoch!)'),
   tooHighPeanut: t("Toot! (Too high! … I can stand UNDER it.)", 'Töröö! (Zu hoch! … Ich kann mich DRUNTER stellen.)'),
   roomPeanut: t('Toot. (Big kitchen. Small me.)', 'Töröö. (Große Küche. Kleiner Elefant.)'),
   roomSeven: t('Squeak! (A kitchen! Crumbs everywhere!)', 'Piep! (Eine Küche! Überall Krümel!)'),
@@ -3956,7 +3957,7 @@ async function stairsUp4(ctx: ScriptContext): Promise<void> {
 async function frontDoor4(ctx: ScriptContext): Promise<void> {
   const s = ctx.state;
   const id = s.activeChar;
-  if (f4(s, 'chapter4Done')) return activeSays(ctx, id === PEANUT ? L4.tbcPeanut : id === SEVEN ? L4.tbcSeven : L4.tbcKit);
+  if (f4(s, 'chapter4Done')) return activeSays(ctx, id === PEANUT ? L4.bedPeanut : id === SEVEN ? L4.bedSeven : L4.bedKit);
   const no = partyRefusal(s);
   if (no) return activeSays(ctx, no);
   if (id === PEANUT) return activeSays(ctx, t('Toot. (Outside? In the RAIN?)', 'Töröö. (Raus? In den REGEN?)'));
@@ -4188,7 +4189,9 @@ const C4_TABLE: C4Table = {
         }
         if (f4(ctx.state, 'c4Grown')) {
           await kitSay(ctx, t('Grandma! Grandpa is BIG again!', 'Oma! Opa ist wieder GROSS!'));
-          return say4(ctx, 'grandma', t('Yes, dear! Tea?', 'Ja, Schätzchen! Tee?'));
+          await say4(ctx, 'grandma', t('Yes, dear! Tea?', 'Ja, Schätzchen! Tee?'));
+          if (f4(ctx.state, 'chapter4Done')) await say4(ctx, 'grandma', t('And then: to bed! Up the stairs!', 'Und dann: ab ins Bett! Die Treppe hoch!'));
+          return;
         }
         await kitSay(ctx, t('Grandma! Grandpa is TINY!', 'Oma! Opa ist WINZIG!'));
         if (kitsTurn(ctx.state)) return say4(ctx, 'grandma', t('I know, dear. First the table, please! The plates!', 'Ich weiß, Schätzchen. Erst den Tisch, bitte! Die Teller!'));

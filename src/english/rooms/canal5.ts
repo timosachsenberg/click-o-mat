@@ -10,13 +10,14 @@ import {
 import { CN } from '../art/canal';
 import { KIT_REACH_HAND } from '../art/cast/kit';
 import { GOLDDUST } from '../art/flower';
-import { MAMA_ABOARD_TOP, MAMA_BOX } from '../art/cast/mama';
+import { MAMA_ABOARD_TOP } from '../art/cast/mama';
 import {
   C5_AMBIENTS, C5_EXTRAS, C5_FLOWER_SPOTS, C5_PARK, C5_WANDA, type C5Reactions, type C5Table, KIT, PEANUT, TWIGG, type WhoKey, activeSays5, c5AskHelper, c5Go, c5Hooks, c5Hotspots, c5Items, c5Music, c5Party, easy5,
   hasActor, holds, lazy5, move5, say5, setSwap, swap, tickle, voiceAt, wrong5,
 } from '../c5';
 import { giveTurn } from '../c2';
 import { t } from '../lang';
+import { hopTo } from '../moves';
 
 /**
  * The canal in chapter 5 (chapter5-spec.md F1–G3): the evening of the last
@@ -38,28 +39,29 @@ const H = CN.h;
 
 /** Peanut's place in his mum's trunk (feet). */
 const HUG = P(844, 427);
-/** The talk (F5, F6): Peanut's body at Mum's feet, clear of her trunk, Kit's body out of the thought bubble's way. */
-const TALK = { peanut: P(762, 428), kit: P(634, 410) };
+/** The talk (F5, F6): Peanut's body in front of Mum's trunk, clear of it, Kit's body away from the flower. */
+const TALK = { peanut: P(726, 420), kit: P(572, 410) };
 /** The last achoo (G1): Kit down on one knee, his trunk in her hand, in front of Mum's trunk. */
-const HOLD = { kit: P(712, 418), peanut: P(744, 426) };
+const HOLD = { kit: P(692, 418), peanut: P(724, 426) };
 /** Kit in front of the capsule. */
 const AT_CAPSULE = P(818, 412);
 /** Kit's own place in the evening. */
-const KIT_AT = P(700, 415);
+const KIT_AT = P(648, 415);
 /** Where Peanut turns round once more (G1), his jump onto BETTY's roof, and his seat: up on his mum's head (G2). */
 const LAST_LOOK = P(776, 420);
 const ON_ROOF = P(772, ROOF5.y + 2);
 const ON_MUM = P(ABOARD5.x + MAMA_ABOARD_TOP.x * ABOARD_K + 4, ABOARD5.y + MAMA_ABOARD_TOP.y * ABOARD_K + 6);
-/** The tip of her trunk when she holds it up, on the boat. */
-const TRUNK_UP = P(ABOARD5.x + 62 * ABOARD_K, ABOARD5.y + 34 * ABOARD_K);
+/** Peanut's feet when he sits on the tip of her trunk, held up, on the boat. */
+const TRUNK_UP = P(ABOARD5.x + 40 * ABOARD_K, ABOARD5.y + 22 * ABOARD_K);
 /** Mrs Twigg beside Kit after the goodbye (G3). */
 const TWIGG_COMES = P(706, 412);
 const MAMA_VOICE = P(MAMA5.x + 122, 236);
 
 // ---- who stands where (c5.ts's rows for the canal) ---------------------------------------------
 
-C5_PARK.canal = { player: KIT_AT, peanut: P(760, 425), twigg: P(352, 408), dad: P(286, 420) };
-C5_WANDA.canal = P(548, 404);
+// The tall two stand well to the left: Grandma's and Grandpa's lines run over their own heads only.
+C5_PARK.canal = { player: KIT_AT, peanut: P(730, 425), twigg: P(222, 408), dad: P(268, 420) };
+C5_WANDA.canal = P(516, 404);
 C5_FLOWER_SPOTS.canal = [P(608, 410), P(646, 422)];
 C5_EXTRAS.canal = (s) =>
   on(s, 'chapter5Done')
@@ -68,7 +70,7 @@ C5_EXTRAS.canal = (s) =>
         { id: TWIGG, ...(on(s, 'c5Goodbye') ? TWIGG_COMES : C5_PARK.canal.twigg!), facing: 'right' },
         { id: 'dad', ...C5_PARK.canal.dad!, facing: 'right' },
         { id: 'grandma', x: 412, y: 424, facing: 'right' },
-        { id: 'grandpa', x: 482, y: 408, facing: 'right' },
+        { id: 'grandpa', x: 466, y: 408, facing: 'right' },
         ...(on(s, 'c5Goodbye') ? [] : on(s, 'c5Scarf') ? [{ id: PEANUT, ...ON_MUM, facing: 'down' as const }] : on(s, 'c5Back') ? [{ id: PEANUT, ...LAST_LOOK, facing: 'left' as const }] : []),
       ];
 
@@ -108,7 +110,7 @@ export const canal5Layers = lazy5((): LayerDef[] => [
   { id: 'bg5', depth: B, w: W, h: H, svg: bgEvening() },
   { id: 'glitterA5', depth: B, ...GLITTER5, svg: glitter5(0) },
   { id: 'glitterB5', depth: B, ...GLITTER5, svg: glitter5(1), alpha: 0.3 },
-  { id: 'ducks5', depth: B, x: 400, y: 288, w: DUCKS5.w, h: DUCKS5.h, anim: 'canal5-ducks' },
+  { id: 'ducks5', depth: B, x: 306, y: 288, w: DUCKS5.w, h: DUCKS5.h, anim: 'canal5-ducks' },
   { id: 'boatempty5', depth: B, ...BOAT5, svg: boat5(false), visible: (s) => !on(s, 'c5Back') },
   { id: 'boat5', depth: B, ...BOAT5, svg: boat5(true), visible: (s) => on(s, 'c5Back') && !on(s, 'c5Goodbye') },
   { id: 'mamasit5', depth: B, ...ABOARD5, anim: 'canal5-mama-sit', visible: (s) => mumAboard(s) && !on(s, 'c5Goodbye') },
@@ -240,7 +242,7 @@ const lastCapsuleDue = (s: GameState): boolean => !on(s, 'c5CapsuleDown') && !on
 
 /** Evening: Kit walks up to the others. */
 const comesIn: Script = async (ctx) => {
-  ctx.place(KIT, 470, 418, 'right');
+  ctx.place(KIT, 372, 436, 'right');
   await ctx.roomShown();
   facingAll(ctx, 'right');
   await move5(ctx, KIT, KIT_AT, 'left');
@@ -338,7 +340,7 @@ const oneDrop: Script = async (ctx) => {
     await Promise.all([move5(ctx, PEANUT, HUG, 'right'), fade(ctx, 'nut5', 0, 900)]);
     mamaPose(ctx, 'hug');
     try {
-      await camTo(ctx, 830, 320, 1.72, 2000);
+      await camTo(ctx, 790, 300, 1.5, 2000);
       await ctx.wait(700);
       await heart(ctx, P(HUG.x - 6, 372));
       await ctx.wait(900);
@@ -423,6 +425,9 @@ c5Hooks.tickle.canal = async (ctx, pair) => {
   await swap(ctx, pair);
   flowerRest(ctx);
   try {
+    // First the three of them, and who is who now; Peanut (in Kit) steps out of the petals.
+    await move5(ctx, KIT, TALK.kit, 'right');
+    await ctx.wait(1300);
     // The world is big and golden: up along his mum, from her feet to her eyes.
     ctx.face(PEANUT, 'right');
     await camTo(ctx, 660, 380, 1.9, 1400);
@@ -446,7 +451,7 @@ const talkToMum: Script = async (ctx) => {
   await ctx.cutscene(async () => {
     try {
       await Promise.all([move5(ctx, PEANUT, TALK.peanut, 'right'), move5(ctx, KIT, TALK.kit, 'right')]);
-      await camTo(ctx, 790, 250, 1.22, 900);
+      await camTo(ctx, 755, 262, 1.2, 900);
       await asPeanut(ctx, t('At school. In a canal. On a roof.', 'In der Schule. In einem Kanal. Auf einem Dach.'));
       await mumSays(ctx, t('On a ROOF?', 'Auf einem DACH?'));
       stage.said.clear();
@@ -540,7 +545,7 @@ async function dayOneScene(ctx: ScriptContext): Promise<void> {
   await mumSays(ctx, t('It means: my friend.', 'Es bedeutet: meine Freundin.'));
   const p = ctx.actor(PEANUT);
   const bubble = layer(ctx, 'dayone5');
-  bubble.setOrigin(1, 1).setPosition(p.x - 14, 348);
+  bubble.setOrigin(1, 1).setPosition(p.x - 14, 312);
   await ctx.tween(bubble, { alpha: 1 }, 700);
   await ctx.wait(4200);
   await ctx.tween(bubble, { alpha: 0 }, 600);
@@ -556,7 +561,7 @@ c5Hooks.turns.c5Back = async (ctx) => {
     ctx.playMusic(c5Music(ctx.state, 'canal'));
     await Promise.all([move5(ctx, PEANUT, HOLD.peanut, 'left'), move5(ctx, KIT, HOLD.kit, 'right')]);
     mamaPose(ctx, 'idle');
-    stage.dust = P(690, 380);
+    stage.dust = P(668, 380);
     await c5Hooks.sneeze.canal!(ctx);
     await setSwap(ctx, null);
     c5Party(ctx);
@@ -565,18 +570,15 @@ c5Hooks.turns.c5Back = async (ctx) => {
     ctx.face(PEANUT, 'left');
     // Kit is Kit. She keeps holding his trunk.
     void ctx.animate(KIT, 'crouch');
-    await camTo(ctx, 740, 340, 1.9, 1200);
-    await heart(ctx, P(740, 366));
+    await camTo(ctx, 716, 340, 1.9, 1200);
+    await heart(ctx, P(718, 366));
     await ctx.wait(1100);
-    await camTo(ctx, KIT_AT.x, 225, 1, 1000);
+    await camTo(ctx, HOLD.kit.x, 225, 1, 1000);
     home(ctx);
     await say5(ctx, 'grandpa', t('BETTY is ready. Left, left, and then India!', 'Die BETTY ist bereit. Links, links und dann Indien!'));
     void ctx.animate(KIT, null);
     ctx.face(PEANUT, 'right');
     await mumBoards(ctx);
-    stage.boarding = false;
-    await ctx.repaint();
-    layer(ctx, 'mama5').setPosition(MAMA5.x, MAMA5.y).setDisplaySize(MAMA5.w, MAMA5.h);
     await boatDips(ctx);
     // Peanut walks after her. He stops. He looks back.
     await move5(ctx, PEANUT, LAST_LOOK, 'up');
@@ -588,6 +590,8 @@ c5Hooks.turns.c5Back = async (ctx) => {
     stage.boarding = false;
     if (!gone(ctx)) {
       home(ctx);
+      layer(ctx, 'black5').setAlpha(0);
+      layer(ctx, 'mama5').setPosition(MAMA5.x, MAMA5.y);
       void ctx.animate(KIT, null);
       ctx.place(PEANUT, LAST_LOOK.x, LAST_LOOK.y, 'left');
       void ctx.repaint();
@@ -595,14 +599,18 @@ c5Hooks.turns.c5Back = async (ctx) => {
   }
 };
 
-/** Mum's long way over the edge and up onto BETTY (her layer walks and shrinks with the distance). */
+/** Mum walks to the edge; the step onto BETTY happens in the dark (a big
+ *  splash), and when it is light again she sits on the roof. */
 async function mumBoards(ctx: ScriptContext): Promise<void> {
   mamaPose(ctx, 'walk');
-  const m = layer(ctx, 'mama5');
-  const k = 0.7;
-  const w = MAMA5.w * k;
-  const h = MAMA5.h * k;
-  await ctx.tween(m, { x: ABOARD5.x - 30, y: ROOF5.y + 4 - MAMA_BOX.feet * k, displayWidth: w, displayHeight: h, ease: 'Sine.easeInOut' }, 3200);
+  await ctx.tween(layer(ctx, 'mama5'), { y: MAMA5.y - 22, ease: 'Sine.easeInOut' }, 1700);
+  await fade(ctx, 'black5', 1, 450);
+  stage.boarding = false;
+  await ctx.repaint();
+  layer(ctx, 'mama5').setPosition(MAMA5.x, MAMA5.y);
+  ctx.sfx('thunder');
+  await ctx.wait(500);
+  await fade(ctx, 'black5', 0, 450);
 }
 
 async function boatDips(ctx: ScriptContext): Promise<void> {
@@ -646,10 +654,10 @@ const giveScarf: Script = async (ctx) => {
     r.setAlpha(0).setScale(w, h);
     await heart(ctx, P(neck.x, neck.y - 30));
     void ctx.animate(KIT, null);
-    await camTo(ctx, KIT_AT.x, 225, 1, 900);
+    await camTo(ctx, ctx.actor(KIT).x, 225, 1, 900);
     home(ctx);
     await say5(ctx, 'grandpa', t("A scarf? It's hot in India, Kit.", 'Ein Schal? In Indien ist es heiß, Kit.'));
-    await say5(ctx, KIT, t("I know. It isn't for the cold.", 'Ich weiß. Er ist nicht für die Kälte.'));
+    await say5(ctx, KIT, t("I know. It isn't for the cold.", 'Ich weiß. Er ist nicht gegen die Kälte.'));
     // On board: a small run, and a big jump.
     ctx.face(PEANUT, 'right');
     const sprite = ctx.actor(PEANUT).sprite;
@@ -661,8 +669,9 @@ const giveScarf: Script = async (ctx) => {
     // His mum lifts him up onto her head: the best place on the boat.
     const mumSprite = spr(ctx, 'mamasit5');
     mumSprite.play('canal5-mama-wave');
-    await ctx.tween(sprite, { x: TRUNK_UP.x, y: TRUNK_UP.y, ease: 'Sine.easeInOut' }, 1200);
-    await ctx.tween(sprite, { x: ON_MUM.x, y: ON_MUM.y, ease: 'Sine.easeInOut' }, 700);
+    await ctx.tween(sprite, { x: TRUNK_UP.x, y: TRUNK_UP.y, ease: 'Sine.easeOut' }, 500);
+    await ctx.wait(500);
+    await hopTo(ctx, PEANUT, ON_MUM, 520, 26);
     ctx.place(PEANUT, ON_MUM.x, ON_MUM.y, 'down');
     await ctx.wait(700);
     mumSprite.play('canal5-mama-sit');
@@ -699,11 +708,18 @@ c5Hooks.turns.c5Monday = (ctx) => c5Go(ctx, 'classroom', 'door', { via: 'monday'
 async function lastWord(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c5Goodbye');
   await say5(ctx, KIT, t('Toot.', 'Töröö.'));
-  await ctx.wait(2200);
-  await say5(ctx, PEANUT, t('… Toot.', '… Töröö.'));
-  await ctx.wait(500);
-  // The boat goes: a picture of its own.
-  await fade(ctx, 'black5', 1, 700);
+  // She looks up at the two of them; so do we.
+  ctx.face(KIT, 'up');
+  try {
+    await ctx.wait(500);
+    await camTo(ctx, ON_MUM.x - 20, ON_MUM.y + 52, 1.7, 1700);
+    await say5(ctx, PEANUT, t('… Toot.', '… Töröö.'));
+    await ctx.wait(900);
+    // The boat goes: a picture of its own.
+    await fade(ctx, 'black5', 1, 700);
+  } finally {
+    home(ctx);
+  }
   const boats = ['farboatA5', 'farboatB5'].map((id) => layer(ctx, id).setOrigin(FARBOAT.x / FARBOAT.w, FARBOAT.wl / FARBOAT.h).setPosition(AWAY5.from.x, AWAY5.from.y));
   const size = boats[0].scaleX;
   for (const id of ['away5', 'watch5', 'farboatA5']) layer(ctx, id).setAlpha(1);
@@ -764,7 +780,7 @@ const spots: HotspotDef[] = [
   { id: 'steps5', name: t('steps', 'Treppe'), rect: { x: 0, y: 90, w: 200, h: 266 }, walkTo: P(214, 402), on: {} },
   { id: 'bridge5', name: t('bridge', 'Brücke'), rect: { x: 0, y: 0, w: 260, h: 90 }, walkTo: P(222, 402), on: {} },
   { id: 'sign5', name: t('sign', 'Schild'), rect: { x: 186, y: 222, w: 62, h: 134 }, walkTo: P(240, 402), on: {} },
-  { id: 'ducks5', name: t('ducks', 'Enten'), rect: { x: 392, y: 280, w: 100, h: 46 }, walkTo: P(440, 392), on: {} },
+  { id: 'ducks5', name: t('ducks', 'Enten'), rect: { x: 296, y: 280, w: 100, h: 46 }, walkTo: P(346, 392), on: {} },
   { id: 'gates5', name: t('lock gates', 'Schleusentore'), rect: { x: 556, y: 180, w: 44, h: 170 }, walkTo: P(590, 400), on: {} },
   { id: 'gatesright5', name: t('lock gates', 'Schleusentore'), rect: { x: 1020, y: 180, w: 44, h: 170 }, get walkTo() { return reach(1010, 400); }, on: {} },
   { id: 'boatspot5', name: t('boat', 'Boot'), rect: { x: 674, y: 232, w: 344, h: 106 }, get walkTo() { return reach(740, 402); }, visible: (s) => !on(s, 'c5Goodbye'), on: {} },
@@ -773,10 +789,10 @@ const spots: HotspotDef[] = [
   { id: 'clock5', name: t('station clock', 'Uhr an der Station'), rect: { x: 1058, y: 90, w: 56, h: 52 }, get walkTo() { return reach(1096, 400); }, on: {} },
   { id: 'crates5', name: t('crates', 'Kisten'), rect: { x: 1306, y: 262, w: 90, h: 86 }, get walkTo() { return reach(1340, 404); }, on: {} },
   { id: 'flower5', name: t('flower', 'Blume'), rect: { x: 580, y: 192, w: 96, h: 100 }, walkTo: P(630, 404), on: {} },
-  { id: 'can5', name: t('empty watering can', 'leere Gießkanne'), rect: { x: CAN5.x - 2, y: CAN5.y - 2, w: CAN5.w + 4, h: CAN5.h + 4 }, walkTo: P(468, 434), visible: (s) => !holds(s, 'can5', KIT), on: {} },
+  { id: 'can5', name: t('empty watering can', 'leere Gießkanne'), rect: { x: CAN5.x - 2, y: CAN5.y - 2, w: CAN5.w + 4, h: CAN5.h + 4 }, walkTo: P(336, 438), facing: 'right', visible: (s) => !holds(s, 'can5', KIT), on: {} },
   { id: 'capsule5', name: t('capsule', 'Kapsel'), rect: { x: CAP5.x - 8, y: CAP5.y - 10, w: 62, h: 44 }, walkTo: AT_CAPSULE, visible: (s) => on(s, 'c5CapsuleDown') && !on(s, 'c5Mum'), on: {} },
-  { id: 'mama5', name: t("Peanut's mum", 'Peanuts Mama'), rect: { x: 800, y: 118, w: 330, h: 300 }, get walkTo() { return engine.state.activeChar === PEANUT ? TALK.peanut : P(726, 414); }, visible: mumHere, on: {} },
-  { id: 'mamaboat5', name: t("Peanut's mum", 'Peanuts Mama'), rect: { x: ABOARD5.x + 20, y: ABOARD5.y + 24, w: 184, h: ROOF5.y - ABOARD5.y - 24 }, walkTo: P(790, 402), visible: (s) => mumAboard(s) && !on(s, 'c5Goodbye'), on: {} },
+  { id: 'mama5', name: t("Peanut's mum", 'Peanuts Mama'), rect: { x: 752, y: 118, w: 378, h: 300 }, get walkTo() { return engine.state.activeChar === PEANUT ? TALK.peanut : P(726, 414); }, visible: mumHere, on: {} },
+  { id: 'mamaboat5', name: t("Peanut's mum", 'Peanuts Mama'), rect: { x: ABOARD5.x + 4, y: ABOARD5.y + 24, w: 200, h: ROOF5.y - ABOARD5.y - 24 }, walkTo: P(790, 402), visible: (s) => mumAboard(s) && !on(s, 'c5Goodbye'), on: {} },
   { id: 'grandma5', name: t('Grandma', 'Oma'), actor: 'grandma', on: {} },
 ];
 
@@ -788,6 +804,7 @@ const bye = (s: GameState): boolean => on(s, 'c5Back');
 const mum = (s: GameState): boolean => on(s, 'c5Mum');
 const LAST_DROP = t("Not yet! It's the LAST drop!", 'Noch nicht! Es ist der LETZTE Tropfen!');
 const FROM_ME = t('No. Something from ME.', 'Nein. Etwas von MIR.');
+const FOR_PEANUT = t('No. The scarf is for Peanut.', 'Nein. Der Schal ist für Peanut.');
 
 const answers = (who: string, f: (s: GameState) => string): Script => (ctx) => say5(ctx, who, f(ctx.state));
 
@@ -806,6 +823,12 @@ function both(table: C5Table, more: C5Table): C5Table {
 function whoShows(h: HotspotDef): HotspotDef {
   return h.id === 'grandma5' ? { ...h, visible: () => (engine.roomScene?.actors.get('grandma')?.x ?? -300) > -100 } : h;
 }
+
+/** India is news to Kit until Grandpa says so (G1). */
+const noTrain = by((s) => (bye(s) ? t('Closed. And there is no train to India.', 'Geschlossen. Und nach Indien fährt keine Bahn.') : t('Closed. The Underground sleeps, too.', 'Geschlossen. Die U-Bahn schläft auch.')));
+/** Kit in Peanut: before the talk, and after it (the flower's last sneeze is still to come). */
+const notNow = (before: string): Script => by((s) => (on(s, 'c5Friend') ? t("Toot. (One more sneeze. Then I'm Kit again.)", 'Töröö. (Noch ein Nieser. Dann bin ich wieder Kit.)') : before));
+const MUM_WAITS = notNow(t('Toot. (Not now. A mum is waiting.)', 'Töröö. (Jetzt nicht. Eine Mama wartet.)'));
 
 const NOT_AGAIN = t("Not into the water! I know what THAT does!", 'Nicht ins Wasser! Ich weiß, was DANN passiert!');
 
@@ -858,7 +881,7 @@ const TABLE: C5Table = {
       pickup: t('No. It lives here now.', 'Nein. Sie wohnt jetzt hier.'),
       pull: t('No. It lives here now.', 'Nein. Sie wohnt jetzt hier.'),
       push: t('No. It lives here now.', 'Nein. Sie wohnt jetzt hier.'),
-      onItem: { use: { duster: tickle, can5: wrong5(t('No! No giant flower! Not today!', 'Nein! Keine Riesenblume! Nicht heute!'), 10), scarf5: FROM_ME } },
+      onItem: { use: { duster: tickle, can5: wrong5(t('No! No giant flower! Not today!', 'Nein! Keine Riesenblume! Nicht heute!'), 10), scarf5: FOR_PEANUT } },
     },
     peanut: {
       lookat: t('Toot! (A flower! Can I eat it?)', 'Töröö! (Eine Blume! Kann ich die essen?)'),
@@ -868,7 +891,7 @@ const TABLE: C5Table = {
     'player@peanut': {
       lookat: t('Toot! (The flower smiles at me.)', 'Töröö! (Die Blume lächelt mich an.)'),
       talkto: t('Toot! (Thank you, flower!)', 'Töröö! (Danke, Blume!)'),
-      use: t('Toot. (Not yet. First I must talk to his mum.)', 'Töröö. (Noch nicht. Zuerst muss ich mit seiner Mama reden.)'),
+      use: notNow(t('Toot. (Not yet. First I must talk to his mum.)', 'Töröö. (Noch nicht. Zuerst muss ich mit seiner Mama reden.)')),
     },
   },
   mama5: {
@@ -940,7 +963,7 @@ const TABLE: C5Table = {
       use: t('No swimming today. No giants, please!', 'Heute wird nicht geschwommen. Keine Riesen, bitte!'),
       onItem: { use: { capsule5: wrong5(NOT_AGAIN, 10), can5: wrong5(LAST_DROP, 10) } },
     },
-    peanut: { lookat: t('Toot! (My pool! I was SO big there!)', 'Töröö! (Mein Schwimmbecken! Da war ich SO groß!)'), use: t('Toot. (No swimming now. I must see this!)', 'Töröö. (Jetzt nicht schwimmen. Das muss ich sehen!)') },
+    peanut: { lookat: t('Toot! (My old pool! Hello, pool!)', 'Töröö! (Mein altes Schwimmbecken! Hallo, Becken!)'), use: t('Toot. (No swimming now. I must see this!)', 'Töröö. (Jetzt nicht schwimmen. Das muss ich sehen!)') },
     'player@peanut': { lookat: t('Toot. (I can see a very small elephant. Me!)', 'Töröö. (Ich sehe einen sehr kleinen Elefanten. Mich!)') },
   },
   boatspot5: {
@@ -982,7 +1005,7 @@ const TABLE: C5Table = {
   gates5: { player: gates() },
   gatesright5: { player: gates() },
   station5: {
-    player: { lookat: t('Closed. The Underground sleeps, too.', 'Geschlossen. Die U-Bahn schläft auch.'), open: t('Closed. And there is no train to India.', 'Geschlossen. Und nach Indien fährt keine Bahn.'), use: t('Closed. And there is no train to India.', 'Geschlossen. Und nach Indien fährt keine Bahn.') },
+    player: { lookat: t('Closed. The Underground sleeps, too.', 'Geschlossen. Die U-Bahn schläft auch.'), open: noTrain, use: noTrain },
     peanut: { lookat: t('Toot! (A house for trains!)', 'Töröö! (Ein Haus für Züge!)') },
   },
   clock5: {
@@ -991,7 +1014,7 @@ const TABLE: C5Table = {
   },
   crates5: {
     player: { lookat: t('Crumpets for Monday. A LOT of crumpets.', 'Crumpets für Montag. SEHR viele Crumpets.'), use: t('Not my crumpets. Hands off!', 'Nicht meine Crumpets. Finger weg!'), pickup: t('Not my crumpets. Hands off!', 'Nicht meine Crumpets. Finger weg!') },
-    peanut: { lookat: t('Toot! (I can smell crumpets!)', 'Töröö! (Ich rieche Crumpets!)'), use: t('Toot. (Only one? … No. Kit is looking.)', 'Töröö. (Nur eins? … Nein. Kit schaut zu.)') },
+    peanut: { lookat: t('Toot! (I can smell crumpets!)', 'Töröö! (Ich rieche Crumpets!)'), use: t('Toot. (Only one? … No. Kit is looking.)', 'Töröö. (Nur einen? … Nein. Kit schaut zu.)') },
   },
   // ---- people ----
   grandma5: {
@@ -1004,7 +1027,7 @@ const TABLE: C5Table = {
             ? t('What a big, beautiful lady!', 'Was für eine große, schöne Dame!')
             : t('My can is over there. One drop, my love!', 'Meine Kanne steht da drüben. Ein Tropfen, mein Schatz!')
       ),
-      onItem: { give: { can5: t('She says: use it, Kit!', 'Sie sagt: Benutze sie, Kit!'), scarf5: FROM_ME } },
+      onItem: { give: { can5: t('She says: use it, Kit!', 'Sie sagt: Benutze sie, Kit!'), scarf5: FOR_PEANUT } },
     },
     '*': { talkto: answers('grandma', (s) => (mum(s) ? t('What a big, beautiful lady!', 'Was für eine große, schöne Dame!') : t('Hello, my little one!', 'Hallo, mein Kleiner!'))) },
   },
@@ -1013,7 +1036,7 @@ const TABLE: C5Table = {
       lookat: by((s) => (bye(s) ? t('Grandpa looks at the water. He says nothing.', 'Opa schaut aufs Wasser. Er sagt nichts.') : t('Grandpa. He can hardly wait!', 'Opa. Er kann es kaum erwarten!'))),
       talkto: async (ctx) => (bye(ctx.state) ? say5(ctx, 'grandpa', away(ctx.state) ? t('BETTY is slow. But she always comes back.', 'Die BETTY ist langsam. Aber sie kommt immer zurück.') : on(ctx.state, 'c5Scarf') ? t("There's no hurry, Kit.", 'Keine Eile, Kit.') : t("He isn't going yet. He's looking at you.", 'Er geht noch nicht. Er schaut dich an.')) : c5AskHelper(ctx, 'grandpa')),
       onItem: {
-        give: { capsule5: wrong5(t('He only looks at it. His hands shake.', 'Er schaut sie nur an. Seine Hände zittern.'), 10), scarf5: FROM_ME },
+        give: { capsule5: wrong5(t('He only looks at it. His hands shake.', 'Er schaut sie nur an. Seine Hände zittern.'), 10), scarf5: FOR_PEANUT },
         use: { can5: wrong5(LAST_DROP, 10) },
       },
     },
@@ -1028,7 +1051,7 @@ const TABLE: C5Table = {
             ? t('I need a bigger classroom.', 'Ich brauche ein größeres Klassenzimmer.')
             : t('And homework is still for tomorrow, Kit Plum.', 'Und die Hausaufgaben sind trotzdem für morgen, Kit Plum.')
       ),
-      onItem: { give: { scarf5: FROM_ME, duster: t('She has got enough dust at school.', 'Sie hat genug Staub in der Schule.') } },
+      onItem: { give: { scarf5: FOR_PEANUT, duster: t('She has got enough dust at school.', 'Sie hat genug Staub in der Schule.') } },
     },
     '*': { talkto: answers(TWIGG, (s) => (mum(s) ? t('I need a bigger classroom.', 'Ich brauche ein größeres Klassenzimmer.') : t('Good evening, Peanut. Stand straight!', 'Guten Abend, Peanut. Steh gerade!'))) },
   },
@@ -1042,7 +1065,7 @@ const TABLE: C5Table = {
             ? t('She has got a fantastic voice. So deep!', 'Sie hat eine fantastische Stimme. So tief!')
             : t('Shall I sing? … No? OK.', 'Soll ich singen? … Nein? Okay.')
       ),
-      onItem: { give: { scarf5: FROM_ME } },
+      onItem: { give: { scarf5: FOR_PEANUT } },
     },
     '*': { talkto: answers('dad', (s) => (mum(s) ? t('She has got a fantastic voice. So deep!', 'Sie hat eine fantastische Stimme. So tief!') : t('Hello, my friend!', 'Hallo, mein Freund!'))) },
   },
@@ -1050,7 +1073,7 @@ const TABLE: C5Table = {
     player: {
       lookat: by((s) => (bye(s) ? t('Wanda is quiet. Number Seven is quiet, too.', 'Wanda ist still. Nummer Sieben ist auch still.') : t('Wanda. She always comes with me.', 'Wanda. Sie kommt immer mit.'))),
       talkto: async (ctx) => (bye(ctx.state) ? say5(ctx, 'wanda', t("I'm here, Kit.", 'Ich bin da, Kit.')) : c5AskHelper(ctx, 'wanda')),
-      onItem: { give: { scarf5: FROM_ME } },
+      onItem: { give: { scarf5: FOR_PEANUT } },
     },
   },
   c5peanut: {
@@ -1075,9 +1098,9 @@ const TABLE: C5Table = {
         await say5(ctx, PEANUT, mum(s) ? t('Toot! (Kit! That is my MUM!)', 'Töröö! (Kit! Das ist meine MAMA!)') : t('Toot? (What is in it? What is in it?)', 'Töröö? (Was ist da drin? Was ist da drin?)'));
       },
       use: by((s) => (bye(s) ? t('One more hug? … He does not let go.', 'Noch eine Umarmung? … Er lässt nicht los.') : t('I tickle his ear. Hee hee!', 'Ich kitzle ihn am Ohr. Hihi!'))),
-      pickup: by((s) => (bye(s) ? t('No. Now somebody else carries him.', 'Nein. Jetzt trägt ihn jemand anders.') : t("He's too excited. He can't stand still!", 'Er ist zu aufgeregt. Er kann nicht still stehen!'))),
-      push: by((s) => (bye(s) ? t("I can't push him away.", 'Ich kann ihn nicht wegschieben.') : t("He's too excited. He can't stand still!", 'Er ist zu aufgeregt. Er kann nicht still stehen!'))),
-      pull: by((s) => (bye(s) ? t("I can't pull him back.", 'Ich kann ihn nicht zurückziehen.') : t("He's too excited. He can't stand still!", 'Er ist zu aufgeregt. Er kann nicht still stehen!'))),
+      pickup: by((s) => (bye(s) ? t('No. Now somebody else carries him.', 'Nein. Jetzt trägt ihn jemand anders.') : t("He's too excited. He can't stand still!", 'Er ist zu aufgeregt. Er kann nicht stillstehen!'))),
+      push: by((s) => (bye(s) ? t("I can't push him away.", 'Ich kann ihn nicht wegschieben.') : t("He's too excited. He can't stand still!", 'Er ist zu aufgeregt. Er kann nicht stillstehen!'))),
+      pull: by((s) => (bye(s) ? t("I can't pull him back.", 'Ich kann ihn nicht zurückziehen.') : t("He's too excited. He can't stand still!", 'Er ist zu aufgeregt. Er kann nicht stillstehen!'))),
       onItem: {
         give: { scarf5: giveScarf, duster: async (ctx) => activeSays5(ctx, bye(ctx.state) ? FROM_ME : t('He sneezes. But he stays Peanut.', 'Er niest. Aber er bleibt Peanut.')), can5: wrong5(t('Peanut and water? NO!', 'Peanut und Wasser? NEIN!'), 10), capsule5: wrong5(t('He wants to eat it. No, Peanut!', 'Er will sie fressen. Nein, Peanut!'), 10) },
         use: { scarf5: giveScarf, duster: async (ctx) => activeSays5(ctx, bye(ctx.state) ? FROM_ME : t('He sneezes. But he stays Peanut.', 'Er niest. Aber er bleibt Peanut.')), can5: wrong5(t('Peanut and water? NO!', 'Peanut und Wasser? NEIN!'), 10), capsule5: wrong5(t('He wants to eat it. No, Peanut!', 'Er will sie fressen. Nein, Peanut!'), 10) },
@@ -1096,8 +1119,8 @@ const TABLE: C5Table = {
     player: {
       lookat: by((s) => (away(s) ? t('It is very quiet here now.', 'Hier ist es jetzt sehr still.') : bye(s) ? t('I only see Peanut.', 'Ich sehe nur Peanut.') : t('It is a beautiful evening.', 'Es ist ein schöner Abend.'))),
       onItem: {
-        use: { capsule5: wrong5(t("Not there. It needs a lot of room!", 'Nicht dort. Sie braucht viel Platz!'), 10), can5: wrong5(LAST_DROP, 10), scarf5: FROM_ME, duster: async (ctx) => activeSays5(ctx, bye(ctx.state) ? FROM_ME : t('Only flowers sneeze.', 'Nur Blumen niesen.')) },
-        give: { capsule5: wrong5(t("Not there. It needs a lot of room!", 'Nicht dort. Sie braucht viel Platz!'), 10), can5: wrong5(LAST_DROP, 10), scarf5: FROM_ME, duster: async (ctx) => activeSays5(ctx, bye(ctx.state) ? FROM_ME : t('No, thanks. The duster stays with me.', 'Nein, danke. Der Staubwedel bleibt bei mir.')) },
+        use: { capsule5: wrong5(t("Not there. It needs a lot of room!", 'Nicht dort. Sie braucht viel Platz!'), 10), can5: wrong5(LAST_DROP, 10), scarf5: FOR_PEANUT, duster: async (ctx) => activeSays5(ctx, bye(ctx.state) ? FROM_ME : t('Only flowers sneeze.', 'Nur Blumen niesen.')) },
+        give: { capsule5: wrong5(t("Not there. It needs a lot of room!", 'Nicht dort. Sie braucht viel Platz!'), 10), can5: wrong5(LAST_DROP, 10), scarf5: FOR_PEANUT, duster: async (ctx) => activeSays5(ctx, bye(ctx.state) ? FROM_ME : t('No, thanks. The duster stays with me.', 'Nein, danke. Der Staubwedel bleibt bei mir.')) },
       },
     },
   },
@@ -1110,15 +1133,15 @@ const TOO_HIGH = t('Toot. (Too high for a small elephant.)', 'Töröö. (Zu hoch
 /** The rest of the answers: Kit's chats with things, and the elephants' (Peanut, Kit in Peanut, Peanut in Kit). */
 const MORE: C5Table = {
   path5: { player: { talkto: t('Hello, towpath. Get ready!', 'Hallo, Treidelpfad. Mach dich bereit!') }, peanut: { talkto: t('Toot? (Hello, floor? Are you ready?)', 'Töröö? (Hallo, Boden? Bist du bereit?)') } },
-  sun5: { player: { use: t("I can't stop the sun. I tried.", 'Ich kann die Sonne nicht anhalten. Ich habe es versucht.') }, peanut: { talkto: t('Toot! (Good night, orange!)', 'Töröö! (Gute Nacht, Orange!)'), use: TOO_HIGH } },
+  sun5: { player: { use: t("Nobody can stop the sun. Not even Mrs Twigg.", 'Niemand kann die Sonne anhalten. Nicht mal Frau Twigg.') }, peanut: { talkto: t('Toot! (Good night, orange!)', 'Töröö! (Gute Nacht, Orange!)'), use: TOO_HIGH } },
   steps5: {
-    player: { talkto: t('Twenty steps. I counted them.', 'Zwanzig Stufen. Ich habe sie gezählt.') },
+    player: { talkto: t('Twenty steps. I know every one.', 'Zwanzig Stufen. Ich kenne jede.') },
     peanut: { talkto: t('Toot. (Steps never answer.)', 'Töröö. (Treppen antworten nie.)') },
     'player@peanut': { lookat: t('Toot. (Every step is a mountain now!)', 'Töröö. (Jetzt ist jede Stufe ein Berg!)'), talkto: t('Toot. (Steps never answer.)', 'Töröö. (Treppen antworten nie.)') },
   },
   bridge5: {
     player: { talkto: t('HELLO! … Hello, hello, hello. I love that.', 'HALLO! … Hallo, hallo, hallo. Das liebe ich.') },
-    peanut: { lookat: t('Toot! (I was bigger than that!)', 'Töröö! (Ich war größer als die!)'), talkto: t('TOOT! (Toot, toot, toot! It answers!)', 'TÖRÖÖ! (Töröö, töröö, töröö! Sie antwortet!)'), use: TOO_HIGH },
+    peanut: { lookat: t('Toot! (I can be bigger than that!)', 'Töröö! (Ich kann größer sein als die!)'), talkto: t('TOOT! (Toot, toot, toot! It answers!)', 'TÖRÖÖ! (Töröö, töröö, töröö! Sie antwortet!)'), use: TOO_HIGH },
     'player@peanut': { lookat: t('Toot. (I cannot see the top from here.)', 'Töröö. (Von hier sehe ich nicht bis oben.)'), talkto: t('TOOT! (Toot, toot, toot! It answers!)', 'TÖRÖÖ! (Töröö, töröö, töröö! Sie antwortet!)'), use: TOO_HIGH },
   },
   sign5: {
@@ -1131,7 +1154,7 @@ const MORE: C5Table = {
   station5: {
     player: { talkto: t('Hello? … Only an echo. And a mouse.', 'Hallo? … Nur ein Echo. Und eine Maus.') },
     peanut: { talkto: t('Toot! (Trains! Wake up!)', 'Töröö! (Züge! Aufwachen!)'), use: t('Toot. (Closed. No train for elephants.)', 'Töröö. (Zu. Keine Bahn für Elefanten.)') },
-    'player@peanut': { lookat: t('Toot. (I could go UNDER that gate now!)', 'Töröö. (Jetzt würde ich UNTER dem Gitter durchpassen!)'), talkto: t('Toot! (Trains! Wake up!)', 'Töröö! (Züge! Aufwachen!)'), use: t('Toot. (Not now. A mum is waiting.)', 'Töröö. (Jetzt nicht. Eine Mama wartet.)') },
+    'player@peanut': { lookat: t('Toot. (I could go UNDER that gate now!)', 'Töröö. (Jetzt würde ich UNTER dem Gitter durchpassen!)'), talkto: t('Toot! (Trains! Wake up!)', 'Töröö! (Züge! Aufwachen!)'), use: MUM_WAITS },
   },
   clock5: {
     player: { use: t('I want more time. But not from this clock.', 'Ich will mehr Zeit. Aber nicht von dieser Uhr.') },
@@ -1154,7 +1177,7 @@ const MORE: C5Table = {
   },
   boatspot5: {
     peanut: { talkto: t('Toot! (Wake up, dog!)', 'Töröö! (Wach auf, Hund!)') },
-    'player@peanut': { lookat: t('Toot. (BETTY is a very, very long boat.)', 'Töröö. (Die BETTY ist ein sehr, sehr langes Boot.)'), talkto: t('Toot! (Wake up, dog!)', 'Töröö! (Wach auf, Hund!)'), use: t('Toot. (Not now. A mum is waiting.)', 'Töröö. (Jetzt nicht. Eine Mama wartet.)') },
+    'player@peanut': { lookat: t('Toot. (BETTY is a very, very long boat.)', 'Töröö. (Die BETTY ist ein sehr, sehr langes Boot.)'), talkto: t('Toot! (Wake up, dog!)', 'Töröö! (Wach auf, Hund!)'), use: MUM_WAITS },
   },
   ducks5: { peanut: { use: t('Toot. (No. They are having a family evening.)', 'Töröö. (Nein. Die haben Familienabend.)') }, 'player@peanut': { use: t('Toot. (No. They are having a family evening.)', 'Töröö. (Nein. Die haben Familienabend.)') }, 'peanut@player': { talkto: t('Toot, toot!', 'Töröö, töröö!') } },
   mama5: { 'peanut@player': { use: async (ctx) => { await heart(ctx, P(ctx.player.x + 14, ctx.player.y - 60)); await say5(ctx, KIT, TOOT); } } },
@@ -1172,7 +1195,7 @@ const MORE: C5Table = {
   },
   c5twigg: {
     player: { use: t('Nobody USES Mrs Twigg.', 'Frau Twigg BENUTZT niemand.') },
-    peanut: { lookat: t('Toot. (I was her! For one day!)', 'Töröö. (Ich war sie! Einen Tag lang!)'), use: t('Toot. (No, thanks. Once was enough.)', 'Töröö. (Nein, danke. Einmal hat gereicht.)') },
+    peanut: { lookat: t('Toot. (Sometimes I am her. Funny!)', 'Töröö. (Manchmal bin ich sie. Lustig!)'), use: t('Toot. (No, thanks. Never again.)', 'Töröö. (Nein, danke. Nie wieder.)') },
     'player@peanut': { lookat: t('Toot. (She is even taller from down here.)', 'Töröö. (Von hier unten ist sie noch größer.)'), use: t('Toot. (My trunk is near her nose. … No. Too brave.)', 'Töröö. (Mein Rüssel ist nah an ihrer Nase. … Nein. Zu mutig.)') },
   },
   c5dad: {
@@ -1199,14 +1222,14 @@ const HEARD: Record<string, string> = {
   bridge5: t('TOOT! … Toot? … Toot!', 'TÖRÖÖ! … Töröö? … Töröö!'),
   sign5: t('PAGE SEVEN!', 'SEITE SIEBEN!'),
   ducks5: t('TWOS! TWOS!', 'ZU ZWEIT! ZU ZWEIT!'),
-  gates5: t('LEFT! LEFT!', 'LINKS! LINKS!'),
-  gatesright5: t('LEFT! LEFT!', 'LINKS! LINKS!'),
+  gates5: t('TWOS! TWOS!', 'ZU ZWEIT! ZU ZWEIT!'),
+  gatesright5: t('TWOS! TWOS!', 'ZU ZWEIT! ZU ZWEIT!'),
   boatspot5: t('BETTY! Toot!', 'BETTY! Töröö!'),
   station5: t('Toot? … SORRY!', 'Töröö? … ENTSCHULDIGUNG!'),
   clock5: t('Toot, toot, toot, toot, toot…', 'Töröö, töröö, töröö, töröö, töröö …'),
   crates5: t('Toot! Toot! CRUMPETS!', 'Töröö! Töröö! CRUMPETS!'),
   can5: t('ONE! ONE!', 'EINER! EINER!'),
-  flower5: t('A-a-a… Toot!', 'Ha-ha-ha … Töröö!'),
+  flower5: t('A-a-a… Toot!', 'Ha-a-a … Töröö!'),
 };
 /** What the people say to Kit's body with a trunk for an arm. */
 const TO_HIM: Record<string, [string, string]> = {
@@ -1226,17 +1249,17 @@ for (const [id, [who, line]] of Object.entries(TO_HIM)) {
 }
 
 function gateElephants(): C5Table[string] {
-  const push = t('Toot! (Hnnng! … I was better at that when I was big.)', 'Töröö! (Hnnng! … Als ich groß war, konnte ich das besser.)');
+  const push = t('Toot! (Hnnng! … That is a job for a BIG elephant.)', 'Töröö! (Hmmpf! … Das ist ein Job für einen GROSSEN Elefanten.)');
   return {
     player: { talkto: t('Open slowly, please. Very slowly.', 'Geht bitte langsam auf. Ganz langsam.') },
-    peanut: { lookat: t('Toot! (I sat between them. It was a nice pool!)', 'Töröö! (Ich saß dazwischen. Das war ein schönes Schwimmbecken!)'), talkto: t('Toot! (Hello, pool!)', 'Töröö! (Hallo, Schwimmbecken!)'), use: push, push },
-    'player@peanut': { lookat: t('Toot. (He sat between them. He was so BIG!)', 'Töröö. (Er saß dazwischen. Er war so GROSS!)'), talkto: t('Toot! (Open! … No. Good.)', 'Töröö! (Geht auf! … Nein. Gut.)'), use: t('Toot. (Not now. A mum is waiting.)', 'Töröö. (Jetzt nicht. Eine Mama wartet.)') },
+    peanut: { lookat: t('Toot! (The doors of my pool! A very nice pool!)', 'Töröö! (Die Türen von meinem Schwimmbecken! Ein sehr schönes Becken!)'), talkto: t('Toot! (Hello, pool!)', 'Töröö! (Hallo, Schwimmbecken!)'), use: push, push },
+    'player@peanut': { lookat: t('Toot. (From here they are as high as a house!)', 'Töröö. (Von hier sind sie so hoch wie ein Haus!)'), talkto: t('Toot! (Open! … No. Good.)', 'Töröö! (Geht auf! … Nein. Gut.)'), use: MUM_WAITS },
   };
 }
 
 function gates() {
   return {
-    lookat: by((s: GameState) => (away(s) ? t('BETTY went through there. Left, left…', 'Da ist die BETTY durchgefahren. Links, links …') : bye(s) ? t('The gates open for BETTY soon. Too soon.', 'Bald gehen die Tore für die BETTY auf. Zu bald.') : t('Peanut sat between them. In a VERY small pool.', 'Dazwischen saß Peanut. In einem SEHR kleinen Schwimmbecken.'))),
+    lookat: by((s: GameState) => (away(s) ? t('BETTY is behind them now. Left, left…', 'Dahinter ist jetzt die BETTY. Links, links …') : bye(s) ? t('The gates open for BETTY soon. Too soon.', 'Bald gehen die Tore für die BETTY auf. Zu bald.') : t('The gates of the lock. For a giant elephant it is a VERY small pool.', 'Die Schleusentore. Für einen Riesenelefanten ist das ein SEHR kleines Schwimmbecken.'))),
     push: t('Grandpa does that. He knows boats.', 'Das macht Opa. Er kennt sich mit Booten aus.'),
     open: t('Grandpa does that. He knows boats.', 'Das macht Opa. Er kennt sich mit Booten aus.'),
     use: t('Grandpa does that. He knows boats.', 'Das macht Opa. Er kennt sich mit Booten aus.'),
@@ -1280,13 +1303,11 @@ export const CANAL5_AMBIENTS: AmbientDef[] = [
     },
   },
   {
-    // The duck and her duckling, up and down their pool.
+    // The duck and her duckling rest on the open water between Dad and Grandma, and drift a little.
     every: [1500, 4000],
     run: async (ctx) => {
       const d = layer(ctx, 'ducks5');
-      const right = d.x < 380;
-      d.setFlipX(!right);
-      await ctx.tween(d, { x: right ? 462 : 284, ease: 'Sine.easeInOut' }, 9000, quiet);
+      await ctx.tween(d, { x: d.x < 300 ? 308 : 292, ease: 'Sine.easeInOut' }, 5000, quiet);
     },
   },
   {

@@ -1232,8 +1232,19 @@ export const C4_ROWS: C4Row[] = [
   { id: 'R33', open: all(f('c4BookShown'), not('chapter4Done')), who: ACT, helper: R33_HELPER, grandpa: R33_GRANDPA, thought: R33_THOUGHT },
 ];
 
-/** Every row met (after `chapter4Done`): R33's lines. */
-export const C4_ALL_DONE: C4Row = { id: 'ALL', open: () => true, who: ACT, helper: R33_HELPER, grandpa: R33_GRANDPA, thought: R33_THOUGHT };
+/** Every row met (after `chapter4Done`): the stairs start chapter 5, and everybody says so. */
+const TO_BED = t("It's late. Go to bed, Kit! Up the stairs!", 'Es ist spät. Geh ins Bett, Kit! Die Treppe hoch!');
+export const C4_ALL_DONE: C4Row = {
+  id: 'ALL',
+  open: () => true,
+  who: ACT,
+  helper: TO_BED,
+  thought: {
+    player: t("It's late. I must go to bed. Up the stairs!", 'Es ist spät. Ich muss ins Bett. Die Treppe hoch!'),
+    peanut: t('Toot! (To bed! Up the stairs!)', 'Töröö! (Ins Bett! Die Treppe hoch!)'),
+    numberseven: t('Squeak! (To bed! Up the stairs!)', 'Piep! (Ins Bett! Die Treppe hoch!)'),
+  },
+};
 
 /** A row's WHO as a member: "the active one" is whoever is active. */
 export function rowWho(s: GameState, row: C4Row): C4Char {
@@ -1911,6 +1922,7 @@ const c4Grandpa: DialogDef = {
           script: async (ctx) => {
             if (on(ctx.state, 'chapter4Done')) {
               await grandpaSay(ctx, t('Now? Tea! And no more water.', 'Jetzt? Tee! Und kein Wasser mehr.'));
+              await grandpaSay(ctx, TO_BED);
               return;
             }
             const row = c4Row(ctx.state);
@@ -2747,7 +2759,7 @@ const ANIMAL_DEFAULTS: Record<'peanut' | 'numberseven', Record<string, string>> 
   numberseven: {
     lookat: t('Squeak? (Is it cheese? … No.)', 'Piep? (Ist das Käse? … Nein.)'),
     lookat2: t('Squeak. (Not cheese. Next!)', 'Piep. (Kein Käse. Weiter!)'),
-    talkto: t("Squeak? (Hello? … It can't speak Mouse.)", 'Piep? (Hallo? … Es kann kein Mausisch.)'),
+    talkto: t("Squeak? (Hello? … It can't speak Mouse.)", 'Piep? (Hallo? … Es kann kein Mäusisch.)'),
     use: t('Squeak. (My paws are too small. … But CUTE.)', 'Piep. (Meine Pfoten sind zu klein. … Aber SÜSS.)'),
     pickup: t("Squeak! (Too heavy! I'm a MOUSE!)", 'Piep! (Zu schwer! Ich bin eine MAUS!)'),
     push: t('Squeak! (Push… push… I need a BIGGER mouse.)', 'Piep! (Schieb … schieb … Ich brauche eine GRÖSSERE Maus.)'),

@@ -177,7 +177,7 @@ const PAST_ALLOW = new Map([
   ['worried', 'an adjective after "is": "He\'s worried about Grandpa" (c4.ts)'],
   ['closed', 'an adjective after "is": "The fridge is closed." (kitchen), "The door is closed now." (bedroom)'],
   ['tired', 'an adjective after "am": "I\'m SO tired!" (kitchen)'],
-  ['continued', 'the fixed formula "To be continued!" at the end of the chapter (kitchen)'],
+  ['mixed', 'an adjective: chapter 5\'s title, "A Very Mixed-Up Goodbye" (c5.ts)'],
 ]);
 /** The past forms in an English text: was, were, did, had (and their n't),
  *  and -ed words outside PAST_ALLOW. */
@@ -212,15 +212,21 @@ function glossClash(tab) {
   for (const [en, s] of clash) console.log(`    "${en}" → ${[...s].map((x) => `"${x}"`).join(' / ')}`);
   tab.ok(`§9.10.12 gloss: one German for every English text of the game (${de.size} texts)`, clash.length === 0, `${clash.length} with more than one`);
 }
-/** The chapter-4 sources the present-tense scan reads (§9.10.13). */
-const PRESENT_FILES = ['c4.ts', 'rooms/underbed.ts', 'rooms/mousetown.ts', 'art/underbed.ts', 'art/mousetown.ts'];
+/** The sources the present-tense scan reads (§9.10.13): chapter 4's, and chapter 5's. */
+const PRESENT_FILES = [
+  'c4.ts', 'rooms/underbed.ts', 'rooms/mousetown.ts', 'art/underbed.ts', 'art/mousetown.ts',
+  // Chapter 5: its shared file, the clock room, the canal and the last evening.
+  'c5.ts', 'rooms/clockroom.ts', 'rooms/canal5.ts', 'rooms/bedroom5.ts', 'art/clockroom.ts', 'art/canal5.ts', 'art/bedroom5.ts',
+];
+/** Chapter 5's plan has these lines word for word: the only past forms allowed, each a whole line. */
+const PAST_LINES = new Set(['Dad! You did it!', '… Your arms did it!', 'Little one. Where was my son?']);
 function presentScan(tab) {
   const hits = [];
   let n = 0;
   for (const rel of PRESENT_FILES) {
     for (const [en, , line] of tTexts(join(SRC, rel), { templates: true })) {
       n++;
-      const w = pastWords(en);
+      const w = PAST_LINES.has(en) ? [] : pastWords(en);
       if (w.length) hits.push(`src/english/${rel}:${line}: ${w.join(', ')} in "${en}"`);
     }
   }
@@ -3901,7 +3907,8 @@ const SWEEP_ROWS = [
   { id: 'R32', open: (c) => c.on('c4Grown') && !c.on('c4BookShown'), who: () => 'active', helper: 'Grandpa is big again! And… a present?', kit: 'Grandpa is big again! And… a present?' },
   { id: 'R33', open: (c) => c.on('c4BookShown') && !c.on('chapter4Done'), who: () => 'active', helper: 'Hooray! Grandpa is big again!', kit: 'Hooray! Grandpa is big again!' },
 ];
-const SWEEP_ALL_DONE = { id: 'ALL', open: () => true, who: () => 'active', helper: 'Hooray! Grandpa is big again!', kit: 'Hooray! Grandpa is big again!' };
+// Every row met: the stairs are the way on (to bed, chapter 5).
+const SWEEP_ALL_DONE = { id: 'ALL', open: () => true, who: () => 'active', helper: "It's late. Go to bed, Kit! Up the stairs!", kit: "It's late. I must go to bed. Up the stairs!" };
 /** The flags the page notes with every interaction, line, title card, toast and choice (the row model's). */
 const SWEEP_WATCH = [
   'c4ParcelOpen', 'c4GrandpaLost', 'c4PeanutFree', 'once:c4Under', 'c4Lamp', 'c4GrandpaFound', 'c4PlanKnown', 'c4PhoneFound', 'c4SlotEmpty', 'c4SignRead',
@@ -5311,8 +5318,11 @@ const HINTS_SPEC = {
     who: 'A', helper: 'Hooray! Grandpa is big again!', K: 'Hooray! Grandpa is big again!', P: 'Toot! (Hooray!)', S: 'Squeak! (Hooray!)', grandpa: "Hooray! I'm big again!",
   },
 };
-/** Every row met: R33's lines (§4.3 "— all met"). */
-HINTS_SPEC.ALL = { ...HINTS_SPEC.R33 };
+/** Every row met: the way on is up the stairs, to bed (chapter 5 starts there). */
+HINTS_SPEC.ALL = {
+  who: 'A', helper: "It's late. Go to bed, Kit! Up the stairs!", K: "It's late. I must go to bed. Up the stairs!",
+  P: 'Toot! (To bed! Up the stairs!)', S: 'Squeak! (To bed! Up the stairs!)',
+};
 /** §1.6.9's switch lines: the active member (key) names who acts (inner key) and that one's number key. */
 const HINTS_SWITCH = {
   player: { peanut: 'Peanut can do it! Press 2.', numberseven: 'The mouse can do it! Press 3.' },
@@ -6501,7 +6511,7 @@ const HINT_JOBS = [
       hintsCheckTalk(tab, 'c4-present, Kit asks big Grandpa "What now, Grandpa?" (D11): R32 in his variant', r, [`grandpa: ${HINTS_R.R32.grandpa}`, 'grandpa: Bye, Kit!']);
       await tab.jump('c4-end');
       r = await hintsTalkTo(tab, 'grandpa', { picks: ['What now, Grandpa?', 'Bye, Grandpa!'] });
-      hintsCheckTalk(tab, 'c4-end, D11 after the end: "Now? Tea! And no more water." (§5.5)', r, ['grandpa: Now? Tea! And no more water.', 'grandpa: Bye, Kit!']);
+      hintsCheckTalk(tab, 'c4-end, D11 after the end: "Now? Tea! And no more water." (§5.5), then to bed', r, ['grandpa: Now? Tea! And no more water.', `grandpa: ${HINTS_R.ALL.helper}`, 'grandpa: Bye, Kit!']);
       // c4-end ("all met": the active one's row, which has Peanut's thought): §2.0 "PEANUT the row's thought".
       r = await hintsTalkTo(tab, 'c4peanut');
       hintsCheckTalk(tab, 'c4-end ("all met", the active one\'s, with a thought for Peanut): "Peanut, what now?" — Peanut thinks the row\'s thought (§2.0)', r, ['kit: Peanut, what now?', `peanut: ${HINTS_R.ALL.P}`]);

@@ -1482,3 +1482,13 @@ export const PEANUT_SCARF: SvgActorAsset = {
   },
 };
 export const PEANUT_SCARF_CAST: SvgActorAsset[] = [PEANUT_SCARF];
+
+/** The same Peanut `k` times as big as in the rooms, his feet at (0, 0), for
+ *  a picture of its own: the whole detail, and an outline `line` px wide. */
+export function peanutScarfBig(k: number, line: number): string {
+  const s = TINY.k * k;
+  const X: Ink = { lw: line / (2.2 * s), detail: true };
+  const { fr } = poseFrame('front', 'idle', 0, X);
+  fr.scarf = 0;
+  return group(peanutFigure('front', fr, X), `scale(${s.toFixed(3)})`);
+}

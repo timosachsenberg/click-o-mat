@@ -1744,7 +1744,7 @@ Every handler and cutscene receives a `ctx`. The essentials:
 | `ctx.tween(obj, props, ms?, { skippable? })` | Tween any game object and await completion; ambient motion passes `skippable: false` so a fast-forward elsewhere doesn't snap it. A tween stopped or killed (`ctx.scene.tweens.killTweensOf(obj)`) is over too: the await returns with its targets where they are, and a later Esc leaves them there |
 | `ctx.sfx(name)` | Play a sound effect (loaded key, or a built-in bleep: `pickup`/`open`/`zap`/`deny`/`win`/`step`/`thunder`/`toot`) |
 | `ctx.playMusic(key)` / `ctx.stopMusic()` | Start/switch or fade out background music |
-| `ctx.flash(color?, ms?)` / `ctx.shake(ms?, intensity?)` | Camera effects |
+| `ctx.flash(color?, ms?)` / `ctx.shake(ms?, intensity?)` | Camera effects (while it shakes the picture is a touch larger, so its edges never show the empty canvas) |
 | `ctx.zoomCamera(zoom, ms?)` | Tween camera zoom (cutscene-scoped; rooms reset to 1) |
 | `ctx.panCamera(x, y?, ms?)` / `ctx.followPlayer(ms?)` | Pan a scrolling room's camera to centre on a world point (bounds allowing; it stops following the player), and back to the player, following again. Cutscene-scoped: the end of the scene and every room entry hand the camera back to the player |
 | `ctx.toast(text)` | Short notice that fades by itself (after 1.8 s; longer with a `readingPace`), above the UI band, or beside the portrait strip once there is a party. A new one replaces the one on screen |
