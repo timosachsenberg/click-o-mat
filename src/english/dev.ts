@@ -110,6 +110,8 @@ export const C5_ONCE_KEYS = [
   // first visits and one-time gags
   'c5Class',
   'c5Square',
+  'c5SquareSwap',
+  'c5CuckooJob',
   'c5Canal',
   'c5PeanutPrice',
   'c5Coo',

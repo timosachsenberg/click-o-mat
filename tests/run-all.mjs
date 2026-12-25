@@ -55,6 +55,7 @@ const ALL_SUITES = [
   'verify-chapter2.mjs',
   'verify-chapter3.mjs',
   'verify-chapter4.mjs',
+  'verify-chapter5.mjs',
 ];
 
 // Name parts: the suites that contain one of them (all without any), less

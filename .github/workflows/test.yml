@@ -7,9 +7,9 @@ on:
 
 jobs:
   # All suites of `npm test`, in parts side by side: one after the other they
-  # take about two hours. Every suite belongs to exactly one part (a new one
-  # to the first, unless its name says otherwise); chapter 4 of the English
-  # game is split once more, by its jobs (C4_SHARD).
+  # take about three hours. Every suite belongs to exactly one part (a new one
+  # to the first, unless its name says otherwise); chapters 4 and 5 of the
+  # English game are split once more, by their jobs (C4_SHARD, C5_SHARD).
   e2e:
     name: e2e (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -31,6 +31,12 @@ jobs:
           - part: english-4c
             suites: verify-chapter4
             shard: 3/3
+          - part: english-5a
+            suites: verify-chapter5
+            shard: 1/2
+          - part: english-5b
+            suites: verify-chapter5
+            shard: 2/2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,6 +48,7 @@ jobs:
       - run: node tests/run-all.mjs ${{ matrix.suites }}
         env:
           C4_SHARD: ${{ matrix.shard || '1/1' }}
+          C5_SHARD: ${{ matrix.shard || '1/1' }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
