@@ -403,9 +403,9 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return firstReady(['grandpa'], 'voice');
     },
-    /** In his armchair after the end (`sit`), where the set has it. */
+    /** In his armchair in the kitchen after chapter 4 (`sit`), where the set has it. */
     stance(s) {
-      return s.getFlag('chapter4Done') && engine.roomScene?.anims.exists('grandpa-sit-front') ? 'sit' : undefined;
+      return s.getFlag('chapter4Done') && s.currentRoom === 'kitchen' && engine.roomScene?.anims.exists('grandpa-sit-front') ? 'sit' : undefined;
     },
     /** Seated, his hat is lower in the frame. */
     get headroom() {

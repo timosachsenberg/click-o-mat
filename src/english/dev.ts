@@ -633,7 +633,7 @@ const AT5: Record<string, Record<string, { x: number; y: number }>> = {
   classroom: { [KIT]: { x: 458, y: 432 }, [PEANUT]: { x: 390, y: 436 }, [TWIGG]: { x: 720, y: 425 } },
   square: { [KIT]: { x: 420, y: 420 }, [PEANUT]: { x: 350, y: 434 }, [TWIGG]: { x: 580, y: 415 } },
   clockroom: { [KIT]: { x: 460, y: 420 }, [PEANUT]: { x: 560, y: 432 }, [DAD]: { x: 620, y: 415 }, [SEVEN]: { x: 380, y: 434 } },
-  canal: { [KIT]: { x: 700, y: 415 }, [PEANUT]: { x: 780, y: 425 } },
+  canal: { [KIT]: { x: 700, y: 415 }, [PEANUT]: { x: 760, y: 425 } },
   bedroom: { [KIT]: { x: 600, y: 440 } },
 };
 const at5 = (id: string, room: string, items: string[] = []): DevPartyMember => ({ id, room, pos: AT5[room][id], facing: 'down', items });
@@ -652,7 +652,8 @@ export const C5_DEV_SCENES: DevScene[] = [
   c4Scene('c5-lever', 'C5 · clock: the lever', C5_TOLD, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom', ['cheese5'])]),
   c4Scene('c5-sniff', 'C5 · Big Ben: the nose in the square', C5_NOSE, PEANUT, [at5(KIT, 'clockroom', ['duster']), at5(PEANUT, 'square')]),
   c4Scene('c5-nose', 'C5 · clock: the big nose', C5_SNIFFED, PEANUT, [at5(KIT, 'clockroom', ['duster']), at5(PEANUT, 'clockroom')]),
-  c4Scene('c5-canal', 'C5 · canal: the last capsule', C5_SNEEZED, KIT, [at5(KIT, 'canal', ['duster', 'capsule5']), at5(PEANUT, 'canal')]),
+  c4Scene('c5-evening', 'C5 · canal: evening, everybody is there', { ...C5_SNEEZED, 'once:c5Canal': false, 'once:c5MumAsks': false }, KIT, [at5(KIT, 'canal', ['duster', 'capsule5']), at5(PEANUT, 'canal')]),
+  c4Scene('c5-canal', 'C5 · canal: the last capsule', { ...C5_SNEEZED, 'once:c5MumAsks': false }, KIT, [at5(KIT, 'canal', ['duster', 'capsule5']), at5(PEANUT, 'canal')]),
   c4Scene('c5-mum', "C5 · canal: Peanut's mum", C5_MUM, KIT, [at5(KIT, 'canal', ['duster']), at5(PEANUT, 'canal')]),
   c4Scene('c5-kit-swapped', 'C5 · canal: Kit is Peanut', C5_KIT, PEANUT, [at5(KIT, 'canal', ['duster']), at5(PEANUT, 'canal')]),
   c4Scene('c5-scarf', 'C5 · canal: something from Kit', C5_BACK, KIT, [at5(KIT, 'canal', ['duster', 'scarf5'])]),
