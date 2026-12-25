@@ -223,6 +223,8 @@ let coming: { state: GameState; room: string } | null = null;
 
 /** How far Wanda is behind Kit on the way in (ms). */
 const BEHIND_MS = 450;
+/** …and the head start Kit gets when she walks on, the way Wanda goes, too (px). */
+const AHEAD = 110;
 /** How long she takes to appear, wherever that is. */
 const APPEAR_MS = 180;
 /** How far from the way out she stays in the old room. */
@@ -393,6 +395,16 @@ async function comeIn(ctx: ScriptContext, spot: Vec2, facing: () => Facing, me: 
       rs.events.on('postupdate', each);
     });
     if (how === 'over' || !alive() || skipped) return;
+    // Kit walks on ahead, the same way: she is the slower one, so Wanda lets
+    // her go first (else she catches up and walks on her feet).
+    const ahead = () => {
+      const [dx, dy] = [k.x - w.x, k.y - w.y];
+      return k.walking && Math.hypot(dx, dy) < AHEAD && dx * (spot.x - w.x) + dy * (spot.y - w.y) > 0;
+    };
+    while (ahead()) {
+      await new Promise<void>((resolve) => rs.events.once('postupdate', () => resolve()));
+      if (!alive() || skipped || w.walking || moved()) return;
+    }
     me.walking = true;
     while (alive() && !skipped) {
       const r = await w.walkTo(spot, rs.walkArea);

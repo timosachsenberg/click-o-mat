@@ -177,6 +177,8 @@ const PAST_ALLOW = new Map([
   ['worried', 'an adjective after "is": "He\'s worried about Grandpa" (c4.ts)'],
   ['closed', 'an adjective after "is": "The fridge is closed." (kitchen), "The door is closed now." (bedroom)'],
   ['tired', 'an adjective after "am": "I\'m SO tired!" (kitchen)'],
+  ['bored', 'an adjective after "is": "It is never bored." (clockroom)'],
+  ['excited', 'an adjective after "is": "too excited" (canal5)'],
   ['mixed', 'an adjective: chapter 5\'s title, "A Very Mixed-Up Goodbye" (c5.ts)'],
 ]);
 /** The past forms in an English text: was, were, did, had (and their n't),
