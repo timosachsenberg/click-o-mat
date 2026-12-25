@@ -252,12 +252,12 @@ export function pour5(): string {
 
 /** The capsule on the towpath. */
 export const CAP5 = { x: 872, y: 408, w: 44, h: 28 };
-export function cap5Art(): string {
+export function cap5Art(inHand = false): string {
   return (
-    ellipse(23, 23, 17, 3.6, { fill: '#2a1c30', opacity: 0.28 }) +
+    (inHand ? '' : ellipse(23, 23, 17, 3.6, { fill: '#2a1c30', opacity: 0.28 })) +
     group(
       inked('M10 5H32A8 8 0 0 1 32 21H10A8 8 0 0 1 10 5Z', '#b9a4e8', 2) + path('M21 6H32A7 7 0 0 1 32 20H21Z', { fill: '#f4ecff' }) + path('M21 5V21', { stroke: INK, sw: 1.6 }) + path('M9 9Q12 7.6 18 7.6', { stroke: '#ffffff', sw: 2, opacity: 0.85 }),
-      'rotate(-8 21 13)'
+      inHand ? 'translate(21 13) rotate(-8) scale(0.5) translate(-21 -13)' : 'rotate(-8 21 13)'
     )
   );
 }
@@ -284,6 +284,22 @@ export function nut5(): string {
 export const HANKY5 = { w: 30, h: 24 };
 export function hanky5(): string {
   return inked('M3 5Q9 2 15 5T27 4L25 13Q27 18 22 21Q15 18 9 21Q4 20 5 13Z', '#ffffff', 1.7) + path('M8 8Q15 6 23 8M8 16Q14 14 21 16', { stroke: '#c8d4e4', sw: 1.4 }) + path('M12 10h6M15 10v5', { stroke: '#4a8a4a', sw: 1.8 });
+}
+
+/** Grandma's duster in Kit's hand (two frames): the feathers at the top, her grip at `grip`. */
+export const DUSTHAND5 = { w: 36, h: 62, grip: 0.92 };
+export function dustHand5(f: number): string {
+  const s: string[] = [path('M18 24V60', { stroke: INK, sw: 5.6 }) + path('M18 24V60', { stroke: '#a8693a', sw: 3 })];
+  for (const [a, l, c] of [[-62, 13, '#e0559a'], [62, 13, '#e0559a'], [-38, 19, '#f08ab8'], [38, 19, '#f08ab8'], [-15, 23, '#ffa8d0'], [15, 23, '#ffa8d0']] as Array<[number, number, string]>)
+    s.push(group(inked(`M0 0Q${-l * 0.3} ${-l * 0.6} 0 ${-l}Q${l * 0.3} ${-l * 0.6} 0 0Z`, c, 1.5) + path(`M0 -3V${-l * 0.7}`, { stroke: '#b83a7a', sw: 0.8 }), `translate(18 27) rotate(${a + (f ? 8 : -8)})`));
+  s.push(inked('M14.5 25h7v5h-7z', '#ffd34a', 1.2));
+  return s.join('');
+}
+
+/** Mrs Twigg's nose, in cartoon letters. */
+export const TOOT5 = { w: 190, h: 74 };
+export function toot5(): string {
+  return path('M14 44l-9 5M16 30l-11 -2M170 22l11 -7M174 38l10 1', { stroke: '#ffffff', sw: 3 }) + text(94, 50, 'TOOOOT!', { size: 36, fill: '#ffe066', stroke: INK, sw: 6, rotate: -7 });
 }
 
 /** A little red heart. */
@@ -330,12 +346,9 @@ export function dayOne(): string {
   room.push(inked('M150 114H310V123H150Z', '#c88a4e', 2.2) + path('M154 117H306', { stroke: '#e8b478', sw: 2 }));
   for (const [x, w, h, c] of [[268, 10, 42, '#e8433a'], [279, 9, 36, '#3f8ad8'], [289, 11, 45, '#58b058']] as Array<[number, number, number, string]>) room.push(inked(`M${x} 114V${114 - h}h${w}V114Z`, c, 1.8));
   room.push(group(peanutShelf(0), 'translate(176 45) scale(1.62)'));
-  // Kit looks up at him: her curls, her nose, her big smile.
-  room.push(billow(76, 116, 46, 42, 12, 8, '#f08a2c', { sw: 2.6, size: 0.8 }));
-  room.push(group(billow(62, 98, 20, 14, 8, 9, '#ffae52', { sw: 0 }), undefined, 'opacity="0.7"'));
-  room.push(inked('M66 116Q68 98 86 96Q104 98 105 112Q112 116 104 122Q102 142 84 142Q66 138 66 116Z', '#ffd9b8', 2.2));
-  room.push(ellipse(94, 111, 4.6, 6, { fill: '#ffffff', stroke: INK, sw: 1.4 }) + circle(95.6, 109.4, 2.6, { fill: INK }) + circle(96.4, 108.4, 0.9, { fill: '#ffffff' }));
-  room.push(path('M82 126Q92 134 100 125', { stroke: INK, sw: 2.2 }) + ellipse(80, 122, 5, 3, { fill: '#ff9e8e', opacity: 0.8 }) + circle(76, 114, 1, { fill: '#c87a4a' }) + circle(80, 116, 1, { fill: '#c87a4a' }));
+  // Kit in front of the shelf, all eyes.
+  const kit = KIT_CAST.find((c) => c.key === 'kit') ?? KIT_CAST[0];
+  room.push(group(kit.draw('side', 'idle', 0), `translate(${92 - (KIT_W * 1.5) / 2} -14) scale(1.5)`));
   s.push(`<g clip-path="url(#d1Clip)">${room.join('')}</g>`);
   // What they say.
   s.push(inked('M40 26Q38 18 48 18H166Q176 18 175 27V44Q175 53 166 52H112L104 66L100 52H48Q39 52 40 44Z', '#ffffff', 2.2));

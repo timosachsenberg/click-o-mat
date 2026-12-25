@@ -48,7 +48,8 @@ export const bedroom5Layers = lazy5((): LayerDef[] => [
 
 // ---- the scenes ---------------------------------------------------------------------------------
 
-const DESK = P(422, 362);
+/** Left of the glass and the postcard, so both can be seen. */
+const DESK = P(378, 362);
 
 async function readCard(ctx: ScriptContext, ms: number): Promise<void> {
   const [dim, card] = [ctx.layerObj('dim5'), ctx.layerObj('bigcard5')];

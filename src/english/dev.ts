@@ -658,6 +658,7 @@ export const C5_DEV_SCENES: DevScene[] = [
   c4Scene('c5-kit-swapped', 'C5 · canal: Kit is Peanut', C5_KIT, PEANUT, [at5(KIT, 'canal', ['duster']), at5(PEANUT, 'canal')]),
   c4Scene('c5-scarf', 'C5 · canal: something from Kit', C5_BACK, KIT, [at5(KIT, 'canal', ['duster', 'scarf5'])]),
   c4Scene('c5-goodbye', 'C5 · canal: the last word', C5_SCARF, KIT, [at5(KIT, 'canal', ['duster'])]),
+  c4Scene('c5-water', 'C5 · canal: the boat has gone', C5_GOODBYE, KIT, [{ ...at5(KIT, 'canal'), pos: { x: 782, y: 410 } }]),
   c4Scene('c5-monday', 'C5 · classroom: the next Monday', C5_GOODBYE, KIT, [at5(KIT, 'classroom')]),
   c4Scene('c5-end', 'C5 · bedroom: the end', C5_END, KIT, [at5(KIT, 'bedroom')]),
 ];
