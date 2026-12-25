@@ -1776,7 +1776,7 @@ function hankyPose(view: View, f: number): TPose {
 }
 
 /** On the clock room's stairs: seated as in the finale (`RIDE_SEAT` above the
- *  frame bottom), feet on the floor, holding on tight, her eyes shut. */
+ *  frame bottom), feet on the floor, one hand on the step, the other over her shut eyes. */
 function stairsPose(f: number, talk: boolean): TPose {
   const p = base('front');
   p.sit = true;
@@ -1788,8 +1788,8 @@ function stairsPose(f: number, talk: boolean): TPose {
     return { hip: [CX + side * 5, seat - 4] as Pt, knee, ankle, rot: 0, lift: 0 };
   }) as [LegJ, LegJ];
   p.free = 'hang';
-  // Both hands on the step's edge beside her.
-  p.hands = [[CX - 22, seat + 1], [CX + 22, seat + 1]];
+  p.hands = [[CX - 22, seat + 1], [CX + 6, seat - 70]];
+  p.overBend = -1;
   p.blink = true;
   p.breath = talk ? 1 : [0.6, 1.8][f];
   p.mouth = talk ? (['a', 'e'] as TMouth[])[f] : 'firm';

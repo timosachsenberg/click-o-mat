@@ -636,7 +636,7 @@ const AT5: Record<string, Record<string, { x: number; y: number }>> = {
   kitchen: { [KIT]: { x: 525, y: 425 }, [PEANUT]: { x: 440, y: 436 }, [TWIGG]: { x: 800, y: 425 } },
   classroom: { [KIT]: { x: 458, y: 432 }, [PEANUT]: { x: 390, y: 436 }, [TWIGG]: { x: 720, y: 425 } },
   square: { [KIT]: { x: 420, y: 420 }, [PEANUT]: { x: 350, y: 434 }, [TWIGG]: { x: 580, y: 415 } },
-  clockroom: { [KIT]: { x: 460, y: 420 }, [PEANUT]: { x: 560, y: 432 }, [DAD]: { x: 890, y: 404 }, [SEVEN]: { x: 380, y: 434 } },
+  clockroom: { [KIT]: { x: 460, y: 420 }, [PEANUT]: { x: 560, y: 432 }, [DAD]: { x: 850, y: 404 }, [SEVEN]: { x: 380, y: 434 } },
   canal: { [KIT]: { x: 700, y: 415 }, [PEANUT]: { x: 780, y: 425 } },
   bedroom: { [KIT]: { x: 600, y: 440 } },
 };

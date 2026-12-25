@@ -28,6 +28,8 @@ import {
   GEARS,
   giant,
   GIANT_BOX,
+  inCheese,
+  INCHEESE_SIZE,
   INMICE_BOX,
   INSET,
   INSET_SPOT,
@@ -289,7 +291,8 @@ const LAYERS: LayerDef[] = [
   ...(['idle', 'gulp', 'full'] as const).map((e): LayerDef => ({ id: `vineend-${e}`, depth: Layer.BEHIND, ...box(VINEEND_BOX), svg: vineEnd(e), visible: (s) => vineHere(s) && !stage.noEnd && endPic() === e })),
   // Over whoever has an arm (or a trunk) in the nose.
   { id: 'noserim', depth: 341, ...box(NOSERIM_BOX), svg: noseRim(), visible: () => stage.up.has('noserim') },
-  { id: 'stick', depth: 391, ...box(STICK_BOX), svg: cheeseStick(), visible: () => stage.up.has('stick') },
+  { id: 'stick', depth: 389, ...box(STICK_BOX), svg: cheeseStick(), visible: () => stage.up.has('stick') },
+  { id: 'stickbare', depth: 389, ...box(STICK_BOX), svg: cheeseStick(false), visible: () => stage.up.has('stickbare') },
   staged('bite', { w: 30, h: 24 }, cheeseBite()),
   staged('capsule', CAPSULE_SIZE, capsule(), 430),
   { id: 'beam', depth: Layer.FRONT, ...box(BEAM_BOX), svg: sunbeam(), visible: (s) => open(s) && giantIn(s) },
@@ -304,6 +307,7 @@ const LAYERS: LayerDef[] = [
   staged('inset', INSET, insetBg()),
   ...['mice-idle', 'mice-0', 'mice-1'].map((id, i) => staged(id, INMICE_BOX, insetMice(i > 0, i > 1 ? 2 : 0))),
   ...['in7-idle', 'in7-0', 'in7-1'].map((id, i) => staged(id, INSEVEN_BOX, insetSeven(i > 0, i > 1 ? 2 : 0))),
+  staged('incheese', INCHEESE_SIZE, inCheese()),
 ];
 
 /** Show a waiting layer, and take it away again (kept through a repaint). */
@@ -471,9 +475,11 @@ async function squeakSong(ctx: ScriptContext): Promise<void> {
   const sp = ctx.actor(SEVEN).sprite;
   const cheer = ctx.animate(SEVEN, 'cheer');
   for (let i = 0; i < 3; i++) {
-    const n = lay(ctx, 'notes', sp.x + 34 + i * 12, sp.y - 66).setAlpha(0.2).setAngle(i % 2 ? 8 : -8);
+    const n = lay(ctx, 'notes', sp.x + 24 + i * 12, sp.y - 66).setAlpha(0.7).setScale(0.6).setAngle(i % 2 ? 8 : -8);
     ctx.sfx(i < 2 ? 'pickup' : 'win');
-    await ctx.tween(n, { y: n.y - 60, alpha: 1 }, 520);
+    await ctx.tween(n, { y: n.y - 50, scale: 1.3, alpha: 1 }, 460);
+    // The last and highest ones fly over to the lamp.
+    if (i > 1) await ctx.tween(n, { x: CK.lamp.x - 70, y: CK.lamp.y - 10, ease: 'Quad.easeIn' }, 620);
   }
   gone(ctx, 'notes');
   await cheer;
@@ -509,12 +515,13 @@ async function dadIsAMouse(ctx: ScriptContext): Promise<void> {
   ctx.face(SEVEN, 'right');
   await ctx.wait(300);
   await budSneeze(ctx);
-  c5Party(ctx);
-  await setSwap(ctx, 'dad');
-  await say5(ctx, DAD, L.CHEESE);
+  // It blows him off the shoulder; on the floor the badges come up.
   getOff(ctx, SEVEN);
   ctx.place(SEVEN, dadAt.x + 16, dadAt.y - 96);
   await jump(ctx, SEVEN, sevenAt, 380, 16);
+  c5Party(ctx);
+  await setSwap(ctx, 'dad');
+  await say5(ctx, DAD, L.CHEESE);
   await say5(ctx, SEVEN, L.SMALL_VIKING);
   ctx.face(KIT, 'left');
   await say5(ctx, KIT, L.IS_THAT_YOU);
@@ -542,9 +549,12 @@ async function clockMice(ctx: ScriptContext): Promise<void> {
   await moving(ctx, 'in7-idle', ['in7-0', 'in7-1'], () => say5(ctx, SEVEN, L.LIKE_TEA, { free: true }));
   await mice(L.IN_ITS_NOSE);
   await mice(L.AT_TWELVE);
-  await mice(L.FOR_THE_SINGER);
+  // The present goes over the floor to him.
+  const gift = lay(ctx, 'incheese', INMICE_BOX.x + 30, INSET.y + 238).setScale(0.4);
+  await Promise.all([mice(L.FOR_THE_SINGER), (async () => (await ctx.tween(gift, { scale: 1, ease: 'Back.easeOut' }, 260), await ctx.tween(gift, { x: INSEVEN_BOX.x + 170, ease: 'Quad.easeOut' }, 700)))()]);
+  parts.push('incheese');
   await Promise.all(parts.map((id) => ctx.tween(ctx.layerObj(id), { alpha: 0 }, 220)));
-  gone(ctx, ...Object.keys(boxes));
+  gone(ctx, ...Object.keys(boxes), 'incheese');
   ctx.place(SEVEN, 376, 352, 'down');
   seven.setAlpha(1);
   await jump(ctx, SEVEN, P(388, 376), 260, 10);
@@ -583,7 +593,7 @@ async function lookAtLever(ctx: ScriptContext): Promise<void> {
   closeTurn(ctx, 'c5Lever');
   ctx.setFlag('once:c5LeverTold');
   // Everybody under the lever, whoever is who.
-  await Promise.all([move5(ctx, KIT, P(622, 398), 'right'), move5(ctx, DAD, P(772, 384), 'down'), move5(ctx, SEVEN, P(856, 420), 'left')]);
+  await Promise.all([move5(ctx, KIT, P(540, 398), 'right'), move5(ctx, DAD, P(800, 384), 'down'), move5(ctx, SEVEN, P(868, 420), 'left')]);
   await say5(ctx, KIT, L.BIG_LEVER);
   if (swapped(ctx.state)) return; // (the player was quick: they have changed again)
   await say5(ctx, DAD, L.I_CANT);
@@ -591,6 +601,23 @@ async function lookAtLever(ctx: ScriptContext): Promise<void> {
 }
 
 // ---- D6: long arms, brave mouse -------------------------------------------------------------------------------------
+
+/** Dad's mouth over his feet, by pose. */
+const [HANGS, CROUCHES, STANDS] = [95, 62, 93];
+
+/** Kit under the lever, the cheese on the pointer (or just the pointer) high over it. */
+async function holdUp(ctx: ScriptContext, id: 'stick' | 'stickbare'): Promise<void> {
+  await move5(ctx, KIT, P(870, 390), 'left');
+  await ctx.animate(KIT, 'reach');
+  await ctx.tween(up(ctx, id).setY(STICK_BOX.y + 60), { y: STICK_BOX.y }, 420);
+}
+/** … and down again; she steps forward for what she says. */
+async function holdDown(ctx: ScriptContext, id: 'stick' | 'stickbare'): Promise<void> {
+  await ctx.tween(ctx.layerObj(id), { y: STICK_BOX.y + 60 }, 240);
+  gone(ctx, id);
+  await ctx.animate(KIT, null);
+  await move5(ctx, KIT, P(880, 432), 'left');
+}
 
 async function pullLever(ctx: ScriptContext): Promise<void> {
   closeTurn(ctx, 'c5Lever');
@@ -600,12 +627,8 @@ async function pullLever(ctx: ScriptContext): Promise<void> {
   ctx.removeItem('cheesepointer', KIT);
   stage.bud = 'awake0';
   show(ctx);
-  // Kit under the lever, the cheese high over it.
   const aside = move5(ctx, SEVEN, P(630, 437), 'right');
-  await move5(ctx, KIT, P(870, 390), 'left');
-  await ctx.animate(KIT, 'reach');
-  const stick = up(ctx, 'stick').setY(STICK_BOX.y + 60);
-  await ctx.tween(stick, { y: STICK_BOX.y }, 420);
+  await holdUp(ctx, 'stick');
   await say5(ctx, DAD, L.CHEESE);
   // Along the ledge.
   await move5(ctx, DAD, P(734, 372), 'right');
@@ -622,18 +645,26 @@ async function pullLever(ctx: ScriptContext): Promise<void> {
   ctx.face(DAD, 'down');
   gone(ctx, 'stick');
   ctx.sfx('pickup');
+  // The cheese is in his mouth from here to the end (`high`: its height over his feet).
+  const bite = lay(ctx, 'bite', 0, 0);
+  const chew = (high: number) => dad.sprite.active && bite.setPosition(dad.sprite.x, dad.sprite.y - high * dad.sprite.scaleY);
+  const swings = async (to: Record<string, unknown>, ms: number) => {
+    await ctx.tween(dad.sprite, { ...to, onUpdate: () => chew(HANGS) }, ms);
+    chew(HANGS);
+  };
+  chew(HANGS);
   await ctx.animate(KIT, null);
-  await ctx.tween(dad.sprite, { x: bar.x + 4, yoyo: true, repeat: 2 }, 130);
+  await swings({ x: bar.x + 4, yoyo: true, repeat: 2 }, 130);
   dad.sprite.x = bar.x;
   stage.mid = true;
   show(ctx);
-  await ctx.tween(dad.sprite, { x: 800, y: 342, ease: 'Quad.easeIn' }, 160);
+  await swings({ x: 800, y: 342, ease: 'Quad.easeIn' }, 160);
   stage.mid = false;
   stage.shut = false;
   stage.swing = true; // (the face is still there for a moment)
   show(ctx);
   const face = ctx.layerObj('face');
-  await ctx.tween(dad.sprite, { x: bar.x, y: 380, ease: 'Bounce.easeOut' }, 240);
+  await swings({ x: bar.x, y: 380, ease: 'Bounce.easeOut' }, 240);
   await noise(ctx, 'clonk', 640, 130, 420);
   const sun = ['beam', 'sunpool'].map((id) => ctx.layerObj(id).setAlpha(0));
   const swing = ctx.tween(face, { scaleX: 0.08, ease: 'Sine.easeInOut' }, 1000);
@@ -648,6 +679,7 @@ async function pullLever(ctx: ScriptContext): Promise<void> {
   ctx.sfx('open');
   await ctx.animate(DAD, null);
   ctx.place(DAD, 790, 386, 'down');
+  chew(CROUCHES);
   await growVine(ctx);
   await ctx.walkTo(KIT, 868, 396);
   ctx.face(KIT, 'left');
@@ -656,7 +688,7 @@ async function pullLever(ctx: ScriptContext): Promise<void> {
   await budSneeze(ctx);
   await setSwap(ctx, null);
   ctx.face(DAD, 'down');
-  lay(ctx, 'bite', 790, 386 - 93 * dad.sprite.scaleY).setDepth(387);
+  chew(STANDS);
   await say5(ctx, DAD, L.WHY_CHEESE);
   gone(ctx, 'bite');
   await Promise.all([sevenUp(ctx), move5(ctx, DAD, PARK.dad!, 'left'), move5(ctx, KIT, P(600, 412), 'left')]);
@@ -717,6 +749,8 @@ async function tooShort(ctx: ScriptContext): Promise<void> {
 
 /** Mrs Twigg's knees over her feet, in the room. */
 const KNEES = 33;
+/** The top of her hair over her feet. */
+const HAIR = 130;
 
 async function plop(ctx: ScriptContext): Promise<void> {
   ctx.setFlag('c5Sniffed');
@@ -773,9 +807,12 @@ async function upToTheNose(ctx: ScriptContext): Promise<void> {
   await ctx.cutscene(async () => {
     nose = 0;
     pulled = false;
-    await Promise.all([ctx.walkTo(KIT, KIT_HOLDS.x, 366), ctx.walkTo(PEANUT, KIT_HOLDS.x + 44, 372)]);
+    // (Beside the big face, not in front of it, for her line.)
+    await Promise.all([ctx.walkTo(KIT, 380, 408), ctx.walkTo(PEANUT, 426, 416)]);
     ctx.face(KIT, 'right');
+    ctx.face(PEANUT, 'left');
     await say5(ctx, KIT, L.UP_YOU_GO);
+    await Promise.all([ctx.walkTo(KIT, KIT_HOLDS.x, 366), ctx.walkTo(PEANUT, KIT_HOLDS.x + 44, 372)]);
     await jump(ctx, KIT, KIT_HOLDS, 300, 14);
     ctx.face(KIT, 'right');
     await ctx.animate(KIT, 'elephant', { talk: 'elephant' });
@@ -860,38 +897,45 @@ async function everybodyPulls(ctx: ScriptContext): Promise<void> {
   const fly = ctx.tween(cap, { x: 610, y: 150, angle: 400, ease: 'Quad.easeOut' }, 420);
   void ctx.animate(KIT, null);
   void ctx.animate(PEANUT, null);
-  const heap: Array<[string, Vec2, number]> = [
-    [KIT, P(300, 420), -78],
-    [DAD, P(318, 436), -82],
-    [SEVEN, P(150, 424), 0],
+  // All on Mrs Twigg: Dad over her feet, Kit on top of him (`on`: her body
+  // over the floor, px), Peanut on the knees again, Number Seven in her hair.
+  const heap = [
+    { id: DAD, to: P(330, 394), angle: -84, on: 0, up: P(252, 400) },
+    { id: KIT, to: P(318, 402), angle: -80, on: 34, up: P(330, 420) },
   ];
-  const falls = heap.map(async ([id, to, angle]) => {
+  const falls = heap.map(async ({ id, to, angle, on: lift }) => {
     const sp = ctx.actor(id).sprite;
-    void ctx.tween(sp, { angle }, 480);
+    void ctx.tween(sp, { angle, originX: 0.5 - lift / sp.displayWidth }, 480);
     await jump(ctx, id, to, 500, 60);
   });
+  const inHair = (async () => {
+    await jump(ctx, SEVEN, P(CK.seat.x, CK.seat.y - HAIR), 540, 110);
+    rideOn(ctx, SEVEN, P(CK.seat.x, CK.seat.y), HAIR);
+  })();
   const onKnees = (async () => {
     await jump(ctx, PEANUT, P(CK.seat.x, CK.seat.y - KNEES), 500, 70);
     rideOn(ctx, PEANUT, CK.seat, KNEES);
   })();
-  await Promise.all([fly, ...falls, onKnees]);
-  const st = lay(ctx, 'stars', 262, 316);
+  await Promise.all([fly, ...falls, onKnees, inHair]);
+  const st = lay(ctx, 'stars', CK.seat.x, 196);
   await Promise.all([noise(ctx, 'plop', 420, 130, 500), ctx.tween(st, { angle: 12, yoyo: true, repeat: 1 }, 300), ctx.tween(cap, { x: 560, y: 404, angle: 800, ease: 'Bounce.easeOut' }, 700)]);
   gone(ctx, 'stars');
   // It rolls to Kit; everybody gets up.
-  const rolls = ctx.tween(cap, { x: 404, y: 420, angle: 0, ease: 'Quad.easeOut' }, 1100);
+  const rolls = ctx.tween(cap, { x: 440, y: 424, angle: 0, ease: 'Quad.easeOut' }, 1100);
   await Promise.all(
-    heap.map(async ([id, to, angle]) => {
-      if (angle) await ctx.tween(ctx.actor(id).sprite, { angle: 0 }, 380);
+    heap.map(async ({ id, up: at }) => {
+      await ctx.tween(ctx.actor(id).sprite, { angle: 0, originX: 0.5, x: at.x, y: at.y }, 380);
       getOff(ctx, id);
-      ctx.place(id, to.x, to.y, 'right');
+      ctx.place(id, at.x, at.y, 'right');
     })
   );
   getOff(ctx, PEANUT);
   ctx.place(PEANUT, CK.seat.x, CK.seat.y - KNEES, 'right');
-  await jump(ctx, PEANUT, P(262, 412), 380, 14);
+  getOff(ctx, SEVEN);
+  ctx.place(SEVEN, CK.seat.x, CK.seat.y - HAIR, 'right');
+  await Promise.all([jump(ctx, PEANUT, P(214, 420), 380, 14), jump(ctx, SEVEN, P(150, 430), 520, 20)]);
   await rolls;
-  await move5(ctx, KIT, P(368, 412), 'right');
+  await move5(ctx, KIT, P(406, 414), 'right');
   await say5(ctx, KIT, L.A_CAPSULE);
   gone(ctx, 'capsule');
   stage.giant = null;
@@ -959,7 +1003,7 @@ const FLOWER_LOOK = {
 };
 const FLOWER_TALK = {
   awake: t('Hello, flower! Please sneeze on time.', 'Hallo, Blume! Bitte nies pünktlich.'),
-  asleep: t('Sleep well. You were a great help!', 'Schlaf gut. Du warst eine große Hilfe!'),
+  asleep: t('Sleep well. You are a great help!', 'Schlaf gut. Du bist eine große Hilfe!'),
 };
 const budLine = (awake: string, asleep: string): Script => async (ctx) => say5(ctx, ctx.state.activeChar, flowerPair(ctx.state) ? awake : asleep);
 
@@ -982,8 +1026,12 @@ const biteTheClock: Script = plays(async (ctx) => {
 const cheeseUp: Script = async (ctx) => {
   if (swapped(ctx.state) === 'dad') return ctx.cutscene(() => pullLever(ctx));
   await ctx.cutscene(async () => {
+    await Promise.all([move5(ctx, DAD, P(752, 384), 'right'), move5(ctx, SEVEN, P(646, 437), 'right'), holdUp(ctx, 'stick')]);
     await say5(ctx, DAD, L.DAD_NO_CHEESE);
+    const sp = ctx.actor(SEVEN).sprite;
+    for (let i = 0; i < 2; i++) await jump(ctx, SEVEN, P(sp.x, sp.y), 260, 24);
     await say5(ctx, SEVEN, L.SEVEN_TOO_HIGH);
+    await holdDown(ctx, 'stick');
   });
   await wrong5(t('The mouse wants it. But Dad has got the arms!', 'Die Maus will ihn. Aber Papa hat die Arme!'), 7)(ctx);
 };
@@ -1005,7 +1053,7 @@ const C5_TABLE: C5Table = {
       talkto: async (ctx) => nearFlower(flowerPair(ctx.state) ? FLOWER_TALK.awake : FLOWER_TALK.asleep)(ctx),
       use: nearFlower(t("My fingers don't tickle. The duster does!", 'Meine Finger kitzeln nicht. Der Staubwedel schon!')),
       push: nearFlower(t("No. It's friendly to me. I'm friendly to it.", 'Nein. Sie ist freundlich zu mir. Ich bin freundlich zu ihr.')),
-      pickup: nearFlower(t('No! One flower in my bedroom was too many.', 'Nein! Eine Blume in meinem Schlafzimmer war schon zu viel.')),
+      pickup: nearFlower(t("No! It doesn't want to live in a vase. It's free here.", 'Nein! Sie will nicht in einer Vase wohnen. Hier ist sie frei.')),
       onItem: { use: { duster: async (ctx) => (on(ctx.state, 'c5DadSwap') ? tickle(ctx) : nearFlower('')(ctx)) } },
     },
     dad: {
@@ -1051,7 +1099,7 @@ const C5_TABLE: C5Table = {
       use: t('Squeak! (So many stairs. With THESE legs? Never!)', 'Piep! (So viele Treppen. Mit DIESEN Beinen? Niemals!)'),
     },
     peanut: {
-      lookat: t('Toot. (Stairs. I came by nose. That is faster!)', 'Töröö. (Treppen. Ich kam mit der Nase. Das ist schneller!)'),
+      lookat: t('Toot. (Stairs? No, no. I travel by nose!)', 'Töröö. (Treppen? Nein, nein. Ich reise mit der Nase!)'),
       use: t('Toot! (The guard is down there. He says: no animals. Shhh!)', 'Töröö! (Der Wächter ist da unten. Er sagt: keine Tiere. Pssst!)'),
     },
   },
@@ -1111,7 +1159,7 @@ const C5_TABLE: C5Table = {
     },
     numberseven: {
       lookat: t('Squeak! (Round and yellow. It is a CHEESE! … No. A clock.)', 'Piep! (Rund und gelb. Das ist ein KÄSE! … Nein. Eine Uhr.)'),
-      use: t('Squeak! (I push and push. It is not even a bit open.)', 'Piep! (Ich drücke und drücke. Sie ist kein bisschen offen.)'),
+      use: t('Squeak! (I push and push. … It says BONG.)', 'Piep! (Ich drücke und drücke. … Sie sagt GONG.)'),
     },
     'dad@numberseven': {
       lookat: t("Squeak! (London can't see me now. I'm too small! Hooray!)", 'Piep! (Jetzt sieht mich London nicht. Ich bin zu klein! Hurra!)'),
@@ -1142,7 +1190,15 @@ const C5_TABLE: C5Table = {
       onItem: {
         use: {
           cheesepointer: cheeseUp,
-          pointer5: wrong5(t("I can touch it with the pointer. But I can't PULL it.", 'Mit dem Zeigestock komme ich dran. Aber ich kann nicht ZIEHEN.'), 7),
+          pointer5: async (ctx) => {
+            await ctx.cutscene(async () => {
+              if (hasActor(ctx, DAD) && ctx.actor(DAD).x > 760) await move5(ctx, DAD, P(752, 384), 'right');
+              await holdUp(ctx, 'stickbare');
+              await ctx.wait(500);
+              await holdDown(ctx, 'stickbare');
+            });
+            await wrong5(t("I can touch it with the pointer. But I can't PULL it.", 'Mit dem Zeigestock komme ich dran. Aber ich kann nicht ZIEHEN.'), 7)(ctx);
+          },
           cheese5: wrong5(t("A lever doesn't eat cheese. But I know somebody who does…", 'Ein Hebel isst keinen Käse. Aber ich kenne jemanden, der Käse isst …'), 7),
           duster: t("It's a lever. It doesn't sneeze.", 'Das ist ein Hebel. Der niest nicht.'),
         },
@@ -1192,7 +1248,7 @@ const C5_TABLE: C5Table = {
     peanut: {
       lookat: t('Toot! (That is my slide! It is the best slide in London!)', 'Töröö! (Das ist meine Rutsche! Die beste Rutsche in London!)'),
       use: t('Toot! (Again! Again! … Later. First the big nose!)', 'Töröö! (Noch mal! Noch mal! … Später. Erst die große Nase!)'),
-      talkto: t('Toot! (Thank you, little nose! That was fun!)', 'Töröö! (Danke, kleine Nase! Das war lustig!)'),
+      talkto: t('Toot! (Thank you, little nose! You are fun!)', 'Töröö! (Danke, kleine Nase! Du bist lustig!)'),
     },
   },
   gears5: {
@@ -1212,13 +1268,13 @@ const C5_TABLE: C5Table = {
   },
   lamp5: {
     player: {
-      lookat: async (ctx) => say5(ctx, KIT, broken(ctx.state) ? t("It's broken. Dad's song was too high for it.", 'Sie ist kaputt. Papas Lied war ihr zu hoch.') : t('An old lamp. I hope nobody sings very high.', 'Eine alte Lampe. Hoffentlich singt keiner sehr hoch.')),
+      lookat: async (ctx) => say5(ctx, KIT, broken(ctx.state) ? t("It's broken. Lamps don't like Dad's high notes.", 'Sie ist kaputt. Lampen mögen Papas hohe Töne nicht.') : t('An old lamp. I hope nobody sings very high.', 'Eine alte Lampe. Hoffentlich singt keiner sehr hoch.')),
       use: t("It's hot. And it has got sharp teeth now.", 'Sie ist heiß. Und jetzt hat sie scharfe Zähne.'),
     },
-    dad: { lookat: t('Oops. That was a VERY good note.', 'Ups. Das war ein SEHR guter Ton.') },
+    dad: { lookat: t('Oops. My voice is TOO good.', 'Ups. Meine Stimme ist ZU gut.') },
     numberseven: { lookat: t('Squeak! (Not me! I only sing football songs!)', 'Piep! (Ich war das nicht! Ich singe nur Fußballlieder!)') },
-    'dad@numberseven': { lookat: t('Squeak! (My voice did that! I am SO strong!)', 'Piep! (Das war meine Stimme! Ich bin SO stark!)') },
-    peanut: { lookat: t('Toot? (Who was that? Not me!)', 'Töröö? (Wer war das? Ich nicht!)') },
+    'dad@numberseven': { lookat: t('Squeak! (I can break a lamp with a SONG!)', 'Piep! (Ich kann mit einem LIED eine Lampe kaputt machen!)') },
+    peanut: { lookat: t("Toot? (It's broken. It isn't my fault!)", 'Töröö? (Sie ist kaputt. Ich bin nicht schuld!)') },
   },
   boxes5: {
     player: { lookat: t('Two boxes: BONGS and TEA. Big Ben likes a break, too.', 'Zwei Kisten: GONGS und TEE. Big Ben mag auch mal eine Pause.'), open: t('One BONG at a time is enough, thank you.', 'Ein GONG auf einmal reicht, danke.'), use: byLever(wrong5(t('I climb up… and I am STILL too short for the lever!', 'Ich klettere hoch … und bin IMMER NOCH zu klein für den Hebel!'), 7), t('I climb up… and I am as tall as Dad!', 'Ich klettere hoch … und bin so groß wie Papa!')) },
@@ -1232,7 +1288,7 @@ const C5_TABLE: C5Table = {
       lookat: t("Her eyes are shut. She isn't here, she says.", 'Ihre Augen sind zu. Sie ist gar nicht da, sagt sie.'),
       talkto: async (ctx) => twiggSays(ctx),
       push: t('I want to be twelve one day. So: no.', 'Ich will mal zwölf werden. Also: nein.'),
-      onItem: { use: { duster: async (ctx) => say5(ctx, TWIGG, t('Kit Plum. I can FEEL that.', 'Kit Plum. Ich SPÜRE das.')), pointer5: async (ctx) => say5(ctx, TWIGG, t('Not now. I need both hands for these stairs.', 'Jetzt nicht. Ich brauche beide Hände für diese Treppe.')) } },
+      onItem: { use: { duster: async (ctx) => say5(ctx, TWIGG, t('Kit Plum. I can FEEL that.', 'Kit Plum. Ich SPÜRE das.')), pointer5: async (ctx) => say5(ctx, TWIGG, t('Not now. This hand is for the stairs. And this hand is for my eyes.', 'Jetzt nicht. Diese Hand ist für die Treppe. Und diese Hand ist für meine Augen.')) } },
     },
     dad: { lookat: t('She sits there so quietly. She needs a song!', 'Sie sitzt da so still. Sie braucht ein Lied!'), talkto: async (ctx) => say5(ctx, TWIGG, t('No song. No. Thank you.', 'Kein Lied. Nein. Danke.')) },
     numberseven: { lookat: t('Squeak. (She is not afraid of ME. Good.)', 'Piep. (Vor MIR hat sie keine Angst. Gut.)'), talkto: async (ctx) => say5(ctx, TWIGG, t('I can hear a mouse. I can NOT see a mouse. Good.', 'Ich höre eine Maus. Ich SEHE keine Maus. Gut.')) },
@@ -1247,7 +1303,7 @@ const C5_TABLE: C5Table = {
         // (a state without the scene: he still has to tell it)
         if (on(s, 'c5MiceTold') && !on(s, 'c5Told') && !swapped(s)) return ctx.cutscene(() => tellNews(ctx));
         if (swapped(s) === 'dad') return say5(ctx, DAD, L.CHEESE);
-        if (on(s, 'c5LeverDone')) return say5(ctx, DAD, t('My arms are heroes! I only watched.', 'Meine Arme sind Helden! Ich habe nur zugeschaut.'));
+        if (on(s, 'c5LeverDone')) return say5(ctx, DAD, t('My arms are heroes! And I am only their dad.', 'Meine Arme sind Helden! Und ich bin nur ihr Papa.'));
         if (on(s, 'c5Told')) return say5(ctx, DAD, t('My arms can do it. But my knees say no!', 'Meine Arme können es. Aber meine Knie sagen nein!'));
         return say5(ctx, DAD, t('I can talk to anybody. But not to mice. Not like THIS.', 'Ich kann mit jedem reden. Aber nicht mit Mäusen. SO nicht.'));
       },

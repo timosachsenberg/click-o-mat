@@ -164,7 +164,7 @@ export const C5_PARK: Record<string, Partial<Record<Body, Vec2>>> = {
   kitchen: { player: P(525, 425), peanut: P(440, 436), twigg: P(800, 425) },
   classroom: { player: P(458, 432), peanut: P(390, 436), twigg: P(720, 425) },
   square: { player: P(420, 420), peanut: P(350, 434), twigg: P(580, 415) },
-  clockroom: { player: P(460, 420), peanut: P(560, 432), twigg: P(217, 356), dad: P(890, 404), numberseven: P(380, 434) }, // (she sits on the stairs)
+  clockroom: { player: P(460, 420), peanut: P(560, 432), twigg: P(217, 356), dad: P(850, 404), numberseven: P(380, 434) }, // (she sits on the stairs)
   canal: { player: P(700, 415), peanut: P(780, 425), twigg: P(480, 400), dad: P(400, 415) },
   bedroom: { player: P(600, 440) },
 };

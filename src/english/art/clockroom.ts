@@ -472,18 +472,19 @@ export const LEVERDOWN_BOX = B(784, 174, 100, 66);
 export const leverDown = (): string => at(LEVERDOWN_BOX, leverArm([LV.down.x, LV.down.y]));
 
 /** The cheese on the end of the pointer, as Kit holds it up from her hand at `STICK.hand`. */
-export const STICK = { hand: { x: 840, y: 318 }, tip: { x: 836, y: 122 } };
-export const STICK_BOX = B(812, 100, 48, 232);
-export function cheeseStick(): string {
+export const STICK = { hand: { x: 863, y: 291 }, tip: { x: 836, y: 122 } };
+export const STICK_BOX = B(812, 100, 64, 224);
+export function cheeseStick(cheese = true): string {
   const { hand: h, tip: e } = STICK;
   return at(STICK_BOX, [
-    path(`M${h.x - 1} ${h.y + 8}L${e.x} ${e.y}`, { stroke: INK, sw: 6.4 }),
-    path(`M${h.x - 1} ${h.y + 8}L${e.x} ${e.y}`, { stroke: '#d79a54', sw: 3 }),
-    inked(`M${e.x - 17} ${e.y + 5}L${e.x + 14} ${e.y - 13}Q${e.x + 20} ${e.y - 6} ${e.x + 17} ${e.y + 6}Z`, '#ffd84a', 2.6),
+    path(`M${h.x + 3} ${h.y + 24}L${e.x} ${e.y}`, { stroke: INK, sw: 6.4 }),
+    path(`M${h.x + 3} ${h.y + 24}L${e.x} ${e.y}`, { stroke: '#d79a54', sw: 3 }),
+    ...(cheese ? [] : [circle(e.x, e.y, 5, { fill: '#e2302a', stroke: INK, sw: 2.2 })]),
+    ...(!cheese ? [] : [inked(`M${e.x - 17} ${e.y + 5}L${e.x + 14} ${e.y - 13}Q${e.x + 20} ${e.y - 6} ${e.x + 17} ${e.y + 6}Z`, '#ffd84a', 2.6),
     path(`M${e.x - 15} ${e.y + 5}h31v4q0 3 -4 3h-24q-3 0 -3 -4Z`, { fill: '#f2b632', stroke: INK, sw: 2.4 }),
     circle(e.x + 5, e.y - 1, 3, { fill: '#e09a1c' }),
     circle(e.x + 12, e.y - 6, 2, { fill: '#e09a1c' }),
-    circle(e.x - 4, e.y + 2, 1.6, { fill: '#e09a1c' }),
+    circle(e.x - 4, e.y + 2, 1.6, { fill: '#e09a1c' })]),
   ]);
 }
 
@@ -568,8 +569,8 @@ export const sound = (word: string, fill: string, size: number): string => group
 // ---- the close-up: inside the clock mice's hole ---------------------------------------------------------
 
 /** The picture-in-picture (room box) and where everybody stands in it. */
-export const INSET = B(200, 34, 440, 286);
-export const INSET_SPOT = { seven: { x: 352, y: 226 }, mice: { x: 452, y: 292 } };
+export const INSET = B(200, 34, 500, 286);
+export const INSET_SPOT = { seven: { x: 374, y: 226 }, mice: { x: 484, y: 292 } };
 
 const FURS: Array<[string, string, string, string]> = [
   ['#c9b08a', '#9c8460', '#e6d2ae', '#f6ead0'],
@@ -589,25 +590,25 @@ function clockMouse(i: number, talk: boolean, f: number): string {
 /** The room behind the wall: pipes, a cheese, a football poster; `talk`: the frame of the mice. */
 export function insetBg(): string {
   const { w, h } = INSET;
-  const s: string[] = [defs(linear('inWall', 0, 0, 0, h, [[0, '#5a3428'], [1, '#a4683c']]), radial('inLamp', 226, 60, 190, [[0, '#ffe39a', 0.75], [1, '#ffe39a', 0]]), `<clipPath id="inClip"><rect x="8" y="8" width="${w - 16}" height="${h - 16}" rx="22"/></clipPath>`)];
+  const s: string[] = [defs(linear('inWall', 0, 0, 0, h, [[0, '#5a3428'], [1, '#a4683c']]), radial('inLamp', 250, 60, 190, [[0, '#ffe39a', 0.75], [1, '#ffe39a', 0]]), `<clipPath id="inClip"><rect x="8" y="8" width="${w - 16}" height="${h - 16}" rx="22"/></clipPath>`)];
   s.push(rect(3, 3, w - 6, h - 6, { fill: '#fff6dc', stroke: INK, sw: 5 }, 26));
   const g: string[] = [rect(0, 0, w, h, { fill: 'url(#inWall)' })];
   const r = rng(12);
   for (let row = 0; row < 6; row++) for (let x = row % 2 ? -40 : 0; x < w; x += 86) if (r() > 0.2) g.push(rect(x + 3, row * 40 + 3, 80, 34, { fill: '#c07a52', opacity: 0.25 + r() * 0.3 }, 6));
-  g.push(rect(0, 236, w, 60, { fill: '#c89058' }), path(`M0 236H${w}`, { stroke: INK, sw: 3 }), path('M0 254H440', { stroke: '#8a5a34', sw: 2 }));
+  g.push(rect(0, 236, w, 60, { fill: '#c89058' }), path(`M0 236H${w}`, { stroke: INK, sw: 3 }), path(`M0 254H${w}`, { stroke: '#8a5a34', sw: 2 }));
   // A lamp made of a bottle cap, a shelf of cheese, a poster of a football mouse.
-  g.push(path('M226 0V34', { stroke: INK, sw: 3 }), inked('M204 48Q208 32 226 32Q244 32 248 48Z', '#c8463c', 2.8), circle(226, 52, 7, { fill: '#fff8c0', stroke: INK, sw: 2 }), rect(0, 0, w, h, { fill: 'url(#inLamp)' }));
-  g.push(inked('M296 110H424V120H296Z', '#8a5a34', 3));
-  for (const [x, k] of [[306, 1], [346, 0.8], [382, 1.1]]) g.push(group(inked('M0 0L34 -20Q40 -10 38 0Z', '#ffd84a', 2.6) + circle(26, -6, 3, { fill: '#e09a1c' }) + circle(16, -4, 2, { fill: '#e09a1c' }), `translate(${x} 110) scale(${k})`));
+  g.push(path('M250 0V34', { stroke: INK, sw: 3 }), inked('M228 48Q232 32 250 32Q268 32 272 48Z', '#c8463c', 2.8), circle(250, 52, 7, { fill: '#fff8c0', stroke: INK, sw: 2 }), rect(0, 0, w, h, { fill: 'url(#inLamp)' }));
+  g.push(inked('M352 110H480V120H352Z', '#8a5a34', 3));
+  for (const [x, k] of [[362, 1], [402, 0.8], [438, 1.1]]) g.push(group(inked('M0 0L34 -20Q40 -10 38 0Z', '#ffd84a', 2.6) + circle(26, -6, 3, { fill: '#e09a1c' }) + circle(16, -4, 2, { fill: '#e09a1c' }), `translate(${x} 110) scale(${k})`));
   g.push(inked(poly(crookedRect(24, 40, 92, 74, 2, 1)), '#f6ecd0', 3), circle(70, 76, 17, { fill: '#ffffff', stroke: INK, sw: 2.6 }), path('M70 66l8 6l-3 9h-10l-3 -9Z', { fill: INK }), path('M70 59v7M86 71l-8 1M80 91l-5 -10M60 91l5 -10M54 71l8 1', { stroke: INK, sw: 2 }), text(70, 53, 'MICE UNITED', { size: 10, fill: '#a8322a' }), text(70, 108, '8 : 7', { size: 12, fill: INK }));
   // The hole's daylight on the left, the back of a gear.
-  g.push(group(gear(46, 12, BRASS, BRASS_SH, BRASS_HI, 4), 'translate(430 192)'));
+  g.push(group(gear(46, 12, BRASS, BRASS_SH, BRASS_HI, 4), 'translate(488 192)'));
   g.push(inked('M-6 240V170Q20 146 38 176V240Z', '#ffe9a8', 3));
   s.push(group(g, undefined, 'clip-path="url(#inClip)"'));
   s.push(rect(8, 8, w - 16, h - 16, { stroke: INK, sw: 3 }, 22));
   return s.join('');
 }
-export const INMICE_BOX = B(INSET.x + 176, INSET.y + 136, 250, 134);
+export const INMICE_BOX = B(INSET.x + 224, INSET.y + 136, 250, 134);
 export function insetMice(talk: boolean, f: number): string {
   const put = (i: number, x: number, y: number, k: number, ff: number) => {
     const hat = group(gear(38, 9, BRASS, BRASS_SH, BRASS_HI, 3), `translate(${x} ${y - 79 * k}) scale(${0.42 * k} ${0.26 * k})`);
@@ -615,7 +616,10 @@ export function insetMice(talk: boolean, f: number): string {
   };
   return put(1, 58, 114, 1.05, f + 1) + put(2, 194, 116, 1, f + 2) + put(0, 126, 124, 1.25, f);
 }
+/** The mice's present, as they push it over to him. */
+export const INCHEESE_SIZE = { w: 48, h: 36 };
+export const inCheese = (): string => inked('M4 24L34 5Q43 13 42 24Z', '#ffd84a', 2.8) + path('M4 24H42V29Q42 33 38 33H8Q4 33 4 29Z', { fill: '#f2b632', stroke: INK, sw: 2.6 }) + circle(30, 17, 3.4, { fill: '#e09a1c' }) + circle(20, 20, 2.2, { fill: '#e09a1c' }) + circle(35, 27, 2, { fill: '#c97f12' });
 /** Number Seven, big, in there. */
-export const INSEVEN_BOX = B(INSET.x + 22, INSET.y + 146, 180, 120);
+export const INSEVEN_BOX = B(INSET.x + 44, INSET.y + 146, 180, 120);
 export const insetSeven = (talk: boolean, f: number): string => ellipse(94, 113, 34, 6, { fill: '#5a3018', opacity: 0.4 }) + group(SEVEN_BIG_ACTOR.draw('side', talk ? 'talk' : 'idle', f), 'translate(-9 2) scale(1.28)');
 
