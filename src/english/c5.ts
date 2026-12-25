@@ -163,7 +163,7 @@ export function withC5Actors(own: RoomActorPlacement[]): RoomActorPlacement[] {
 export const C5_PARK: Record<string, Partial<Record<Body, Vec2>>> = {
   kitchen: { player: P(525, 425), peanut: P(440, 436), twigg: P(838, 425) },
   classroom: { player: P(430, 434), peanut: P(236, 434), twigg: P(748, 396) },
-  square: { player: P(420, 420), peanut: P(350, 434), twigg: P(580, 415) },
+  square: { player: P(344, 424), peanut: P(280, 436), twigg: P(466, 414) },
   clockroom: { player: P(460, 420), peanut: P(560, 432), twigg: P(245, 385), dad: P(620, 415), numberseven: P(380, 434) },
   canal: { player: P(700, 415), peanut: P(780, 425), twigg: P(480, 400), dad: P(400, 415) },
   bedroom: { player: P(600, 440) },
@@ -173,7 +173,7 @@ export const C5_PARK: Record<string, Partial<Record<Body, Vec2>>> = {
 export const C5_WANDA: Record<string, Vec2> = {
   kitchen: P(390, 414),
   classroom: P(600, 430),
-  square: P(270, 420),
+  square: P(806, 438),
   clockroom: P(690, 425),
   canal: P(620, 405),
 };
@@ -182,7 +182,7 @@ export const C5_WANDA: Record<string, Vec2> = {
 export const C5_FLOWER_SPOTS: Record<string, readonly [Vec2, Vec2]> = {
   kitchen: [P(838, 425), P(778, 436)],
   classroom: [P(440, 428), P(392, 438)],
-  square: [P(560, 405), P(430, 425)],
+  square: [P(590, 404), P(430, 428)],
   clockroom: [P(215, 410), P(150, 430)],
   canal: [P(860, 410), P(930, 425)],
 };
@@ -199,6 +199,16 @@ export const C5_EXTRAS: Record<string, (s: GameState) => RoomActorPlacement[]> =
     { id: TWIGG, ...C5_PARK.kitchen.twigg!, facing: 'left' }, // (`startChapter5` keeps her outside until A1's knock)
   ],
   classroom: (s) => (on(s, 'c5Goodbye') ? [{ id: TWIGG, x: 448, y: 430, facing: 'left' as Facing }] : []),
+  square: (s) => [
+    { id: 'bellows', x: 88, y: 347, facing: 'down' as Facing },
+    // Down from the tower for the last sneeze (E4).
+    ...(on(s, 'c5CapsuleOut')
+      ? [
+          { id: TWIGG, ...C5_PARK.square.twigg!, facing: 'up' as Facing },
+          { id: DAD, x: 590, y: 416, facing: 'up' as Facing },
+        ]
+      : []),
+  ],
   clockroom: (s) =>
     on(s, 'c5In')
       ? [
