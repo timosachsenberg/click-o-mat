@@ -34,12 +34,13 @@ const ALLOWED = {
   'kitchen/tendril': { sides: 'top', why: 'behind the lamp' },
   'kitchen/tendril4': { sides: 'top', why: 'behind the lamp' },
   'kitchen/fridgeopen': { sides: 'top', why: 'only the faint glow of the fridge\'s light' },
+  'kitchen/jungle5': { sides: 'left right top bottom', why: 'behind the window frame' },
   'market/giantfar': { sides: 'bottom', why: 'behind the roofs' },
   'market/ducks': { sides: 'bottom', why: 'behind the towpath\'s edge' },
   'market/boat': { sides: 'left top', why: 'behind the bridge: only the arch shows it' },
   'market/toyempty': { sides: 'left right bottom', why: 'behind the shop window\'s frame' },
   'market/counter': { sides: 'right', why: 'the faint end of its floor shadow, behind the flower stall' },
-  'canteen/yard': { sides: 'left right bottom', why: 'behind the window frame' },
+  'canteen/yard': { sides: 'right bottom', why: 'behind the window frame' },
   'canal/giant': { sides: 'bottom', why: 'behind the quay' },
   'roof/plantroof': { sides: 'left', why: 'the tip of a leaf, dark on dark slates' },
 };
@@ -79,7 +80,7 @@ try {
       const add = (l, w, h, markup) => {
         // A staged layer waits, invisible, at 0,0 until its scene places it:
         // the room's border says nothing about it.
-        const staged = !(l.x || l.y);
+        const staged = !(l.x || l.y) && l.alpha === 0;
         const key = [roomId, l.id, l.x ?? 0, l.y ?? 0, w, h, markup].join('|');
         if (!found.has(key)) found.set(key, { room: roomId, id: l.id, x: l.x ?? 0, y: l.y ?? 0, w, h, markup, staged, size, scene });
       };

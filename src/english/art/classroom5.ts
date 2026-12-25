@@ -80,8 +80,8 @@ export function rubbersOnLedge(): string {
 
 /** The rubbers in Kit's hands: 0 apart, 1 together. Her raised hand holds the
  *  left one, the other arm (sleeve and hand) comes with the right one. The
- *  grip — her raised hand — is in the middle, 32 px down; frame 110×92. */
-export const CLAP = { w: 110, h: 92, grip: { x: 55, y: 32 } };
+ *  grip — her raised hand — is in the middle, 44 px down; frame 110×104. */
+export const CLAP = { w: 110, h: 104, grip: { x: 55, y: 44 } };
 export function clap(f: number): string {
   const { x, y } = CLAP.grip;
   const apart = f ? 0 : 17;
@@ -122,11 +122,12 @@ export function chalkCloud(f: number): string {
 // ---- the drawer --------------------------------------------------------------------------------
 
 /** On the front of the desk, right of the name plate: a drawer with four number wheels. */
-export const DRAWER_BOX = { x: 252, y: 326, w: 82, h: 58 };
+export const DRAWER_BOX = { x: 252, y: 316, w: 82, h: 68 };
 export type DrawerState = 'locked' | 'open' | 'empty' | 'photo';
 /** `code`: what the four wheels show (by default nothing yet, or the right number). */
 export function drawer(state: DrawerState, code = state === 'locked' ? '0000' : '7777'): string {
-  const { x, y } = DRAWER_BOX;
+  const { x } = DRAWER_BOX;
+  const y = DRAWER_BOX.y + 10; // (the ticket and the photo stick out of it)
   const s: string[] = [];
   const out = state === 'locked' ? 0 : 1;
   const fx = x + 6 - out * 4;
@@ -183,8 +184,8 @@ export function bigTicket(k: number): string {
   return s.join('');
 }
 
-/** A green sleeve, a hand and a pen: its tip at (6, 62). Frame 92×72. */
-export const PENHAND = { w: 92, h: 72, tip: { x: 6, y: 62 } };
+/** A green sleeve, a hand and a pen: its tip at (6, 62). Frame 98×72. */
+export const PENHAND = { w: 98, h: 72, tip: { x: 6, y: 62 } };
 export function penHand(): string {
   return [
     inked('M44 34l30 -30l20 16v14l-34 24z', '#3f8a4a', 2),
@@ -255,7 +256,7 @@ export function splash5(f: number): string {
 }
 
 /** What the water left on the floor by the tank. */
-export const PUDDLE5_BOX = { x: 742, y: 352, w: 120, h: 26 };
+export const PUDDLE5_BOX = { x: 742, y: 352, w: 132, h: 26 };
 export function puddle5(): string {
   const { x, y } = PUDDLE5_BOX;
   return path(puff(x + 60, y + 14, 50, 7, 9, 4), { fill: '#a8dcec', stroke: '#4a8aa0', sw: 1.4, opacity: 0.8 }) + line([x + 32, y + 11], [x + 58, y + 9], '#ffffff', 2.4);

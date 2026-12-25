@@ -31,7 +31,7 @@ export function jungle(): string {
 
 /** Inside: in through the open window, along the wall and the ceiling, round
  *  the pipe, over the cupboard, down the stairs and into the hall. */
-export const VINES5_BOX = { x: 0, y: 0, w: 1280, h: 345 };
+export const VINES5_BOX = { x: 0, y: 0, w: 1280, h: 372 };
 export function vines5(): string {
   const s: string[] = [];
   // Along the ceiling, from the stairs to the front door.
@@ -57,21 +57,26 @@ export function vines5(): string {
 /** The same calendar page on Tuesday: Monday crossed off, today circled. */
 export const CAL5_BOX = { x: 330, y: 64, w: 74, h: 84 };
 export function calendarTuesday(): string {
-  return group(
+  // It ends where the backdrop's jars and books stand in front of it, and
+  // goes down between them: Monday's page must not show there.
+  const clip = '<clipPath id="ki5Cal"><path d="M330 64h74v71.6h-74zM357.8 134h16.2v6h-14.4zM384.4 134h18v6h-18z"/></clipPath>';
+  const page = group(
     [
       inked('M0 0h56v66h-56z', '#fbf8f0', 1.6),
       rect(0, 0, 56, 26, { fill: '#5aa8d8', stroke: INK, sw: 1.2 }),
       path('M6 22q8 -14 14 -6q6 -10 12 -2q6 -8 14 2q4 -2 6 4h-46z', { fill: '#3a8a4a' }),
       circle(44, 8, 4, { fill: '#ffd34a' }),
       text(28, 35, 'TUESDAY', { size: 7, fill: RED }),
-      ...[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((c) => rect(4 + c * 7, 39 + r * 6.4, 5.4, 4.6, { fill: '#e8e0d0' }))),
-      path('M11 45.4l5.4 4.6M16.4 45.4l-5.4 4.6', { stroke: RED, sw: 0.9 }),
-      ellipse(20.7, 47.7, 5.2, 4.2, { stroke: RED, sw: 1.4 }),
-      text(28, 64, 'CLASS TRIP!', { size: 5, fill: RED, family: HAND, weight: 700 }),
+      ...[0, 1].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((c) => rect(4 + c * 7, 38 + r * 6.4, 5.4, 4.6, { fill: '#e8e0d0' }))),
+      path('M5 45.2l3.4 3M8.4 45.2l-3.4 3', { stroke: RED, sw: 1 }),
+      ellipse(13.7, 46.7, 4.2, 3.8, { stroke: RED, sw: 1.2 }),
+      // (Below this the jars and books on the shelf stand in front of it.)
+      text(28, 57.6, 'CLASS TRIP!', { size: 7.4, fill: RED, family: HAND, weight: 700 }),
       circle(28, -2, 2, { fill: '#5a5a62', stroke: INK, sw: 0.8 }),
     ],
     'translate(340 72) rotate(2)'
   );
+  return clip + group(page, undefined, 'clip-path="url(#ki5Cal)"');
 }
 
 /** The wall clock at eight (the minute hand is the room's own layer). */

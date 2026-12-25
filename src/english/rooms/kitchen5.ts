@@ -59,7 +59,7 @@ const dusterHangs = (s: GameState): boolean => !s.party.some((id) => holds(s, 'd
 export const KITCHEN5_GARDEN: LayerDef[] = [{ id: 'jungle5', depth: Layer.BEHIND, ...box(JUNGLE_BOX), svg: local(JUNGLE_BOX, jungle()) }];
 /** On the backdrop and in the room. */
 export const KITCHEN5_LAYERS: LayerDef[] = [
-  { id: 'calendar5', depth: Layer.BEHIND, x: CAL5_BOX.x, y: CAL5_BOX.y, w: CAL5_BOX.w, h: 70, svg: local(CAL5_BOX, calendarTuesday()) },
+  { id: 'calendar5', depth: Layer.BEHIND, ...box(CAL5_BOX), svg: local(CAL5_BOX, calendarTuesday()) },
   { id: 'clock5', depth: Layer.BEHIND, ...box(CLOCK5_BOX), svg: local(CLOCK5_BOX, clockEight()) },
   { id: 'vines5', depth: Layer.BEHIND, ...box(VINES5_BOX), svg: vines5() },
   { id: 'duster5', depth: Layer.BEHIND, ...box(DUSTER_BOX), svg: local(DUSTER_BOX, dusterHanging()), visible: dusterHangs },
