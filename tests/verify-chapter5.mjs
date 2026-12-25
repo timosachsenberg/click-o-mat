@@ -156,64 +156,13 @@ const isGeneric = (text) => /^strings\.ts:/.test(texts().shared.lit.get(text) ??
 const PAST_PLAN = [
   "And I said: that's a funny name.",
   'Aww. The other Mrs Twigg was funny.',
-  'Dad! You did it! … Your arms did it!',
+  'Dad! You did it!',
+  '… Your arms did it!',
   'I was on your ELEPHANT, Kit! On his HEAD!',
   'Little one. Where was my son?',
   '… I was silver.',
 ];
-/** Side answers in a simple past that were in the rooms when this list was
- *  made (more than the plan wanted). No new ones: say it in the present, or
- *  take a line out of the list when it is mended. */
-const PAST_FOUND = [
-  'A flower on a clock. Who did that? … KIT PLUM!',
-  'A mug with an elephant on it. She always liked them!',
-  'Achoo! … That was ME.',
-  'BETTY went through there. Left, left…',
-  "Don't talk, don't run, don't eat. He did all three!",
-  'Five elephants. There were six.',
-  'Good job, desk. You had an elephant on you.',
-  'He kicked it with his trunk. Goal!',
-  'He sang on your roof. VERY loud.',
-  'He was small yesterday. Now he is big. Let him sit.',
-  "Hee hee! … I didn't laugh. Guards don't laugh.",
-  "I can't stop the sun. I tried.",
-  'I was very small for forty years. You get used to it!',
-  'Kit Plum. … Thank you. That was only one time!',
-  'My desk. Peanut was as small as a pencil on it. Long ago: last week.',
-  'No book helps today. I looked under E for Elephant.',
-  'Nobody touches those! NOBODY! That was a very long morning.',
-  'One day. He said: Toot.',
-  'Only crumbs. Somebody with a trunk was here.',
-  'Small lights. He always counted them. Up to seven.',
-  'Sorry, books. He only ate ONE page.',
-  'Thank you, you two. That was a good cloud!',
-  'The glass is empty. It all started here.',
-  'The rubbers are clean. She washed them herself.',
-  "Toot! (Bong! … It didn't answer.)",
-  'Toot! (Hnnng! … I was better at that when I was big.)',
-  'Toot! (Hnnng! … I was so tall this morning!)',
-  'Toot! (I had HANDS! They are for water!)',
-  'Toot! (I heard that!)',
-  'Toot! (I push, and I fall over. Nobody saw that!)',
-  'Toot! (I sat between them. It was a nice pool!)',
-  'Toot! (I was bigger than that!)',
-  'Toot! (Kit Plum did this!)',
-  'Toot! (Leaves on my wall! That was a WHITE wall!)',
-  'Toot! (My pool! I was SO big there!)',
-  'Toot! (YOU! You did this to me!)',
-  'Toot. (He sat between them. He was so BIG!)',
-  'Toot. (He was as small as me. He is laughing. Hmpf!)',
-  'Toot. (I am not thirsty. … Slurp. … Nobody saw that.)',
-  'Toot. (I was her! For one day!)',
-  'Toot. (My handwriting. It was so beautiful. With a HAND.)',
-  'Toot. (My mug. With me on it. How did it KNOW?)',
-  'Toot. (No biscuits in there. I looked.)',
-  'Toot. (No, thanks. Once was enough.)',
-  'Toot? … No. That was my word.',
-  'Twenty steps. I counted them.',
-  'Who wrote that? … Oh. I did. With a trunk. Not bad!',
-];
-const PAST_OK = new Set([...PAST_PLAN, ...PAST_FOUND]);
+const PAST_OK = new Set(PAST_PLAN);
 /** Words that only look like a past form (adjectives, nouns, a name). */
 const NO_PAST = new Set(['seed', 'locked', 'bored', 'excited', 'united', 'signed', 'bed', 'red', 'need', 'hundred', 'tired', 'closed', 'worried', 'mixed', 'embarrassed', 'speed']);
 const pastWords = (text) =>
@@ -748,7 +697,7 @@ const ESC_MS = 700;
 
 /** Play STEPS from `from` to `to` in one go. `mode`: 'skip' (lines skipped), 'esc' or 'plain'. */
 /** The beats that come once, by the step they come in. */
-const ONCE_AT = { 'once:c5Square': 'C1', 'once:c5SquareSwap': 'C2a', 'once:c5CuckooJob': 'C3', 'once:c5UpHere': 'D1', 'once:c5Squeaks': 'D4', 'once:c5LeverTold': 'D5b', 'once:c5Canal': 'F1', 'once:c5MumAsks': 'F3' };
+const ONCE_AT = { 'once:c5Morning': 'A1', 'once:c5RuleEight': 'H1', 'once:c5TheEnd': 'H2', 'once:c5Square': 'C1', 'once:c5SquareSwap': 'C2a', 'once:c5CuckooJob': 'C3', 'once:c5UpHere': 'D1', 'once:c5Squeaks': 'D4', 'once:c5LeverTold': 'D5b', 'once:c5Canal': 'F1', 'once:c5MumAsks': 'F3' };
 async function playSteps(tab, { from = 'A1', to = 'end', mode = 'skip', de = false, hints = false, saves = false, swaps = false, timed = false } = {}) {
   const a = stepAt(from), b = stepAt(to), first = STEPS[a];
   const how = { skip: mode === 'skip', esc: mode === 'esc' ? ESC_MS : 0 };
@@ -1167,28 +1116,28 @@ const WRONG_JOBS = [
 
 /**
  * The plan's hint rows (§4), written down once more: who acts, what the helper
- * says, the acting body's own thought (Kit's is the helper line) and the easy
+ * says, the acting body's own thought (Kit's is the helper line, unless that one speaks to her) and the easy
  * mode's line; `at`: a state in which it is the next step. Wanda helps to E4,
  * Grandpa from F1.
  */
 const TICKLE = 'Kit: use the duster with the flower.';
 const kit = (...items) => ({ player: { items } });
 const ROWS = [
-  { id: 'A1', who: K, at: 'c5-kitchen', alone: true, helper: 'Mrs Twigg is here! Say hello, Kit!', easy: 'Kit: talk to Mrs Twigg.' },
+  { id: 'A1', who: K, at: 'c5-kitchen', alone: true, helper: 'Mrs Twigg is here! Say hello, Kit!', thought: 'Mrs Twigg is here! I must say hello!', easy: 'Kit: talk to Mrs Twigg.' },
   { id: 'A3a', who: K, at: 'c5-kitchen-swapped', helper: 'The flower must sneeze again! What tickles?', easy: 'Kit: pick up the duster.' },
   { id: 'A3b', who: K, at: put('hint A3b', 'c5-kitchen-swapped', [], kit('duster')), helper: 'Tickle the flower! Then it sneezes.', easy: TICKLE },
   { id: 'A4', who: K, at: put('hint A4', 'c5-kitchen-swapped', ['C5_BUS'], kit('duster')), helper: 'The bus is here! To school!', easy: 'Kit: use the front door.' },
   { id: 'B2a', who: P, at: 'c5-class', helper: "Mrs Twigg knows the numbers. She's in Peanut. And a trunk can WRITE!", thought: "Toot! (I can't talk. But I can write! Chalk, please!)", easy: 'Peanut: use the chalk.' },
   { id: 'B2b', who: K, at: put('hint B2b', 'c5-class', ['C5_BOARD'], kit('duster')), helper: 'Do the exercise on the board! Then open the drawer.', easy: "Kit: use the drawer. It's always SEVEN!" },
   { id: 'B4', who: K, at: 'c5-class-drawer', helper: 'The flower sleeps. It needs MORE dust. Chalk dust!', easy: 'Kit: use the board rubbers.' },
-  { id: 'B5', who: K, at: put('hint B5', 'c5-class', ['C5_SIGNED'], kit('duster', 'ticket')), helper: 'Mrs Twigg wants her pointer. Bring it, Kit!', easy: 'Kit: pick up the pointer.' },
+  { id: 'B5', who: K, at: put('hint B5', 'c5-class', ['C5_SIGNED'], kit('duster', 'ticket')), helper: 'Mrs Twigg wants her pointer. Bring it, Kit!', thought: 'She wants her pointer. I must bring it!', easy: 'Kit: pick up the pointer.' },
   { id: 'B6', who: K, at: put('hint B6', 'c5-class', ['C5_SIGNED'], kit(...DTP)), helper: 'To Big Ben! The bus is waiting.', easy: 'Kit: use the door.' },
-  { id: 'C1', who: K, at: put('hint C1', 'c5-square-new', [{ 'once:c5Square': true }], {}), helper: 'Teachers go first. Ask Mrs Twigg, Kit!', easy: 'Kit: talk to Mrs Twigg.' },
+  { id: 'C1', who: K, at: put('hint C1', 'c5-square-new', [{ 'once:c5Square': true }], {}), helper: 'Teachers go first. Ask Mrs Twigg, Kit!', thought: 'Teachers go first. I must ask Mrs Twigg!', easy: 'Kit: talk to Mrs Twigg.' },
   { id: 'C2a', who: K, at: 'c5-square', helper: 'Mrs Twigg is afraid. Peanut likes high places. Tickle the flower!', easy: TICKLE },
   { id: 'C2b', who: TW, at: 'c5-square-swapped', helper: 'Now Peanut is the teacher. Go to the guard!', thought: 'Toot!', easy: 'Mrs Twigg: talk to the guard.' },
   { id: 'C5a', who: K, at: put('hint C5a', 'c5-square-swapped', [{ c5GuardAsked: true }], {}), helper: "Peanut needs a teacher's words. From the REAL Mrs Twigg! Change them back!", easy: TICKLE },
   { id: 'C5b', who: K, at: put('hint C5b', 'c5-square', [{ c5GuardAsked: true }], {}), helper: 'What does Mrs Twigg say when we RUN?', easy: 'Kit: talk to the classmates.' },
-  { id: 'C5b', who: K, at: put('hint C5b, one lesson', 'c5-square', [{ c5GuardAsked: true, c5Lesson1: true }], {}), helper: 'What does Mrs Twigg say when I stand on a bench?', easy: 'Kit: use the bench.' },
+  { id: 'C5b', who: K, at: put('hint C5b, one lesson', 'c5-square', [{ c5GuardAsked: true, c5Lesson1: true }], {}), helper: 'What does Mrs Twigg say when somebody stands on a bench?', thought: 'What does Mrs Twigg say when I stand on a bench?', easy: 'Kit: use the bench.' },
   { id: 'C5b', who: K, at: put('hint C5b, two lessons', 'c5-square', [{ c5GuardAsked: true, c5Lesson1: true, c5Lesson2: true }], {}), helper: 'What does Mrs Twigg say about our books?', easy: 'Kit: talk to Mrs Twigg.' },
   { id: 'C5c', who: K, at: 'c5-lessons', helper: 'Peanut knows three things now. Tickle the flower!', easy: TICKLE },
   { id: 'C5d', who: TW, at: put('hint C5d', 'c5-lessons', [{ c5Swap: 'twigg' }], {}), helper: 'Peanut has got his three things. Go to the guard!', thought: 'Toot!', easy: 'Mrs Twigg: talk to the guard.' },
@@ -1200,15 +1149,15 @@ const ROWS = [
   { id: 'D6a', who: S, at: 'c5-lever', helper: 'Number Seven has got cheese. Kit needs it!', thought: 'Squeak. (My cheese. … OK. For Kit.)', easy: 'Number Seven: give the cheese to Kit.' },
   { id: 'D6a', who: S, at: put('hint D6a, swapped', 'c5-lever', [{ c5Swap: 'dad' }], {}), helper: 'Number Seven has got cheese. Kit needs it!', thought: 'Squeak! (Kit! I have got cheese for you!)', easy: 'Number Seven: give the cheese to Kit.' },
   { id: 'D6b', who: K, at: put('hint D6b', 'c5-lever', [], { player: { items: ['duster', 'pointer5', 'cheese5'] }, numberseven: { items: [] } }), helper: 'The lever is up there. The cheese must go UP, too!', easy: 'Kit: use the cheese with the pointer.' },
-  { id: 'D6c', who: K, at: cheeseUp('hint D6c', false), helper: "Dad has got long arms. Number Seven isn't afraid. Mix them!", easy: TICKLE },
+  { id: 'D6c', who: K, at: cheeseUp('hint D6c', false), helper: "Dad has got long arms. Number Seven isn't afraid. Change them!", easy: TICKLE },
   { id: 'D6d', who: K, at: cheeseUp('hint D6d', 'dad'), helper: 'He wants the cheese! Hold it over the lever!', easy: 'Kit: use the cheese on the pointer with the lever.' },
-  { id: 'E1', who: K, at: 'c5-clock-open', helper: "Something is in the flower's nose. Look, Kit!", easy: 'Kit: use the big nose.' },
+  { id: 'E1', who: K, at: 'c5-clock-open', helper: "Something is in the flower's nose. Look, Kit!", thought: "Something is in the flower's nose. I must look!", easy: 'Kit: use the big nose.' },
   { id: 'E2', who: P, at: 'c5-sniff', helper: 'We need a trunk! Peanut is down in the square.', thought: 'Toot? (A nose! Hello, nose!)', easy: 'Peanut: use the little nose.' },
   { id: 'E3', who: P, at: 'c5-nose', helper: 'Pull when the nose is wide open, Peanut!', thought: 'Toot! (My trunk! In a nose! Hee hee!)', easy: 'Peanut: use the big nose. Wait… then pull!' },
   { id: 'E4', who: K, at: put('hint E4', 'c5-nose', ['C5_CAPSULE'], kit('duster', 'capsule5')), helper: 'Look out! The last sneeze is coming!', easy: 'Kit: look at the flower.' },
-  { id: 'F2a', who: K, at: 'c5-canal', grandpa: true, helper: 'Put it on the towpath, Kit. There is a lot of room.', easy: 'Kit: use the capsule with the towpath.' },
+  { id: 'F2a', who: K, at: 'c5-canal', grandpa: true, helper: 'Put it on the towpath, Kit. There is a lot of room.', thought: 'The towpath! There is a lot of room.', easy: 'Kit: use the capsule with the towpath.' },
   { id: 'F2b', who: K, at: put('hint F2b', 'c5-canal', ['C5_DOWN'], kit('duster')), grandpa: true, helper: 'And now one drop. Grandma has got her can!', easy: 'Kit: pick up the watering can.' },
-  { id: 'F2c', who: K, at: put('hint F2c', 'c5-canal', ['C5_DOWN'], kit('duster', 'can5')), grandpa: true, helper: 'One drop on the capsule, Kit. The LAST one!', easy: 'Kit: use the watering can with the capsule.' },
+  { id: 'F2c', who: K, at: put('hint F2c', 'c5-canal', ['C5_DOWN'], kit('duster', 'can5')), grandpa: true, helper: 'One drop on the capsule, Kit. The LAST one!', thought: 'One drop on the capsule. The LAST one!', easy: 'Kit: use the watering can with the capsule.' },
   { id: 'F4', who: K, at: 'c5-mum', grandpa: true, helper: 'Only an elephant can talk to her. And here is one last flower…', easy: TICKLE },
   { id: 'F5', who: P, at: 'c5-kit-swapped', grandpa: true, helper: 'Talk to her, Kit. She can understand you now.', thought: "Toot. (She's waiting. I must talk to her.)", easy: "Peanut: talk to Peanut's mum." },
 ];
@@ -1234,7 +1183,7 @@ async function hintRow(tab, r) {
   tab.ok(`${name}: portraits to click ${alone ? 'are not there, Kit is alone' : 'are there'}`, s0.strip !== alone && alone === !!r.alone);
   if (!alone) {
     for (const id of s0.party) {
-      const want = id === r.who ? (id === K ? r.helper : r.thought) : id === K && whoOf(s0.swap, K) === K ? r.helper : notMyTurn(id, s0.swap, r.who);
+      const want = id === r.who ? (r.thought ?? r.helper) : id === K && whoOf(s0.swap, K) === K ? r.helper : notMyTurn(id, s0.swap, r.who);
       if (id !== s0.party[0]) await open();
       await fresh();
       if ((await tab.ev(() => window.__engine.state.activeChar)) !== id) await tab.switchTo(id, { quiet: 0 });

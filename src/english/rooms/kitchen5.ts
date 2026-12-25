@@ -351,7 +351,7 @@ export const KITCHEN5_TABLE: C5Table = {
         t('Toot. (I read books. I do not lift things with my FACE.)', 'Töröö. (Ich lese Bücher. Ich hebe keine Sachen mit dem GESICHT hoch.)')
       )),
       talkto: t('Toot! (Do not look at me like that!)', 'Töröö! (Schau mich nicht so an!)'),
-      ...verbs(['push', 'pull'], t('Toot! (Hnnng! … I was so tall this morning!)', 'Töröö! (Hmmpf! … Heute Morgen war ich noch so groß!)')),
+      ...verbs(['push', 'pull'], t('Toot! (Hnnng! … A trunk is NOT an arm!)', 'Töröö! (Hmmpf! … Ein Rüssel ist KEIN Arm!)')),
     },
     [PEANUT_IN_T]: {
       ...verbs(['use', 'push', 'pull', 'open', 'close'], inTurn(
@@ -449,7 +449,7 @@ export const KITCHEN5_TABLE: C5Table = {
     [PEANUT_IN_T]: { ...verbs(['use', 'open'], plays(TOOT5, KIT, t('He is hungry. He is ALWAYS hungry.', 'Er hat Hunger. Er hat IMMER Hunger.'))), lookat: plays(LATE, KIT, t('Peanut! You can\'t talk to the fridge like that!', 'Peanut! So kannst du nicht mit dem Kühlschrank reden!')) },
   },
   biscuitjar: {
-    player: { lookat: t('An elephant for biscuits. He is empty. Hello, Peanut!', 'Ein Elefant für Kekse. Er ist leer. Hallo, Peanut!'), ...verbs(['use', 'open', 'pickup'], t('Only crumbs. Somebody with a trunk was here.', 'Nur Krümel. Jemand mit einem Rüssel war hier.')) },
+    player: { lookat: t('An elephant for biscuits. He is empty. Hello, Peanut!', 'Ein Elefant für Kekse. Er ist leer. Hallo, Peanut!'), ...verbs(['use', 'open', 'pickup'], t('Only crumbs. And a trunk print. Hm!', 'Nur Krümel. Und ein Rüsselabdruck. Hm!')) },
     [TWIGG_IN_P]: { lookat: t('Toot! (Another elephant! Good morning, my friend!)', 'Töröö! (Noch ein Elefant! Guten Morgen, mein Freund!)') },
     [PEANUT_IN_T]: { ...verbs(['use', 'open', 'pickup', 'lookat'], plays(TOOT5, 'grandma', t('A biscuit for the teacher? First your homework!', 'Ein Keks für die Lehrerin? Erst deine Hausaufgaben!'))) },
   },
@@ -582,13 +582,13 @@ export const KITCHEN5_TABLE: C5Table = {
         );
         if (!on(s, 'c5KitchenAsleep') && on(s, 'c5Swapped')) await easy5(ctx);
       },
-      use: t('He was small yesterday. Now he is big. Let him sit.', 'Gestern war er klein. Jetzt ist er groß. Lass ihn sitzen.'),
+      use: t('He is big now, and his tea is small. Let him sit.', 'Er ist jetzt groß, und sein Tee ist klein. Lass ihn sitzen.'),
     },
     [TWIGG_IN_P]: {
-      lookat: t('Toot. (He was as small as me. He is laughing. Hmpf!)', 'Töröö. (Er war so klein wie ich. Er lacht. Hmpf!)'),
+      lookat: t('Toot. (He isn\'t small now. But I am! He is laughing. Hmpf!)', 'Töröö. (Er ist nicht mehr klein. Aber ich! Er lacht. Hmpf!)'),
       talkto: async (ctx) => {
         await strictSays(ctx, t('Toot! (How long does this take?)', 'Töröö! (Wie lange dauert das?)'));
-        await say5(ctx, 'grandpa', t('I was very small for forty years. You get used to it!', 'Ich war vierzig Jahre lang sehr klein. Man gewöhnt sich daran!'));
+        await say5(ctx, 'grandpa', t('Small is OK, Mrs Twigg. After forty years you like it!', 'Klein ist in Ordnung, Frau Twigg. Nach vierzig Jahren gefällt es einem!'));
       },
     },
     [PEANUT_IN_T]: { ...verbs(['talkto', 'lookat', 'use'], plays(TOOT5, 'grandpa', t("Ha! My old friend in a teacher! I can't look at you, Peanut!", 'Ha! Mein alter Freund in einer Lehrerin! Ich kann dich gar nicht ansehen, Peanut!'))) },

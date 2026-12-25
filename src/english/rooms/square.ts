@@ -543,7 +543,7 @@ async function lesson(ctx: ScriptContext, n: 1 | 2 | 3, before: () => Promise<vo
     ctx.sfx('win');
     ctx.toast(LESSON_TOAST[known(s)]);
   }
-  await say5(ctx, PEANUT, known(s) < 3 ? t('Toot! (I heard that!)', 'Töröö! (Das habe ich gehört!)') : t("Toot! (I'm a teacher now!)", 'Töröö! (Jetzt bin ich Lehrer!)'));
+  await say5(ctx, PEANUT, known(s) < 3 ? t('Toot! (Ooh! I can say that, too!)', 'Töröö! (Oh! Das kann ich auch sagen!)') : t("Toot! (I'm a teacher now!)", 'Töröö! (Jetzt bin ich Lehrer!)'));
 }
 
 /** Lesson 1: Kit and her classmates run. */
@@ -921,9 +921,9 @@ const TABLE: C5Table = {
       push: HIGH,
       onItem: { use: { duster: t('Too high! And one flower is enough.', 'Zu hoch! Und eine Blume ist genug.'), pointer5: t("The pointer is long. But it isn't THAT long.", 'Der Zeigestock ist lang. Aber nicht SO lang.') } },
     },
-    twigg: { lookat: t('A flower on a clock. Who did that? … KIT PLUM!', 'Eine Blume auf einer Uhr. Wer war das? … KIT PLUM!'), talkto: t('Hands on the table! No sneezing!', 'Hände auf den Tisch! Nicht niesen!'), use: t('It is up THERE. I am down HERE. Good.', 'Sie ist da OBEN. Ich bin hier UNTEN. Gut.') },
+    twigg: { lookat: t('A flower on a clock. Is that YOUR idea, Kit Plum?', 'Eine Blume auf einer Uhr. Ist das DEINE Idee, Kit Plum?'), talkto: t('Hands on the table! No sneezing!', 'Hände auf den Tisch! Nicht niesen!'), use: t('It is up THERE. I am down HERE. Good.', 'Sie ist da OBEN. Ich bin hier UNTEN. Gut.') },
     peanut: { lookat: t('Toot! (Its nose is as big as me!)', 'Töröö! (Ihre Nase ist so groß wie ich!)'), talkto: t('Toot! (Hello, big nose!)', 'Töröö! (Hallo, große Nase!)') },
-    'twigg@peanut': { lookat: t('Toot! (That flower needs a hanky!)', 'Töröö! (Diese Blume braucht ein Taschentuch!)'), talkto: t('Toot! (Kit Plum did this!)', 'Töröö! (Das war Kit Plum!)') },
+    'twigg@peanut': { lookat: t('Toot! (That flower needs a hanky!)', 'Töröö! (Diese Blume braucht ein Taschentuch!)'), talkto: t('Toot! (You are Kit Plum\'s flower. I know it!)', 'Töröö! (Du bist Kit Plums Blume. Ich weiß es!)') },
     'peanut@twigg': { lookat: ACHOO, talkto: ACHOO },
   },
   stall5: {
@@ -935,7 +935,7 @@ const TABLE: C5Table = {
   },
   bellows5: {
     player: { lookat: t('Mr Bellows. New place, big hair, small bags.', 'Herr Bellows. Neuer Ort, große Haare, kleine Tüten.'), talkto: bellowsCalls, use: bellowsCalls, push: DONT_PUSH_HIM, pull: DONT_PUSH_HIM },
-    twigg: { lookat: t('He sang on your roof. VERY loud.', 'Er hat auf eurem Dach gesungen. SEHR laut.'), talkto: bellowsCalls, push: t('He is a big man. And I like his songs. A little.', 'Er ist ein großer Mann. Und ich mag seine Lieder. Ein bisschen.') },
+    twigg: { lookat: t('He sings on your roof. VERY loud.', 'Er singt auf eurem Dach. SEHR laut.'), talkto: bellowsCalls, push: t('He is a big man. And I like his songs. A little.', 'Er ist ein großer Mann. Und ich mag seine Lieder. Ein bisschen.') },
     peanut: { lookat: t('Toot! (The peanut man! My favourite!)', 'Töröö! (Der Erdnussmann! Mein Liebling!)'), talkto: bellowsCalls },
     'twigg@peanut': { lookat: t('Toot. (This man needs a hairbrush.)', 'Töröö. (Dieser Mann braucht eine Haarbürste.)'), talkto: bellowsCalls },
     'peanut@twigg': { lookat: TOOTS, talkto: bellowsCalls },
@@ -1015,7 +1015,7 @@ const TABLE: C5Table = {
     },
     twigg: { lookat: t('That flower sneezes at people. Very rude!', 'Diese Blume niest Leute an. Sehr unhöflich!'), talkto: t("Hand in front of your nose, please! … It hasn't got hands.", 'Bitte Hand vor die Nase! … Sie hat keine Hände.'), use: t("I don't touch it. NEVER AGAIN.", 'Ich fasse sie nicht an. NIE WIEDER.'), pickup: t('Do NOT pick the flowers!', 'Blumen pflücken verboten!') },
     peanut: { lookat: t('Toot. (It looks nice. But then: ACHOO!)', 'Töröö. (Sie sieht nett aus. Aber dann: HATSCHI!)'), talkto: t('Toot! (Hello, little nose!)', 'Töröö! (Hallo, kleine Nase!)'), use: t('Toot! (My trunk says hello. It isn\'t ticklish there.)', 'Töröö! (Mein Rüssel sagt Hallo. Da ist sie nicht kitzlig.)') },
-    'twigg@peanut': { lookat: t('Toot! (YOU! You did this to me!)', 'Töröö! (DU! Du hast das mit mir gemacht!)'), talkto: t('Toot! (Say sorry! NOW!)', 'Töröö! (Sag Entschuldigung! SOFORT!)'), use: t('Toot! (Sneeze! I want my hair back!)', 'Töröö! (Nies! Ich will meine Haare zurück!)') },
+    'twigg@peanut': { lookat: t('Toot! (YOU! This is all YOUR work!)', 'Töröö! (DU! Das ist alles DEIN Werk!)'), talkto: t('Toot! (Say sorry! NOW!)', 'Töröö! (Sag Entschuldigung! SOFORT!)'), use: t('Toot! (Sneeze! I want my hair back!)', 'Töröö! (Nies! Ich will meine Haare zurück!)') },
   },
   vinenose: {
     player: { lookat: NOT_ME, use: NOT_ME, talkto: NOT_ME },
@@ -1051,7 +1051,7 @@ const TABLE: C5Table = {
       onItem: {
         use: {
           duster: async (ctx) => {
-            await say5(ctx, GUARD, t('Hee hee! … I didn\'t laugh. Guards don\'t laugh.', 'Hihi! … Ich habe nicht gelacht. Wächter lachen nicht.'));
+            await say5(ctx, GUARD, t('Hee hee! … No. I\'m not laughing. Guards don\'t laugh.', 'Hihi! … Nein. Ich lache nicht. Wächter lachen nicht.'));
           },
           ticket: showTicket,
           pointer5: say(GUARD, t("A pointer isn't a teacher.", 'Ein Zeigestock ist keine Lehrerin.')),

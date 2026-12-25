@@ -113,14 +113,10 @@ export const C5_ONCE_KEYS = [
   'c5SquareSwap',
   'c5CuckooJob',
   'c5Canal',
-  'c5PeanutPrice',
-  'c5SquareSwap',
-  'c5CuckooJob',
   // scenes a save from the middle of them plays again
   'c5Morning', // A1
   'c5RuleEight', // H1
   'c5TheEnd', // H2
-  'c5Coo',
 ] as const;
 
 /** Chapter 5's story flags (spec §4.1), all switched off in BASE. `c5Swap`

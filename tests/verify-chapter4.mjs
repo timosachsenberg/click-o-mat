@@ -178,9 +178,6 @@ const PAST_ALLOW = new Map([
   ['worried', 'an adjective after "is": "He\'s worried about Grandpa" (c4.ts)'],
   ['closed', 'an adjective after "is": "The fridge is closed." (kitchen), "The door is closed now." (bedroom)'],
   ['tired', 'an adjective after "am": "I\'m SO tired!" (kitchen)'],
-  ['bored', 'an adjective after "is": "It is never bored." (clockroom)'],
-  ['excited', 'an adjective after "is": "too excited" (canal5)'],
-  ['mixed', 'an adjective: chapter 5\'s title, "A Very Mixed-Up Goodbye" (c5.ts)'],
 ]);
 /** The past forms in an English text: was, were, did, had (and their n't),
  *  and -ed words outside PAST_ALLOW. */
@@ -215,21 +212,15 @@ function glossClash(tab) {
   for (const [en, s] of clash) console.log(`    "${en}" → ${[...s].map((x) => `"${x}"`).join(' / ')}`);
   tab.ok(`§9.10.12 gloss: one German for every English text of the game (${de.size} texts)`, clash.length === 0, `${clash.length} with more than one`);
 }
-/** The sources the present-tense scan reads (§9.10.13): chapter 4's, and chapter 5's. */
-const PRESENT_FILES = [
-  'c4.ts', 'rooms/underbed.ts', 'rooms/mousetown.ts', 'art/underbed.ts', 'art/mousetown.ts',
-  // Chapter 5: its shared file, the clock room, the canal and the last evening.
-  'c5.ts', 'rooms/clockroom.ts', 'rooms/canal5.ts', 'rooms/bedroom5.ts', 'art/clockroom.ts', 'art/canal5.ts', 'art/bedroom5.ts',
-];
-/** Chapter 5's plan has these lines word for word: the only past forms allowed, each a whole line. */
-const PAST_LINES = new Set(['Dad! You did it!', '… Your arms did it!', 'Little one. Where was my son?']);
+/** The sources the present-tense scan reads (§9.10.13): chapter 4's (chapter 5's own: verify-chapter5 `static-present`). */
+const PRESENT_FILES = ['c4.ts', 'rooms/underbed.ts', 'rooms/mousetown.ts', 'art/underbed.ts', 'art/mousetown.ts'];
 function presentScan(tab) {
   const hits = [];
   let n = 0;
   for (const rel of PRESENT_FILES) {
     for (const [en, , line] of tTexts(join(SRC, rel), { templates: true })) {
       n++;
-      const w = PAST_LINES.has(en) ? [] : pastWords(en);
+      const w = pastWords(en);
       if (w.length) hits.push(`src/english/${rel}:${line}: ${w.join(', ')} in "${en}"`);
     }
   }

@@ -783,8 +783,8 @@ export async function c5Hint(ctx: ScriptContext, id: string): Promise<void> {
 export async function c5AskHelper(ctx: ScriptContext, who: 'wanda' | 'grandpa'): Promise<void> {
   const s = ctx.state;
   const row = c5Row(s);
-  const helper = on(s, 'c5Sneezed') ? 'grandpa' : 'wanda';
-  await say5(ctx, who, !row ? L.QUIET : who === helper ? textOf(s, row.helper) : who === 'wanda' ? L.ASK_GRANDPA : L.ASK_WANDA);
+  const helper = on(s, 'c5Sneezed') ? 'grandpa' : 'wanda'; // (Grandpa is asked only at the canal: before that he has lines of his own)
+  await say5(ctx, who, !row ? L.QUIET : who === helper ? textOf(s, row.helper) : L.ASK_GRANDPA);
   if (who === helper) await easy5(ctx);
 }
 
@@ -796,7 +796,6 @@ const L = {
   ASLEEP: t("It's asleep. Zzz.", 'Sie schläft. Zzz.'),
   QUIET: t('…', '…'),
   ASK_GRANDPA: t('Ask your grandpa, Kit.', 'Frag deinen Opa, Kit.'),
-  ASK_WANDA: t('Ask Wanda! I am drinking tea.', 'Frag Wanda! Ich trinke gerade Tee.'),
   NOT_A_FLOWER: t('Only flowers sneeze.', 'Nur Blumen niesen.'),
 };
 export const C5_LINES = L;
