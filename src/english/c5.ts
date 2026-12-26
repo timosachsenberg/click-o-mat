@@ -1060,10 +1060,10 @@ const idle5: AmbientDef = {
  * is needed (`due`) they walk to their parking spot — after a switch, and
  * also where a save finds them. The one place of this kind: the clock mice's
  * hole, which Kit and Dad walk up to when they look at it, is no bigger than
- * their legs, and only Number Seven's body gets in.
+ * their legs, and only Dad in Number Seven's body gets in.
  */
 const IN_THE_WAY5: Array<{ room: string; who: Body[]; from: number; to: number; due: (s: GameState) => boolean }> = [
-  { room: 'clockroom', who: [KIT, DAD], from: 300, to: 452, due: (s) => on(s, 'c5DadSwap') && !on(s, 'c5MiceTold') },
+  { room: 'clockroom', who: [KIT, DAD], from: 310, to: 440, due: (s) => swapped(s) === 'dad' && !on(s, 'c5MiceTold') },
 ];
 
 const stepAside5: AmbientDef = {
