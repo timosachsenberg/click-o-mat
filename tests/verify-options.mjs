@@ -91,6 +91,13 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(200);
 check('ESC closes the menu', !(await page.evaluate(() => window.__engine.menuOpen)));
 
+// F9 loads with the menu open, and closes it, as the panel's Load does
+await click(894, 25);
+await page.waitForTimeout(200);
+await page.keyboard.press('F9');
+await page.waitForTimeout(1500);
+check('F9 in the menu loads the quick save and closes the menu', await page.evaluate(() => !window.__engine.menuOpen && !window.__engine.uiScene.optionsPanel.visible && !window.__engine.busy));
+
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');
 if (errors.length) process.exitCode = 1;
 await browser.close();

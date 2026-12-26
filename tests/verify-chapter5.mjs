@@ -1069,7 +1069,68 @@ async function wrongTries(tab, list) {
     tab.ok(`${what}: "${want}", and nothing has moved`, lines.includes(want) && !moved.length, `${lines.join(' | ')}${moved.length ? '; ' + moved.join('; ') : ''}`);
   }
 }
+/** Nobody stands in front of the clock mice's hole for good: Kit or Dad looks
+ *  at it (and stays there), or a save has them there; a click of Number
+ *  Seven's in its middle is still his, and the mice tell him. */
+async function miceHoleFree(tab) {
+  for (const [who, saved] of [[K, false], [D, false], [K, true]]) {
+    await tab.jump('c5-clock-swapped', { quiet: 600 });
+    await tab.as(who);
+    const r = await tab.ev(async ({ who, saved }) => {
+      const T = window.__t, e = window.__engine;
+      const at = () => Math.round(e.roomScene.actors.get(who).x);
+      await T.act('lookat', null, 'clockmice', { skip: true });
+      const out = { looked: at() };
+      T.key(String(e.state.party.indexOf('numberseven') + 1));
+      await T.wait(100);
+      if (saved) {
+        e.state.chars[who].pos = { x: 380, y: 362 };
+        e.save(0);
+        const old = e.state;
+        T.key('F9');
+        await T.must(() => e.state !== old && T.settled(), 'the save never loaded', { ms: 30000 });
+      }
+      await T.wait(3500);
+      out.stands = at();
+      await T.verb('use');
+      T.tap(376, 330);
+      await T.wait(300);
+      await T.must(() => T.settled(), 'the click never ended', { ms: 120000, skip: true });
+      return { ...out, told: !!e.state.getFlag('c5MiceTold'), active: e.state.activeChar };
+    }, { who, saved });
+    tab.ok(`${NAME[who]} in front of the mouse hole${saved ? ' in a save' : ''}: out of the way after the switch, and Number Seven gets in`, Math.abs(r.looked - 380) < 6 && Math.abs(r.stands - 376) > 70 && r.told && r.active === S, JSON.stringify(r));
+  }
+}
+/** A child who tries something 1.5 s after every answer, German help on (every
+ *  answer is longer than a turn): the story comes after the second one. */
+async function busyTurn(tab) {
+  await tab.jump(put('the turn before the boat', 'c5-kit-swapped', [{ c5Friend: true }], {}), { quiet: 0 });
+  const r = await tab.ev(async () => {
+    const T = window.__t, e = window.__engine, long = [];
+    e.setGloss(true);
+    await T.must(() => T.settled(), 'no control', { ms: 60000 });
+    const spots = ['mama5', 'water5', 'flower5', 'wanda'], verbs = ['talkto', 'lookat', 'use'];
+    for (let n = 0; n < 6 && !e.state.getFlag('c5Back'); n++) {
+      const t0 = T.now();
+      await T.act(verbs[(n + 1) % 3], null, spots[n % 4], { wait: false });
+      await T.until(() => T.settled() || e.state.getFlag('c5Back'), { ms: 60000 });
+      long.push(Math.round((T.now() - t0) / 100) / 10);
+      await T.wait(1500);
+    }
+    e.setGloss(false);
+    return { back: !!e.state.getFlag('c5Back'), long };
+  });
+  tab.ok('the turn c5Back: somebody who keeps trying things gets the boat after two long answers', r.back && r.long.length <= 3 && r.long[0] > 6, JSON.stringify(r));
+}
 const WRONG_JOBS = [
+  {
+    name: 'wrong-inway',
+    run: async (tab) => {
+      await tab.start('c5-kitchen');
+      await miceHoleFree(tab);
+      await busyTurn(tab);
+    },
+  },
   { name: 'wrong-a', run: (tab) => wrongTries(tab, WRONG.slice(0, 12)) },
   {
     name: 'wrong-b',

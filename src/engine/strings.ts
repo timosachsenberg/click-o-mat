@@ -34,6 +34,8 @@ export interface UIStrings {
   // Title screen
   newGame: string;
   continueGame: string;
+  /** Asked on the title before a new game when there is a save (its answers: `yes`, `no`). */
+  confirmNewGame: string;
   tagline: string;
 
   // Options panel, save slots, hotkey toasts
@@ -127,6 +129,7 @@ export const DEFAULT_STRINGS: UIStrings = {
 
   newGame: '> NEW GAME <',
   continueGame: 'CONTINUE',
+  confirmNewGame: 'Start a new game?\nIt takes the place of the automatic save.',
   tagline: 'a Phaser 4 point-and-click adventure engine',
 
   options: 'OPTIONS',

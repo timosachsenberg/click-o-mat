@@ -364,18 +364,26 @@ export const parkSpot = (room: string, id: string): Vec2 | null => C4_PARK[room]
  * than the strip of floor is deep): their click would land on her and switch
  * back to her. `stepAside` sends her to her parking spot from there. Keep the
  * ranges in step with the rooms: an animal's new or moved hotspot belongs here.
+ * The animals are small and hide next to nothing; only Peanut, back at the
+ * wall, sits right in the mouse hole that Seven and Kit want to click.
  */
-const KIT_IN_THE_WAY: Record<string, Array<[from: number, to: number]>> = {
-  /** The gap under the bed and the mouse hole; the ladder and the door. */
-  bedroom: [
-    [60, 365],
-    [780, 960],
-  ],
-  /** The party box, the pipe and the shiny spot; Grandma and Grandpa's chair. */
-  kitchen: [
-    [560, 770],
-    [810, 1050],
-  ],
+const IN_THE_WAY: Partial<Record<C4Char, Record<string, Array<[from: number, to: number, above?: number]>>>> = {
+  player: {
+    /** The gap under the bed and the mouse hole; the ladder and the door. */
+    bedroom: [
+      [60, 365],
+      [780, 960],
+    ],
+    /** The party box, the pipe and the shiny spot; Grandma and Grandpa's chair. */
+    kitchen: [
+      [560, 770],
+      [810, 1050],
+    ],
+  },
+  peanut: {
+    /** The mouse hole (his own walk to it ends at 308, 352). */
+    bedroom: [[230, 350, 400]],
+  },
 };
 
 /** Under the leaf in the kitchen (spec §4.4: Peanut is "under the leaf" within 36 px). */
@@ -2337,33 +2345,37 @@ async function posePlay(ctx: ScriptContext, id: string, pose: string, ms: number
 }
 
 /**
- * After a switch to an animal (spec §9.9): Kit walks to her parking spot if
- * she was left where she hides what the others need (`KIT_IN_THE_WAY`), as
- * after her own try at their job. Kit only: the animals are small, and one
- * waits under the leaf on purpose. The new spot is stored at once, so a save
+ * After a switch (spec §9.9): Kit walks to her parking spot if she was left
+ * where she hides what the others need (`IN_THE_WAY`), as after her own try
+ * at their job; so does Peanut from the mouse hole. Nowhere else: the animals
+ * are small, and one waits under the leaf on purpose. The new spot is stored at once, so a save
  * or a room change on her way (or a switch into another room) finds her there.
  * On a room entry (`walk` false: `c4Enter`) she simply stands there: a switch
  * into another room is saved before `c4Hello` sees it, and a load is no switch.
  */
 function stepAside(ctx: ScriptContext, walk = true): void {
+  for (const id of [KIT, PEANUT] as const) memberAside(ctx, id, walk);
+}
+
+function memberAside(ctx: ScriptContext, id: C4Char, walk: boolean): void {
   const s = ctx.state;
-  const room = charRoom(s, KIT);
-  if (s.activeChar === KIT || !room || on(s, 'c4Grown')) return;
-  const at = memberPos(ctx, KIT);
-  const park = parkSpot(room, KIT);
-  if (!at || !park || !KIT_IN_THE_WAY[room]?.some(([from, to]) => at.x >= from && at.x <= to)) return;
-  // Beside Wanda in the bedroom, never on top of her (`wandaSpot4`).
-  const wanda = room === s.currentRoom && placed(ctx, 'wanda') ? ctx.actor('wanda').x : null;
+  const room = charRoom(s, id);
+  if (s.activeChar === id || !room || on(s, 'c4Grown')) return;
+  const at = memberPos(ctx, id);
+  const park = parkSpot(room, id);
+  if (!at || !park || !IN_THE_WAY[id]?.[room]?.some(([from, to, above = Infinity]) => at.x >= from && at.x <= to && at.y < above)) return;
+  // Kit beside Wanda in the bedroom, never on top of her (`wandaSpot4`).
+  const wanda = id === KIT && room === s.currentRoom && placed(ctx, 'wanda') ? ctx.actor('wanda').x : null;
   const to = wanda !== null && Math.abs(wanda - park.x) < 50 ? P(wanda + 100, park.y) : park;
   const facing: Facing = to.x > at.x ? 'left' : 'right';
-  s.chars[KIT].pos = to;
-  s.chars[KIT].facing = facing;
+  s.chars[id].pos = to;
+  s.chars[id].facing = facing;
   if (room !== s.currentRoom) return;
-  if (!walk) return ctx.place(KIT, to.x, to.y, facing);
-  const going = moveMate(ctx, KIT, to, facing).finally(() => {
+  if (!walk) return ctx.place(id, to.x, to.y, facing);
+  const going = moveMate(ctx, id, to, facing).finally(() => {
     if (aside === going) aside = null;
   });
-  aside = going;
+  if (id === KIT) aside = going;
 }
 
 /** A switch to `h.id` seen by `c4Hello`: the tutorial's hello, else the switch-in line; then the "next" toast after a fade. */
@@ -2394,7 +2406,7 @@ async function hello(ctx: ScriptContext, h: { id: string; prev: string; newRoom:
 /**
  * `c4Hello` (spec §1.6.3), every 200 ms in every chapter-4 room: compares the
  * active member with the last one seen; on a switch, once nothing runs, it
- * sends Kit out of the animals' way (`stepAside`) and greets (T1, the switch
+ * sends Kit (or Peanut) out of the others' way (`stepAside`) and greets (T1, the switch
  * back T2, T4, the switch-in gag, the "next" toast after a fade); a parked
  * Peanut in the picture says `Zzz…` after 45 s; the queued toasts follow each
  * other. A load or a developer jump does neither.

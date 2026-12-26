@@ -1048,10 +1048,10 @@ hotspots and items, and script reactions.** Everything else in the engine
 | **Music & SFX** — per-room tracks with crossfade, volume/mute, procedural *or* loaded audio | `engine/Audio.ts` |
 | **Options menu** — volume sliders, mute, save/load (⚙ top-right) | `engine/UIScene.ts` |
 | **Director's commentary** (opt-in) — the player narrates each room's demonstrated engine features on first entry; toggle in options or press `F2` | `engine/RoomScene.ts`, `engine/UIScene.ts` |
-| **Retro title screen** — pixel-upscaled lettering, New Game / Continue menu (Continue restores the save), game picker; the start click doubles as the audio-unlock gesture | `engine/TitleScene.ts` |
+| **Retro title screen** — pixel-upscaled lettering, New Game / Continue menu (Continue restores the save; with a save there, a new game asks first), game picker; the start click doubles as the audio-unlock gesture | `engine/TitleScene.ts` |
 | Debug overlay (walk area, holes, hotspots) — press `F1` | `engine/RoomScene.ts` |
 | **Developer mode** (`?dev`) — a scene picker that jumps to any room, or to a room in a story state the game names; `?dev=<id>` starts there | `engine/Engine.ts`, `engine/UIScene.ts` |
-| **QoL**: smart left-click, double-click run, Tab hotspot reveal, verb hotkeys, autosave, text-speed slider | `engine/RoomScene.ts`, `engine/UIScene.ts` |
+| **QoL**: smart left-click, double-click run, Tab hotspot reveal, verb hotkeys, autosave (at every room change, and in between once a scene or an action that changed something is over), text-speed slider | `engine/RoomScene.ts`, `engine/UIScene.ts` |
 | **PNG assets** — image backgrounds + spritesheet-animated actors | `engine/assetLoader.ts`, `game/assets.ts` |
 
 Vector art and PNG art coexist: most rooms are SVG drawn in code, while the
@@ -1766,6 +1766,11 @@ Once there are 2+ characters:
 - A **portrait strip** (top-left) switches control; **number keys 1–6** do too.
 - Each character carries their **own inventory** (the panel shows the active
   one). `ctx.hasItem(id, char?)` / `ctx.addItem(id, {char})` are character-aware.
+- Over a hotspot of the room a click reaches a party member only where their
+  picture is drawn (on the bare floor their whole box counts), so a small
+  hotspot beside one stays clickable. One they really stand in front of is
+  the game's to clear: `stepAside` in `src/english/c4.ts`, `IN_THE_WAY5` in
+  `c5.ts`.
 - Clicking a **co-located party member** switches to them; **giving** them an
   item runs their hotspot's `onItem.give` handler if they have one (a scripted
   exchange), else just transfers it. `ctx.giveTo(char, item)` does it from a
@@ -2153,7 +2158,8 @@ before the game has looked again, or whose action is over at once. A sentence
 half built (a verb or an item chosen) holds the rest back for up to 18 s, a
 scene that is not the player's and the options menu stop the clock, a click
 whose own scene kept the player watching for more than six seconds is
-followed by a fresh turn, and a reload in the turn gives it again (a turn
+followed by a fresh turn (once: after the next action the rest comes, however
+long that one was, so nobody can put the story off for ever), and a reload in the turn gives it again (a turn
 belongs to the game state it was given in: one from before a load is none,
 even if the load comes in the frame it runs out). A turn
 given while another is open waits behind it: if the class leaves in the

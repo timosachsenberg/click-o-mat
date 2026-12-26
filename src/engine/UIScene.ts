@@ -148,6 +148,8 @@ export class UIScene extends Phaser.Scene {
         this.toast(engine.strings.noQuickSave);
         return;
       }
+      this.toggleOptions(false); // (as the panel's own Load does: the loaded room is the player's)
+      this.toggleDevPicker(false);
       void engine.load().then(() => this.toast(engine.strings.quickLoaded));
     });
 

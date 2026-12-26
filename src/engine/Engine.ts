@@ -220,6 +220,7 @@ export class Engine {
     this.busyCount = Math.max(0, this.busyCount - 1);
     if (this.busyCount > 0) return;
     this.skipping = false; // cutscene over: stop fast-forwarding
+    this.autosaveDue = true;
     // A scene that panned the camera away and didn't hand it back: the
     // player gets it again, or it would stay put while they walk off.
     if (this.roomScene?.cameraReleased) this.roomScene.followPlayerCamera();
@@ -809,9 +810,35 @@ export class Engine {
     }
   }
 
-  /** Autosave into the AUTO slot (called on room transitions). */
+  /** Autosave into the AUTO slot: on every room transition, and between them
+   *  once something has happened (autosaveIfDue). */
   autosave(): void {
     this.save(AUTO_SLOT);
+    this.autosaved = { state: this.state, progress: this.progress() };
+  }
+
+  /** Something has run since the last look: there may be progress to save. */
+  private autosaveDue = false;
+  /** What the AUTO slot holds, or what the state began with (a new game, a load). */
+  private autosaved: { state: GameState; progress: string } | null = null;
+
+  /** What makes a save worth writing: everything but where people stand. */
+  private progress(): string {
+    const { flags, usedChoices, activeChar, party, chars } = this.state.toSave();
+    return JSON.stringify([flags, usedChoices, activeChar, party, Object.entries(chars ?? {}).map(([id, c]) => [id, c.room, c.inventory])]);
+  }
+
+  /** Called every frame: once a scene, a dialog or an action is over and has
+   *  changed the state, the AUTO slot is refreshed. A long finale, or a whole
+   *  chapter's opening, can play in one room: without this a tab closed there
+   *  would lose all of it. A state that has just come (a new game, a load) is
+   *  not saved before something happens in it. */
+  autosaveIfDue(): void {
+    if (!this.autosaveDue || !this.canSaveOrLoadNow) return;
+    this.autosaveDue = false;
+    const progress = this.progress();
+    if (this.autosaved?.state !== this.state) this.autosaved = { state: this.state, progress };
+    else if (this.autosaved.progress !== progress) this.autosave();
   }
 
   setVerb(verb: VerbId | null): void {

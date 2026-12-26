@@ -332,7 +332,7 @@ async function newTab(name) {
         const planned = plan ? inPage(plan, arg).then((v) => ({ v }), (err) => ({ err })) : null;
         for (let i = 0; i < 8 && !(await roomUp()); i++) {
           await click(480, 300);
-          await until(roomUp, 5000);
+          if (!(await until(roomUp, 5000)) && !new URL(url).searchParams.has('dev')) await click(370, 494); // (New Game with saves there asks first: Yes)
         }
         if (await roomUp()) {
           await page.waitForFunction(() => !!window.__lines && !!window.__t, null, { polling: 'raf', timeout: 30000 });
@@ -7941,6 +7941,39 @@ async function partyStepAside(tab) {
       tab.ok(`§9.9 Kit tries "${label}" and stands in front of it; after the switch to ${who} she has walked out of the way, and her place is saved`, !r.err && r.covered && r.free && near(r.stands, r.saved, 3) && !near(r.stands, r.tried, 60) && (!tr.away || !near(r.stored, r.tried, 60)), `${partyAt(r.tried)} → ${partyAt(r.stands)} (saved ${partyAt(r.saved)}; Wanda at x ${r.wanda})${r.err ? `; ${r.err}` : ''}`);
       tab.ok(`§9.9 … then ${who}'s click in the middle of the ${tr.kit[1]} does the job (${tr.flag ?? `to the ${tr.room}`}), still ${who}`, r.done && r.active === tr.who, `${r.active} in the ${r.room}; ${r.lines.slice(0, 3).join(' | ')}`);
     }
+  }
+  // Peanut talks to the mouse hole and stays there: he, too, goes out of the others' way — after a switch,
+  // and where an older save finds him right in front of it.
+  for (const loaded of [false, true]) {
+    const r = await partyIn(
+      tab,
+      async (loaded) => {
+        const T = window.__t, P = T.party, e = window.__engine;
+        await P.jump('c4-handover', { quiet: 1500 });
+        await P.switchTo('peanut', { quiet: 700 });
+        await T.act('talkto', null, 'mousehole');
+        await P.calm(500);
+        const at = () => ({ x: Math.round(e.roomScene.actors.get('peanut').x), y: Math.round(e.roomScene.actors.get('peanut').y) });
+        const out = { tried: at() };
+        await P.switchTo('numberseven', { quiet: 2500 });
+        if (loaded) {
+          e.state.chars.peanut.pos = { x: 294, y: 357 };
+          e.save(0);
+          const old = e.state;
+          T.key('F9');
+          await T.must(() => e.state !== old && e.canSaveOrLoadNow && !T.fading(), 'the save never loaded', { ms: 30000 });
+          await P.calm(500);
+        }
+        out.stands = at();
+        const m = P.centres(e.roomScene.roomDef.hotspots.find((h) => h.id === 'mousehole' && (!h.visible || h.visible(e.state))))[0];
+        T.tap(m.x, m.y); // a plain click
+        await T.until(() => e.state.currentRoom === 'mousetown', { ms: 30000, skip: true });
+        await P.calm(800);
+        return { ...out, active: e.state.activeChar, room: e.state.currentRoom };
+      },
+      loaded
+    );
+    tab.ok(`§9.9 Peanut at the mouse hole${loaded ? ' in an older save' : ''}: he goes aside, and Seven's plain click in its middle takes Seven to Mouse Town`, !r.err && near(r.tried, { x: 308, y: 352 }, 6) && near(r.stands, { x: 330, y: 436 }, 3) && r.active === 'numberseven' && r.room === 'mousetown', JSON.stringify(r));
   }
   // The same over a reload: the switch into another room is saved (AUTO) before Kit's place is mended, so
   // the load does it. Then the member comes back to her room, and his click in the hotspot's middle is his.

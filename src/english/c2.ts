@@ -988,7 +988,7 @@ const TURN_HOLD_MS = 3 * TURN_MS;
 /** A click of the player's whose action kept them watching longer than this
  *  without a choice to pick (a call, a story beat of its own) was a scene of
  *  its own: after it, the player gets a fresh turn instead of the rest right
- *  away, so the two never run back to back (spec §9.7.8). */
+ *  away, so the two never run back to back (spec §9.7.8). Once per turn. */
 const TURN_WATCH_MS = TURN_MS;
 /** After the player's action has played out, the rest starts this much later. */
 const TURN_AFTER_MS = 300;
@@ -1012,6 +1012,9 @@ interface Turn {
   quiet: number;
   /** ms the player's own action has kept them only watching. */
   watch: number;
+  /** The turn has started afresh after a long action: only once, or a child
+   *  who keeps trying things would put the story off without end. */
+  again: boolean;
   /** The sentence being built (verb, item in hand) when last looked at. */
   sel: string;
   /** The game clock (`ctx.gameTime`) when last looked at. */
@@ -1027,7 +1030,7 @@ const selection = (): string => `${engine.selectedVerb ?? ''}|${engine.pendingIt
 
 /** Hand the turn `key` over now (nothing else is open). */
 function handOver(ctx: ScriptContext, key: string): void {
-  turn = { key, room: ctx.state.currentRoom, state: ctx.state, acts: ctx.playerActs, acted: false, mine: false, quiet: 0, watch: 0, sel: selection(), at: ctx.gameTime };
+  turn = { key, room: ctx.state.currentRoom, state: ctx.state, acts: ctx.playerActs, acted: false, mine: false, quiet: 0, watch: 0, again: false, sel: selection(), at: ctx.gameTime };
 }
 
 /** The open turn is over: the next one waiting (if any) is handed over. */
@@ -1077,7 +1080,8 @@ export function turnOpen(ctx: ScriptContext, key: string): boolean {
  * that handed it over,
  * - a click of the player's has played out (an interaction, a walk, an item,
  *   a call or another dialog) and TURN_AFTER_MS went by — unless it kept them
- *   watching longer than TURN_WATCH_MS: then the turn starts afresh;
+ *   watching longer than TURN_WATCH_MS: then the turn starts afresh, once
+ *   (after the next action the rest comes, however long that one was);
  * - or TURN_MS of control went by without a click.
  * The click is the engine's count of the player's actions (`ctx.playerActs`),
  * so one that lands before the next poll, or an action that is over within
@@ -1114,7 +1118,10 @@ export function turnTaken(ctx: ScriptContext, key: string): boolean {
   if (turn.mine) {
     // The action has played out (and the engine has cleared its sentence).
     turn.mine = false;
-    if (turn.watch > TURN_WATCH_MS) turn.acted = false;
+    if (turn.watch > TURN_WATCH_MS && !turn.again) {
+      turn.again = true;
+      turn.acted = false;
+    }
     turn.watch = 0;
     turn.sel = sel;
   } else if (sel !== turn.sel) {
