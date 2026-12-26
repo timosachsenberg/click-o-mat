@@ -66,6 +66,9 @@ export class RoomScene extends Phaser.Scene {
   private ambientEpoch = 0;
   /** Region ids the player currently stands in (transient, per room). */
   private regionInside = new Set<string>();
+  /** Regions whose border the player crossed on their own feet while the
+   *  options menu was open: their script runs when it closes. */
+  private regionLate = new Set<string>();
   private hoverHotspot: HotspotDef | null = null;
   /** Tab-held hotspot name labels (public so tests can observe them). */
   hotspotLabels: Phaser.GameObjects.Container | null = null;
@@ -247,6 +250,7 @@ export class RoomScene extends Phaser.Scene {
     // Regions: seed containment from the spawn position — standing inside a
     // region at room entry must not fire its onEnter.
     this.regionInside.clear();
+    this.regionLate.clear();
     for (const region of def.regions ?? []) {
       if ((region.active?.(engine.state) ?? true) && regionContains(region, { x: px, y: py })) {
         this.regionInside.add(region.id);
@@ -599,27 +603,33 @@ export class RoomScene extends Phaser.Scene {
   // ---- regions (walk-on triggers) ------------------------------------------
 
   /** Fire enter/exit scripts as the player crosses region boundaries. Only
-   *  player-driven movement fires: during cutscenes/dialog/menu (or a skip)
-   *  containment updates silently so no stale burst fires afterwards. */
+   *  player-driven movement fires: during cutscenes/dialog (or a skip)
+   *  containment updates silently so no stale burst fires afterwards. A walk
+   *  goes on under the options menu: a border crossed there fires once the
+   *  menu is closed, unless the player has been back over it meanwhile. */
   private checkRegions(): void {
     const regions = this.roomDef.regions;
     if (!regions?.length) return;
     const player = this.player;
     if (!player) return;
-    const canFire =
-      (!engine.busy || engine.interruptible) &&
-      !engine.dialogMode &&
-      !engine.menuOpen &&
-      !engine.skipping;
+    const ownFeet = (!engine.busy || engine.interruptible) && !engine.dialogMode && !engine.skipping;
+    const canFire = ownFeet && !engine.menuOpen;
     const feet = { x: player.x, y: player.y };
 
     for (const region of regions) {
       const inside = (region.active?.(engine.state) ?? true) && regionContains(region, feet);
       const was = this.regionInside.has(region.id);
-      if (inside === was) continue;
-      if (inside) this.regionInside.add(region.id);
-      else this.regionInside.delete(region.id);
+      const late = this.regionLate.has(region.id);
+      if (inside !== was) {
+        if (inside) this.regionInside.add(region.id);
+        else this.regionInside.delete(region.id);
+        if (ownFeet && !canFire && !late) this.regionLate.add(region.id);
+        else this.regionLate.delete(region.id);
+      } else if (!late) continue;
       if (!canFire) continue;
+      // Crossed late, then crossed back just now: nothing has changed.
+      if (late && inside !== was) continue;
+      this.regionLate.delete(region.id);
 
       const script = inside ? region.onEnter : region.onExit;
       if (!script) continue;

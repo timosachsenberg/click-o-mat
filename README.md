@@ -1473,7 +1473,10 @@ regions: [
 ```
 
 Only *player-driven* movement fires regions: script-driven walks, spawning
-inside one, and cutscene fast-forwards update containment silently.
+inside one, and cutscene fast-forwards update containment silently. (A walk
+goes on under the options menu: a border crossed there fires when the menu is
+closed.) A load inside a region doesn't fire it either: what the story can't do
+without must not hang on a region alone — check it where it is needed, too.
 `RoomDef.onExit` complements `onEnter` for leaving a room (bookkeeping and
 parting lines; gate exits in the door script instead — onExit isn't
 cancellable).

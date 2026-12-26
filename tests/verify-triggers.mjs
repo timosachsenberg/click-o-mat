@@ -105,6 +105,21 @@ await settle();
 p = await player();
 CHECK('second crossing did not fire (walk completed)', Math.abs(p.x - 1245) < 18, `(x=${p.x.toFixed(0)})`);
 
+// --- a border crossed while the options menu is open fires once it is closed
+await clickWorld(1000, 830);
+await settle();
+await page.waitForTimeout(500);
+await page.evaluate((k) => window.__engine.state.setFlag(k, false), 'region:mountain:trailhead:enter');
+await clickWorld(1245, 766);
+await page.evaluate(() => window.__engine.uiScene.toggleOptions(true)); // he walks on underneath
+await page.waitForFunction(() => !window.__engine.busy, null, { timeout: 20000 });
+p = await player();
+CHECK('the walk went on into the region under the options menu, its script waiting', Math.abs(p.x - 1245) < 18 && !(await flag('region:mountain:trailhead:enter')), `(x=${p.x.toFixed(0)})`);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+CHECK('… and it fires when the menu is closed', !(await page.evaluate(() => window.__engine.menuOpen)) && (await flag('region:mountain:trailhead:enter')) === true);
+await settle();
+
 // --- Esc during a plain walk must NOT teleport (not skippable)
 await clickWorld(1000, 830);
 await settle();

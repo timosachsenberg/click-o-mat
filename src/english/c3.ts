@@ -396,10 +396,17 @@ async function lookAtPhoto(ctx: ScriptContext): Promise<void> {
   );
 }
 
+/** The band photo given to people in it, or to Grandma. */
+export const PHOTO_SEEN = {
+  DAD: t('The Singing Vikings! My band! … And look at my helmet!', 'Die Singenden Wikinger! Meine Band! … Und schau mal, mein Helm!'),
+  GRANDMA: t("That's my boy! With horns! Lovely.", 'Das ist mein Junge! Mit Hörnern! Wunderbar.'),
+  ALL_HERE: t('Look! Now we are ALL here!', 'Schau! Jetzt sind wir ALLE da!'),
+};
+
 /** The eight new items (spec §3): none is `useNow` (Use + item takes it in
  *  hand; Use on a person is Give). Registered in `index.ts`. */
 export const C3_ITEMS: Record<string, ItemDef> = {
-  bandphoto: { id: 'bandphoto', name: t('band photo', 'Bandfoto'), icon: 'icon-bandphoto', lookAt: lookAtPhoto },
+  bandphoto: { id: 'bandphoto', name: t('band photo', 'Bandfoto'), icon: 'icon-bandphoto', lookAt: lookAtPhoto, use: lookAtPhoto },
   goldtrousers: {
     id: 'goldtrousers',
     name: t('gold trousers', 'goldene Hose'),

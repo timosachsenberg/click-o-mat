@@ -2205,6 +2205,11 @@ const WRONGS = [
     ['pull', 'sheeta', ['Horns… and a helmet! And a sign: "THE SINGING VIKINGS". That\'s Dad\'s band!']],
   ]],
   [adhoc('w-attic-hair', 'attic', 'hatch', ['C3_ATTIC'], 'I3A'), [['pickup', 'tray', ['GROW-A-PET XXL? NO, thank you!']]]],
+  // The capsule tin opened or used: its card, like a look at it.
+  [adhoc('w-attic-tin', 'attic', 'hatch', ['C3'], 'IEND'), [['open', 'tray', ['"It sings ONE song. At the END, it sleeps."']], ['use', 'tray', ['TALK-A-LOT: empty. And the cuckoo talks… Hmm!']]]],
+  // The telescope: who is still missing.
+  [adhoc('w-scope-hair', 'attic', 'hatch', ['C3_ATTIC', { c3BellowsVoice: true, c3TwiggJoined: true }], 'I3A'), [['use', 'telescope', ["The market. Something is VERY shiny… Mr Bellows' head! No hair!"]]]],
+  [adhoc('w-scope-dad', 'attic', 'hatch', ['C3_ATTIC', { c3BellowsVoice: true, c3CapsuleOn: true, c3BellowsHair: true, c3TwiggJoined: true }], 'I3A'), [['use', 'telescope', ["I can't see Dad. He's still at home!"]]]],
   // The hatch gates (§4.3.2): the hatch free, the attic not done — one gate after the other.
   [adhoc('w-gates', 'attic', 'hatch', ['C3', { c3Ticklish: true, c3HatchFree: true }], 'IEND'), [
     ['use', 'hatch', ["Wait. How do you stop a singing plant? … Grandpa's box! The capsule tin!"]],
@@ -2223,6 +2228,8 @@ const WRONGS = [
     ['phone:Dad', null, ["Hello? Kit? Why are you phoning me? I'm in the shower!"]],
   ]],
   ['c3-dad-out', [
+    ['give:bandphoto', 'dadp', ['The Singing Vikings! My band! … And look at my helmet!']],
+    ['give:bandphoto', 'grandma', ["That's my boy! With horns! Lovely."]],
     ['give:soap', 'dadp', ["My soap! … No, keep it. I'm clean now."]],
     ['give:wateringcan', 'dadp', ["More water? No, thank you. I'm a raisin!"]],
   ]],
@@ -2241,6 +2248,11 @@ const WRONGS = [
     ['pickup', 'chalkboard', ['Chalk. Mr Bellows writes his prices with it.']],
   ]],
   ['c3-bellows-voice', [['use:wateringcan', 'bellows', ["WATER? I'M NOT A PLANT, KIT!"]]]],
+  // His hair back before his voice: still quietly.
+  [adhoc('w-hair-first', 'market', 'home', ['C3_FLASK', { c3DadOut: true, c3BellowsWhisper: true, c3BellowsPhoto: true, c3CapsuleOn: true, c3BellowsHair: true, c3TwiggSeen: true, c3ChalkTaken: true, c3TwiggStopped: true }], 'I3R'), [
+    ['give:soap', 'bellows', ['(quietly) Soap? For my hair? No, thank you.']],
+    ['lookat', 'chalkboard', ["\"ORANGES 75p.\" No chalk now. It's all on Mrs Twigg's blackboard!"]],
+  ]],
   ['c3-market-chalk', [['pickup', 'chalkboard', ["It's Mr Bellows' chalk. I can ask him."]]]],
   ['c3-canal-chalk', [
     ['use:chalk', 'twigg', ["She can't write AND run. … Hmm. The blackboard!"]],
@@ -2261,6 +2273,8 @@ const WRONGS = [
   ]],
   ['c3-roof-out', [
     ['use:wateringcan', 'plantroof', ['NO! No MORE water!']],
+    ['give:bandphoto', 'dad', ['Look! Now we are ALL here!']],
+    ['give:bandphoto', 'bellows', ['LOOK! NOW WE ARE ALL HERE!']],
     ['use:wateringcan', 'bellows', ["MORE HAIR? NO! IT'S PERFECT!"]],
     ['use:wateringcan', 'twigg', ["Kit Plum. DON'T."]],
   ]],
