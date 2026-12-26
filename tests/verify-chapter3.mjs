@@ -2209,7 +2209,7 @@ const WRONGS = [
   [adhoc('w-attic-tin', 'attic', 'hatch', ['C3'], 'IEND'), [['open', 'tray', ['"It sings ONE song. At the END, it sleeps."']], ['use', 'tray', ['TALK-A-LOT: empty. And the cuckoo talks… Hmm!']]]],
   // The telescope: who is still missing.
   [adhoc('w-scope-hair', 'attic', 'hatch', ['C3_ATTIC', { c3BellowsVoice: true, c3TwiggJoined: true }], 'I3A'), [['use', 'telescope', ["The market. Something is VERY shiny… Mr Bellows' head! No hair!"]]]],
-  [adhoc('w-scope-dad', 'attic', 'hatch', ['C3_ATTIC', { c3BellowsVoice: true, c3CapsuleOn: true, c3BellowsHair: true, c3TwiggJoined: true }], 'I3A'), [['use', 'telescope', ["I can't see Dad. He's still at home!"]]]],
+  [adhoc('w-scope-dad', 'attic', 'hatch', ['C3_ATTIC', { c3BellowsVoice: true, c3CapsuleOn: true, c3BellowsHair: true, c3TwiggJoined: true }], 'I3A'), [['use', 'telescope', ["Everybody is on the way… No! Dad isn't ready!"]]]],
   // The hatch gates (§4.3.2): the hatch free, the attic not done — one gate after the other.
   [adhoc('w-gates', 'attic', 'hatch', ['C3', { c3Ticklish: true, c3HatchFree: true }], 'IEND'), [
     ['use', 'hatch', ["Wait. How do you stop a singing plant? … Grandpa's box! The capsule tin!"]],

@@ -1459,7 +1459,7 @@ const C3_VERBS: Record<string, Partial<Record<VerbId, ScriptOrLine>>> = {
       else if (!on(s, 'c3BellowsHair')) await kit(ctx, t("The market. Something is VERY shiny… Mr Bellows' head! No hair!", 'Der Markt. Etwas glänzt SEHR … Herrn Bellows\' Kopf! Keine Haare!'));
       else if (!on(s, 'c3TwiggStopped') && !on(s, 'c3TwiggJoined')) await kit(ctx, t('The canal. Somebody in green is running. VERY fast.', 'Der Kanal. Jemand in Grün rennt. SEHR schnell.'));
       else if (!on(s, 'c3TwiggJoined')) await kit(ctx, t("The canal. Mrs Twigg isn't running now. Good!", 'Der Kanal. Frau Twigg rennt jetzt nicht mehr. Gut!'));
-      else if (!bandComplete(s)) await kit(ctx, t("I can't see Dad. He's still at home!", 'Papa sehe ich nicht. Er ist noch zu Hause!'));
+      else if (!bandComplete(s)) await kit(ctx, t("Everybody is on the way… No! Dad isn't ready!", 'Alle sind unterwegs … Nein! Papa ist noch nicht fertig!'));
       else await kit(ctx, t('Everybody is on the way. Twelve o\'clock!', 'Alle sind unterwegs. Zwölf Uhr!'));
     },
   },
