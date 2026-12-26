@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - part: engine-goa
-            suites: "'!verify-english' '!verify-chapter'"
+            suites: "'!verify-english' '!verify-chapter' '!verify-deadends'"
           - part: english-1-3
             suites: verify-english verify-chapter2 verify-chapter3
           - part: english-4a
@@ -35,7 +35,7 @@ jobs:
             suites: verify-chapter5
             shard: 1/2
           - part: english-5b
-            suites: verify-chapter5
+            suites: verify-chapter5 verify-deadends
             shard: 2/2
     steps:
       - uses: actions/checkout@v4

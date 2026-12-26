@@ -2093,7 +2093,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (34 suites in
+The engine ships with an end-to-end Playwright harness (35 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -2141,7 +2141,23 @@ load and a jump; the guard's riddle with none to three lessons; the wrong
 tries; the hint of every step, for every member; the time of every scene (a
 warning above 45 s, a failure above 60 s); every speaker in the picture; the
 end, without Peanut and without the scarf, and a tab closed in the middle of
-a scene; about 45 minutes). The jobs of the
+a scene; about 45 minutes). `verify-deadends` hunts for dead ends in all five
+chapters (about 12 minutes): a wild player starts in one of a chapter's
+developer scenes and tries anything a player can (any verb and item on
+anything, wrong answers, switches, Esc and clicks in the middle of a scene, the
+options menu, F5 and F9, closing the tab and CONTINUE), then a solver has to
+finish the chapter from wherever that led, by real clicks and from the live
+state alone — in chapters 3 to 5 by doing what "What now?" says, so a hint
+that leads nowhere or in a circle fails too. After every action it checks that
+input comes back, that nobody is missing or there twice, that no item is lost
+or doubled, the camera, the music, the German and that there was no page error.
+The solver also plays each chapter alone, from a new game or the end of the
+chapter before, with Esc in every scene, with F5 and F9 in every state, or with
+the options menu opened in the middle of the walks. A failure prints its seed
+and its last actions. For a longer hunt give it other seeds:
+`DEADENDS_SEEDS=25` (1 to 25 for every chapter) or `DEADENDS_SEEDS=101-140`,
+`DEADENDS_JOBS=ch3` for one chapter, `DEADENDS_PARALLEL=<n>` for the number of
+tabs. The jobs of the
 four chapter suites run side by side in as many tabs as the free memory holds
 (`tabLimit` in `tests/helpers.mjs`); `C2_PARALLEL=<n>` to `C5_PARALLEL=<n>`
 set the number, `C2_JOBS=<names>` to `C5_JOBS=<names>` run only some jobs, and
@@ -2193,9 +2209,10 @@ The runner starts its own Vite dev server (suites need the dev-only
 `tests/screenshots/` (git-ignored). The same suites run in CI on every push to
 main (`.github/workflows/test.yml`), in seven parts side by side (about half an
 hour): the engine and the adventure, chapters 1 to 3 of the English game, its
-chapter 4 in three parts and its chapter 5 in two. The suites drive the demo, so their URL
+chapter 4 in three parts and its chapter 5 in two, the second with the hunt for
+dead ends. The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3`, `verify-chapter4` and `verify-chapter5` to the English game). To
+`verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3`, `verify-chapter4`, `verify-chapter5` and `verify-deadends` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG
