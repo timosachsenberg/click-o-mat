@@ -1,12 +1,14 @@
 import { engine } from '../../engine/Engine';
 import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
-import { Layer, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomActorPlacement, type RoomDef, type Script, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
+import { Layer, type LayerDef, type AmbientDef, type AssetManifest, type DialogDef, type Facing, type HotspotDef, type ItemDef, type Rect, type RoomActorPlacement, type RoomDef, type Script, type ScriptOrLine, type Vec2, type VerbId } from '../../engine/types';
 import { t } from '../lang';
 import { stepIn } from '../moves';
 import type { RoomModule } from '../module';
+import { CLASSROOM5_AMBIENTS, CLASSROOM5_DIALOGS, CLASSROOM5_HIDE, CLASSROOM5_SPOTS, CLASSROOM5_TABLE, classroom5Layers } from './classroom5';
 import { C2, C2_FRESH, CANTEEN_DONE, I1, I2, devScene } from '../dev';
 import { EASY, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, talkToWanda, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
+import { C5_AMBIENTS, c5, c5Enter, c5Exit, c5Hotspots, c5Music, lazy5, withC5Actors, withC5Casts } from '../c5';
 import { KIT_PHONE_CAST } from '../art/cast/kit';
 import { PEANUT_CAT } from '../art/cast/peanut';
 import { TWIGG_ACTOR } from '../art/cast/twigg';
@@ -1658,98 +1660,126 @@ const ACTORS: RoomActorPlacement[] = withC2Actors([
   { id: 'peanutvoice', x: AWAY.x, y: AWAY.y },
 ]);
 
+// Static, chapter 2 included: the handover happens in the classroom Kit is
+// already in, so no room entry would load a chapter-2-only cast in time.
+const ASSETS: AssetManifest = withC2Casts({
+  svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST],
+  svgImages: [...CLASSDOOR_FRAMES, ...WINDOW_EARS_FRAMES],
+  anims: [
+    { key: 'classroom-classdoor', textures: CLASSDOOR_FRAMES.map((f) => f.key), frameRate: 4 },
+    { key: 'classroom-windowears', textures: WINDOW_EARS_FRAMES.map((f) => f.key), frameRate: 2 },
+  ],
+});
+
+// ---- chapter 5 (chapter5-spec.md B1–B4, H1): the frame; its scenes come in through `c5Hooks` ----
+
+const c5Spots = lazy5(() => c5Hotspots({ old: HOTSPOTS, hide: CLASSROOM5_HIDE, own: CLASSROOM5_SPOTS, table: CLASSROOM5_TABLE }));
+const c5Layers = lazy5(classroom5Layers);
+const c5Ambients = [...C5_AMBIENTS, ...CLASSROOM5_AMBIENTS];
+/** The floor while the class sits at its desks (chapters 1 and 5). */
+const WALK_WITH_CLASS = [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(348, 418), P(712, 418), P(770, 362), P(950, 362), P(952, 446), P(8, 446)];
+
+const LAYERS: LayerDef[] = [
+  { id: 'bg', depth: Layer.BEHIND, svg: classroomBg() },
+  // Chapter 2: nine o'clock.
+  { id: 'clock9', depth: Layer.BEHIND, ...box(CLOCK9_BOX), svg: clock9(), visible: c2 },
+  { id: 'board', depth: Layer.BEHIND, ...box(CL.board), svg: (s) => boardChalk(factsOf(s)) },
+  // Chapter 2 puts the fish back (classLeaves).
+  { id: 'tankwater', depth: Layer.BEHIND, ...box(CL.tank), svg: tankWater(), visible: (s) => st(s) < ST.DRUNK || fishHome(s) },
+  { id: 'bubbles', depth: Layer.BEHIND, ...box(BUBBLES), svg: bubbles(), alpha: 0, visible: (s) => st(s) < ST.DRUNK || fishHome(s) },
+  { id: 'mug', depth: Layer.BEHIND, ...box(MUG_BOX), svg: (s) => mug(st(s) >= ST.MUG && !fishHome(s)) },
+  { id: 'windowelephant', depth: Layer.BEHIND, ...box(WINDOW_ELEPHANT), svg: windowElephant(), visible: (s) => st(s) >= ST.WINDOW && !c2(s) },
+  // Chapter 2: far away over the roofs, Peanut's ears (he sits in the canal).
+  { id: 'windowears', depth: Layer.BEHIND, ...box(WINDOW_EARS), anim: 'classroom-windowears', visible: c2 },
+  { id: 'pigeon', depth: Layer.BEHIND, ...box(PIGEON), svg: pigeon(), alpha: 0 },
+  { id: 'rows', depth: Layer.BEHIND, svg: rows(), visible: (s) => st(s) < ST.GIANT },
+  ...BOBBING.map((b) => ({ id: b.id, depth: Layer.BEHIND, ...HEAD_BOX(b), svg: bobbingHead(b), visible: (s: GameState) => st(s) < ST.GIANT })),
+  { id: 'deskspushed', depth: Layer.BEHIND, svg: desksPushed(), visible: (s) => st(s) >= ST.GIANT && !classGone(s) },
+  // Chapter 2, once the class has gone skating: the heap of desks alone.
+  { id: 'deskspushedempty', depth: Layer.BEHIND, svg: desksPushed(false), visible: classGone },
+  { id: 'paperball', depth: Layer.BEHIND, x: 0, y: 0, w: 16, h: 16, svg: paperBall(), alpha: 0 },
+  // Kit's desk sits lower in the depth order than the front row, so tiny
+  // Peanut (feet on its top, y 371) stands on it.
+  { id: 'kitdesk', depth: 365, ...KITDESK_BOX, svg: local(KITDESK_BOX.x, KITDESK_BOX.y, kitDesk()), visible: (s) => st(s) < ST.GIANT },
+  // The open pencil case on it: in front of tiny Peanut, who climbs out of
+  // it; behind him once he is as big as a cat.
+  { id: 'pencilcase', depth: 372, ...box(PENCILCASE), svg: local(PENCILCASE.x, PENCILCASE.y, pencilCase()), visible: (s) => on(s, 'talkStarted') && !on(s, 'peanutBig') },
+  { id: 'pencilcasebig', depth: 366, ...box(PENCILCASE), svg: local(PENCILCASE.x, PENCILCASE.y, pencilCase()), visible: (s) => on(s, 'peanutBig') && st(s) < ST.GIANT },
+  { id: 'frontpupil', depth: 410, ...FRONT_BOX, svg: local(FRONT_BOX.x, FRONT_BOX.y, frontPupil()), visible: (s) => st(s) < ST.GIANT },
+  { id: 'wandadesk', depth: 410, ...WANDADESK_BOX, svg: local(WANDADESK_BOX.x, WANDADESK_BOX.y, wandaDesk()), visible: (s) => st(s) < ST.GIANT },
+  { id: 'wandaseat', depth: 410, ...WANDASEAT_BOX, svg: local(WANDASEAT_BOX.x, WANDASEAT_BOX.y, wandaSeat()), visible: (s) => on(s, 'strawTaken') && st(s) < ST.GIANT },
+  { id: 'frontchairs', depth: 410, ...CHAIRS_BOX, svg: local(CHAIRS_BOX.x, CHAIRS_BOX.y, frontChairs()), visible: (s) => st(s) < ST.GIANT },
+  // Wanda keeps her seat when the desks fly; then she picks up the mouse.
+  { id: 'wandaroom', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('wanda'), visible: (s) => on(s, 'strawTaken') && st(s) >= ST.GIANT && st(s) < ST.WANDA && !c2(s) },
+  { id: 'wandamouse', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('mouse'), visible: (s) => on(s, 'strawTaken') && st(s) >= ST.WANDA && !c2(s) },
+  // Chapter 2: Wanda is up and about (the `wanda` actor); her chair stays.
+  { id: 'wandachair', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('none'), visible: c2 },
+  // Chapter 2: the class crowds the door (CL1–CL2), and Mrs Twigg's pointer under her desk.
+  { id: 'classdoor', depth: 330, ...box(CLASSDOOR), anim: 'classroom-classdoor', visible: classAtDoor },
+  { id: 'pointer', depth: 384, ...box(POINTER_BOX), svg: pointerUnderDesk(), visible: (s) => c2(s) && !on(s, 'pointerTaken') },
+  { id: 'bagbydesk', depth: 413, ...box(BAG_BOX), svg: (s) => schoolBag(st(s) >= ST.MOUSE), visible: (s) => on(s, 'talkStarted') },
+  { id: 'peanutgiant', depth: 415, ...box(CL.giant), svg: (s) => peanutGiant(false, st(s) >= ST.MOUSE), visible: (s) => st(s) >= ST.GIANT && st(s) < ST.LIFT },
+  { id: 'peanutgianttwigg', depth: 415, ...box(CL.giant), svg: peanutGiant(true), visible: (s) => st(s) >= ST.LIFT && st(s) < ST.OUT },
+  // Transient staging, shown by alpha only (a repaint must not hide them).
+  { id: 'fishjump', depth: Layer.FRONT, x: 0, y: 0, ...FISHJUMP, svg: fishJump(), alpha: 0 },
+  { id: 'pop', depth: Layer.FRONT, ...POP_BOX, svg: popStar(), alpha: 0 },
+  { id: 'twiggfly', depth: Layer.FRONT, x: 0, y: 0, w: TWIGG_FLY.w, h: TWIGG_FLY.h, svg: twiggFlying(), alpha: 0 },
+  { id: 'ring', depth: Layer.FRONT, x: 0, y: 0, ...RING_BOX, svg: ringRing(), alpha: 0 },
+  { id: 'sun', depth: Layer.FRONT, svg: sunbeams(), alpha: 0.2 },
+  { id: 'dust', depth: Layer.FRONT, svg: dust(), alpha: 0.5 },
+  { id: 'light', depth: Layer.FRONT, svg: `<rect width="${CL.w}" height="${CL.h}" fill="#fff0c0"/>`, alpha: 0.05 },
+];
+
 const room: RoomDef = {
   id: 'classroom',
   name: t("Mrs Twigg's classroom", 'Frau Twiggs Klassenzimmer'),
   size: { w: CL.w, h: CL.h },
-  layers: [
-    { id: 'bg', depth: Layer.BEHIND, svg: classroomBg() },
-    // Chapter 2: nine o'clock.
-    { id: 'clock9', depth: Layer.BEHIND, ...box(CLOCK9_BOX), svg: clock9(), visible: c2 },
-    { id: 'board', depth: Layer.BEHIND, ...box(CL.board), svg: (s) => boardChalk(factsOf(s)) },
-    // Chapter 2 puts the fish back (classLeaves).
-    { id: 'tankwater', depth: Layer.BEHIND, ...box(CL.tank), svg: tankWater(), visible: (s) => st(s) < ST.DRUNK || fishHome(s) },
-    { id: 'bubbles', depth: Layer.BEHIND, ...box(BUBBLES), svg: bubbles(), alpha: 0, visible: (s) => st(s) < ST.DRUNK || fishHome(s) },
-    { id: 'mug', depth: Layer.BEHIND, ...box(MUG_BOX), svg: (s) => mug(st(s) >= ST.MUG && !fishHome(s)) },
-    { id: 'windowelephant', depth: Layer.BEHIND, ...box(WINDOW_ELEPHANT), svg: windowElephant(), visible: (s) => st(s) >= ST.WINDOW && !c2(s) },
-    // Chapter 2: far away over the roofs, Peanut's ears (he sits in the canal).
-    { id: 'windowears', depth: Layer.BEHIND, ...box(WINDOW_EARS), anim: 'classroom-windowears', visible: c2 },
-    { id: 'pigeon', depth: Layer.BEHIND, ...box(PIGEON), svg: pigeon(), alpha: 0 },
-    { id: 'rows', depth: Layer.BEHIND, svg: rows(), visible: (s) => st(s) < ST.GIANT },
-    ...BOBBING.map((b) => ({ id: b.id, depth: Layer.BEHIND, ...HEAD_BOX(b), svg: bobbingHead(b), visible: (s: GameState) => st(s) < ST.GIANT })),
-    { id: 'deskspushed', depth: Layer.BEHIND, svg: desksPushed(), visible: (s) => st(s) >= ST.GIANT && !classGone(s) },
-    // Chapter 2, once the class has gone skating: the heap of desks alone.
-    { id: 'deskspushedempty', depth: Layer.BEHIND, svg: desksPushed(false), visible: classGone },
-    { id: 'paperball', depth: Layer.BEHIND, x: 0, y: 0, w: 16, h: 16, svg: paperBall(), alpha: 0 },
-    // Kit's desk sits lower in the depth order than the front row, so tiny
-    // Peanut (feet on its top, y 371) stands on it.
-    { id: 'kitdesk', depth: 365, ...KITDESK_BOX, svg: local(KITDESK_BOX.x, KITDESK_BOX.y, kitDesk()), visible: (s) => st(s) < ST.GIANT },
-    // The open pencil case on it: in front of tiny Peanut, who climbs out of
-    // it; behind him once he is as big as a cat.
-    { id: 'pencilcase', depth: 372, ...box(PENCILCASE), svg: local(PENCILCASE.x, PENCILCASE.y, pencilCase()), visible: (s) => on(s, 'talkStarted') && !on(s, 'peanutBig') },
-    { id: 'pencilcasebig', depth: 366, ...box(PENCILCASE), svg: local(PENCILCASE.x, PENCILCASE.y, pencilCase()), visible: (s) => on(s, 'peanutBig') && st(s) < ST.GIANT },
-    { id: 'frontpupil', depth: 410, ...FRONT_BOX, svg: local(FRONT_BOX.x, FRONT_BOX.y, frontPupil()), visible: (s) => st(s) < ST.GIANT },
-    { id: 'wandadesk', depth: 410, ...WANDADESK_BOX, svg: local(WANDADESK_BOX.x, WANDADESK_BOX.y, wandaDesk()), visible: (s) => st(s) < ST.GIANT },
-    { id: 'wandaseat', depth: 410, ...WANDASEAT_BOX, svg: local(WANDASEAT_BOX.x, WANDASEAT_BOX.y, wandaSeat()), visible: (s) => on(s, 'strawTaken') && st(s) < ST.GIANT },
-    { id: 'frontchairs', depth: 410, ...CHAIRS_BOX, svg: local(CHAIRS_BOX.x, CHAIRS_BOX.y, frontChairs()), visible: (s) => st(s) < ST.GIANT },
-    // Wanda keeps her seat when the desks fly; then she picks up the mouse.
-    { id: 'wandaroom', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('wanda'), visible: (s) => on(s, 'strawTaken') && st(s) >= ST.GIANT && st(s) < ST.WANDA && !c2(s) },
-    { id: 'wandamouse', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('mouse'), visible: (s) => on(s, 'strawTaken') && st(s) >= ST.WANDA && !c2(s) },
-    // Chapter 2: Wanda is up and about (the `wanda` actor); her chair stays.
-    { id: 'wandachair', depth: 418, ...box(WANDA_BOX), svg: wandaInRoom('none'), visible: c2 },
-    // Chapter 2: the class crowds the door (CL1–CL2), and Mrs Twigg's pointer under her desk.
-    { id: 'classdoor', depth: 330, ...box(CLASSDOOR), anim: 'classroom-classdoor', visible: classAtDoor },
-    { id: 'pointer', depth: 384, ...box(POINTER_BOX), svg: pointerUnderDesk(), visible: (s) => c2(s) && !on(s, 'pointerTaken') },
-    { id: 'bagbydesk', depth: 413, ...box(BAG_BOX), svg: (s) => schoolBag(st(s) >= ST.MOUSE), visible: (s) => on(s, 'talkStarted') },
-    { id: 'peanutgiant', depth: 415, ...box(CL.giant), svg: (s) => peanutGiant(false, st(s) >= ST.MOUSE), visible: (s) => st(s) >= ST.GIANT && st(s) < ST.LIFT },
-    { id: 'peanutgianttwigg', depth: 415, ...box(CL.giant), svg: peanutGiant(true), visible: (s) => st(s) >= ST.LIFT && st(s) < ST.OUT },
-    // Transient staging, shown by alpha only (a repaint must not hide them).
-    { id: 'fishjump', depth: Layer.FRONT, x: 0, y: 0, ...FISHJUMP, svg: fishJump(), alpha: 0 },
-    { id: 'pop', depth: Layer.FRONT, ...POP_BOX, svg: popStar(), alpha: 0 },
-    { id: 'twiggfly', depth: Layer.FRONT, x: 0, y: 0, w: TWIGG_FLY.w, h: TWIGG_FLY.h, svg: twiggFlying(), alpha: 0 },
-    { id: 'ring', depth: Layer.FRONT, x: 0, y: 0, ...RING_BOX, svg: ringRing(), alpha: 0 },
-    { id: 'sun', depth: Layer.FRONT, svg: sunbeams(), alpha: 0.2 },
-    { id: 'dust', depth: Layer.FRONT, svg: dust(), alpha: 0.5 },
-    { id: 'light', depth: Layer.FRONT, svg: `<rect width="${CL.w}" height="${CL.h}" fill="#fff0c0"/>`, alpha: 0.05 },
-  ],
+  get layers() {
+    return c5(engine.state) ? c5Layers() : LAYERS;
+  },
 
   // The aisle in front of the desks, the floor by the door and Mrs Twigg's
   // desk, and the corner by the fish tank; after the finale the middle of the
   // room is free.
   walkArea: (s) =>
-    classAtDoor(s)
+    c5(s)
+      ? WALK_WITH_CLASS
+      : classAtDoor(s)
       ? [P(240, 386), P(338, 386), P(350, 362), P(770, 362), P(950, 362), P(952, 446), P(240, 446)]
       : on(s, 'chapterDone')
       ? [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(350, 362), P(770, 362), P(950, 362), P(952, 446), P(8, 446)]
-      : [P(10, 318), P(112, 318), P(112, 386), P(338, 386), P(348, 418), P(712, 418), P(770, 362), P(950, 362), P(952, 446), P(8, 446)],
+      : WALK_WITH_CLASS,
   // After the chapter Wanda keeps her chair in the middle of the floor.
-  holes: (s) => (on(s, 'chapterDone') && on(s, 'strawTaken') ? [[P(626, 386), P(696, 386), P(696, 426), P(626, 426)]] : []),
+  holes: (s) => (!c5(s) && on(s, 'chapterDone') && on(s, 'strawTaken') ? [[P(626, 386), P(696, 386), P(696, 426), P(626, 426)]] : []),
   scaling: { yTop: 320, scaleTop: 0.94, yBottom: 445, scaleBottom: 1.1 },
 
   get music() {
+    if (c5(engine.state)) return c5Music(engine.state, 'classroom');
     return engine.state?.getFlag('c2Started') ? 'school' : engine.state?.getFlag('chapterDone') ? 'finale' : 'school';
   },
-  // Static, chapter 2 included: the handover happens in the classroom Kit is
-  // already in, so no room entry would load a chapter-2-only cast in time.
-  assets: withC2Casts({
-    svgActors: [TWIGG_ACTOR, PEANUT_CAT, ...KIT_PHONE_CAST],
-    svgImages: [...CLASSDOOR_FRAMES, ...WINDOW_EARS_FRAMES],
-    anims: [
-      { key: 'classroom-classdoor', textures: CLASSDOOR_FRAMES.map((f) => f.key), frameRate: 4 },
-      { key: 'classroom-windowears', textures: WINDOW_EARS_FRAMES.map((f) => f.key), frameRate: 2 },
-    ],
-  }),
+  get assets() {
+    return c5(engine.state) ? withC5Casts(ASSETS, 'classroom') : ASSETS;
+  },
 
   entries: {
     door: { x: 70, y: 410, facing: 'right' },
   },
 
-  actors: ACTORS,
+  get actors() {
+    return c5(engine.state) ? withC5Actors(ACTORS) : ACTORS;
+  },
 
-  onExit: async () => dropTurn(),
+  onExit: async (ctx) => {
+    dropTurn();
+    if (c5(ctx.state)) return c5Exit(ctx, 'classroom');
+  },
   async onEnter(ctx) {
     const s = ctx.state;
     stage = 0;
+    if (c5(s)) {
+      dropTurn();
+      return c5Enter(ctx, 'classroom');
+    }
     // Turns aren't saved: back in one of chapter 2's (a reload), it is given
     // again, in order — the opening's while Kit's plan is still to come,
     // Wanda's (behind it) while she has not joined: the fish wait in the mug.
@@ -1771,135 +1801,141 @@ const room: RoomDef = {
       if (ctx.easyMode) await dropHint(ctx);
     }
   },
-  ambients: [
-    {
-      // Wanda and the fish after the player's turn (classLeaves hands it over).
-      every: [200, 200],
-      run: async (ctx) => {
-        if (turnTaken(ctx, WANDA_TURN) && !ctx.flag('wandaJoined')) await ctx.cutscene((c) => wandaJoins(c));
-      },
-    },
-    {
-      // The chapter-2 starter (spec §1.3): once chapter 1 has ended and
-      // nothing else runs, the handover in a cutscene of its own (so an Esc
-      // in the finale never reaches it). It covers the end of the finale,
-      // every save made after it, and the dev scene classroom-end.
-      every: [200, 200],
-      run: async (ctx) => {
-        if (!ctx.busy && ctx.flag('chapterDone') && !ctx.flag('c2Started')) await ctx.cutscene((c) => startChapter2(c));
-      },
-    },
-    {
-      // The opening's rest after the player's turn (startChapter2 hands it over).
-      every: [200, 200],
-      run: async (ctx) => {
-        if (!turnTaken(ctx, OPENING_TURN)) return;
-        await ctx.cutscene(async (c) => {
-          await c.once('c2Opening', openingRest);
-        });
-      },
-    },
-    {
-      // Chapter 2: the class at the door shouts for the elephant.
-      every: [6000, 9000],
-      run: async (ctx) => {
-        if (ctx.busy || !classAtDoor(ctx.state)) return;
-        shoutWant = !shoutWant;
-        await classSay(ctx, shoutWant ? t('We want the elephant!', 'Wir wollen den Elefanten!') : t('ELEPHANT!', 'ELEFANT!'));
-      },
-    },
-    {
-      // Bubbles rise in the fish tank.
-      every: [900, 1800],
-      run: async (ctx) => {
-        if (st(ctx.state) >= ST.DRUNK && !fishHome(ctx.state)) return;
-        const b = ctx.layerObj('bubbles');
-        b.setPosition(BUBBLES.x, BUBBLES.y + 12).setAlpha(0);
-        await ctx.tween(b, { y: BUBBLES.y - 6, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
-        await ctx.tween(b, { y: BUBBLES.y - 14, alpha: 0 }, 500, { skippable: false });
-      },
-    },
-    {
-      // A pigeon lands on the window ledge outside, pecks, and leaves.
-      every: [16000, 30000],
-      run: async (ctx) => {
-        const p = ctx.layerObj('pigeon');
-        p.setPosition(PIGEON.x + 14, PIGEON.y - 18).setAlpha(0);
-        await ctx.tween(p, { x: PIGEON.x, y: PIGEON.y, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
-        for (let k = 0; k < 3; k++) {
-          await ctx.wait(500 + Math.random() * 700);
-          await ctx.tween(p, { y: PIGEON.y + 2, yoyo: true }, 120, { skippable: false });
-        }
-        await ctx.wait(900);
-        await ctx.tween(p, { x: PIGEON.x + 24, y: PIGEON.y - 22, alpha: 0, ease: 'Sine.easeIn' }, 600, { skippable: false });
-      },
-    },
-    {
-      // A few heads bob.
-      every: [1200, 3200],
-      run: async (ctx) => {
-        if (st(ctx.state) >= ST.GIANT) return;
-        const b = pick(BOBBING);
-        const h = ctx.layerObj(b.id);
-        const y = HEAD_BOX(b).y;
-        await ctx.tween(h, { y: y - 3, yoyo: true, repeat: Math.random() < 0.5 ? 1 : 0, ease: 'Sine.easeInOut' }, 180, { skippable: false });
-        h.y = y;
-      },
-    },
-    {
-      // Before the talk: a paper ball across the back rows — and Mrs Twigg
-      // spins round.
-      every: [13000, 22000],
-      run: async (ctx) => {
-        const s = ctx.state;
-        if (ctx.busy || !on(s, 'lateSaid') || on(s, 'talkStarted')) return;
-        const ball = ctx.layerObj('paperball');
-        const left = Math.random() < 0.5;
-        const [x0, x1] = left ? [740, 400] : [400, 740];
-        ball.setPosition(x0, 262).setAlpha(1);
-        ctx.face('twigg', 'up');
-        await Promise.all([
-          ctx.tween(ball, { x: x1 }, 900, { skippable: false }),
-          (async () => {
-            await ctx.tween(ball, { y: 214, ease: 'Sine.easeOut' }, 450, { skippable: false });
-            await ctx.tween(ball, { y: 266, ease: 'Sine.easeIn' }, 450, { skippable: false });
-          })(),
-        ]);
-        ball.setAlpha(0);
-        if (ctx.busy) {
-          // Something started meanwhile: face the class again, unless that
-          // scene has already turned her some other way.
-          if (ctx.actor('twigg').facing === 'up') ctx.face('twigg', 'down');
-          return;
-        }
-        ctx.face('twigg', 'down');
-        await ctx.say('twigg', t("Don't throw things!", 'Nicht mit Sachen werfen!'));
-      },
-    },
-    {
-      // During the talk, Kit's school bag wiggles now and then (the mouse!).
-      every: [5000, 11000],
-      run: async (ctx) => {
-        const s = ctx.state;
-        if (!on(s, 'talkStarted') || st(s) >= ST.MOUSE) return;
-        const bag = ctx.layerObj('bagbydesk');
-        await ctx.tween(bag, { x: BAG_BOX.x + 2, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' }, 70, { skippable: false });
-        bag.x = BAG_BOX.x;
-      },
-    },
-    {
-      // Dust drifts in the sunbeam.
-      every: [2500, 4500],
-      run: async (ctx) => {
-        const d = ctx.layerObj('dust');
-        await ctx.tween(d, { y: 6, alpha: 0.8, ease: 'Sine.easeInOut' }, 2200, { skippable: false });
-        await ctx.tween(d, { y: 0, alpha: 0.4, ease: 'Sine.easeInOut' }, 2200, { skippable: false });
-      },
-    },
-  ],
+  get ambients() {
+    return c5(engine.state) ? c5Ambients : AMBIENTS;
+  },
 
-  hotspots: HOTSPOTS,
+  get hotspots() {
+    return c5(engine.state) ? c5Spots() : HOTSPOTS;
+  },
 };
+
+const AMBIENTS: AmbientDef[] = [
+  {
+    // Wanda and the fish after the player's turn (classLeaves hands it over).
+    every: [200, 200],
+    run: async (ctx) => {
+      if (turnTaken(ctx, WANDA_TURN) && !ctx.flag('wandaJoined')) await ctx.cutscene((c) => wandaJoins(c));
+    },
+  },
+  {
+    // The chapter-2 starter (spec §1.3): once chapter 1 has ended and
+    // nothing else runs, the handover in a cutscene of its own (so an Esc
+    // in the finale never reaches it). It covers the end of the finale,
+    // every save made after it, and the dev scene classroom-end.
+    every: [200, 200],
+    run: async (ctx) => {
+      if (!ctx.busy && ctx.flag('chapterDone') && !ctx.flag('c2Started')) await ctx.cutscene((c) => startChapter2(c));
+    },
+  },
+  {
+    // The opening's rest after the player's turn (startChapter2 hands it over).
+    every: [200, 200],
+    run: async (ctx) => {
+      if (!turnTaken(ctx, OPENING_TURN)) return;
+      await ctx.cutscene(async (c) => {
+        await c.once('c2Opening', openingRest);
+      });
+    },
+  },
+  {
+    // Chapter 2: the class at the door shouts for the elephant.
+    every: [6000, 9000],
+    run: async (ctx) => {
+      if (ctx.busy || !classAtDoor(ctx.state)) return;
+      shoutWant = !shoutWant;
+      await classSay(ctx, shoutWant ? t('We want the elephant!', 'Wir wollen den Elefanten!') : t('ELEPHANT!', 'ELEFANT!'));
+    },
+  },
+  {
+    // Bubbles rise in the fish tank.
+    every: [900, 1800],
+    run: async (ctx) => {
+      if (st(ctx.state) >= ST.DRUNK && !fishHome(ctx.state)) return;
+      const b = ctx.layerObj('bubbles');
+      b.setPosition(BUBBLES.x, BUBBLES.y + 12).setAlpha(0);
+      await ctx.tween(b, { y: BUBBLES.y - 6, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
+      await ctx.tween(b, { y: BUBBLES.y - 14, alpha: 0 }, 500, { skippable: false });
+    },
+  },
+  {
+    // A pigeon lands on the window ledge outside, pecks, and leaves.
+    every: [16000, 30000],
+    run: async (ctx) => {
+      const p = ctx.layerObj('pigeon');
+      p.setPosition(PIGEON.x + 14, PIGEON.y - 18).setAlpha(0);
+      await ctx.tween(p, { x: PIGEON.x, y: PIGEON.y, alpha: 1, ease: 'Sine.easeOut' }, 700, { skippable: false });
+      for (let k = 0; k < 3; k++) {
+        await ctx.wait(500 + Math.random() * 700);
+        await ctx.tween(p, { y: PIGEON.y + 2, yoyo: true }, 120, { skippable: false });
+      }
+      await ctx.wait(900);
+      await ctx.tween(p, { x: PIGEON.x + 24, y: PIGEON.y - 22, alpha: 0, ease: 'Sine.easeIn' }, 600, { skippable: false });
+    },
+  },
+  {
+    // A few heads bob.
+    every: [1200, 3200],
+    run: async (ctx) => {
+      if (st(ctx.state) >= ST.GIANT) return;
+      const b = pick(BOBBING);
+      const h = ctx.layerObj(b.id);
+      const y = HEAD_BOX(b).y;
+      await ctx.tween(h, { y: y - 3, yoyo: true, repeat: Math.random() < 0.5 ? 1 : 0, ease: 'Sine.easeInOut' }, 180, { skippable: false });
+      h.y = y;
+    },
+  },
+  {
+    // Before the talk: a paper ball across the back rows — and Mrs Twigg
+    // spins round.
+    every: [13000, 22000],
+    run: async (ctx) => {
+      const s = ctx.state;
+      if (ctx.busy || !on(s, 'lateSaid') || on(s, 'talkStarted')) return;
+      const ball = ctx.layerObj('paperball');
+      const left = Math.random() < 0.5;
+      const [x0, x1] = left ? [740, 400] : [400, 740];
+      ball.setPosition(x0, 262).setAlpha(1);
+      ctx.face('twigg', 'up');
+      await Promise.all([
+        ctx.tween(ball, { x: x1 }, 900, { skippable: false }),
+        (async () => {
+          await ctx.tween(ball, { y: 214, ease: 'Sine.easeOut' }, 450, { skippable: false });
+          await ctx.tween(ball, { y: 266, ease: 'Sine.easeIn' }, 450, { skippable: false });
+        })(),
+      ]);
+      ball.setAlpha(0);
+      if (ctx.busy) {
+        // Something started meanwhile: face the class again, unless that
+        // scene has already turned her some other way.
+        if (ctx.actor('twigg').facing === 'up') ctx.face('twigg', 'down');
+        return;
+      }
+      ctx.face('twigg', 'down');
+      await ctx.say('twigg', t("Don't throw things!", 'Nicht mit Sachen werfen!'));
+    },
+  },
+  {
+    // During the talk, Kit's school bag wiggles now and then (the mouse!).
+    every: [5000, 11000],
+    run: async (ctx) => {
+      const s = ctx.state;
+      if (!on(s, 'talkStarted') || st(s) >= ST.MOUSE) return;
+      const bag = ctx.layerObj('bagbydesk');
+      await ctx.tween(bag, { x: BAG_BOX.x + 2, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' }, 70, { skippable: false });
+      bag.x = BAG_BOX.x;
+    },
+  },
+  {
+    // Dust drifts in the sunbeam.
+    every: [2500, 4500],
+    run: async (ctx) => {
+      const d = ctx.layerObj('dust');
+      await ctx.tween(d, { y: 6, alpha: 0.8, ease: 'Sine.easeInOut' }, 2200, { skippable: false });
+      await ctx.tween(d, { y: 0, alpha: 0.4, ease: 'Sine.easeInOut' }, 2200, { skippable: false });
+    },
+  },
+];
 
 const ARRIVAL = { ...CANTEEN_DONE };
 const TALK = { ...ARRIVAL, lateSaid: true, talkStarted: true };
@@ -1909,7 +1945,7 @@ export const CLASSROOM: RoomModule = {
   room,
   items: ITEMS,
   icons: [{ key: 'icon-pointer', width: 64, height: 48, svg: pointerIcon() }],
-  dialogs: { twiggLate, talk, title, teacherKit, grandma2 },
+  dialogs: { twiggLate, talk, title, teacherKit, grandma2, ...CLASSROOM5_DIALOGS },
   devScenes: [
     devScene('classroom', 'Classroom · arrival', 'classroom', 'door', { ...ARRIVAL, 'once:classroomIntro': false }, ['phone', 'peanutcase', 'peanuts', 'straw']),
     devScene('classroom-talk', 'Classroom · Peanut too small', 'classroom', 'door', TALK, ['phone', 'peanuts', 'straw']),

@@ -133,4 +133,59 @@ export const EN_MUSIC: Record<string, MusicTrack> = {
     lead: [5, 9, 12, 9, 17, null, 12, null, 10, 14, 12, 10, 7, 9, 5, null],
     drums: { kick: 'x...x...', hat: 'o.o.o.o.', clap: '....x..x' },
   },
+
+  // ---- chapter 5 (chapter5-spec.md §9.3) ----
+
+  // Tuesday morning, at home and at school: the `home` tune, wide awake.
+  'c5-morning': {
+    bpm: 116,
+    bassType: 'triangle',
+    leadDuty: 0.25,
+    leadLevel: 0.45,
+    bass: [-21, null, -14, null, -24, null, -17, null, -16, null, -21, null, -26, null, -19, null],
+    lead: [7, null, 10, 15, null, 12, 10, null, 8, null, 12, 10, null, 7, 5, null],
+    drums: { kick: 'x...x...', hat: '..o...o.' },
+  },
+  // Big Ben's square: a march that hiccups (a beat missing, a squeak high up).
+  'c5-square': {
+    bpm: 120,
+    bassType: 'triangle',
+    leadType: 'square',
+    leadDuty: 0.125,
+    leadLevel: 0.45,
+    bass: [-21, null, -14, null, -21, null, null, -14, -19, null, -12, null, -21, null, null, null],
+    lead: [3, 7, 10, 7, 15, null, null, 27, 12, 10, 8, 5, 7, null, null, 27],
+    drums: { kick: 'x...x...', snare: '..x..x.x' },
+  },
+  // Behind the clock face: tick, tock, 120 to the minute.
+  'c5-clock': {
+    bpm: 120,
+    bassType: 'triangle',
+    leadType: 'triangle',
+    leadLevel: 0.3,
+    echo: 0.25,
+    bass: [-33, null, null, null, -26, null, null, null, -29, null, null, null, -26, null, null, null],
+    lead: [12, null, null, 15, null, null, 19, null, null, 17, null, null, 14, null, null, null],
+    drums: { hat: 'o.o.o.o.', clap: 'x...x...' },
+  },
+  // The canal in the evening: slow, few notes.
+  'c5-canal': {
+    bpm: 76,
+    bassType: 'triangle',
+    leadType: 'triangle',
+    leadLevel: 0.35,
+    echo: 0.35,
+    bass: [-21, null, null, null, null, null, -14, null, -24, null, null, null, null, null, -17, null],
+    lead: [7, null, null, null, 10, null, null, null, 12, null, null, 10, null, null, null, null],
+  },
+  // The goodbye: chapter 1's `home` tune, slow, on a music box.
+  'c5-goodbye': {
+    bpm: 80,
+    bassType: 'triangle',
+    leadType: 'triangle',
+    leadLevel: 0.4,
+    echo: 0.35,
+    bass: [-21, null, null, null, -24, null, null, null, -16, null, null, null, -26, null, null, null],
+    lead: [19, 22, 27, 22, 24, null, 22, 19, 20, 24, 22, 19, 17, null, null, null],
+  },
 };

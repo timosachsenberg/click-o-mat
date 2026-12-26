@@ -50,6 +50,11 @@ const CUE_W = 24;
  *  readers, where the reading time outlasts the talking. */
 const CUE_LINGER_MS = 400;
 
+/** The badge over the head (ActorDef.badge): its height in room px, whatever
+ *  the actor's own scale, and its gap to the head. */
+const BADGE_H = 30;
+const BADGE_GAP = 4;
+
 /** A duller shade of a CSS hex colour (the steady cue's): mixed `by` of the
  *  way towards a dark grey of its own brightness. Other colour strings stay. */
 function dullColor(css: string, by: number): string {
@@ -79,6 +84,9 @@ export class Actor {
   facing: Facing = 'down';
   /** Doubled-up walk speed for the current walk (double-click to run). */
   sprint = false;
+
+  /** The picture over the head (ActorDef.badge) — public so tests can see it. */
+  badge: Phaser.GameObjects.Image | null = null;
 
   private pose: Pose = 'idle';
   /** A custom pose forced by a script (ctx.animate), over everything else —
@@ -140,6 +148,7 @@ export class Actor {
     this.sprite.setOrigin(0.5, 1);
     this.facing = facing;
     this.applyPose();
+    this.refreshBadge();
   }
 
   get x(): number {
@@ -215,6 +224,37 @@ export class Actor {
   /** Re-derive the displayed pose (the stance may depend on state). */
   refreshPose(): void {
     this.applyPose();
+    this.refreshBadge();
+  }
+
+  /** Show, change or drop the badge, as the state says. */
+  private refreshBadge(): void {
+    const key = this.def.badge?.(engine.state);
+    if (!key || !this.scene.textures.exists(key)) {
+      this.badge?.destroy();
+      this.badge = null;
+      return;
+    }
+    if (!this.badge) this.badge = this.scene.add.image(this.x, this.y, key).setOrigin(0.5, 1);
+    else if (this.badge.texture.key !== key) this.badge.setTexture(key);
+    this.badge.setScale(BADGE_H / this.badge.height);
+    this.positionBadge();
+  }
+
+  /** The badge follows the head; the actor's own line takes its place. */
+  private positionBadge(): void {
+    if (!this.badge) return;
+    this.badge
+      .setPosition(this.x, this.y - this.headTop() - BADGE_GAP)
+      .setDepth(this.sprite.depth + 0.1)
+      .setAlpha(this.sprite.alpha)
+      .setVisible(this.sprite.visible && !this.speech);
+  }
+
+  /** How far the head's top is above the feet: the frame's top, less any
+   *  empty headroom in it. */
+  private headTop(): number {
+    return this.sprite.displayHeight - (this.def.headroom ?? 0) * this.sprite.scaleY;
   }
 
   setPose(pose: Pose): void {
@@ -493,9 +533,8 @@ export class Actor {
     const minX = view.x + margin + halfW;
     const maxX = view.right - margin - rightW;
     const x = minX <= maxX ? Phaser.Math.Clamp(this.x, minX, maxX) : view.centerX;
-    // Just above the head: the frame's top, less any empty headroom in it.
-    // A translation goes under the line, so the pair moves up as one block.
-    const top = this.sprite.displayHeight - (this.def.headroom ?? 0) * this.sprite.scaleY;
+    // Just above the head. A translation goes under the line, so the pair moves up as one block.
+    const top = this.headTop();
     const glossH = gloss ? gloss.height + 2 : 0;
     // A line from high up (a voice in the ceiling) keeps below the top edge,
     // and below the portraits and a toast if they show over it (there it stays
@@ -568,6 +607,7 @@ export class Actor {
       }
     }
     this.applyPerspective(scaling);
+    this.positionBadge();
     if (this.speechHeld && !engine.canSkipLine) {
       // The player got control back (a line nobody waited for, outliving its
       // scene): a click wouldn't skip it any more, so it goes — its time was
@@ -584,6 +624,7 @@ export class Actor {
   destroy(): void {
     this.stop();
     this.dismissSpeech();
+    this.badge?.destroy();
     this.sprite.destroy();
   }
 }

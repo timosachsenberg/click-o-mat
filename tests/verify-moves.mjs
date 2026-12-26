@@ -6,7 +6,7 @@
  *   the stairs, the towpath steps, up through the hatch, in at a door) starts
  *   once the picture is up, not under the black;
  * - Wanda comes in after Kit: never seen before her, never standing on her
- *   feet, and on her own spot at the end (chapters 2, 3 and 4);
+ *   feet, and on her own spot at the end (chapters 2, 3, 4 and 5);
  * - a click on her on her way, Esc on the way out and in the scene of a first
  *   visit, and leaving again before she has appeared all end well.
  */
@@ -186,6 +186,21 @@ for (const [by, to, px, spot] of [
   const w = await go(by, to);
   checkWay(`ch4 ${from} → ${to}`, w, px);
   checkWanda(`ch4 ${from} → ${to}`, w, spot);
+}
+
+// --- chapter 5: with the class to Big Ben, and up the tower -----------------------------------------
+await start('c5-class-drawer', { c5Signed: true, c5Swap: false, 'once:c5Square': false });
+await page.evaluate(() => window.__engine.makeContext().addItem('pointer5', { silent: true }));
+{
+  const w = await go('door', 'square');
+  checkWay('ch5 classroom → square', w, 45);
+  checkWanda('ch5 classroom → square', w, P(806, 438));
+}
+await start('c5-square-in', { 'once:c5UpHere': false });
+{
+  const w = await go('gate', 'clockroom');
+  checkWay('ch5 square → clockroom', w, 45);
+  checkWanda('ch5 square → clockroom', w, P(614, 430));
 }
 
 // --- a click on her on her way, leaving before she is in, Esc ------------------------------------

@@ -1,5 +1,5 @@
 import { chromium } from 'playwright';
-import { makeSettle, skipLine } from './helpers.mjs';
+import { evaluateSafe, makeSettle, skipLine } from './helpers.mjs';
 
 // Developer mode (?dev in the URL): the scene picker — a DEV button (or F4)
 // opens a list of scenes, a click jumps there; ?dev=<id> starts the game in
@@ -34,7 +34,7 @@ const start = async (url, prep) => {
   const click = (x, y, opts = {}) => page.mouse.click(box.x + (x / 960) * box.width, box.y + (y / 600) * box.height, opts);
   await click(480, 300); // start
   await page.waitForTimeout(1500);
-  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const ev = (fn, arg) => evaluateSafe(page, fn, arg);
   const settle = makeSettle(page, { stopAtChoices: true });
   await settle();
   return {
@@ -439,7 +439,7 @@ for (const [game, file, name] of [['goa', '/src/goa/strings.ts', 'DE_STRINGS'], 
     return { party: s.party, entry: window.__engine.rooms[s.room].entries[s.entry] };
   });
   check('English: every chapter-1–3 scene has a solo party of Kit in its room at its entry',
-    await g.ev(() => window.__engine.devScenes.filter((s) => !s.id.startsWith('c4-')).every((s) => s.party && s.party.active === 'player' && s.party.members.length === 1 &&
+    await g.ev(() => window.__engine.devScenes.filter((s) => !/^c[45]-/.test(s.id)).every((s) => s.party && s.party.active === 'player' && s.party.members.length === 1 &&
       s.party.members[0].id === 'player' && s.party.members[0].room === s.room && s.party.members[0].entry === s.entry &&
       s.party.members[0].items[0] === 'phone')));
   check('English ?dev= boot: a party of exactly Kit, at the scene\'s entry, with the start items and the scene\'s',

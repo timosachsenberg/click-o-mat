@@ -127,6 +127,13 @@ export class ScriptContext {
     this.eng.addToParty(id, at);
   }
 
+  /** Take a character out of the party (never the active one), with their
+   *  inventory: move items worth keeping first (giveTo). In the current room
+   *  they stay on as an ordinary actor. */
+  removeFromParty(id: string): void {
+    this.eng.removeFromParty(id);
+  }
+
   /** Switch player control to another party member (fades if they're in a
    *  different room). */
   async switchTo(id: string): Promise<void> {
@@ -396,8 +403,23 @@ export class ScriptContext {
     this.eng.roomScene.cameras.main.flash(duration, color >> 16, (color >> 8) & 0xff, color & 0xff);
   }
 
+  /** Shake the picture. It grows a touch meanwhile, so that no strip beyond
+   *  the room's edge shows. */
   shake(duration = 300, intensity = 0.01): void {
-    this.eng.roomScene.cameras.main.shake(duration, intensity);
+    const cam = this.eng.roomScene.cameras.main;
+    const fx = cam.shakeEffect;
+    const offset = (Object.getPrototypeOf(fx) as typeof fx).preRender;
+    // (In the frame's matrix only: the camera's own zoom stays what scripts set.)
+    fx.preRender = () => {
+      if (fx.isRunning) {
+        const k = 1 + 2.1 * intensity * cam.zoom * cam.zoom;
+        const [x, y] = [cam.scrollX + cam.width / 2, cam.scrollY + cam.height / 2];
+        // (`matrix` is there at run time; Phaser's types leave it out.)
+        (cam as unknown as { matrix: Phaser.GameObjects.Components.TransformMatrix }).matrix.translate(x, y).scale(k, k).translate(-x, -y);
+      }
+      offset.call(fx);
+    };
+    cam.shake(duration, intensity);
   }
 
   /** A short notice above the UI band that fades by itself ("Passwort

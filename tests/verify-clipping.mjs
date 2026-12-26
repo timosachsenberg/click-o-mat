@@ -25,6 +25,7 @@ const MIN_EDGE = 3;
 /** Cuts that nobody sees, or that are meant: 'room/layer' → its sides and why. */
 const ALLOWED = {
   'bedroom/sky': { sides: 'left right top', why: 'behind the window frame' },
+  'bedroom/sky5': { sides: 'left right top', why: 'behind the window frame' },
   'bedroom/rain4': { sides: 'left right top bottom', why: 'behind the window frame' },
   'bedroom/shelfbooks': { sides: 'right', why: 'behind the ladder' },
   'bedroom/shoot4': { sides: 'top', why: 'the shoot comes out of the crack in the ceiling there' },
@@ -34,12 +35,13 @@ const ALLOWED = {
   'kitchen/tendril': { sides: 'top', why: 'behind the lamp' },
   'kitchen/tendril4': { sides: 'top', why: 'behind the lamp' },
   'kitchen/fridgeopen': { sides: 'top', why: 'only the faint glow of the fridge\'s light' },
+  'kitchen/jungle5': { sides: 'left right top bottom', why: 'behind the window frame' },
   'market/giantfar': { sides: 'bottom', why: 'behind the roofs' },
   'market/ducks': { sides: 'bottom', why: 'behind the towpath\'s edge' },
   'market/boat': { sides: 'left top', why: 'behind the bridge: only the arch shows it' },
   'market/toyempty': { sides: 'left right bottom', why: 'behind the shop window\'s frame' },
   'market/counter': { sides: 'right', why: 'the faint end of its floor shadow, behind the flower stall' },
-  'canteen/yard': { sides: 'left right bottom', why: 'behind the window frame' },
+  'canteen/yard': { sides: 'right bottom', why: 'behind the window frame' },
   'canal/giant': { sides: 'bottom', why: 'behind the quay' },
   'roof/plantroof': { sides: 'left', why: 'the tip of a leaf, dark on dark slates' },
 };
@@ -79,7 +81,7 @@ try {
       const add = (l, w, h, markup) => {
         // A staged layer waits, invisible, at 0,0 until its scene places it:
         // the room's border says nothing about it.
-        const staged = !(l.x || l.y);
+        const staged = !(l.x || l.y) && l.alpha === 0;
         const key = [roomId, l.id, l.x ?? 0, l.y ?? 0, w, h, markup].join('|');
         if (!found.has(key)) found.set(key, { room: roomId, id: l.id, x: l.x ?? 0, y: l.y ?? 0, w, h, markup, staged, size, scene });
       };
@@ -165,9 +167,11 @@ try {
     // (Backdrops and close-ups fill the screen: their border is the screen's.)
     const todo = [...found.values()].filter((f) => !(f.w >= 960 && f.h >= 450));
     for (const f of todo) await one(f);
-    return { rooms: rooms.length, layers: new Set([...found.values()].map((f) => `${f.room}/${f.id}`)).size, pictures: todo.length, drawn, cuts: [...cuts.values()], problems: [...problems] };
+    return { rooms: rooms.length, names: [...new Set([...found.values()].map((f) => f.room))], layers: new Set([...found.values()].map((f) => `${f.room}/${f.id}`)).size, pictures: todo.length, drawn, cuts: [...cuts.values()], problems: [...problems] };
   });
 
+  const missing = ['square', 'clockroom'].filter((r) => !res.names.includes(r));
+  check("chapter 5's own rooms are among them", missing.length === 0, missing.join(', '));
   check('every room\'s pictures collected and drawn', res.rooms >= 10 && res.pictures > 300 && res.drawn === res.pictures && !res.problems.length, `${res.rooms} rooms, ${res.layers} layers, ${res.drawn} pictures${res.problems.length ? `: ${res.problems.join('; ')}` : ''}`);
   const real = res.cuts.filter((c) => c.depth >= MIN_DEPTH && c.edge >= MIN_EDGE);
   const say = (c) => `${c.layer}: ${c.depth} px missing ${{ left: 'on the left', right: 'on the right', top: 'at the top', bottom: 'at the bottom' }[c.side]}, over ${c.edge} px (${c.scene})`;

@@ -5,6 +5,7 @@ import { DAD_HEADROOM } from './art/cast/dad';
 import { KIT_BASE_SCALE } from './art/cast/kit';
 import { MOUSE_ROOM } from './art/cast/wanda';
 import { t } from './lang';
+import { type Body, badgeOf, mindOf } from './swap';
 
 /**
  * Everybody in "Just Add Water!" (the art is in `art/cast.ts`). The bodiless
@@ -43,11 +44,48 @@ const holds = (id: string, item: string): boolean => {
 const ready = (set: string): boolean => setReady(engine.roomScene, set);
 /** The first of `sets` that is in, else `fallback` (so a room without the art never shows a missing texture). */
 const firstReady = (sets: string[], fallback: string): string => sets.find(ready) ?? fallback;
+
+// ---- chapter 5 (chapter5-spec.md §1.1, §1.2) ----
+
+/** Chapter 5 has started (a copy of `c5.ts`'s `c5`). */
+const c5 = (): boolean => !!engine.state?.getFlag('c5Started');
+/**
+ * The names a body goes by, by the mind in it: its own, or both while its
+ * pair has changed (`Mrs Twigg (Peanut)`). Chapters 1–4 never swap.
+ */
+const NAMES: Record<Body, Partial<Record<Body, string>> & { own: string }> = {
+  player: { own: t('Kit', 'Kit'), peanut: t('Kit (Peanut)', 'Kit (Peanut)') },
+  peanut: { own: t('Peanut', 'Peanut'), twigg: t('Peanut (Mrs Twigg)', 'Peanut (Frau Twigg)'), player: t('Peanut (Kit)', 'Peanut (Kit)') },
+  twigg: { own: t('Mrs Twigg', 'Frau Twigg'), peanut: t('Mrs Twigg (Peanut)', 'Frau Twigg (Peanut)') },
+  dad: { own: t('Dad', 'Papa'), numberseven: t('Dad (Number Seven)', 'Papa (Nummer Sieben)') },
+  numberseven: { own: t('Number Seven', 'Nummer Sieben'), dad: t('Number Seven (Dad)', 'Nummer Sieben (Papa)') },
+};
+/** The name of body `id` now (a getter's: the engine reads it at every use). */
+export function bodyName(id: Body): string {
+  const s = engine.state;
+  return (s && NAMES[id][mindOf(s, id) as Body]) || NAMES[id].own;
+}
+/** The idle pose a mind brings into a body (§1.2), where the body's set has it. */
+const HABITS: Record<string, string> = { 'twigg@peanut': 'strict', 'numberseven@dad': 'crouch', 'peanut@player': 'elephant' };
+function habit(id: Body): string | undefined {
+  const s = engine.state;
+  const pose = s ? HABITS[`${mindOf(s, id)}@${id}`] : undefined;
+  return pose && engine.roomScene?.anims.exists(`${ACTORS[id].textureSet}-${pose}-front`) ? pose : undefined;
+}
+
+/** Chapter 5: up on the clock room's sill, at the giant flower's nose: lines
+ *  (Kit's, Peanut's) start higher then, over the flower's eyes. */
+function upAtTheNose(id: Body): boolean {
+  const a = engine.state?.currentRoom === 'clockroom' ? engine.roomScene?.actors.get(id) : undefined;
+  return !!a && a.y < 345 && a.x > 400;
+}
+
 /** Each chapter-4 Peanut set's air above the art (the topmost opaque row of
  *  its idle, talk and walk frames, measured on the rendered frames; `peanut`
  *  keeps chapter 1's value). */
 const PEANUT_HEADROOM: Record<string, number> = {
   peanut: 15,
+  'peanut-scarf': 15,
   'peanut-rider': 21,
   'peanut-rider-cap': 22,
   'peanut-big': 59,
@@ -61,7 +99,12 @@ export const ACTORS: Record<string, ActorDef> = {
    *  getter swaps the art after `ctx.repaint()`. */
   player: {
     id: 'player',
-    name: t('Kit', 'Kit'),
+    get name() {
+      return bodyName('player');
+    },
+    badge: (s) => badgeOf(s, 'player'),
+    /** Chapter 5: Peanut's mind in her holds one arm up like a trunk. */
+    stance: () => habit('player'),
     talkColor: KIT,
     get textureSet() {
       const s = engine.state;
@@ -77,6 +120,7 @@ export const ACTORS: Record<string, ActorDef> = {
       const actors = engine.roomScene?.actors;
       const kit = actors?.get('player');
       const peanut = actors?.get('peanutonkit');
+      if (upAtTheNose('player')) return -28;
       return kit && peanut && Math.abs(peanut.x - kit.x) < 4 && Math.abs(peanut.y - kit.y) < 4 ? 13 : 38;
     },
     speed: 190,
@@ -88,10 +132,17 @@ export const ACTORS: Record<string, ActorDef> = {
    *  room loaded it, else the next smaller one, else `peanut`. */
   peanut: {
     id: 'peanut',
-    name: t('Peanut', 'Peanut'),
+    get name() {
+      return bodyName('peanut');
+    },
+    badge: (s) => badgeOf(s, 'peanut'),
+    /** Chapter 5: Mrs Twigg's mind in him stands very straight. */
+    stance: () => habit('peanut'),
     talkColor: PEANUT,
     get textureSet() {
       const s = engine.state;
+      // Chapter 5: with Kit's scarf from the goodbye on (`c5Scarf`).
+      if (s && c5()) return s.getFlag('c5Scarf') ? firstReady(['peanut-scarf'], 'peanut') : 'peanut';
       if (!s || !c4()) return 'peanut';
       const rider = !!s.getFlag('c4GrandpaFound') && !s.getFlag('c4Grown');
       const cap = rider && holds('peanut', 'xxl');
@@ -102,6 +153,7 @@ export const ACTORS: Record<string, ActorDef> = {
     },
     portrait: 'portrait-peanut',
     get headroom() {
+      if (upAtTheNose('peanut')) return -66;
       return PEANUT_HEADROOM[this.textureSet as string] ?? 15;
     },
     speed: 90,
@@ -175,6 +227,8 @@ export const ACTORS: Record<string, ActorDef> = {
     talkColor: WANDA,
     get textureSet() {
       const s = engine.state;
+      // Chapter 5: he is back on her head, except while he stands in the room himself (D2–D6, E3).
+      if (c5()) return (engine.roomScene?.actors.get('numberseven')?.x ?? -300) > -100 ? 'wanda' : 'wanda-mouse';
       // Chapter 4 (spec §1.6.8): Number Seven rides on her head until he hops
       // down in S13 (`sevenOnWanda` in c4.ts mirrors it as the flag-free
       // `c4WandaMouse` stage below).
@@ -194,7 +248,11 @@ export const ACTORS: Record<string, ActorDef> = {
    *  loaded she keeps her pointer). */
   twigg: {
     id: 'twigg',
-    name: t('Mrs Twigg', 'Frau Twigg'),
+    get name() {
+      return bodyName('twigg');
+    },
+    badge: (s) => badgeOf(s, 'twigg'),
+    portrait: 'portrait-twigg',
     talkColor: '#a6ecc6',
     /** Chapter 3 (the canal, the roof): her tracksuit, one set per posture
      *  (art/cast/twigg.ts) — jogging (`twigg-jog`), out of breath once she
@@ -205,6 +263,8 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       const s = engine.state;
       const has = (set: string) => !!engine.roomScene?.textures.exists(`${set}-front-idle-0`);
+      // Chapter 5: her school clothes again, without the pointer (Kit takes it along).
+      if (c5()) return firstReady(['twigg-bare', 'twigg'], 'voice');
       if (s?.getFlag('c3Started')) {
         const posture = s.getFlag('c3TwiggJoined') ? 'twigg-sit' : s.getFlag('c3TwiggStopped') ? 'twigg-puff' : 'twigg-jog';
         const set = [posture, 'twigg-jog'].find(has);
@@ -225,6 +285,7 @@ export const ACTORS: Record<string, ActorDef> = {
      *  from the frames: the head's top, less 2 px. */
     get headroom() {
       const key = engine.roomScene?.actors.get('twigg')?.sprite.texture.key ?? '';
+      if (key.includes('-sittalk-') || key.startsWith('twigg-bare-front-sit-')) return 17; // chapter 5, on the clock room's stairs
       const m = /^twigg-(puff|sit)-(front|back|side)-(\w+)-\d+$/.exec(key);
       if (!m) return 0;
       const pose = m[3] === 'idle' || m[3] === 'talk' ? m[1] : m[3];
@@ -275,9 +336,15 @@ export const ACTORS: Record<string, ActorDef> = {
    *  without his art shows nothing rather than a missing-texture box. */
   dad: {
     id: 'dad',
-    name: t('Dad', 'Papa'),
+    get name() {
+      return bodyName('dad');
+    },
+    badge: (s) => badgeOf(s, 'dad'),
+    portrait: 'portrait-dad',
     talkColor: DAD,
     get textureSet() {
+      // Chapter 5: dressed for the day out.
+      if (c5()) return firstReady(['dad-day', 'dad', 'dad-viking'], 'voice');
       const viking = !!engine.state?.getFlag('c3DadReady');
       const sets = viking ? ['dad-viking', 'dad'] : ['dad', 'dad-viking'];
       return sets.find(loaded) ?? 'voice';
@@ -285,11 +352,17 @@ export const ACTORS: Record<string, ActorDef> = {
     /** Stage fright on the roof: from THE VIKING until Grandma's shower his
      *  knees knock (`dad-viking`'s shy idle). Only where the pose exists. */
     stance(s) {
+      if (c5()) return habit('dad');
       if (!s.getFlag('c3DadReady') || s.getFlag('c3DadWatered')) return undefined;
       return engine.roomScene?.anims.exists(`${ACTORS.dad.textureSet}-${DAD_SHY}-front`) ? DAD_SHY : undefined;
     },
     /** His lines start just above the shower cap, or the horns. */
     get headroom() {
+      // Chapter 5: Number Seven's mind in him crouches (measured: the hair's top, less 2 px).
+      const key = engine.roomScene?.actors.get('dad')?.sprite.texture.key ?? '';
+      if (/^dad-day-\w+-reach/.test(key)) return -14; // … and hangs on the lever: the badge over the bar
+      const crouch = /^dad-day-(front|back|side)-crouch/.exec(key);
+      if (crouch) return crouch[1] === 'side' ? 66 : 59;
       return DAD_HEADROOM[this.textureSet as string] ?? 0;
     },
     baseScale: 1.0,
@@ -307,7 +380,10 @@ export const ACTORS: Record<string, ActorDef> = {
    *  until he joins in S13. */
   numberseven: {
     id: 'numberseven',
-    name: t('Number Seven', 'Nummer Sieben'),
+    get name() {
+      return bodyName('numberseven');
+    },
+    badge: (s) => badgeOf(s, 'numberseven'),
     talkColor: '#f2d7b6',
     get textureSet() {
       const room = engine.state?.currentRoom;
@@ -342,9 +418,9 @@ export const ACTORS: Record<string, ActorDef> = {
     get textureSet() {
       return firstReady(['grandpa'], 'voice');
     },
-    /** In his armchair after the end (`sit`), where the set has it. */
+    /** In his armchair in the kitchen after chapter 4 (`sit`), where the set has it. */
     stance(s) {
-      return s.getFlag('chapter4Done') && engine.roomScene?.anims.exists('grandpa-sit-front') ? 'sit' : undefined;
+      return s.getFlag('chapter4Done') && s.currentRoom === 'kitchen' && engine.roomScene?.anims.exists('grandpa-sit-front') ? 'sit' : undefined;
     },
     /** Seated, his hat is lower in the frame. */
     get headroom() {
@@ -393,6 +469,23 @@ export const ACTORS: Record<string, ActorDef> = {
     },
     speed: 90,
   },
+  // ---- chapter 5 (spec §5, §6) ----
+  /** The guard of Big Ben (`guard` is Mouse Town's). */
+  benguard: {
+    id: 'benguard',
+    name: t('guard', 'Wächter'),
+    talkColor: '#ff9a8a',
+    get textureSet() {
+      return firstReady(['guard'], 'voice');
+    },
+    /** The air his hat jumps into. */
+    headroom: 30,
+    speed: 80,
+  },
+  /** Peanut's mum: a large layer of the canal does the moving, this is her voice. */
+  mama: voice('mama', t("Peanut's mum", 'Peanuts Mama'), '#c3b2e6'),
+  /** The pigeon with Mr Bellows's mind (E4). */
+  pigeonvoice: voice('pigeonvoice', t('pigeon', 'Taube'), '#c8c8d8'),
   /** Kit's voice where she has no body in the picture: her giant eye under the bed, the floorboards over Mouse Town (`kitSay`). */
   kitvoice: voice('kitvoice', t('Kit', 'Kit'), KIT),
 };

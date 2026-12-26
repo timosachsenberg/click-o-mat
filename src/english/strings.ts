@@ -1,5 +1,6 @@
 import type { UIStrings } from '../engine/strings';
 import { c4Default, c4ItemLook } from './c4';
+import { c5Default } from './c5';
 import { de, t } from './lang';
 
 /** Kit's defaults (chapter 1), everybody's before chapter 4. */
@@ -41,51 +42,52 @@ export const EN_STRINGS: Partial<UIStrings> = {
   giveTo: (item) => t(`Give ${item} to`, `Gib ${de(item)} an`),
   walkTo: t('Walk to', 'Gehe zu'),
   // Getters (spec chapter4 §1.6.6): in chapter 4 the active character's own
-  // default (Peanut's toots, Number Seven's squeaks, `c4Default` in c4.ts);
+  // default (Peanut's toots, Number Seven's squeaks, `c4Default` in c4.ts), in
+  // chapter 5 first the one of the mind in that body (`c5Default` in c5.ts);
   // Kit's are the game's, and they are everybody's before chapter 4. The
   // engine keeps getters alive (never spread this object).
   defaultResponses: {
     get give() {
-      return c4Default('give') ?? KIT_DEFAULTS.give;
+      return c5Default('give') ?? c4Default('give') ?? KIT_DEFAULTS.give;
     },
     get pickup() {
-      return c4Default('pickup') ?? KIT_DEFAULTS.pickup;
+      return c5Default('pickup') ?? c4Default('pickup') ?? KIT_DEFAULTS.pickup;
     },
     get use() {
-      return c4Default('use') ?? KIT_DEFAULTS.use;
+      return c5Default('use') ?? c4Default('use') ?? KIT_DEFAULTS.use;
     },
     get open() {
-      return c4Default('open') ?? KIT_DEFAULTS.open;
+      return c5Default('open') ?? c4Default('open') ?? KIT_DEFAULTS.open;
     },
     get lookat() {
-      return c4Default('lookat') ?? KIT_DEFAULTS.lookat;
+      return c5Default('lookat') ?? c4Default('lookat') ?? KIT_DEFAULTS.lookat;
     },
     get push() {
-      return c4Default('push') ?? KIT_DEFAULTS.push;
+      return c5Default('push') ?? c4Default('push') ?? KIT_DEFAULTS.push;
     },
     get close() {
-      return c4Default('close') ?? KIT_DEFAULTS.close;
+      return c5Default('close') ?? c4Default('close') ?? KIT_DEFAULTS.close;
     },
     get talkto() {
-      return c4Default('talkto') ?? KIT_DEFAULTS.talkto;
+      return c5Default('talkto') ?? c4Default('talkto') ?? KIT_DEFAULTS.talkto;
     },
     get pull() {
-      return c4Default('pull') ?? KIT_DEFAULTS.pull;
+      return c5Default('pull') ?? c4Default('pull') ?? KIT_DEFAULTS.pull;
     },
   },
   get cantReach() {
-    return c4Default('cantReach') ?? CANT_REACH;
+    return c5Default('cantReach') ?? c4Default('cantReach') ?? CANT_REACH;
   },
   get noEffect() {
-    return c4Default('noEffect') ?? NO_EFFECT;
+    return c5Default('noEffect') ?? c4Default('noEffect') ?? NO_EFFECT;
   },
   get notWanted() {
-    return c4Default('notWanted') ?? NOT_WANTED;
+    return c5Default('notWanted') ?? c4Default('notWanted') ?? NOT_WANTED;
   },
   get noCombine() {
-    return c4Default('noCombine') ?? NO_COMBINE;
+    return c5Default('noCombine') ?? c4Default('noCombine') ?? NO_COMBINE;
   },
-  itemLook: (item) => c4ItemLook() ?? t(`Hmm. My ${item}.`, `Hm. Mein Ding: ${de(item)}.`),
+  itemLook: (item) => c5Default('itemLook') ?? c4ItemLook() ?? t(`Hmm. My ${item}.`, `Hm. Mein Ding: ${de(item)}.`),
   pickedUp: (item) => t(`Picked up: ${item}`, `Genommen: ${de(item)}`),
   gaveTo: (item, char) => t(`Gave ${item} to ${char}.`, `${de(item)} an ${de(char)} gegeben.`),
 

@@ -1,6 +1,6 @@
 import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
 import { INK, blob, circle, curve, ellipse, group, path, type Pt } from '../../../game/art/toon';
-import { OUT, P, clipped, dirOf, far, fist, idsFor, ik, limb, mitt, openHand, r1, seg, shaded, toward, walkFront, walkSide, type LegJ } from './people';
+import { OUT, P, clipped, dirOf, far, fist, idsFor, ik, limb, mitt, openHand, r1, seg, shaded, step, toward, walkFront, walkSide, type LegJ } from './people';
 
 /**
  * Mrs Twigg, the English teacher: very tall and thin, like a twig. A long
@@ -16,6 +16,8 @@ import { OUT, P, clipped, dirOf, far, fist, idsFor, ik, limb, mitt, openHand, r1
  * classroom finale, where room art draws her on the giant Peanut's head with
  * `TWIGG_ACTOR.draw('front', 'ride', f)` inside a `<g transform>`; her seat is
  * `RIDE_SEAT` px above the frame bottom, centred on x = W / 2).
+ * Chapter 5 adds `skip`, `tootface`, `straight` and `hanky` (`TWIGG_C5_CAST`, at
+ * the end of the file).
  * The markup has no fixed ids (all ids are per frame), so it can be embedded.
  */
 
@@ -57,7 +59,7 @@ const PENCIL = '#f6c624';
 const ERASER = '#f08aa0';
 
 type View = 'front' | 'back' | 'side';
-type TMouth = 'firm' | 'a' | 'o' | 'e' | 'wheee';
+type TMouth = 'firm' | 'a' | 'o' | 'e' | 'wheee' | 'grin' | 'toot';
 
 interface TPose {
   hip: Pt;
@@ -87,6 +89,21 @@ interface TPose {
   sit: boolean;
   /** Front walk: the skirt's hem swings this far toward the stepping leg. */
   hemSway?: number;
+  // ---- chapter 5 (undefined everywhere else, so the older poses stay as they are) ----
+  /** Front: the hem raised over a hiked knee, [screen-left, screen-right];
+   *  side: its front corner. */
+  hemUp?: [number, number];
+  /** The free arm goes in front of her face (drawn after the head), its elbow
+   *  bent this way (`ik`). */
+  overBend?: number;
+  /** Chin up (front): her face this far up on the head. */
+  chinUp?: number;
+  /** Front: the whole figure tips from side to side (degrees, about her feet). */
+  roll?: number;
+  /** Her hanky: over her nose, blown out this much, or (-1) in her hand. */
+  hanky?: number;
+  /** Art over everything, in frame px (mirrored with the pose from behind). */
+  fx?: string;
 }
 
 // ---- props -------------------------------------------------------------------------
@@ -158,6 +175,7 @@ interface HeadP {
   happy: boolean;
   look: Pt;
   brows: number;
+  chinUp?: number;
 }
 
 /** Chapter 3's jogging head (`twigg-jog`): the sweatband, the pencils left in
@@ -230,6 +248,7 @@ function headFront(h: HeadP, id: (n: string) => string, jog?: JogHead): string {
   s.push(clipped(id('hair'), ellipse(10, -6, 4, 10, { fill: HAIR_SH }) + path('M-2 -10Q-6 -12.6 -10 -6M2 -10Q6 -12.6 10 -6M-4 -12Q-1 -14.6 0 -15', { stroke: HAIR_SH, sw: 0.8 }) + path('M-8 -9.4Q-4 -13.4 -1 -14', { stroke: HAIR_HI, sw: 1.3 })));
   s.push(path(hd, { stroke: INK, sw: OUT }));
   if (jog) s.push(sweatband('M-12 -6.6Q0 -15.2 12 -6.6L11.8 -2.8Q0 -11.2 -11.8 -2.8Z', 'M-11.4 -3.6Q0 -11.8 11.4 -3.6'));
+  const face = s.length;
   // Eyes behind the cat-eye glasses; brows arched high.
   for (const x of [-4.8, 4.8]) {
     if (h.happy || h.blink) s.push(path(`M${x - 2.4} ${h.happy ? 0.6 : 0}Q${x} ${h.happy ? -2 : 1.6} ${x + 2.4} ${h.happy ? 0.6 : 0}`, { stroke: INK, sw: 1.5 }));
@@ -252,16 +271,21 @@ function headFront(h: HeadP, id: (n: string) => string, jog?: JogHead): string {
     const c = jog.chain;
     s.push(path(`M-10.8 -0.8Q${r1(-12.6 + c * 2)} ${r1(10 - Math.abs(c) * 2)} ${r1(-9.4 + c * 3)} ${r1(16 - Math.abs(c) * 3)}M10.8 -0.8Q${r1(12.6 + c * 2)} ${r1(10 - Math.abs(c) * 2)} ${r1(9.4 + c * 3)} ${r1(16 - Math.abs(c) * 3)}`, { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
   } else s.push(path('M-10.8 -0.8Q-12.6 10 -9.4 16M10.8 -0.8Q12.6 10 9.4 16', { stroke: CHAIN, sw: 0.8, extra: 'stroke-dasharray="1 0.8"' }));
+  if (h.chinUp) s.push(group(s.splice(face).join(''), `translate(0 ${-h.chinUp})`));
   return s.join('');
 }
 
 const LIP = '#b8586a';
+const BLUSH = '#ef8a80';
 
 function mouthFront(m: TMouth): string {
   if (m === 'a') return path('M-3.2 10.2Q0 9.4 3.2 10.2Q2.4 13.6 0 13.6Q-2.4 13.6 -3.2 10.2Z', { fill: '#6a2430', stroke: INK, sw: 1.1 }) + path('M-2.4 10.4Q0 10 2.4 10.4L2.2 11.3Q0 10.9 -2.2 11.3Z', { fill: '#ffffff' });
   if (m === 'o') return ellipse(0, 11.2, 1.7, 2.2, { fill: '#6a2430', stroke: INK, sw: 1.1 });
   if (m === 'e') return path('M-3.4 10.3Q0 11.6 3.4 10.3Q2.8 12.2 0 12.4Q-2.8 12.2 -3.4 10.3Z', { fill: '#ffffff', stroke: INK, sw: 1 });
   if (m === 'wheee') return path('M-4 9.6Q0 8.8 4 9.6Q3.4 15.2 0 15.4Q-3.4 15.2 -4 9.6Z', { fill: '#6a2430', stroke: INK, sw: 1.2 }) + path('M-2.4 13.8Q0 12.4 2.4 13.8', { stroke: '#e8607a', sw: 1.2 });
+  if (m === 'grin') return path('M-5.4 9.2Q0 11 5.4 9.2Q4 14.4 0 14.6Q-4 14.4 -5.4 9.2Z', { fill: '#6a2430', stroke: INK, sw: 1.2 }) + path('M-4.6 9.7Q0 11.2 4.6 9.7L4 11.4Q0 12.6 -4 11.4Z', { fill: '#ffffff' });
+  // "Toot": puffed cheeks, the lips pushed out into a ring.
+  if (m === 'toot') return [-6.6, 6.6].map((x) => ellipse(x, 8.4, 2.8, 2.6, { fill: BLUSH, opacity: 0.6 })).join('') + ellipse(0, 11.2, 3.5, 3.1, { fill: '#d86a7c', stroke: INK, sw: 1.1 }) + ellipse(0, 11.4, 1.5, 1.4, { fill: '#6a2430' });
   // Pursed: small, tight rose lips.
   return path('M-2.8 10.4Q-1.4 9.6 0 10Q1.4 9.6 2.8 10.4Q1.4 11.4 0 11.3Q-1.4 11.4 -2.8 10.4Z', { fill: LIP, stroke: INK, sw: 0.9 }) + path('M-2.4 10.4H2.4', { stroke: '#7a2a3a', sw: 0.6 });
 }
@@ -337,6 +361,8 @@ function headSide(h: HeadP, id: (n: string) => string, jog?: JogHead): string {
   if (h.mouth === 'a') s.push(path('M5.4 9.8Q7.4 9.6 8.8 9.8Q8.4 12.8 6.6 12.6Q5.2 12 5.4 9.8Z', { fill: '#6a2430', stroke: INK, sw: 1 }));
   else if (h.mouth === 'o' || h.mouth === 'wheee') s.push(ellipse(7, 10.8, 1.3, h.mouth === 'wheee' ? 2.3 : 1.7, { fill: '#6a2430', stroke: INK, sw: 1 }));
   else if (h.mouth === 'e') s.push(path('M5.2 10Q7.2 10.8 8.8 10Q8.2 11.8 6.6 11.8Q5.4 11.4 5.2 10Z', { fill: '#ffffff', stroke: INK, sw: 0.9 }));
+  else if (h.mouth === 'grin') s.push(path('M3.8 8.6Q6.8 10.2 9.4 9.2Q8.8 13.4 6.4 13.2Q4.4 12.6 3.8 8.6Z', { fill: '#6a2430', stroke: INK, sw: 1.1 }) + path('M4.4 9.4Q6.8 10.6 9 9.8L8.6 11.2Q6.6 11.8 4.8 11Z', { fill: '#ffffff' }));
+  else if (h.mouth === 'toot') s.push(ellipse(4.6, 8.6, 3, 2.6, { fill: BLUSH, opacity: 0.6 }) + ellipse(10.6, 10.6, 3, 2.7, { fill: '#d86a7c', stroke: INK, sw: 1.1 }) + ellipse(12.4, 10.6, 0.9, 1.4, { fill: '#6a2430' }));
   else s.push(path('M5.4 10.2Q7 9.6 8.9 10.1Q7.4 11.2 5.6 10.8Z', { fill: LIP, stroke: INK, sw: 0.8 }));
   const hd = blob([[-9.6, 6], [-10.6, -4], [-8, -12.4], [0, -15.4], [7.4, -12.6], [10, -6], [8.6, -5], [4, -9], [-2, -8.6], [-4.4, -3], [-4.6, 4]]);
   s.push(`<defs><clipPath id="${id('hair')}"><path d="${hd}"/></clipPath></defs>`);
@@ -378,14 +404,15 @@ function skirtFront(p: TPose): Pt[] {
   const [l, r] = p.legs;
   const hem = p.hip[1] + 32;
   const sw = p.hemSway ?? 0;
+  const [ul, ur] = p.hemUp ?? [0, 0];
   return [
     [p.hip[0] - 9, p.hip[1] - 5],
     [p.hip[0] + 9, p.hip[1] - 5],
     [p.hip[0] + 10.6, p.hip[1] + 4],
     // The hem swings to the stepping side and rises a little over that knee.
-    [Math.max(r.knee[0] + 5.6, p.hip[0] + 10.4) + sw, hem - Math.max(0, sw) * 0.8],
+    [Math.max(r.knee[0] + 5.6, p.hip[0] + 10.4) + sw, hem - Math.max(0, sw) * 0.8 - ur],
     [p.hip[0] + sw, hem + 1.4],
-    [Math.min(l.knee[0] - 5.6, p.hip[0] - 10.4) + sw, hem - Math.max(0, -sw) * 0.8],
+    [Math.min(l.knee[0] - 5.6, p.hip[0] - 10.4) + sw, hem - Math.max(0, -sw) * 0.8 - ul],
     [p.hip[0] - 10.6, p.hip[1] + 4],
   ];
 }
@@ -443,7 +470,8 @@ function torsoSide(p: TPose, id: (n: string) => string): { art: string; neck: Pt
       [hip[0] - 8, hip[1] - 5],
       [hip[0] + 6, hip[1] - 5],
       [hip[0] + 8.4, hip[1] + 4],
-      [Math.max(front, hip[0] + 7.6), hem],
+      ...(p.hemUp?.[1] ? [[front - 1, hem - p.hemUp[1] - 15] as Pt] : []),
+      [Math.max(front, hip[0] + 7.6), hem - (p.hemUp?.[1] ?? 0)],
       [(front + backX) / 2, hem + 1],
       [Math.min(backX, hip[0] - 8.4), hem],
       [hip[0] - 10, hip[1] + 6],
@@ -752,8 +780,8 @@ function drawFront(p: TPose, back: boolean, id: (n: string) => string, bare = fa
   const shL: Pt = [p.hip[0] - 10.4, sy];
   const shR: Pt = [p.hip[0] + 10.4, sy];
   const kinds: [HandKind, HandKind] = p.pHand === 0 ? ['grip', p.free] : [p.free, 'grip'];
-  const aL = arm(shL, p.hands[0], -1, kinds[0], false, 1, p.free === 'palm' ? -0.3 : p.freeAng);
-  const aR = arm(shR, p.hands[1], 1, kinds[1], false, 1, p.free === 'palm' ? Math.PI + 0.3 : p.freeAng);
+  const aL = arm(shL, p.hands[0], back && p.overBend ? -p.overBend : -1, kinds[0], false, 1, p.free === 'palm' ? -0.3 : p.freeAng);
+  const aR = arm(shR, p.hands[1], back ? 1 : (p.overBend ?? 1), kinds[1], false, 1, p.free === 'palm' ? Math.PI + 0.3 : p.freeAng);
   const held = p.pHand === 0 ? aL : aR;
   const ptr = bare ? '' : pointer(held.end, p.pAng, p.pLen ?? (p.sit ? 40 : 50), p.pBack);
   const hc: Pt = [p.hip[0], tor.neck[1] - 25.4 + p.headDy];
@@ -772,8 +800,10 @@ function drawFront(p: TPose, back: boolean, id: (n: string) => string, bare = fa
   if (p.free === 'palm') {
     // The pointer rests in her open palm: the palm under the tip, the grip on top.
     s.push(aL.art, aR.art, ptr, held.hand);
-  } else s.push(p.pBehind ? '' : ptr, aL.art, aR.art);
+  } else s.push(p.pBehind ? '' : ptr, aL.art, p.overBend ? '' : aR.art);
   s.push(head);
+  if (p.hanky !== undefined) s.push(p.hanky < 0 ? hankyArt([aR.end[0], aR.end[1] + 6], 0, false) : group(hankyArt([0.6, 10.4], p.hanky, false), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
+  if (p.overBend) s.push(aR.art);
   return s.join('');
 }
 
@@ -784,7 +814,7 @@ function drawSide(p: TPose, id: (n: string) => string, bare = false): string {
   const sy = p.hip[1] - TORSO - p.breath * 0.6 + 1.4;
   const kinds: [HandKind, HandKind] = p.pHand === 0 ? ['grip', p.free] : [p.free, 'grip'];
   const aF = arm([p.hip[0] - 1.4, sy + 0.6], p.hands[0], -1, kinds[0], true, -1, p.free === 'palm' ? Math.PI - 0.2 : p.freeAng);
-  const aN = arm([p.hip[0] + 0.6, sy], p.hands[1], -1, kinds[1], false, -1, p.free === 'palm' ? Math.PI - 0.2 : p.freeAng);
+  const aN = arm([p.hip[0] + 0.6, sy], p.hands[1], p.overBend ?? -1, kinds[1], false, -1, p.free === 'palm' ? Math.PI - 0.2 : p.freeAng);
   const held = p.pHand === 0 ? aF : aN;
   const ptr = bare ? '' : pointer(held.end, p.pAng, p.pLen, p.pBack);
   const hc: Pt = [tor.neck[0] + 2.4, tor.neck[1] - 24.6 + p.headDy];
@@ -800,9 +830,11 @@ function drawSide(p: TPose, id: (n: string) => string, bare = false): string {
   if (p.pHand === 1) {
     if (p.free === 'palm') s.push(aN.art, ptr, aN.hand);
     else s.push(ptr, aN.art);
-  } else s.push(aN.art);
+  } else if (!p.overBend) s.push(aN.art);
   if (p.free === 'palm' && p.pHand === 1) s.push(aF.hand);
   s.push(group(headSide(p, id), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
+  if (p.hanky !== undefined) s.push(p.hanky < 0 ? hankyArt([aN.end[0], aN.end[1] + 6], 0, true) : group(hankyArt([14.6, 9], p.hanky, true), `translate(${P(hc)}) rotate(${r1(p.tilt)})`));
+  if (p.overBend) s.push(aN.art);
   return s.join('');
 }
 
@@ -830,6 +862,8 @@ function mirrored(p: TPose): TPose {
     pAng: Math.PI - p.pAng,
     freeAng: p.freeAng === undefined ? undefined : Math.PI - p.freeAng,
     tilt: -p.tilt,
+    hemUp: p.hemUp && [p.hemUp[1], p.hemUp[0]],
+    roll: p.roll && -p.roll,
   };
 }
 
@@ -1556,3 +1590,271 @@ export const TWIGG_SIT_ACTOR: SvgActorAsset = {
 export const TWIGG_JOG_CAST: SvgActorAsset[] = [TWIGG_JOG_ACTOR, TWIGG_PUFF_ACTOR, TWIGG_SIT_ACTOR];
 /** What the roof loads (she is on her pot there: `c3TwiggJoined`). */
 export const TWIGG_ROOF_CAST: SvgActorAsset[] = [TWIGG_SIT_ACTOR];
+
+// ---- chapter 5: her habits, and Peanut's in her body ------------------------------------------
+
+/*
+ * Four poses more for `twigg` (and `twigg-bare`, once Kit carries the
+ * pointer): Peanut's mind in her body skips and toots, her own stands
+ * straight and blows its nose.
+ */
+
+/** Little curved lines round a tooting tip, opening along `ang`. */
+function tootMarks(at: Pt, ang: number, k: number): string {
+  let s = '';
+  for (let i = 0; i < 3; i++) {
+    const r = 4.4 + i * 3 + k;
+    s += path(`M${P(toward(at, ang - 0.6, r))}Q${P(toward(at, ang, r * 1.2))} ${P(toward(at, ang + 0.6, r))}`, { stroke: INK, sw: 1.5 - i * 0.2, opacity: 0.9 - i * 0.2 });
+  }
+  return s;
+}
+
+/** Skipping like a happy child: step (0), up (1), hop with the knee high
+ *  (2), down (3), then the same on the other foot (4-7). The pointer swings
+ *  along, held by its middle. */
+function skipPose(view: View, f: number): TPose {
+  const p = base(view);
+  const k = f % 4;
+  const hiked = f < 4 ? 1 : 0; // the leg that goes up
+  const hipY = ANKLE - (THIGH + SHIN - 0.4) + [2.6, 0.4, -1.4, 0][k];
+  const swing = [-0.25, 0.4, 1, 0.7][k] * (hiked ? 1 : -1); // + : leg 1 forward, arm 0 forward
+  p.free = 'hang';
+  p.mouth = 'grin';
+  p.happy = k === 2 || k === 3;
+  p.brows = 1.8;
+  p.headDy = [1.2, 0.6, 0, 0.4][k];
+  p.pLen = 26;
+  p.pBack = 24;
+  if (view === 'side') {
+    p.hip = [CX - 1, hipY];
+    const stand = [[0.12, 0.34], [0, 0.12], [-0.16, 0.12], [-0.2, 0.2]][k];
+    const up = [[-0.3, 0.8], [0.55, 1.2], [1.15, 1.45], [0.85, 0.95]][k];
+    const legs = [0, 1].map((i) => {
+      const [th, bend] = i === hiked ? up : stand;
+      const h: Pt = [p.hip[0] + (i ? 1.4 : -1.4), hipY];
+      const knee = step(h, THIGH, th);
+      const ankle = step(knee, SHIN, th - bend);
+      return { hip: h, knee, ankle, rot: 0, lift: 0 };
+    });
+    // The step's foot stands on the floor; in the air the toes point down.
+    const st = legs[1 - hiked];
+    const drop = ANKLE - [0, 0, 5, 2][k] - st.ankle[1];
+    st.ankle = [st.ankle[0], st.ankle[1] + drop];
+    st.knee = [st.knee[0], st.knee[1] + drop * 0.5];
+    st.rot = [0, 0.1, 0.34, 0.1][k];
+    legs[hiked].rot = [0.7, 0.3, 0.1, -0.1][k];
+    p.legs = legs as [LegJ, LegJ];
+    p.hemUp = [0, [0, 7, 15, 11][k]];
+    const sy = hipY - TORSO + 1;
+    p.hands = [toward([p.hip[0] - 1.4, sy], Math.PI / 2 - swing * 1.05, 35), toward([p.hip[0] + 0.6, sy], Math.PI / 2 + swing * (swing > 0 ? 0.85 : 1.05), 34)];
+    p.pHand = 1;
+    p.pAng = -1.4 + swing * 0.2;
+    p.tilt = -5 + k;
+    p.look = [0.6, 0];
+  } else {
+    p.hip = [CX, hipY];
+    p.legs = [-1, 1].map((side, i) => {
+      const h: Pt = [CX + side * 4.4, hipY];
+      const lift = i === hiked ? [9, 13, 19, 12][k] : [0, 0, 5, 2][k];
+      const ankle: Pt = [CX + side * (i === hiked ? 5.6 : 2.6), ANKLE - lift];
+      const knee: Pt = [h[0] + side * (i === hiked ? 1.6 + lift * 0.1 : 0), i === hiked ? hipY + 25 - lift * 0.55 : (h[1] + ankle[1]) / 2];
+      return { hip: h, knee, ankle, rot: 0, lift };
+    }) as [LegJ, LegJ];
+    const up = [2, 5, 9, 5][k];
+    if (k < 2) p.legs[1 - hiked].ankle[1] -= 1.2; // the roll must not push the foot out of the frame
+    p.hemUp = hiked ? [0, up] : [up, 0];
+    p.hemSway = (hiked ? 1 : -1) * [0, 1, 2.4, 1.4][k];
+    const sy = hipY - TORSO;
+    // Both arms out, one up and one down, like a seesaw (bent a little where
+    // they pass the horizontal, so the hands stay inside the frame).
+    const out = (side: number, up: number): Pt => {
+      const a = 0.15 - up * 0.85;
+      return [p.hip[0] + side * (10.4 + Math.cos(a) * (29 - 4 * Math.cos(a) ** 3)), sy + 1 + Math.sin(a) * 35];
+    };
+    p.hands = [out(-1, swing), out(1, -swing)];
+    p.pHand = 0;
+    p.pAng = -Math.PI / 2 + 0.06 - swing * 0.06;
+    p.tilt = -swing * 7;
+    p.roll = -swing * 1.6;
+  }
+  return p;
+}
+
+/** Peanut's "Toot!" in her body: lips out, her arm a trunk that starts at her
+ *  mouth; it swings up and trumpets (frames 1 and 2). */
+function tootfacePose(view: View, f: number): TPose {
+  const p = base(view);
+  const up = [0, 1, 1.15, 0.5][f];
+  const loud = f === 1 || f === 2;
+  p.breath = 1;
+  p.mouth = 'toot';
+  p.blink = loud;
+  p.brows = 1 + up;
+  p.look = [0.5, -0.2];
+  p.free = 'hang';
+  p.headDy = -0.6 * up;
+  const sy = p.hip[1] - TORSO;
+  if (view === 'side') {
+    tuckSide(p, 0);
+    p.hands[1] = [p.hip[0] + 27 - up * 1.5, sy - 12 - up * 9];
+    p.overBend = -1; // the elbow low, so the lips show above it
+    p.tilt = -3 - up * 4;
+    if (loud) p.fx = tootMarks([p.hip[0] + 29, sy - 30], -1.05, f - 1);
+  } else {
+    tuckFront(p);
+    p.hands[1] = [p.hip[0] + 27 - up * 1.4, sy - 15 - up * 9];
+    p.overBend = 1;
+    p.tilt = -2 - up * 2;
+    if (loud) p.fx = tootMarks([p.hip[0] + 29.4, sy - 31], -1.05, f - 1);
+  }
+  return p;
+}
+
+/** Her own posture, whatever body she has just come from: straight as a
+ *  ruler, chin up, heels together, a hand at the seam. */
+function straightPose(view: View, f: number, talk: boolean): TPose {
+  const p = base(view);
+  p.breath = f && !talk ? 1.6 : 1.2;
+  p.brows = talk ? [2.2, 1.4][f] : 1.8;
+  p.mouth = talk ? (['a', 'e'] as TMouth[])[f] : 'firm';
+  p.free = 'hang';
+  p.headDy = talk && f ? 0.4 : -0.2;
+  if (view === 'side') {
+    tuckSide(p, 0);
+    p.hands[1] = [p.hip[0] - 3.4, p.hip[1] - 1.4];
+    p.tilt = talk ? [-11, -8][f] : -10;
+    p.look = [0.6, 0.7];
+  } else {
+    tuckFront(p);
+    p.hands[1] = [p.hip[0] + 11.6, p.hip[1] - 1.4];
+    p.legs = p.legs.map((l, i) => ({ ...l, ankle: [CX + (i ? 3.4 : -3.4), ANKLE] as Pt })) as [LegJ, LegJ];
+    p.chinUp = talk && f ? 1.8 : 2.4;
+    p.look = [0, 0.9];
+  }
+  return p;
+}
+
+/** The hanky at her nose (centre `c`), blown out by `puffed`. */
+function hankyArt(c: Pt, puffed: number, side: boolean): string {
+  const w = (side ? 6.2 : 8.2) + puffed * 2.4;
+  const h = 8 + puffed * 1.6;
+  const pts: Pt[] = [[-w * 0.5, -h * 0.62], [w * 0.5, -h * 0.62], [w, h * 0.1], [w * 0.72, h * 1.06], [w * 0.2, h * 0.74], [-w * 0.26, h * 1.12], [-w * 0.78, h * 0.8], [-w, 0]];
+  const d = blob(pts.map(([x, y]) => [c[0] + x, c[1] + y] as Pt));
+  return (
+    path(d, { fill: '#ffffff', stroke: INK, sw: 1.5 }) +
+    path(`M${r1(c[0] - w * 0.2)} ${r1(c[1] - h * 0.2)}Q${r1(c[0] - w * 0.42)} ${r1(c[1] + h * 0.3)} ${r1(c[0] - w * 0.34)} ${r1(c[1] + h * 0.76)}M${r1(c[0] + w * 0.3)} ${r1(c[1] - h * 0.1)}Q${r1(c[0] + w * 0.54)} ${r1(c[1] + h * 0.3)} ${r1(c[0] + w * 0.5)} ${r1(c[1] + h * 0.7)}`, { stroke: '#b9c4d2', sw: 1.1 }) +
+    // A green dotted border along the hanging edge.
+    path(`M${r1(c[0] - w * 0.66)} ${r1(c[1] + h * 0.56)}Q${r1(c[0] - w * 0.26)} ${r1(c[1] + h * 0.9)} ${r1(c[0] + w * 0.12)} ${r1(c[1] + h * 0.5)}Q${r1(c[0] + w * 0.4)} ${r1(c[1] + h * 0.78)} ${r1(c[0] + w * 0.72)} ${r1(c[1] + h * 0.7)}`, { stroke: GLASS, sw: 1, extra: 'stroke-dasharray="1.6 1.4"' })
+  );
+}
+
+/** Blowing her nose: a big breath (0), TOOOT (1, 2), a dab (3). */
+function hankyPose(view: View, f: number): TPose {
+  const p = base(view);
+  const blow = f === 1 || f === 2;
+  p.breath = f === 0 ? 1.6 : blow ? 0 : 0.8;
+  p.mouth = f === 0 ? 'o' : 'firm';
+  p.blink = f !== 0;
+  p.brows = f === 0 ? 2.2 : blow ? -0.4 : 1.4;
+  p.look = [0, 0.8];
+  p.free = 'hip';
+  const sy = p.hip[1] - TORSO;
+  p.hanky = [-0.2, 0.6, 1.4, 0][f];
+  if (view === 'side') {
+    tuckSide(p, 0);
+    p.hands[1] = f === 0 ? [p.hip[0] + 18, sy - 3] : [p.hip[0] + 17, sy - 13 + (f === 3 ? 1 : 0)];
+    p.overBend = -1;
+    p.tilt = [-7, 7, 8, 2][f];
+  } else {
+    tuckFront(p);
+    p.hands[1] = f === 0 ? [p.hip[0] + 3, sy + 3] : [p.hip[0] + 6, sy - 13 + (f === 3 ? 1.4 : 0)];
+    p.overBend = f === 0 ? 1 : -1;
+    p.tilt = [2, -4, -6, -2][f];
+    p.headDy = [-0.6, 1.4, 1.8, 0.6][f];
+  }
+  return p;
+}
+
+/** She shakes a small trunk as if it were a hand: bent forward, the arm out
+ *  in front, up and down (2, in profile). */
+function shakePose(view: View, f: number): TPose {
+  const p = base(view);
+  p.breath = 0.6;
+  p.mouth = f ? 'a' : 'grin';
+  p.brows = 1.6;
+  p.free = 'hang';
+  p.look = [0.6, 0.9];
+  const sy = p.hip[1] - TORSO;
+  if (view === 'side') {
+    tuckSide(p, 0);
+    p.hands[1] = [p.hip[0] + 29, sy + (f ? 14 : 8)];
+    p.tilt = 9;
+  } else {
+    tuckFront(p);
+    p.hands[1] = [p.hip[0] + 22, sy + (f ? 18 : 12)];
+  }
+  p.overBend = 1;
+  return p;
+}
+
+/** On the clock room's stairs: seated as in the finale (`RIDE_SEAT` above the
+ *  frame bottom), feet on the floor, one hand on the step, the other over her shut eyes. */
+function stairsPose(f: number, talk: boolean): TPose {
+  const p = base('front');
+  p.sit = true;
+  const seat = SOLE - RIDE_SEAT;
+  p.hip = [CX, seat - 5];
+  p.legs = [-1, 1].map((side) => {
+    const ankle: Pt = [CX + side * 5.4, ANKLE];
+    const knee: Pt = [CX + side * 8.6, seat + 1];
+    return { hip: [CX + side * 5, seat - 4] as Pt, knee, ankle, rot: 0, lift: 0 };
+  }) as [LegJ, LegJ];
+  p.free = 'hang';
+  p.hands = [[CX - 22, seat + 1], [CX + 6, seat - 70]];
+  p.overBend = -1;
+  p.blink = true;
+  p.breath = talk ? 1 : [0.6, 1.8][f];
+  p.mouth = talk ? (['a', 'e'] as TMouth[])[f] : 'firm';
+  p.brows = talk ? [2.2, 1.2][f] : 1.8;
+  p.headDy = talk ? [0, -0.6][f] : 0;
+  p.tilt = talk ? [-3, 2][f] : [-2, -3][f];
+  return p;
+}
+
+const C5_POSES = {
+  shake: { frames: 2, frameRate: 5 },
+  sit: { frames: 2, frameRate: 1.4 },
+  sittalk: { frames: 2, frameRate: 6 },
+  skip: { frames: 8, frameRate: 12 },
+  tootface: { frames: 4, frameRate: 7 },
+  straight: { frames: 2, frameRate: 1.5 },
+  straighttalk: { frames: 2, frameRate: 6 },
+  hanky: { frames: 4, frameRate: 5 },
+};
+
+function drawC5(key: string, bare: boolean) {
+  return (variant: ActorVariant, pose: string, f: number): string => {
+    if (!(pose in C5_POSES)) return draw(variant, pose, f, bare);
+    const id = idsFor(key, variant, pose, f);
+    const view: View = variant;
+    const back = view === 'back';
+    const p = pose === 'skip' ? skipPose(view, f) : pose === 'tootface' ? tootfacePose(view, f) : pose === 'hanky' ? hankyPose(view, f) : pose === 'shake' ? shakePose(view, f) : pose.startsWith('sit') ? stairsPose(f, pose === 'sittalk') : straightPose(view, f, pose === 'straighttalk');
+    const q = back ? mirrored(p) : p;
+    let art = view === 'side' && !q.sit ? drawSide(q, id, bare) : drawFront(q, back, id, bare);
+    if (p.fx) art += back ? group(p.fx, `translate(${2 * CX} 0) scale(-1 1)`) : p.fx;
+    return q.roll ? group(art, `rotate(${r1(q.roll)} ${CX} ${SOLE})`) : art;
+  };
+}
+
+/** Chapter 5's Mrs Twigg, for a room's `assets.svgActors`: the `twigg` and
+ *  `twigg-bare` sets (`twigg-bare` while Kit has the pointer) with their old
+ *  poses, the same frames, and
+ *  - `shake` (2): bent forward, she shakes Peanut's trunk like a hand;
+ *  - `skip` (8, a walk-like loop): Peanut's mind in her skips along;
+ *  - `tootface` (4): lips out, one arm as a trunk, tooting; for a line
+ *    `ctx.animate('twigg', 'tootface', { talk: 'tootface' })`;
+ *  - `straight` (2) and `straighttalk` (2): very upright, chin up;
+ *  - `hanky` (4): she blows her nose;
+ *  - `sit` (2) and `sittalk` (2): on the clock room's stairs, eyes shut.
+ *  The loader skips frames that are in already and rasterizes the new ones. */
+export const TWIGG_C5_CAST: SvgActorAsset[] = [TWIGG_ACTOR, TWIGG_BARE_ACTOR].map((a) => ({ ...a, poses: { ...a.poses, ...C5_POSES }, draw: drawC5(a.key, a.key === 'twigg-bare') }));

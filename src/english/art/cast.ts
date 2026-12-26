@@ -3,6 +3,8 @@ import { KIT_CAST } from './cast/kit';
 import { PEANUT_BIG, PEANUT_CAST, PEANUT_RIDER_CAST } from './cast/peanut';
 import { MOUSE_ACTOR, SEVEN_BIG_ACTOR, SEVEN_CAST } from './cast/mouse';
 import { GRANDMA_CAST } from './cast/grandma';
+import { DAD_DAY_ACTOR } from './cast/dad';
+import { TWIGG_ACTOR } from './cast/twigg';
 
 /** The blank texture set of the bodiless voices (see `actors.ts`). */
 export const VOICE_ACTOR: SvgActorAsset = {
@@ -47,6 +49,9 @@ export const C4_PORTRAITS: SvgImageAsset[] = [
   head('portrait-kit', KIT_CAST.find((a) => a.key === 'kit-tie-scarf')!, '13 42 59 59'),
   head('portrait-peanut', PEANUT_BIG, '57 48 94 94'),
   head('portrait-seven', SEVEN_BIG_ACTOR, '57 20 58 58'),
+  // Chapter 5's: Mrs Twigg and Dad, dressed for the class trip.
+  head('portrait-twigg', TWIGG_ACTOR, '20 10 56 56'),
+  head('portrait-dad', DAD_DAY_ACTOR, '24 31 52 52'),
 ];
 
 /** Whether a texture set is loaded as a whole: the engine registers a set's

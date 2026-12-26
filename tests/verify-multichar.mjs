@@ -202,6 +202,61 @@ const acts = await page.evaluate(() => window.__engine.playerActs);
 check('a portrait clicked during a walk switches at once: Norb in the stairhall, Pia still on the mountain, short of the door',
   !!walk && w.active === 'norb' && w.scene === 'stairhall' && w.pia.room === 'mountain' && w.pia.x < 470 && w.pia.x > 160 && acts === walk.acts + 1, JSON.stringify({ walk, acts, ...w }));
 
+// --- a badge over an actor's head (ActorDef.badge), and in their portrait
+await page.evaluate(() => window.__engine.roomScene.enterRoom('mountain', 'fromDoor'));
+await settle();
+const badge = () => page.evaluate(() => {
+  const e = window.__engine, a = e.roomScene.actors.get('pia'), b = a.badge;
+  const strip = e.uiScene.partyBar.list.filter((o) => o.texture?.key === 'icon-canteen').length;
+  return { shown: !!b && b.visible, overHead: !!b && Math.abs(b.x - a.x) < 1 && b.y < a.y - a.sprite.displayHeight / 2, strip };
+});
+check('no badge without ActorDef.badge', !(await badge()).shown && (await badge()).strip === 0);
+const setBadge = (on) => page.evaluate(async (on) => {
+  const e = window.__engine;
+  e.actors.pia.badge = (s) => (s.getFlag('test-badge') ? 'icon-canteen' : undefined);
+  e.state.setFlag('test-badge', on);
+  await e.roomScene.repaintRoom();
+  e.events.emit('party');
+}, on);
+await setBadge(true);
+await page.waitForTimeout(200);
+let b = await badge();
+check('the badge floats over her head and sits in her portrait', b.shown && b.overHead && b.strip === 1, JSON.stringify(b));
+await page.evaluate(() => { void window.__engine.roomScene.actors.get('pia').say('Hello there, Norb!'); });
+await page.waitForTimeout(150);
+b = await badge();
+check('… hidden while her own line shows', !b.shown, JSON.stringify(b));
+await page.evaluate(() => window.__engine.events.emit('skipLine'));
+await page.waitForTimeout(150);
+check('… and back after it', (await badge()).shown);
+await setBadge(false);
+await page.waitForTimeout(150);
+b = await badge();
+check('… and gone from both when the state says so', !b.shown && b.strip === 0, JSON.stringify(b));
+
+// --- a member leaves the party (ctx.removeFromParty)
+const leave = (id) => page.evaluate((id) => {
+  const e = window.__engine;
+  e.removeFromParty(id);
+  return { party: [...e.state.party], active: e.state.activeChar, stored: Object.keys(e.state.chars), stands: e.roomScene.actors.has('pia'), strip: e.uiScene.partyBar.visible };
+}, id);
+let gone = await leave('norb');
+check('the active character cannot leave the party', gone.party.length === 2 && gone.active === 'norb', JSON.stringify(gone));
+gone = await leave('pia');
+check('Pia leaves: out of the party and the strip, still standing in the room', gone.party.join() === 'norb' && !gone.stored.includes('pia') && gone.stands && !gone.strip, JSON.stringify(gone));
+await page.keyboard.press('2');
+await page.waitForTimeout(200);
+check('… key 2 switches to nobody', (await S()).active === 'norb');
+await page.evaluate(() => { window.__engine.save(); });
+await page.waitForTimeout(300);
+await page.evaluate(() => window.__engine.load());
+await settle();
+s = await S();
+check('… and a save and a load keep it so', s.party.join() === 'norb' && s.active === 'norb', `(party=${s.party})`);
+await page.evaluate(() => { const e = window.__engine; e.addToParty('pia', { room: 'mountain', pos: { x: 1250, y: 300 } }); });
+s = await S();
+check('she can join again, with empty hands', s.party.join() === 'norb,pia' && s.invPia.length === 0, `(pia=${s.invPia})`);
+
 console.log('ERRORS:', errors.length ? '\n' + errors.slice(0, 8).join('\n') : 'none');
 if (errors.length) process.exitCode = 1;
 await browser.close();

@@ -99,6 +99,62 @@ export const C4_ONCE_KEYS = [
   'wordBald',
 ] as const;
 
+/** Chapter 5's once keys (chapter5-spec.md §4.1), the same way. Add a new
+ *  chapter-5 key here. */
+export const C5_ONCE_KEYS = [
+  // the rests that leave no flag of their own
+  'c5UpHere', // D1
+  'c5Squeaks', // D4
+  'c5LeverTold',
+  'c5MumAsks',
+  // first visits and one-time gags
+  'c5Class',
+  'c5Square',
+  'c5SquareSwap',
+  'c5CuckooJob',
+  'c5Canal',
+  // scenes a save from the middle of them plays again
+  'c5Morning', // A1
+  'c5RuleEight', // H1
+  'c5TheEnd', // H2
+] as const;
+
+/** Chapter 5's story flags (spec §4.1), all switched off in BASE. `c5Swap`
+ *  is `false` or the pair that has changed minds ('twigg', 'dad', 'kit'). */
+export const C5_FLAGS = [
+  'c5Started',
+  'c5Swap',
+  'c5Swapped',
+  'c5Rule',
+  'c5KitchenAsleep',
+  'c5Board',
+  'c5Drawer',
+  'c5Signed',
+  'c5Refused',
+  'c5GuardAsked',
+  'c5Lesson1',
+  'c5Lesson2',
+  'c5Lesson3',
+  'c5Heard',
+  'c5In',
+  'c5DadSwap',
+  'c5MiceTold',
+  'c5Told',
+  'c5LeverDone',
+  'c5NoseSeen',
+  'c5Sniffed',
+  'c5CapsuleOut',
+  'c5Sneezed',
+  'c5CapsuleDown',
+  'c5Mum',
+  'c5KitSwap',
+  'c5Friend',
+  'c5Back',
+  'c5Scarf',
+  'c5Goodbye',
+  'chapter5Done',
+] as const;
+
 /** Chapter 4's story flags (spec §4.4), all switched off in BASE. */
 export const C4_FLAGS = [
   'c4Started',
@@ -284,6 +340,9 @@ export const BASE: Record<string, unknown> = {
   // chapter 4 (spec §4.4): every story flag off, every once key seen
   ...Object.fromEntries(C4_FLAGS.map((k) => [k, false])),
   ...Object.fromEntries(C4_ONCE_KEYS.map((k) => [`once:${k}`, true])),
+  // chapter 5 (spec §4.1): the same
+  ...Object.fromEntries(C5_FLAGS.map((k) => [k, false])),
+  ...Object.fromEntries(C5_ONCE_KEYS.map((k) => [`once:${k}`, true])),
 };
 
 /** The exact party of a dev scene (`DevScene.party`, spec §9.5): its members
@@ -478,6 +537,9 @@ export const C4_END = { ...C4_GROWN, c4Present: true, c4BookShown: true, chapter
  *  intro or gag spreads it over the scene's flags). */
 export const C4_FRESH: Record<string, boolean> = Object.fromEntries(C4_ONCE_KEYS.map((k) => [`once:${k}`, false]));
 
+/** Every chapter-5 once key switched back on. */
+export const C5_FRESH: Record<string, boolean> = Object.fromEntries(C5_ONCE_KEYS.map((k) => [`once:${k}`, false]));
+
 /** Where the dev scenes put the members (spec §9.5): the parking spots, and
  *  the chapter-4 entry points not every room has yet (a scene gives them as a
  *  `pos` with the entry's facing, so a jump never depends on a room's
@@ -536,6 +598,85 @@ const peanutBed = (items: string[] = []): DevPartyMember => ({ id: PEANUT, room:
 const peanutKitchen = (items: string[] = []): DevPartyMember => ({ id: PEANUT, room: 'kitchen', pos: AT.peanutKitchen, facing: 'right', items });
 const sevenTown = (): DevPartyMember => ({ id: SEVEN, room: 'mousetown', pos: AT.sevenTown, facing: 'left' });
 const sevenKitchen = (items: string[] = []): DevPartyMember => ({ id: SEVEN, room: 'kitchen', pos: AT.sevenKitchen, facing: 'right', items });
+
+// ---- chapter 5 (chapter5-spec.md §4.1, §9.4) ----
+
+/** Chapter 5's chain of story states: each includes the one before, and says
+ *  which pair has changed minds there. */
+export const C5 = { ...C4_END, c5Started: true };
+export const C5_SWAPPED = { ...C5, c5Swapped: true, c5Swap: 'twigg' };
+export const C5_BUS = { ...C5_SWAPPED, c5Rule: true, c5KitchenAsleep: true };
+export const C5_BOARD = { ...C5_BUS, c5Board: true };
+export const C5_DRAWER = { ...C5_BOARD, c5Drawer: true };
+export const C5_SIGNED = { ...C5_DRAWER, c5Signed: true, c5Swap: false };
+export const C5_REFUSED = { ...C5_SIGNED, c5Refused: true };
+export const C5_ASKED = { ...C5_REFUSED, c5GuardAsked: true };
+export const C5_LESSONS = { ...C5_ASKED, c5Lesson1: true, c5Lesson2: true, c5Lesson3: true };
+export const C5_IN = { ...C5_LESSONS, c5In: true };
+export const C5_DAD = { ...C5_IN, c5DadSwap: true, c5Swap: 'dad' };
+/** The clock room before the mice have told: D4 and D5b still to come. */
+const C5_CLOCK_FRESH = { 'once:c5Squeaks': false, 'once:c5LeverTold': false };
+export const C5_MICE = { ...C5_DAD, c5MiceTold: true };
+export const C5_TOLD = { ...C5_MICE, c5Told: true, c5Swap: false };
+export const C5_LEVER = { ...C5_TOLD, c5LeverDone: true };
+export const C5_NOSE = { ...C5_LEVER, c5NoseSeen: true };
+export const C5_SNIFFED = { ...C5_NOSE, c5Sniffed: true };
+export const C5_CAPSULE = { ...C5_SNIFFED, c5CapsuleOut: true };
+export const C5_SNEEZED = { ...C5_CAPSULE, c5Sneezed: true };
+export const C5_DOWN = { ...C5_SNEEZED, c5CapsuleDown: true };
+export const C5_MUM = { ...C5_DOWN, c5Mum: true };
+export const C5_KIT = { ...C5_MUM, c5KitSwap: true, c5Swap: 'kit' };
+export const C5_FRIEND = { ...C5_KIT, c5Friend: true };
+export const C5_BACK = { ...C5_FRIEND, c5Back: true, c5Swap: false };
+export const C5_SCARF = { ...C5_BACK, c5Scarf: true, scarfOn: false };
+export const C5_GOODBYE = { ...C5_SCARF, c5Goodbye: true };
+export const C5_END = { ...C5_GOODBYE, chapter5Done: true };
+
+const TWIGG = 'twigg';
+const DAD = 'dad';
+
+/** Where the chapter-5 scenes put the members: `C5_PARK` of c5.ts by room
+ *  (a copy: this file imports no chapter module). */
+const AT5: Record<string, Record<string, { x: number; y: number }>> = {
+  kitchen: { [KIT]: { x: 525, y: 425 }, [PEANUT]: { x: 440, y: 436 }, [TWIGG]: { x: 838, y: 425 } },
+  classroom: { [KIT]: { x: 430, y: 434 }, [PEANUT]: { x: 236, y: 434 }, [TWIGG]: { x: 748, y: 396 } },
+  square: { [KIT]: { x: 344, y: 424 }, [PEANUT]: { x: 280, y: 436 }, [TWIGG]: { x: 466, y: 414 } },
+  clockroom: { [KIT]: { x: 460, y: 420 }, [PEANUT]: { x: 560, y: 432 }, [DAD]: { x: 850, y: 404 }, [SEVEN]: { x: 380, y: 434 } },
+  canal: { [KIT]: { x: 648, y: 415 }, [PEANUT]: { x: 730, y: 425 } },
+  bedroom: { [KIT]: { x: 600, y: 440 } },
+};
+const at5 = (id: string, room: string, items: string[] = []): DevPartyMember => ({ id, room, pos: AT5[room][id], facing: 'down', items });
+
+/** The chapter-5 scenes of spec §9.4, in story order (`index.ts` registers
+ *  them). Each has the exact party and items of its state (§1.4, §3). */
+export const C5_DEV_SCENES: DevScene[] = [
+  c4Scene('c5-kitchen', 'C5 · kitchen: Tuesday morning', { ...C5, ...C5_FRESH }, KIT, [at5(KIT, 'kitchen')]),
+  c4Scene('c5-kitchen-swapped', 'C5 · kitchen: Mrs Twigg is an elephant', { ...C5_SWAPPED, ...C5_FRESH }, KIT, [at5(KIT, 'kitchen'), at5(PEANUT, 'kitchen'), at5(TWIGG, 'kitchen')]),
+  c4Scene('c5-class', 'C5 · classroom: a locked drawer', C5_BUS, KIT, [at5(KIT, 'classroom', ['duster']), at5(PEANUT, 'classroom'), at5(TWIGG, 'classroom')]),
+  c4Scene('c5-class-drawer', 'C5 · classroom: the ticket (chalk dust)', C5_DRAWER, KIT, [at5(KIT, 'classroom', ['duster', 'ticket']), at5(PEANUT, 'classroom'), at5(TWIGG, 'classroom')]),
+  c4Scene('c5-square-new', 'C5 · Big Ben: the class arrives', { ...C5_SIGNED, 'once:c5Square': false, 'once:c5SquareSwap': false, 'once:c5CuckooJob': false }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
+  c4Scene('c5-square', 'C5 · Big Ben: Mrs Twigg says no', { ...C5_REFUSED, 'once:c5SquareSwap': false, 'once:c5CuckooJob': false }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
+  c4Scene('c5-square-swapped', 'C5 · Big Ben: Peanut is the teacher', { ...C5_REFUSED, c5Swap: 'twigg' }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
+  c4Scene('c5-lessons', 'C5 · Big Ben: all three lessons', C5_LESSONS, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
+  c4Scene('c5-square-in', 'C5 · Big Ben: the tower door is open', { ...C5_IN, c5Swap: 'twigg' }, KIT, [at5(KIT, 'square', ['duster', 'ticket', 'pointer5']), at5(PEANUT, 'square'), at5(TWIGG, 'square')]),
+  c4Scene('c5-clock-up', 'C5 · clock: Where am I?', { ...C5_IN, c5Swap: 'twigg', 'once:c5UpHere': false }, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5'])]),
+  c4Scene('c5-clock', 'C5 · clock: the mice only talk about football', { ...C5_DAD, ...C5_CLOCK_FRESH, c5Swap: false }, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom')]),
+  c4Scene('c5-clock-swapped', 'C5 · clock: Dad is a mouse', { ...C5_DAD, ...C5_CLOCK_FRESH }, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom')]),
+  c4Scene('c5-lever', 'C5 · clock: the lever', C5_TOLD, KIT, [at5(KIT, 'clockroom', ['duster', 'pointer5']), at5(DAD, 'clockroom'), at5(SEVEN, 'clockroom', ['cheese5'])]),
+  c4Scene('c5-clock-open', 'C5 · clock: the window is open', C5_LEVER, KIT, [at5(KIT, 'clockroom', ['duster']), at5(PEANUT, 'square')]),
+  c4Scene('c5-sniff', 'C5 · Big Ben: the nose in the square', C5_NOSE, PEANUT, [at5(KIT, 'clockroom', ['duster']), at5(PEANUT, 'square')]),
+  c4Scene('c5-nose', 'C5 · clock: the big nose', C5_SNIFFED, PEANUT, [at5(KIT, 'clockroom', ['duster']), at5(PEANUT, 'clockroom')]),
+  c4Scene('c5-sneeze', 'C5 · Big Ben: the last sneeze', C5_CAPSULE, KIT, [at5(KIT, 'square', ['duster', 'capsule5']), at5(PEANUT, 'square')]),
+  c4Scene('c5-evening', 'C5 · canal: evening, everybody is there', { ...C5_SNEEZED, 'once:c5Canal': false, 'once:c5MumAsks': false }, KIT, [at5(KIT, 'canal', ['duster', 'capsule5']), at5(PEANUT, 'canal')]),
+  c4Scene('c5-canal', 'C5 · canal: the last capsule', { ...C5_SNEEZED, 'once:c5MumAsks': false }, KIT, [at5(KIT, 'canal', ['duster', 'capsule5']), at5(PEANUT, 'canal')]),
+  c4Scene('c5-mum', "C5 · canal: Peanut's mum", C5_MUM, KIT, [at5(KIT, 'canal', ['duster']), at5(PEANUT, 'canal')]),
+  c4Scene('c5-kit-swapped', 'C5 · canal: Kit is Peanut', C5_KIT, PEANUT, [{ ...at5(KIT, 'canal', ['duster']), pos: { x: 572, y: 410 } }, at5(PEANUT, 'canal')]),
+  c4Scene('c5-scarf', 'C5 · canal: something from Kit', C5_BACK, KIT, [at5(KIT, 'canal', ['duster', 'scarf5'])]),
+  c4Scene('c5-goodbye', 'C5 · canal: the last word', C5_SCARF, KIT, [at5(KIT, 'canal', ['duster'])]),
+  c4Scene('c5-water', 'C5 · canal: the boat has gone', C5_GOODBYE, KIT, [{ ...at5(KIT, 'canal'), pos: { x: 782, y: 410 } }]),
+  c4Scene('c5-monday', 'C5 · classroom: the next Monday', C5_GOODBYE, KIT, [{ ...at5(KIT, 'classroom'), pos: { x: 206, y: 424 } }]),
+  c4Scene('c5-end', 'C5 · bedroom: the end', C5_END, KIT, [at5(KIT, 'bedroom')]),
+];
 
 /** The 24 chapter-4 scenes of spec §9.5, in story order (`index.ts`
  *  registers them after the room modules' scenes). */
@@ -630,5 +771,6 @@ export const C4_DEV_SCENES: DevScene[] = [
     sevenKitchen(),
   ]),
   c4Scene('c4-present', 'C4 · kitchen: the present (F2a plays)', C4_GROWN, KIT, [kitKitchen(), peanutKitchen(), sevenKitchen()]),
-  c4Scene('c4-end', 'C4 · kitchen: after the end', C4_END, KIT, [kitKitchen(), peanutKitchen(), sevenKitchen()]),
+  // Chapter 5's once keys are fresh here: the stairs door starts it.
+  c4Scene('c4-end', 'C4 · kitchen: after the end', { ...C4_END, ...C5_FRESH }, KIT, [kitKitchen(), peanutKitchen(), sevenKitchen()]),
 ];

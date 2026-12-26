@@ -554,7 +554,7 @@ export async function voiceAt(ctx: ScriptContext, voice: string, at: Vec2, line:
 }
 
 /** A voice whose line should sit right above `holder`'s head: its feet there (a voice's blank frame is 120 px). */
-function aboveHead(ctx: ScriptContext, holder: string, voice: string): Vec2 {
+export function aboveHead(ctx: ScriptContext, holder: string, voice: string): Vec2 {
   const h = ctx.actor(holder);
   return P(h.x, lineBottom(ctx, holder) + 120 * ctx.actor(voice).sprite.scaleY);
 }
@@ -590,10 +590,10 @@ export async function kitSay(ctx: ScriptContext, line: string): Promise<boolean>
 }
 
 /** The sounds an animal line must start with (spec §1.6.5). */
-const ANIMAL_SOUNDS = ['Toot', 'TOOT', 'TOOO', 'Squeak', 'SQUEAK', 'Zzz', 'A-a-a'];
+const ANIMAL_SOUNDS = ['Toot', 'TOOT', 'TOOO', 'Tooo', '… Toot', 'Squeak', 'SQUEAK', 'Zzz', 'A-a-a'];
 
 /** Dev builds: an animal line that does not start with its sound is a bug (§1.6.5). */
-function checkAnimal(who: string, line: string): void {
+export function checkAnimal(who: string, line: string): void {
   if (import.meta.env.DEV && !ANIMAL_SOUNDS.some((p) => line.startsWith(p))) {
     throw new Error(`${who}: an animal line must start with its sound ("Toot! (…)", "Squeak! (…)"): ${line}`);
   }
@@ -607,7 +607,7 @@ export function poseExists(ctx: ScriptContext, id: string, pose: string): boolea
 }
 
 /** Play a pose on an actor for a line, if its set has it (a missing pose keeps normal posing). */
-async function poseIf(ctx: ScriptContext, id: string, pose: string | undefined): Promise<boolean> {
+export async function poseIf(ctx: ScriptContext, id: string, pose: string | undefined): Promise<boolean> {
   if (!pose || !poseExists(ctx, id, pose)) return false;
   await ctx.animate(id, pose);
   return true;
@@ -1232,8 +1232,19 @@ export const C4_ROWS: C4Row[] = [
   { id: 'R33', open: all(f('c4BookShown'), not('chapter4Done')), who: ACT, helper: R33_HELPER, grandpa: R33_GRANDPA, thought: R33_THOUGHT },
 ];
 
-/** Every row met (after `chapter4Done`): R33's lines. */
-export const C4_ALL_DONE: C4Row = { id: 'ALL', open: () => true, who: ACT, helper: R33_HELPER, grandpa: R33_GRANDPA, thought: R33_THOUGHT };
+/** Every row met (after `chapter4Done`): the stairs start chapter 5, and everybody says so. */
+const TO_BED = t("It's late. Go to bed, Kit! Up the stairs!", 'Es ist spät. Geh ins Bett, Kit! Die Treppe hoch!');
+export const C4_ALL_DONE: C4Row = {
+  id: 'ALL',
+  open: () => true,
+  who: ACT,
+  helper: TO_BED,
+  thought: {
+    player: t("It's late. I must go to bed. Up the stairs!", 'Es ist spät. Ich muss ins Bett. Die Treppe hoch!'),
+    peanut: t('Toot! (To bed! Up the stairs!)', 'Töröö! (Ins Bett! Die Treppe hoch!)'),
+    numberseven: t('Squeak! (To bed! Up the stairs!)', 'Piep! (Ins Bett! Die Treppe hoch!)'),
+  },
+};
 
 /** A row's WHO as a member: "the active one" is whoever is active. */
 export function rowWho(s: GameState, row: C4Row): C4Char {
@@ -1911,6 +1922,7 @@ const c4Grandpa: DialogDef = {
           script: async (ctx) => {
             if (on(ctx.state, 'chapter4Done')) {
               await grandpaSay(ctx, t('Now? Tea! And no more water.', 'Jetzt? Tee! Und kein Wasser mehr.'));
+              await grandpaSay(ctx, TO_BED);
               return;
             }
             const row = c4Row(ctx.state);
@@ -2447,32 +2459,48 @@ function drainToasts(ctx: ScriptContext): void {
   }
 }
 
+/** The idle nudge's clock starts again (on every room entry). */
+export function resetIdle(ctx: ScriptContext): void {
+  nudged.clear();
+  idleSince = ctx.gameTime;
+  idleActs = ctx.playerActs;
+  idleState = ctx.state;
+}
+
 /**
- * The idle nudge (spec §1.6.9, §4.3): 40 s without a click (25 s in easy
- * mode), nothing running: the active member's own hint for the row (its
- * thought, or its switch line and the "next" toast), then the easy line.
- * Once per row and room visit.
+ * One look of the idle nudge (every second, chapters 4 and 5): 40 s without a
+ * click (25 s in easy mode) with nothing running, and `hint` plays; once per
+ * hint row (`row`) and room visit.
+ */
+export async function idleNudge(ctx: ScriptContext, row: () => string, hint: () => Promise<void>): Promise<void> {
+  const s = ctx.state;
+  const now = ctx.gameTime;
+  const sel = `${engine.selectedVerb}|${engine.pendingItem}|${engine.pendingItemVerb}`;
+  if (idleState !== s || idleActs !== ctx.playerActs || idleSel !== sel || !idle(ctx)) {
+    idleState = s;
+    idleActs = ctx.playerActs;
+    idleSel = sel;
+    idleSince = now;
+    return;
+  }
+  if (now - idleSince < (ctx.easyMode ? 25000 : 40000)) return;
+  idleSince = now;
+  const key = `${row()}|${s.currentRoom}`;
+  if (nudged.has(key)) return;
+  nudged.add(key);
+  await ctx.cutscene(hint);
+}
+
+/**
+ * The idle nudge (spec §1.6.9, §4.3): the active member's own hint for the
+ * row (its thought, or its switch line and the "next" toast), then the easy
+ * line. Once per row and room visit.
  */
 const c4Idle: AmbientDef = {
   every: [1000, 1000],
   run: async (ctx) => {
-    const s = ctx.state;
-    if (!c4(s)) return;
-    const now = ctx.gameTime;
-    const sel = `${engine.selectedVerb}|${engine.pendingItem}|${engine.pendingItemVerb}`;
-    if (idleState !== s || idleActs !== ctx.playerActs || idleSel !== sel || !idle(ctx)) {
-      idleState = s;
-      idleActs = ctx.playerActs;
-      idleSel = sel;
-      idleSince = now;
-      return;
-    }
-    if (now - idleSince < (ctx.easyMode ? 25000 : 40000)) return;
-    idleSince = now;
-    const key = `${c4Row(s).id}|${s.currentRoom}`;
-    if (nudged.has(key)) return;
-    nudged.add(key);
-    await ctx.cutscene(() => selfHint(ctx, false));
+    if (!c4(ctx.state)) return;
+    await idleNudge(ctx, () => c4Row(ctx.state).id, () => selfHint(ctx, false));
   },
 };
 
@@ -2647,7 +2675,7 @@ const C4_KEEP = ['phone', 'peanut', 'peanuts', 'lamp', 'marble', 'xxl'];
  */
 export function c4Items(ctx: ScriptContext, start = false): void {
   const s = ctx.state;
-  if (!c4(s)) return;
+  if (!c4(s) || on(s, 'c5Started')) return; // chapter 5 mends its own (`c5Items`)
   const inv = (id: string): string[] => (s.party.includes(id) ? (s.chars[id]?.inventory ?? []) : []);
   const before = inv(PEANUT).join(',');
   const has = (id: string, item: string) => inv(id).includes(item);
@@ -2731,7 +2759,7 @@ const ANIMAL_DEFAULTS: Record<'peanut' | 'numberseven', Record<string, string>> 
   numberseven: {
     lookat: t('Squeak? (Is it cheese? … No.)', 'Piep? (Ist das Käse? … Nein.)'),
     lookat2: t('Squeak. (Not cheese. Next!)', 'Piep. (Kein Käse. Weiter!)'),
-    talkto: t("Squeak? (Hello? … It can't speak Mouse.)", 'Piep? (Hallo? … Es kann kein Mausisch.)'),
+    talkto: t("Squeak? (Hello? … It can't speak Mouse.)", 'Piep? (Hallo? … Es kann kein Mäusisch.)'),
     use: t('Squeak. (My paws are too small. … But CUTE.)', 'Piep. (Meine Pfoten sind zu klein. … Aber SÜSS.)'),
     pickup: t("Squeak! (Too heavy! I'm a MOUSE!)", 'Piep! (Zu schwer! Ich bin eine MAUS!)'),
     push: t('Squeak! (Push… push… I need a BIGGER mouse.)', 'Piep! (Schieb … schieb … Ich brauche eine GRÖSSERE Maus.)'),
@@ -2829,7 +2857,6 @@ export async function c4Enter(ctx: ScriptContext, room: string): Promise<void> {
   const s = ctx.state;
   const arr = arrival;
   arrival = null;
-  nudged.clear();
   greeted.clear();
   zzzQuietAt = ctx.gameTime;
   c4Stage.hopPending = false;
@@ -2837,9 +2864,7 @@ export async function c4Enter(ctx: ScriptContext, room: string): Promise<void> {
   c4Stage.clueThisVisit = false;
   c4Stage.dropFalling = false;
   c4Stage.enteredAt = ctx.gameTime;
-  idleSince = ctx.gameTime;
-  idleActs = ctx.playerActs;
-  idleState = s;
+  resetIdle(ctx);
   c4Items(ctx);
   stepAside(ctx, false);
   const away = (id: string) => {

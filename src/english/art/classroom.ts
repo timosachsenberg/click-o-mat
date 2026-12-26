@@ -683,6 +683,22 @@ export function bobbingHead(b: (typeof BOBBING)[number]): string {
   return local(box.x, box.y, group(pupilHead(b.look, b.seed), `translate(${n1(b.x)} ${n1(b.y)}) scale(${b.s})`));
 }
 
+/** The class with both arms in the air (`f`: up, and a bit lower), over
+ *  `rows()`: only the arms, so the heads stay their own layers. */
+export const CHEER_BOX = { x: 350, y: 230, w: 430, h: 92 };
+const cheerArms = (x: number, y: number, s: number, look: PupilLook, f: number, k: number): string => {
+  const up = (f + k) % 2 ? 0 : 7;
+  const arm = (m: number) =>
+    path(`M${m * 18} -58L${m * 27} ${-84 + up}`, { stroke: INK, sw: 11 }) + path(`M${m * 18} -58L${m * 27} ${-84 + up}`, { stroke: NAVY, sw: 7.6 }) + circle(m * 29, -90 + up, 5, { fill: look.skin, stroke: INK, sw: 1.6 });
+  return group(arm(-1) + arm(1), `translate(${n1(x)} ${n1(y)}) scale(${s})`);
+};
+export function classCheers(f: number): string {
+  return [...BACK.xs.map((x, k) => cheerArms(x, BACK.y, BACK.s, LOOKS[k], f, k)), ...MIDDLE.xs.map((x, k) => cheerArms(x, MIDDLE.y, MIDDLE.s, LOOKS[(k + 6) % LOOKS.length], f, k + 1))].join('');
+}
+/** The same for the front desk's pupil. */
+export const CHEER_FRONT_BOX = { x: CL.otherDesk - 34, y: 320, w: 68, h: 56 };
+export const frontCheers = (f: number): string => cheerArms(CL.otherDesk, CL.front.y, CL.front.s, LOOKS[11], f, 0);
+
 const F = CL.front;
 /** The front row: the classmate at the left desk (complete). */
 export function frontPupil(): string {

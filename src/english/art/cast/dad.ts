@@ -1,6 +1,6 @@
 import type { ActorVariant, SvgActorAsset } from '../../../engine/types';
 import { INK, blob, circle, ellipse, group, path, puff, type Pt } from '../../../game/art/toon';
-import { OUT, P, clipped, dirOf, far, idsFor, ik, limb, r1, seg, shaded, toward, walkFront, walkSide, type LegJ } from './people';
+import { OUT, P, clipped, deg, dirOf, far, idsFor, ik, limb, r1, seg, shaded, toward, walkFront, walkSide, type LegJ } from './people';
 
 /**
  * Dad (Mr Plum), about 43: tall and soft, a round tummy, a kind round face
@@ -40,6 +40,9 @@ import { OUT, P, clipped, dirOf, far, idsFor, ik, limb, r1, seg, shaded, toward,
  *    talking: `animate('dad', 'shy', { talk: 'shytalk' })` keeps him shaking
  *    while he speaks).
  *
+ *  - `dad-day` (chapter 5, `DAD_C5_CAST`): the same man in ordinary clothes;
+ *    see the end of the file.
+ *
  * Each set is drawn in a `DAD_W` × `DAD_H` (100 × 172) frame and cropped to
  * its own height (`DAD_SET_H`: 142 and 160), at base scale 1.0 — at most
  * 100 px wide, horns included, so on the roof his actor hotspot stays
@@ -55,7 +58,7 @@ export const DAD_H = 172;
 export const DAD_SET_H: Record<'dad' | 'dad-viking', number> = { dad: 142, 'dad-viking': 160 };
 /** The empty frame above his head in idle, per texture set, for the actor's
  *  `headroom` (his lines start just above the cap, or the horns). */
-export const DAD_HEADROOM: Record<string, number> = { dad: 3, 'dad-viking': 6 };
+export const DAD_HEADROOM: Record<string, number> = { dad: 3, 'dad-viking': 6, 'dad-day': 30 };
 
 const W = DAD_W;
 const H = DAD_H;
@@ -120,12 +123,14 @@ const GOLD_LIGHT = '#fff0a0';
 const HOLE = '#3a2438';
 
 type View = 'front' | 'back' | 'side';
-type DMouth = 'smile' | 'a' | 'e' | 'o' | 'wide' | 'shy' | 'ah' | 'choo';
+type DMouth = 'smile' | 'a' | 'e' | 'o' | 'wide' | 'shy' | 'ah' | 'choo' | 'nibble';
 type DEyes = 'open' | 'shut' | 'squeeze' | 'wide';
 type Free = 'hang' | 'open' | 'wide' | 'clutch' | 'up' | 'grip';
 
 interface Look {
   viking: boolean;
+  /** Chapter 5: no cap, no foam, his own messy hair. */
+  day?: boolean;
 }
 
 interface DPose {
@@ -334,6 +339,8 @@ interface HeadP {
   look: Pt;
   brows: number;
   hatDy: number;
+  /** The nose twitches this far (`crouch`). */
+  nose?: Pt;
 }
 
 /** A messy brown tuft of hair (a few pointed locks) at `x, y`, flicking out
@@ -504,6 +511,9 @@ function mouthFront(m: DMouth, y: number): string {
       return ellipse(0, y + 2, 4.2, 4, { fill: '#7a2a2a', stroke: INK, sw: 1.4 }) + path(`M-3 ${y + 0.6}H3`, { stroke: '#ffffff', sw: 1.2 });
     case 'choo':
       return path(`M-5 ${y + 1}Q0 ${y - 2} 5 ${y + 1}Q2 ${y + 3} 0 ${y + 2.4}Q-2 ${y + 3} -5 ${y + 1}Z`, { fill: '#7a2a2a', stroke: INK, sw: 1.4 });
+    case 'nibble':
+      // Like a mouse: a small smile with two long front teeth.
+      return path(`M-5 ${y + 0.4}Q-2.4 ${y + 3} 0 ${y + 1.4}Q2.4 ${y + 3} 5 ${y + 0.4}`, { stroke: INK, sw: 1.5 }) + path(`M-2.6 ${y + 2}L-2.4 ${y + 6}H2.4L2.6 ${y + 2}Q1.2 ${y + 2.6} 0 ${y + 1.6}Q-1.2 ${y + 2.6} -2.6 ${y + 2}Z`, { fill: '#ffffff', stroke: INK, sw: 1.1 }) + path(`M0 ${y + 2}V${y + 6}`, { stroke: INK, sw: 0.9 });
     default:
       // The big shy smile.
       return path(`M-7 ${y - 1}Q0 ${y + 5.6} 7 ${y - 1}`, { stroke: INK, sw: 1.7 }) +
@@ -564,8 +574,13 @@ function headFront(h: HeadP, lk: Look, puffy: boolean, id: (n: string) => string
   if (lk.viking) s.push(beardFront(h.mouth === 'wide' || h.mouth === 'a' || h.mouth === 'o' ? 1.6 : 0));
   s.push(mouthFront(h.mouth, 10.6));
   // The big round nose.
-  s.push(ellipse(0.4, 4.4, 4.4, 3.8, { fill: '#f6b8a0', stroke: INK, sw: 1.6 }));
-  s.push(circle(-1.2, 3.2, 1.2, { fill: '#ffffff', opacity: 0.7 }));
+  const [nx, ny] = h.nose ?? [0, 0];
+  s.push(ellipse(0.4 + nx, 4.4 + ny, 4.4, 3.8, { fill: '#f6b8a0', stroke: INK, sw: 1.6 }));
+  s.push(circle(-1.2 + nx, 3.2 + ny, 1.2, { fill: '#ffffff', opacity: 0.7 }));
+  if (lk.day) {
+    s.push(hairFront(id('hair')));
+    return s.join('');
+  }
   if (!lk.viking) {
     s.push(foam(-17.2, 2.4, 5, 4.4, 3), foam(17.2, 2.4, 5, 4.4, 5));
     s.push(foam(1.6, 6.4, 2.4, 1.9, 7));
@@ -584,6 +599,10 @@ function headBack(lk: Look, hatDy: number, id: (n: string) => string): string {
     s.push(path(blob([[15.6, 6], [13.6, 20], [8, 24], [11, 12]]), { fill: WOOL, stroke: INK, sw: 1.4 }));
   }
   s.push(shaded(blob(FACE), DAD_SKIN, SKIN_SH, id('skull'), 3.4, 1.2));
+  if (lk.day) {
+    s.push(hairBack(id('hair')));
+    return s.join('');
+  }
   // The nape: messy brown hair under the cap.
   const hair = blob([[-15.6, -6], [-16.4, 3], [-13, 9.6], [-8, 12.6], [-4, 10.6], [0, 13.4], [4, 10.6], [8, 12.6], [13, 9.6], [16.4, 3], [15.6, -6]]);
   s.push(path(hair, { fill: HAIR, stroke: INK, sw: OUT }));
@@ -645,11 +664,17 @@ function headSide(h: HeadP, lk: Look, puffy: boolean, id: (n: string) => string)
   else if (h.mouth === 'wide') s.push(path(`M9.4 ${my - 1}Q14 ${my - 1} 17.6 ${my - 2}Q17.8 ${my + 7} 13.4 ${my + 8}Q9.6 ${my + 6.4} 9.4 ${my - 1}Z`, { fill: '#7a2a2a', stroke: INK, sw: 1.4 }) + path(`M10 ${my - 0.4}Q14 ${my - 0.4} 17.2 ${my - 1.4}L17 ${my + 0.4}Q14 ${my + 1} 10.2 ${my + 1}Z`, { fill: '#ffffff' }));
   else if (h.mouth === 'e') s.push(path(`M10 ${my}Q14 ${my + 1.4} 17 ${my}Q16 ${my + 3.4} 13.4 ${my + 3.6}Q10.6 ${my + 3} 10 ${my}Z`, { fill: '#ffffff', stroke: INK, sw: 1.2 }));
   else if (h.mouth === 'shy') s.push(path(`M10.4 ${my + 1}q1.6 -1.2 3.2 0t3.2 0`, { stroke: INK, sw: 1.4 }));
+  else if (h.mouth === 'nibble') s.push(path(`M10 ${my + 0.6}Q13 ${my + 3.4} 17 ${my}`, { stroke: INK, sw: 1.5 }) + path(`M13.4 ${my + 2}L14 ${my + 5.8}L17.2 ${my + 5}L16.8 ${my + 0.8}Z`, { fill: '#ffffff', stroke: INK, sw: 1.1 }));
   else if (h.mouth === 'choo') s.push(path(`M11 ${my + 1}Q14 ${my - 1.6} 17 ${my}Q15 ${my + 2.6} 11 ${my + 1}Z`, { fill: '#7a2a2a', stroke: INK, sw: 1.3 }));
   else s.push(path(`M9.6 ${my - 0.4}Q13.6 ${my + 4.4} 17 ${my - 1}`, { stroke: INK, sw: 1.6 }));
   // The big round nose, sticking out.
-  s.push(ellipse(17.4, 3.6, 4.6, 4, { fill: '#f6b8a0', stroke: INK, sw: 1.6 }));
-  s.push(circle(16.4, 2.2, 1.2, { fill: '#ffffff', opacity: 0.7 }));
+  const [nx, ny] = h.nose ?? [0, 0];
+  s.push(ellipse(17.4 + nx, 3.6 + ny, 4.6, 4, { fill: '#f6b8a0', stroke: INK, sw: 1.6 }));
+  s.push(circle(16.4 + nx, 2.2 + ny, 1.2, { fill: '#ffffff', opacity: 0.7 }));
+  if (lk.day) {
+    s.push(hairSide(id('hair')));
+    return s.join('');
+  }
   if (!lk.viking) {
     s.push(foam(-2.6, 2.6, 4.4, 4.2, 3));
     s.push(foam(20.6, 5.6, 2.4, 1.9, 7));
@@ -1546,3 +1571,397 @@ export const DAD_CAST: SvgActorAsset[] = [
     draw: figure('dad-viking', { viking: true }, DAD_SET_H['dad-viking']),
   },
 ];
+
+// ---- chapter 5: ordinary clothes (`dad-day`) ----------------------------------------------------
+
+/*
+ * The class trip to Big Ben: the same face, hair and build, no shower cap,
+ * no foam, no microphone. A sky-blue shirt with rolled-up sleeves (his talk
+ * colour), a rust-red knitted slipover with a cream stripe (Grandma's needles;
+ * near Kit's orange hair and red trainers), navy trousers, brown shoes.
+ *
+ * Poses: idle (2), walk (4), talk (2), sing (2: a hand on his heart, the other
+ * arm flung out), and Number Seven's mind in him: `crouch` (4: squatting,
+ * hands as paws, the nose twitching) with `crouchtalk` (2), and `reach` (2:
+ * hanging by both long arms on the high lever, feet off the floor; the fists
+ * are at `DAD_REACH_GRIP`).
+ * The frame is 172 px high: his hair starts some 30 px below its top
+ * (`DAD_HEADROOM`), the room above is for the arms of `reach`.
+ */
+
+const SHIRT = '#7db4e6';
+const SHIRT_SH = '#4f86bd';
+const SHIRT_HI = '#b7daf8';
+const KNIT = '#c9523a';
+const KNIT_SH = '#96372a';
+const KNIT_HI = '#e98262';
+const CREAM = '#f6e6c4';
+const TROUSER = '#4a5578';
+const TROUSER_SH = '#343c5a';
+const LEATHER = '#8a5230';
+const LEATHER_SH = '#5c341c';
+
+const DAY_H = 172;
+/** `reach`: the middle between his fists, px from his feet (the frame's bottom
+ *  centre; x mirrored when he faces left). The lever's bar goes through it,
+ *  28 px wide between the fists from the front; his soles hang 9 px above the
+ *  frame's bottom line. */
+export const DAD_REACH_GRIP: Record<ActorVariant, Pt> = { front: [0, -157], back: [0, -157], side: [12, -157] };
+
+/** His messy brown hair, light from the upper left. */
+function hairShape(d: string, strands: string, shine: string, shade: string, id: string): string {
+  return (
+    `<defs><clipPath id="${id}"><path d="${d}"/></clipPath></defs>` +
+    path(d, { fill: HAIR }) +
+    clipped(id, shade + path(strands, { stroke: HAIR_SH, sw: 1.1 }) + path(shine, { stroke: HAIR_HI, sw: 1.8 })) +
+    path(d, { stroke: INK, sw: OUT })
+  );
+}
+
+function hairFront(id: string): string {
+  return hairShape(
+    // Up the left temple, the tousled top in locks, down the right temple,
+    // back along the fringe.
+    'M-17.6 -0.6Q-20.6 -7 -18.6 -12.4L-22 -14.6Q-18.4 -16.4 -16.4 -17.6L-18.4 -22.4Q-13 -21.8 -10 -22.6L-9.6 -27.4Q-5 -25 -2 -24.6L1.4 -28.6Q4.2 -25.4 7.6 -24L13 -26Q13 -22 15.6 -18.6L20.6 -18.4Q18.4 -14.4 18.8 -11Q20 -6 17.6 -0.6Q16.8 -5.6 14.4 -8.6L12.6 -5.8Q10.4 -9.6 7.4 -11L4.4 -7.6Q1.4 -11 -2.4 -11.6L-5.4 -7.4Q-8.4 -10 -10.4 -10.4L-13.4 -5.4Q-16.4 -5.6 -17.6 -0.6Z',
+    'M-12 -20Q-13.6 -15 -11 -11M-3 -23Q-6 -17 -3.4 -12M4 -25Q2.4 -18 6.6 -11.6M11 -22Q11.6 -16 14 -10',
+    'M-15 -14Q-12.6 -20 -6.6 -22.4',
+    ellipse(17, -13, 6, 12, { fill: HAIR_SH, opacity: 0.7 }),
+    id,
+  );
+}
+
+function hairBack(id: string): string {
+  return hairShape(
+    'M-18 4Q-21 -5 -18.6 -12.4L-22 -14.6Q-18.4 -16.4 -16.4 -17.6L-18.4 -22.4Q-13 -21.8 -10 -22.6L-9.6 -27.4Q-5 -25 -2 -24.6L1.4 -28.6Q4.2 -25.4 7.6 -24L13 -26Q13 -22 15.6 -18.6L20.6 -18.4Q18.4 -14.4 18.8 -11Q20.6 -4 18 4Q16 10 12.4 11.4L10.4 15.6Q8 13 6.4 13.4L3.4 17Q1 14 -1.4 13.8L-5 16.6Q-6.4 13.2 -8 12.8L-12 14.8Q-12.4 11.4 -14 10Z',
+    'M-10 -18Q-14 -6 -11 6M-3 -20Q-6 -6 -4 9M4 -21Q6 -6 4 9M11 -18Q14 -6 11 6M-1 -10Q2 -12 3 -8Q2 -5 -1 -6',
+    'M-15 -10Q-13.6 -18 -7 -21.4',
+    ellipse(17, -4, 6, 18, { fill: HAIR_SH, opacity: 0.7 }),
+    id,
+  );
+}
+
+function hairSide(id: string): string {
+  return hairShape(
+    'M15.4 -6.6Q17.4 -11 15.6 -14.4L20 -17.4Q15.4 -19 12.4 -20.4L12.6 -25.4Q7.6 -23.4 4 -23.8L1 -28Q-2.4 -24.6 -6 -23.6L-11.4 -25.4Q-11 -21.4 -13.4 -18.6L-19.6 -18.6Q-16.6 -14.6 -17 -10.6L-21 -8Q-17.4 -4.4 -17 1L-19.4 5.4Q-15 6.6 -13.6 9.4L-13.4 14Q-9.4 12.4 -7.6 9L-6.4 4Q-6.6 -1.4 -4.4 -4.4Q-1.4 -5 0.4 -3.6L1.4 -8.4Q4.6 -8.6 6.4 -7.6L8.4 -11Q12.6 -10.4 15.4 -6.6Z',
+    'M9 -21Q5 -17 7 -11M1 -23Q-4 -17 -1 -8M-8 -21Q-13 -12 -9 -4M-13 -8Q-15 0 -11 7',
+    'M0 -20Q6 -21.4 11 -17',
+    ellipse(-17, -2, 6, 16, { fill: HAIR_SH, opacity: 0.7 }),
+    id,
+  );
+}
+
+type DayHand = 'hang' | 'palm' | 'paw' | 'grip' | 'heart';
+
+interface DayPose extends DPose {
+  kinds: [DayHand, DayHand];
+  /** An open palm's fingers point this way. */
+  angs: [number, number];
+  /** Arm bones (stretched in `reach`). */
+  bones: [number, number];
+  /** Elbow bends, [first, second] arm (`ik`). */
+  bends: [number, number];
+  /** Side: the torso leans forward this far (radians). */
+  lean: number;
+  /** The knees in front of the body (`crouch`). */
+  kneesUp: boolean;
+  /** Little air marks at the twitching nose. */
+  sniff?: boolean;
+  nose?: Pt;
+}
+
+function dayLeg(l: LegJ, isFar: boolean, shadeSide: number): string {
+  const c = isFar ? far(TROUSER) : TROUSER;
+  const cs = isFar ? far(TROUSER_SH) : TROUSER_SH;
+  const up = dirOf(l.ankle, l.knee);
+  const hem = toward(l.ankle, up, 0.6);
+  return limb([l.hip, l.knee, l.ankle], [13, 11.4], [c, c], [cs, cs], shadeSide) + seg(toward(l.ankle, up, 4), hem, INK, 14.4, 'butt') + seg(toward(l.ankle, up, 3.4), toward(l.ankle, up, 1.4), cs, 11.8, 'butt');
+}
+
+function shoeFront(ankle: Pt, side: number, back: boolean, turn = 0): string {
+  return group(
+    path(blob([[-4.6, -2], [4.6, -2], [7 + side * 0.6, 2.4], [6.2 + side * 0.6, 5.8], [-6.2 + side * 0.6, 5.8], [-7 + side * 0.6, 2.4]]), { fill: LEATHER, stroke: INK, sw: 1.8 }) +
+      path(`M${r1(-6 + side * 0.6)} 4.8H${r1(6 + side * 0.6)}`, { stroke: LEATHER_SH, sw: 2 }) +
+      (back ? path('M0 -1.6V3', { stroke: LEATHER_SH, sw: 1.1 }) : path('M-2 -0.4h4M-1.8 1.2h3.6', { stroke: CREAM, sw: 0.9 }) + ellipse(-2.4 + side * 0.6, 2.9, 1.4, 0.7, { fill: '#c08a5c' })),
+    `translate(${P(ankle)}) rotate(${r1(turn)})`
+  );
+}
+
+function shoeSide(ankle: Pt, rotRad: number, isFar: boolean): string {
+  const c = isFar ? far(LEATHER) : LEATHER;
+  return group(
+    path('M-5.4 -2.4Q0.6 -3.4 4.6 -1.4Q12.6 0 13 5.6H-6Q-7 1 -5.4 -2.4Z', { fill: c, stroke: INK, sw: 1.8 }) +
+      path('M-5.6 4.6H12.2', { stroke: isFar ? far(LEATHER_SH) : LEATHER_SH, sw: 2 }) +
+      path('M2 -1.8l1.8 2M4.6 -1.2l1.4 1.8', { stroke: CREAM, sw: 0.9 }) +
+      ellipse(9, 1.8, 2, 0.8, { fill: '#c08a5c', opacity: isFar ? 0.4 : 1 }),
+    `translate(${P(ankle)}) rotate(${r1(deg(rotRad))})`
+  );
+}
+
+/** An arm: the shirt sleeve rolled up over the elbow, the bare forearm. */
+function dayArm(shoulder: Pt, hand: Pt, i: 0 | 1, p: DayPose, isFar: boolean, shadeSide: number, thumb: number): { art: string; hand: string; end: Pt } {
+  const [u, fo] = p.bones;
+  const { mid, end } = ik(shoulder, hand, u, fo, p.bends[i]);
+  const sk = isFar ? far(DAD_SKIN) : DAD_SKIN;
+  const c = isFar ? far(SHIRT) : SHIRT;
+  const cs = isFar ? far(SHIRT_SH) : SHIRT_SH;
+  const dir = dirOf(mid, end);
+  let s = limb([mid, end], [8.6], [sk], [SKIN_SH], shadeSide);
+  s += path([0.45, 0.62, 0.79].map((t) => `M${P(toward(mid, dir, fo * t))}l${r1(Math.cos(dir - 1.2) * 1.5)} ${r1(Math.sin(dir - 1.2) * 1.5)}`).join(''), { stroke: HAIR, sw: 0.7, opacity: 0.8 });
+  s += limb([shoulder, mid], [11.8], [c], [cs], shadeSide);
+  // The rolled cuff, just past the elbow.
+  const a = toward(mid, dir, 0.6);
+  const b = toward(mid, dir, 5.6);
+  s += seg(toward(a, dir, -0.8), toward(b, dir, 1), INK, 15, 'butt') + seg(a, b, c, 12.4, 'butt') + seg(toward(mid, dir, 3), toward(mid, dir, 3.9), cs, 12.4, 'butt');
+  const hp = toward(end, dir, 3);
+  const kind = p.kinds[i];
+  let h: string;
+  if (kind === 'grip') h = micFist(hp, 0, 4.7, sk, false, 1);
+  else if (kind === 'heart') h = bigHand(hp, p.angs[i], 4.4, sk, false, thumb);
+  else if (kind === 'paw') h = pawHand(hp, sk);
+  else h = bigHand(hp, kind === 'palm' ? p.angs[i] : dir, 4.6, sk, false, thumb);
+  return { art: s + h, hand: h, end: hp };
+}
+
+/** His hand held like a mouse's paw: limp, the short fingers hanging down. */
+function pawHand(p: Pt, skin: string): string {
+  let s = '';
+  const f = [-2.9, 0, 2.9].map((x) => [[p[0] + x, p[1] + 1], [p[0] + x * 1.15, p[1] + 5.4]] as [Pt, Pt]);
+  for (const [a, b] of f) s += seg(a, b, INK, 3 + OUT * 1.6);
+  s += ellipse(p[0], p[1], 5, 4.2, { fill: skin, stroke: INK, sw: OUT });
+  for (const [a, b] of f) s += seg(a, b, skin, 3);
+  return s + ellipse(p[0], p[1] - 0.2, 4.1, 3.3, { fill: skin }) + ellipse(p[0] + 1.4, p[1] + 1, 2, 1.4, { fill: SKIN_SH, opacity: 0.4 });
+}
+
+/** The slipover's knitted pattern and stripes, inside its clip. */
+function slipover(id: string, x0: number, x1: number, hip: Pt, sag: number): string {
+  const band = (y: number, w: number, col: string) => path(`M${r1(x0)} ${r1(hip[1] + y - sag)}Q${r1((x0 + x1) / 2)} ${r1(hip[1] + y + sag)} ${r1(x1)} ${r1(hip[1] + y - sag)}`, { stroke: col, sw: w });
+  return knit(id, x0, hip[1] - 48, x1, hip[1] + 8, KNIT_SH) + clipped(id, band(-15, 5.6, CREAM) + band(-15, 1.6, SHIRT_SH) + band(4, 3.6, KNIT_SH));
+}
+
+function dayTorsoFront(p: DayPose, back: boolean, id: (n: string) => string): string {
+  const hip = p.hip;
+  const k = 1 + p.breath * 0.015;
+  const lift = p.breath * 0.8;
+  const body = BODY.map(([x, y]) => [hip[0] + x * k * 0.96, hip[1] + y - (y < -30 ? lift : 0)] as Pt);
+  const ny = hip[1] - 47.4 - lift;
+  const s: string[] = [];
+  const seat = blob([[hip[0] - 20, hip[1] - 6], [hip[0] + 20, hip[1] - 6], [hip[0] + 18.6, hip[1] + 5], [hip[0] + 9, hip[1] + 11], [hip[0], hip[1] + 9.6], [hip[0] - 9, hip[1] + 11], [hip[0] - 18.6, hip[1] + 5]]);
+  s.push(path(seat, { fill: TROUSER, stroke: INK, sw: OUT }), path(`M${r1(hip[0])} ${r1(hip[1] + 5)}V${r1(hip[1] + 9)}`, { stroke: TROUSER_SH, sw: 1.2 }));
+  const d = blob(body);
+  s.push(`<defs><clipPath id="${id('top')}"><path d="${d}"/></clipPath></defs>`);
+  s.push(path(d, { fill: KNIT }));
+  s.push(clipped(id('top'), ellipse(hip[0] + 22, hip[1] - 16, 8, 32, { fill: KNIT_SH })));
+  s.push(slipover(id('top'), hip[0] - 26, hip[0] + 26, hip, 1.6));
+  s.push(clipped(id('top'), path(`M${r1(hip[0] - 17)} ${r1(hip[1] - 28)}Q${r1(hip[0] - 20)} ${r1(hip[1] - 14)} ${r1(hip[0] - 17)} ${r1(hip[1] - 3)}`, { stroke: KNIT_HI, sw: 1.8, opacity: 0.85 })));
+  s.push(path(d, { stroke: INK, sw: OUT }));
+  const x = hip[0];
+  if (back) {
+    s.push(path(`M${r1(x - 10)} ${r1(ny + 0.6)}Q${r1(x)} ${r1(ny + 6)} ${r1(x + 10)} ${r1(ny + 0.6)}L${r1(x + 9)} ${r1(ny - 3)}Q${r1(x)} ${r1(ny + 1)} ${r1(x - 9)} ${r1(ny - 3)}Z`, { fill: SHIRT, stroke: INK, sw: 1.4 }));
+    return s.join('');
+  }
+  // The V neck: the shirt, two buttons, the ribbed edge, the open collar.
+  s.push(path(`M${r1(x - 9)} ${r1(ny - 0.6)}L${r1(x)} ${r1(ny + 19)}L${r1(x + 9)} ${r1(ny - 0.6)}Z`, { fill: SHIRT, stroke: INK, sw: 4.6 }) + path(`M${r1(x - 9)} ${r1(ny - 0.6)}L${r1(x)} ${r1(ny + 19)}L${r1(x + 9)} ${r1(ny - 0.6)}`, { stroke: KNIT_SH, sw: 2.2 }));
+  s.push(path(`M${r1(x)} ${r1(ny + 6)}V${r1(ny + 16)}`, { stroke: SHIRT_SH, sw: 1 }) + circle(x, ny + 9, 0.9, { fill: '#ffffff', stroke: INK, sw: 0.5 }) + circle(x, ny + 13.4, 0.9, { fill: '#ffffff', stroke: INK, sw: 0.5 }));
+  s.push(path(`M${r1(x - 4)} ${r1(ny - 1)}L${r1(x)} ${r1(ny + 6.6)}L${r1(x + 4)} ${r1(ny - 1)}Z`, { fill: DAD_SKIN, stroke: INK, sw: 1 }));
+  for (const m of [-1, 1]) s.push(path(`M${r1(x + m * 3)} ${r1(ny - 1.6)}L${r1(x + m * 10.6)} ${r1(ny - 1)}L${r1(x + m * 7.8)} ${r1(ny + 8)}L${r1(x + m * 0.8)} ${r1(ny + 5.6)}Z`, { fill: m < 0 ? SHIRT_HI : SHIRT, stroke: INK, sw: 1.4 }));
+  return s.join('');
+}
+
+function dayTorsoSide(p: DayPose, id: (n: string) => string): string {
+  const hip = p.hip;
+  const k = 1 + p.breath * 0.02;
+  const lift = p.breath * 0.8;
+  const s: string[] = [];
+  const seat = blob([[hip[0] - 13, hip[1] - 6], [hip[0] + 20, hip[1] - 6], [hip[0] + 17, hip[1] + 5], [hip[0] + 6, hip[1] + 10], [hip[0] - 7, hip[1] + 10], [hip[0] - 14.6, hip[1] + 3]]);
+  s.push(path(seat, { fill: TROUSER, stroke: INK, sw: OUT }));
+  const d = blob(BODY_SIDE.map(([x, y]) => [hip[0] + (x > 6 ? 6 + (x - 6) * k * 0.92 : x), hip[1] + y - (y < -30 ? lift : 0)] as Pt));
+  s.push(`<defs><clipPath id="${id('top')}"><path d="${d}"/></clipPath></defs>`);
+  s.push(path(d, { fill: KNIT }) + clipped(id('top'), ellipse(hip[0] - 12, hip[1] - 16, 7, 34, { fill: KNIT_SH })));
+  s.push(slipover(id('top'), hip[0] - 16, hip[0] + 28, hip, 1));
+  s.push(clipped(id('top'), path(`M${r1(hip[0] + 15)} ${r1(hip[1] - 32)}Q${r1(hip[0] + 21)} ${r1(hip[1] - 22)} ${r1(hip[0] + 20)} ${r1(hip[1] - 8)}`, { stroke: KNIT_HI, sw: 1.8, opacity: 0.85 })));
+  s.push(path(d, { stroke: INK, sw: OUT }));
+  const ny = hip[1] - 47 - lift;
+  // The V's front edge and the shirt collar.
+  s.push(path(`M${r1(hip[0] + 5)} ${r1(ny)}L${r1(hip[0] + 13)} ${r1(ny + 3)}L${r1(hip[0] + 17)} ${r1(ny + 14)}Z`, { fill: SHIRT, stroke: INK, sw: 1.3 }));
+  s.push(path(`M${r1(hip[0] - 4)} ${r1(ny - 1)}Q${r1(hip[0] + 6)} ${r1(ny - 2.6)} ${r1(hip[0] + 12)} ${r1(ny + 2)}L${r1(hip[0] + 9.6)} ${r1(ny + 9)}L${r1(hip[0] + 3)} ${r1(ny + 4)}L${r1(hip[0] - 4)} ${r1(ny + 3.4)}Z`, { fill: SHIRT_HI, stroke: INK, sw: 1.4 }));
+  return s.join('');
+}
+
+function dayPose(view: View, pose: string, f: number): DayPose {
+  const side = view === 'side';
+  const from = pose === 'walk' ? walkPose(view, f) : pose === 'talk' ? talkPose(view, f) : pose === 'sing' ? singPose(view, f) : pose === 'idle' ? idlePose(view, f) : base(view);
+  const p: DayPose = { ...from, kinds: ['hang', 'hang'], angs: [0, 0], bones: [UPPER, FORE], bends: side ? [-1, -1] : [-1, 1], lean: 0, kneesUp: false };
+  const sy = () => p.hip[1] - TORSO;
+  if (pose === 'walk') {
+    const sw = Math.sin((f / 4) * Math.PI * 2);
+    p.hands = side
+      ? [toward([p.hip[0] - 3, sy() + 4], Math.PI / 2 + sw * 0.55, 30), toward([p.hip[0] + 1, sy() + 3], Math.PI / 2 - sw * 0.55, 30)]
+      : [[p.hip[0] - 25, p.hip[1] - 8 - sw * 3], [p.hip[0] + 25, p.hip[1] - 8 + sw * 3]];
+  } else if (pose === 'talk') {
+    if (side) p.hands[1] = [p.hip[0], p.hip[1] - 8];
+    else {
+      p.hands = [[p.hip[0] - 33, sy() + 9 - f * 3], [p.hip[0] + 24, p.hip[1] - 8]];
+      p.bends = [1, 1];
+    }
+    p.kinds = ['palm', 'hang'];
+    p.angs = [side ? -0.9 - f * 0.15 : (p.freeAng ?? 0), 0];
+  } else if (pose === 'sing') {
+    p.kinds = ['palm', 'heart'];
+    if (side) {
+      // The far arm flung up and out in front of him, the near hand on his heart.
+      p.hands = [[p.hip[0] + 27, sy() - 8 - f * 3], [p.hip[0] + 15, sy() + 17]];
+      p.angs = [-0.9 - f * 0.1, -0.35];
+    } else {
+      p.hands = [[p.hip[0] - 34, sy() - 11 - f * 3], [p.hip[0] + 4, sy() + 18]];
+      p.bends = [1, 1];
+      p.angs = [-2.35 - f * 0.1, Math.PI + 0.3];
+    }
+  } else if (pose === 'crouch' || pose === 'crouchtalk') {
+    crouchDay(p, side, f, pose === 'crouchtalk');
+  } else if (pose === 'reach') {
+    reachDay(p, side, f);
+  } else {
+    p.hands = side ? [[p.hip[0] - 4, p.hip[1] - 7 - f * 0.4], [p.hip[0], p.hip[1] - 7 - f * 0.6]] : [[p.hip[0] - 24, p.hip[1] - 7 - f * 0.5], [p.hip[0] + 24, p.hip[1] - 7 - f * 0.5]];
+  }
+  return p;
+}
+
+/** Number Seven's mind in him: down on his haunches, two paws at his chest,
+ *  the nose going. */
+function crouchDay(p: DayPose, side: boolean, f: number, talk: boolean): void {
+  p.kneesUp = true;
+  p.kinds = ['paw', 'paw'];
+  p.eyes = 'wide';
+  p.brows = 1.8;
+  p.mouth = talk ? (f ? 'e' : 'a') : 'nibble';
+  const tw = talk ? 0 : [0, 1, 0, -1][f];
+  p.nose = side ? [tw * 0.5, -Math.abs(tw) * 1.4] : [tw * 1.1, -Math.abs(tw) * 1.2];
+  p.sniff = !talk && f % 2 === 1;
+  p.headDy = talk ? -f : [0, -1.4, 0, -1][f];
+  if (side) {
+    p.hip = [CX - 17, ANKLE - 13];
+    p.legs = [-1, 1].map((sg) => {
+      const h: Pt = [p.hip[0] + sg, p.hip[1]];
+      const ankle: Pt = [CX - 6 + sg * 2.4, ANKLE];
+      return { hip: h, knee: [CX + 4 + sg * 1.6, ANKLE - 17.4] as Pt, ankle, rot: 0, lift: 0 };
+    }) as [LegJ, LegJ];
+    p.lean = 0.3;
+    p.tilt = talk ? [-6, -2][f] : [-3, -6, -3, -4][f];
+    p.look = [0.6, -0.2];
+    p.headDx = 4;
+    const sy = p.hip[1] - TORSO;
+    p.hands = [[p.hip[0] + 38, sy + 24 + tw * 0.6], [p.hip[0] + 34, sy + 26 - tw * 0.6]];
+  } else {
+    p.hip = [CX, ANKLE - 13];
+    p.legs = [-1, 1].map((sg) => ({ hip: [CX + sg * 9, p.hip[1]] as Pt, knee: [CX + sg * 20, ANKLE - 15.6] as Pt, ankle: [CX + sg * 14, ANKLE] as Pt, rot: 0, lift: 0 })) as [LegJ, LegJ];
+    p.tilt = talk ? [3, -2][f] : [0, 3, 0, -3][f];
+    p.look = [talk ? 0 : [0, 0.6, 0, -0.6][f], 0];
+    p.hunch = 1;
+    const sy = p.hip[1] - TORSO;
+    p.hands = [[p.hip[0] - 8, sy + 24 + tw * 0.6], [p.hip[0] + 8, sy + 24 - tw * 0.6]];
+  }
+}
+
+/** Hanging on the high lever by both hands: very long arms, the feet kicking
+ *  in the air. */
+function reachDay(p: DayPose, side: boolean, f: number): void {
+  const up = 9;
+  p.hip = [side ? CX - 3 : CX, ANKLE - up - (THIGH + SHIN) + 1.4];
+  p.kinds = ['grip', 'grip'];
+  p.bones = [30, 29];
+  p.eyes = 'wide';
+  p.brows = 2;
+  p.look = [side ? 0.3 : 0, -0.9];
+  p.mouth = f ? 'wide' : 'e';
+  p.headDy = 1 + f;
+  const y = H - 2 + DAD_REACH_GRIP.front[1] + 5; // the grip sits 3 px on from the arm's end
+  const legs = (i: number): [number, number] => (i === f ? [0.42, 0.75] : [-0.12, 0.35]);
+  if (side) {
+    p.tilt = -12;
+    p.headDx = -2;
+    p.bends = [1, 1];
+    p.hands = [[CX + DAD_REACH_GRIP.side[0] + 2, y], [CX + DAD_REACH_GRIP.side[0] - 1.4, y]];
+    p.legs = [0, 1].map((i) => {
+      const [th, k] = legs(i);
+      const h: Pt = [p.hip[0] + (i ? 1 : -1), p.hip[1]];
+      const knee: Pt = [h[0] + Math.sin(th) * THIGH, h[1] + Math.cos(th) * THIGH];
+      return { hip: h, knee, ankle: [knee[0] + Math.sin(th - k) * SHIN, knee[1] + Math.cos(th - k) * SHIN] as Pt, rot: 0.35, lift: up };
+    }) as [LegJ, LegJ];
+  } else {
+    p.tilt = f ? 3 : -3;
+    p.bends = [1, -1];
+    p.hands = [[CX - 13.6, y], [CX + 13.6, y]];
+    p.legs = [-1, 1].map((sg, i) => {
+      const kick = i === f ? 1 : 0;
+      const h: Pt = [CX + sg * 9, p.hip[1]];
+      const ankle: Pt = [CX + sg * (10 + kick * 6), ANKLE - up - kick * 4];
+      return { hip: h, knee: [(h[0] + ankle[0]) / 2 + sg * (1 + kick * 2), (h[1] + ankle[1]) / 2] as Pt, ankle, rot: 0, lift: up };
+    }) as [LegJ, LegJ];
+  }
+}
+
+/** Three little marks: the nose draws in air. */
+function sniffMarks(side: boolean): string {
+  return side
+    ? path('M24.6 -1.4l3.4 -1.8M25.4 2.6h3.8M24.8 6.6l3.2 1.6', { stroke: INK, sw: 1.3 })
+    : path('M-7.4 6.4l-3 1.4M-7.6 3.2l-3 -0.6M8.2 6.4l3 1.4M8.4 3.2l3 -0.6', { stroke: INK, sw: 1.2 });
+}
+
+function drawDay(variant: ActorVariant, pose: string, f: number): string {
+  const id = idsFor('dad-day', variant, pose, f);
+  const lk: Look = { viking: false, day: true };
+  const s: string[] = [];
+  if (variant === 'side') {
+    const p = dayPose('side', pose, f);
+    const [fl, nl] = p.legs;
+    const turned = (x: number, y: number): Pt => [p.hip[0] + x * Math.cos(p.lean) - y * Math.sin(p.lean), p.hip[1] + x * Math.sin(p.lean) + y * Math.cos(p.lean)];
+    const top = -TORSO - p.breath * 0.8 + 3;
+    const aF = dayArm(turned(-3, top + 1), p.hands[0], 0, p, true, -1, 1);
+    const aN = dayArm(turned(1, top), p.hands[1], 1, p, false, -1, -1);
+    s.push(aF.art);
+    s.push(dayLeg(fl, true, -1), shoeSide(fl.ankle, fl.rot, true));
+    const near = dayLeg(nl, false, -1) + shoeSide(nl.ankle, nl.rot, false);
+    if (!p.kneesUp) s.push(near);
+    s.push(group(dayTorsoSide(p, id), p.lean ? `rotate(${r1(deg(p.lean))} ${P(p.hip)})` : undefined));
+    if (p.kneesUp) s.push(near);
+    const c = turned(5 + p.headDx, top - 18 + p.headDy);
+    const head = group(headSide(p, lk, false, id) + (p.sniff ? sniffMarks(true) : ''), `translate(${P(c)}) rotate(${r1(p.tilt)})`);
+    // Hanging, the near arm goes up behind his face.
+    if (pose === 'reach') s.push(aN.art, head);
+    else s.push(head, aN.art);
+    return s.join('');
+  }
+  const back = variant === 'back';
+  let p = dayPose(variant, pose, f);
+  if (back) p = { ...p, ...mirrored(p), kinds: [p.kinds[1], p.kinds[0]], angs: [Math.PI - p.angs[1], Math.PI - p.angs[0]], bends: [-p.bends[1], -p.bends[0]], bones: p.bones, lean: 0, kneesUp: p.kneesUp };
+  const [ll, rl] = p.legs;
+  const legs = dayLeg(ll, false, 1) + dayLeg(rl, false, 1) + shoeFront(ll.ankle, -1, back, p.kneesUp ? 8 : 0) + shoeFront(rl.ankle, 1, back, p.kneesUp ? -8 : 0);
+  const sy = p.hip[1] - TORSO - p.breath * 0.8 + 3 - p.hunch;
+  const aL = dayArm([p.hip[0] - 17, sy], p.hands[0], 0, p, false, 1, 1);
+  const aR = dayArm([p.hip[0] + 17, sy], p.hands[1], 1, p, false, 1, -1);
+  const c: Pt = [p.hip[0], sy - 19 + p.headDy + p.hunch * 1.4];
+  const head = group((back ? headBack(lk, 0, id) : headFront(p, lk, false, id)) + (p.sniff && !back ? sniffMarks(false) : ''), `translate(${P(c)}) rotate(${r1(p.tilt)})`);
+  const torso = dayTorsoFront(p, back, id);
+  if (back) return legs + aL.art + aR.art + torso + head;
+  if (pose === 'reach') return legs + torso + aL.art + aR.art + head;
+  if (p.kneesUp) return torso + legs + head + aL.art + aR.art;
+  return legs + torso + head + aL.art + aR.art;
+}
+
+/** Dad in ordinary clothes, for the rooms of chapter 5 he is in (room-only). */
+export const DAD_DAY_ACTOR: SvgActorAsset = {
+  key: 'dad-day',
+  width: W,
+  height: DAY_H,
+  poses: {
+    idle: POSES.idle,
+    walk: POSES.walk,
+    talk: POSES.talk,
+    sing: POSES.sing,
+    crouch: { frames: 4, frameRate: 8 },
+    crouchtalk: { frames: 2, frameRate: 6 },
+    reach: { frames: 2, frameRate: 4 },
+  },
+  draw: (variant, pose, f) => group(drawDay(variant, pose, f), `translate(0 ${DAY_H - H})`),
+};
+export const DAD_C5_CAST: SvgActorAsset[] = [DAD_DAY_ACTOR];

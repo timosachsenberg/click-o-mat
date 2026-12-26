@@ -315,7 +315,7 @@ function planeTree(): string {
   return s.join('');
 }
 
-export function farArt(): string {
+export function farArt(ownSky?: string): string {
   return [
     defs(
       linear('cnSky', 0, 0, 0, 300, [[0, SKY_TOP], [0.6, '#8ccdf6'], [1, SKY_LOW]]),
@@ -324,7 +324,7 @@ export function farArt(): string {
       bricks('cnPink', '#e8928e', '#f8c0b8', '#c46a6c', 20, 10),
       grainDefs(53)
     ),
-    sky(),
+    ownSky ?? sky(),
     skyline(),
     terrace(),
     planeTree(),
@@ -792,7 +792,7 @@ export function bgArt(): string {
 export const BOAT_BOX = { x: 220, y: 192, w: 296, h: 160 };
 
 /** The red cushion with the brown-and-white dog curled up on it, asleep (or awake). */
-function cushionDog(cx: number, y: number, awake: boolean): string {
+export function cushionDog(cx: number, y: number, awake: boolean, asks = true): string {
   const s: string[] = [];
   const { w, h } = CN.cushion;
   const x = cx - w / 2;
@@ -824,13 +824,14 @@ function cushionDog(cx: number, y: number, awake: boolean): string {
     s.push(ellipse(cx - 16, dy - 20, 2, 1.6, { fill: INK }));
     s.push(circle(cx - 9, dy - 25, 2.4, { fill: '#ffffff', stroke: INK, sw: 0.9 }) + circle(cx - 3, dy - 25, 2.4, { fill: '#ffffff', stroke: INK, sw: 0.9 }));
     s.push(circle(cx - 9.6, dy - 25, 1.1, { fill: INK }) + circle(cx - 3.6, dy - 25, 1.1, { fill: INK }));
-    s.push(text(cx + 14, dy - 30, '?', { size: 14, fill: '#ffffff', stroke: INK, sw: 2.6 }));
+    if (asks) s.push(text(cx + 14, dy - 30, '?', { size: 14, fill: '#ffffff', stroke: INK, sw: 2.6 }));
   }
   return s.join('');
 }
 
-/** BETTY (room coordinates). `awake`: the dog sits up on its cushion (the photo). */
-export function boatArt(awake = false): string {
+/** BETTY (room coordinates). `awake`: the dog sits up on its cushion (the photo).
+ *  `clear`: nothing on the roof but the chimney (chapter 5: somebody big sits there). */
+export function boatArt(awake = false, clear = false): string {
   const s: string[] = [];
   const { x0, x1, wl, gunwale, roof } = CN.boat;
   const c = CN.cushion;
@@ -890,19 +891,21 @@ export function boatArt(awake = false): string {
   s.push(inked(`M${ch - 5} ${roof}V${roof - 26}H${ch + 5}V${roof}Z`, '#2a2a30', 1.4));
   s.push(path(`M${ch - 5} ${roof - 20}H${ch + 5}M${ch - 5} ${roof - 8}H${ch + 5}`, { stroke: GOLD, sw: 1.8 }));
   s.push(path(`M${ch} ${roof - 30}q-6 -6 2 -12t-2 -12`, { stroke: '#ffffff', sw: 2.6, opacity: 0.7 }));
-  for (const [px, col] of [[cx0 + 52, '#e8323a'], [cx0 + 70, '#ffd84a'], [cx0 + 112, '#ff8ab8']] as Array<[number, string]>) {
+  if (!clear) for (const [px, col] of [[cx0 + 52, '#e8323a'], [cx0 + 70, '#ffd84a'], [cx0 + 112, '#ff8ab8']] as Array<[number, string]>) {
     s.push(inked(`M${px - 6} ${roof}l1.4 -10h9.2l1.4 10z`, '#c86a3a', 1.2));
     s.push(path(`M${px - 4} ${roof - 10}q-2 -8 2 -10M${px + 3} ${roof - 10}q3 -6 0 -10`, { stroke: '#3a8a3a', sw: 1.8 }));
     s.push(circle(px - 3, roof - 18, 3.6, { fill: col, stroke: INK, sw: 0.9 }) + circle(px + 3, roof - 20, 3.6, { fill: col, stroke: INK, sw: 0.9 }) + circle(px, roof - 14, 3, { fill: col, stroke: INK, sw: 0.9 }));
   }
-  const wc = cx0 + 142;
-  s.push(inked(`M${wc - 9} ${roof}V${roof - 14}Q${wc} ${roof - 17} ${wc + 9} ${roof - 14}V${roof}Z`, '#3a9a4a', 1.4));
-  s.push(path(`M${wc + 9} ${roof - 6}L${wc + 20} ${roof - 16}`, { stroke: INK, sw: 3.4 }) + path(`M${wc + 9} ${roof - 6}L${wc + 20} ${roof - 16}`, { stroke: '#3a9a4a', sw: 1.8 }));
-  s.push(path(`M${wc - 6} ${roof - 16}q6 -10 12 0`, { stroke: INK, sw: 1.6 }));
-  s.push(rect(wc + 17, roof - 19, 6, 4, { fill: '#5aba6a', stroke: INK, sw: 1 }, 1));
-  // The cushion and the dog, asleep.
-  s.push(cushionDog(c.x + c.w / 2, c.y, awake));
-  if (!awake) s.push(text(c.x + 26, c.y - 22, 'z', { size: 8, fill: '#ffffff', stroke: INK, sw: 2 }) + text(c.x + 34, c.y - 30, 'Z', { size: 10, fill: '#ffffff', stroke: INK, sw: 2 }));
+  if (!clear) {
+    const wc = cx0 + 142;
+    s.push(inked(`M${wc - 9} ${roof}V${roof - 14}Q${wc} ${roof - 17} ${wc + 9} ${roof - 14}V${roof}Z`, '#3a9a4a', 1.4));
+    s.push(path(`M${wc + 9} ${roof - 6}L${wc + 20} ${roof - 16}`, { stroke: INK, sw: 3.4 }) + path(`M${wc + 9} ${roof - 6}L${wc + 20} ${roof - 16}`, { stroke: '#3a9a4a', sw: 1.8 }));
+    s.push(path(`M${wc - 6} ${roof - 16}q6 -10 12 0`, { stroke: INK, sw: 1.6 }));
+    s.push(rect(wc + 17, roof - 19, 6, 4, { fill: '#5aba6a', stroke: INK, sw: 1 }, 1));
+    // The cushion and the dog, asleep.
+    s.push(cushionDog(c.x + c.w / 2, c.y, awake));
+    if (!awake) s.push(text(c.x + 26, c.y - 22, 'z', { size: 8, fill: '#ffffff', stroke: INK, sw: 2 }) + text(c.x + 34, c.y - 30, 'Z', { size: 10, fill: '#ffffff', stroke: INK, sw: 2 }));
+  }
   // Ripples along the waterline.
   s.push(path(`M${x0 - 10} ${wl + 6}q8 -3 16 0t16 0M${x1 - 20} ${wl + 6}q8 -3 16 0t16 0`, { stroke: '#d8f4f0', sw: 1.6, opacity: 0.8 }));
   return s.join('');
