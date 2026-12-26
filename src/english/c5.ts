@@ -1054,8 +1054,36 @@ const idle5: AmbientDef = {
   },
 };
 
-/** The shared ambients of every chapter-5 room: the rests after the turns, and the idle nudge. */
-export const C5_AMBIENTS: AmbientDef[] = [restStarter, idle5];
+/**
+ * Where a member who is not active hides the hotspot that somebody else needs
+ * next, by the x of their feet: a click there would switch to them. While it
+ * is needed (`due`) they walk to their parking spot — after a switch, and
+ * also where a save finds them. The one place of this kind: the clock mice's
+ * hole, which Kit and Dad walk up to when they look at it, is no bigger than
+ * their legs, and only Dad in Number Seven's body gets in.
+ */
+const IN_THE_WAY5: Array<{ room: string; who: Body[]; from: number; to: number; due: (s: GameState) => boolean }> = [
+  { room: 'clockroom', who: [KIT, DAD], from: 310, to: 440, due: (s) => swapped(s) === 'dad' && !on(s, 'c5MiceTold') },
+];
+
+const stepAside5: AmbientDef = {
+  every: [200, 200],
+  run: async (ctx) => {
+    const s = ctx.state;
+    if (!c5(s) || !idle(ctx)) return;
+    for (const { room, who, from, to, due } of IN_THE_WAY5) {
+      if (room !== s.currentRoom || !due(s)) continue;
+      const id = who.find((m) => m !== s.activeChar && memberHere(s, m) && placed(ctx, m) && ctx.actor(m).x > from && ctx.actor(m).x < to);
+      if (!id) continue;
+      const spot = parkOf(room, id);
+      s.chars[id].pos = P(spot.x, spot.y); // (a save on the way finds them there)
+      await move5(ctx, id, spot, spot.x > ctx.actor(id).x ? 'left' : 'right');
+    }
+  },
+};
+
+/** The shared ambients of every chapter-5 room: the rests after the turns, the idle nudge, and out of the way. */
+export const C5_AMBIENTS: AmbientDef[] = [restStarter, idle5, stepAside5];
 
 // ---- rooms --------------------------------------------------------------------------------------
 

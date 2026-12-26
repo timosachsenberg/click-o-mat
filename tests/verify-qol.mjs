@@ -64,6 +64,19 @@ check('smart click: plain left-click opens the door', (await room()) === 'hallwa
 // --- autosave: the transition refreshed the AUTO slot
 const auto = await page.evaluate(() => window.__engine.listSaves()[4]);
 check('autosave written on room transition', !!auto && auto.room.includes('Hall'), `(${auto?.room})`);
+// … and in between, once something that changed the state is over (never while it runs).
+const between = await page.evaluate(async () => {
+  const e = window.__engine, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const saved = () => JSON.parse(localStorage.getItem('pnc-save-4')).data.flags.autosaveProbe ?? null;
+  const out = {};
+  const scene = e.runScript(async (ctx) => { ctx.setFlag('autosaveProbe', 1); await wait(400); out.during = saved(); await wait(100); }, '');
+  await scene;
+  await wait(400);
+  out.after = saved();
+  delete e.state.flags.autosaveProbe;
+  return out;
+});
+check('autosave in the room too: not while a scene runs, but once it is over', between.during === null && between.after === 1, JSON.stringify(between));
 
 // --- verb hotkeys: S selects Look at, S again clears
 await page.keyboard.press('s');

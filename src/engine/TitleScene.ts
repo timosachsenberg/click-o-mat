@@ -14,7 +14,11 @@ import { GAME_W, GAME_H } from './constants';
 export class TitleScene extends Phaser.Scene {
   private started = false;
   private hasSave = false;
+  private newImg!: Phaser.GameObjects.Image;
   private continueImg!: Phaser.GameObjects.Image;
+  /** "Start a new game?" with its Yes and No, while it is up (null: the menu). */
+  private question: { yes: Phaser.GameObjects.Image; no: Phaser.GameObjects.Image; all: Phaser.GameObjects.GameObject[] } | null = null;
+  private glossLine: Phaser.GameObjects.Text | null = null;
   /** Game-picker entries (only when the page bundles several games). */
   private pickerImgs: Array<{ id: string; img: Phaser.GameObjects.Image }> = [];
 
@@ -50,16 +54,21 @@ export class TitleScene extends Phaser.Scene {
     pixelText(this, 'title-engine', 'ENGINE', 12, 5, ['#b0f0ff', '#4fc3e8', '#2a6a9c']);
     this.add.image(centerX, 340, 'title-engine').setOrigin(0.5);
 
-    // Menu: click anywhere = new game; only the CONTINUE line loads a save.
+    // Menu: only the CONTINUE line loads a save. Without a save, a click
+    // anywhere (or a key) starts a new game; with one, it asks first: a new
+    // game's autosave takes the place of the old one's. (A developer start
+    // asks nothing.)
     this.started = false;
+    this.question = null;
+    this.glossLine = null;
     this.hasSave = engine.hasSave();
 
     this.buildGamePicker();
 
     pixelText(this, 'title-new', engine.strings.newGame, 9, 3, ['#9be89b', '#57a04e']);
-    const newImg = this.add.image(centerX, 442, 'title-new').setOrigin(0.5);
+    this.newImg = this.add.image(centerX, 442, 'title-new').setOrigin(0.5);
     this.tweens.add({
-      targets: newImg,
+      targets: this.newImg,
       alpha: 0.3,
       duration: 700,
       yoyo: true,
@@ -103,16 +112,68 @@ export class TitleScene extends Phaser.Scene {
         }
         return;
       }
-      const overContinue =
-        this.hasSave && this.continueImg.getBounds().contains(pointer.x, pointer.y);
-      if (overContinue) this.continueGame();
-      else this.startGame();
+      const over = (img: Phaser.GameObjects.Image): boolean => img.getBounds().contains(pointer.x, pointer.y);
+      if (this.question) {
+        if (over(this.question.yes)) this.startGame();
+        else if (over(this.question.no)) this.closeQuestion();
+      } else if (this.hasSave && over(this.continueImg)) this.continueGame();
+      else this.askOrStart();
     });
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
-      if (this.started) return;
-      if (event.key.toLowerCase() === 'c' && this.hasSave) this.continueGame();
-      else this.startGame();
+      if (this.started || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+      const key = event.key.toLowerCase();
+      // The translations can be switched here already, as in the game.
+      if (key === 'g' && engine.offersGloss) this.toggleGloss();
+      else if (key === 'c' && this.hasSave) this.continueGame();
+      else if (this.question) {
+        // (Not Enter or Space: pressed twice, they would answer unread.)
+        if (key === engine.strings.yes[0].toLowerCase()) this.startGame();
+        else if (key === engine.strings.no[0].toLowerCase() || key === 'escape') this.closeQuestion();
+      } else if (key.length === 1 || key === 'enter') this.askOrStart(); // not Shift, Tab, F5…
     });
+  }
+
+  private askOrStart(): void {
+    if (this.hasSave && !engine.devMode) this.askNewGame();
+    else this.startGame();
+  }
+
+  /** The question takes the menu's place. Its answers stand to the sides, so
+   *  the second click of a double-click on NEW GAME hits neither. */
+  private askNewGame(): void {
+    const centerX = GAME_W / 2;
+    const str = engine.strings;
+    const text = this.add
+      .text(centerX, 436, str.confirmNewGame, {
+        fontFamily: 'Verdana, Arial, sans-serif',
+        fontSize: '18px',
+        color: '#ffe066',
+        align: 'center',
+        lineSpacing: 4,
+      })
+      .setOrigin(0.5);
+    pixelText(this, 'title-yes', str.yes, 9, 3, ['#9be89b', '#57a04e']);
+    pixelText(this, 'title-no', str.no, 9, 3, ['#b0f0ff', '#4fc3e8']);
+    const yes = this.add.image(centerX - 110, 494, 'title-yes');
+    const no = this.add.image(centerX + 110, 494, 'title-no');
+    this.question = { yes, no, all: [text, yes, no] };
+    this.newImg.setVisible(false);
+    this.continueImg.setVisible(false);
+  }
+
+  private closeQuestion(): void {
+    for (const o of this.question?.all ?? []) o.destroy();
+    this.question = null;
+    this.newImg.setVisible(true);
+    this.continueImg.setVisible(true);
+  }
+
+  private toggleGloss(): void {
+    engine.setGloss(!engine.glossOn);
+    this.glossLine ??= this.add
+      .text(GAME_W / 2, 534, '', { fontFamily: 'Verdana, Arial, sans-serif', fontSize: '15px', color: '#ffe066' })
+      .setOrigin(0.5);
+    this.glossLine.setText(engine.strings.glossState(engine.glossOn));
   }
 
   /** "SPIEL · DEMO"-style picker along the top when the page bundles several

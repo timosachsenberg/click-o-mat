@@ -61,13 +61,28 @@ check(
 const au = await page.evaluate(() => window.__audio.debug());
 check('Continue unlocked audio + hallway music', au.state === 'running' && au.currentMusic === 'hall-theme', `(${au.currentMusic})`);
 
-// --- reload again: center click (away from CONTINUE) starts a NEW game
+// --- reload again: with a save there, nothing but CONTINUE and a Yes starts
+// a game: a new one takes the place of the old one's autosave.
 await page.reload();
 await page.waitForTimeout(3000);
 box = await page.locator('canvas').boundingBox();
-await click(480, 300); // canvas center — the path every test script uses
+const kept = await page.evaluate(() => JSON.stringify(window.__engine.listSaves()));
+const YES = [370, 494], NO = [590, 494];
+await page.keyboard.press('Shift');
+await click(330, 492); // beside CONTINUE
+await page.waitForTimeout(1200);
+check('a click beside CONTINUE starts nothing, it asks', (await room()) === '');
+await page.screenshot({ path: `${SHOT}/cont-03-title-question.png` });
+await page.keyboard.press('Enter');
+await page.keyboard.press(' ');
+await click(...NO);
+await page.mouse.dblclick(gx(480), gy(442)); // > NEW GAME <, twice in a row
+await page.waitForTimeout(1200);
+check('Enter, Space, No, and a double-click on NEW GAME: still no game started', (await room()) === '');
+check('… and the saves are as they were', (await page.evaluate(() => JSON.stringify(window.__engine.listSaves()))) === kept, kept);
+await click(...YES);
 await page.waitForTimeout(1500);
-check('center click still starts a fresh game (lab, start entry)', (await room()) === 'lab');
+check('Yes starts a fresh game (lab, start entry)', (await room()) === 'lab');
 const fresh = await player();
 check('fresh game starts at the lab entry', Math.abs(fresh.x - 480) < 3 && Math.abs(fresh.y - 410) < 3, `(${fresh.x.toFixed(0)},${fresh.y.toFixed(0)})`);
 check('fresh game has clean state (no hallway flags)', await page.evaluate(() => !window.__engine.state.flags.plantMoved && window.__engine.state.inventory.length === 0));
