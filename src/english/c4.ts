@@ -991,9 +991,12 @@ export const C4_ROWS: C4Row[] = [
     easy: t('Peanut: the BLUE TEDDY! Look BEHIND it!', 'Peanut: der BLAUE TEDDY! Schau DAHINTER!'),
   },
   {
+    // Peanut's only while Kit is in her room: out there without her, his next
+    // step is the phone back under the bed (R8), and the two rows would send
+    // him in and out for ever.
     id: 'R7',
     open: all(f('c4GrandpaFound'), not('c4PlanKnown')),
-    who: (s) => (charRoom(s, PEANUT) === 'underbed' ? PEANUT : KIT),
+    who: (s) => (charRoom(s, PEANUT) === 'underbed' && charRoom(s, KIT) === 'bedroom' ? PEANUT : KIT),
     helper: t('Peanut and Grandpa: out to Kit!', 'Peanut und Opa: raus zu Kit!'),
     kit: t('Peanut! Grandpa! Come out to me!', 'Peanut! Opa! Kommt raus zu mir!'),
     grandpa: t('Peanut! Out to Kit! Go, go, go!', 'Peanut! Raus zu Kit! Los, los, los!'),
