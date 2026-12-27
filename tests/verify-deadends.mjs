@@ -22,7 +22,8 @@ import { deadendsLib, fastClock } from './deadendsLib.mjs';
 //   ch<n>-<seed>    chapter <n>: the wild player, then the solver (the seed
 //                   picks the scene, the number of actions and every action;
 //                   every fourth plays with the German help on)
-//   way<n>-<mode>   chapter <n> by the solver alone, from its start (from a
+//   way<n>-<mode>   chapter <n> by the solver alone (chapters 3 to 5 as
+//                   "What now?" says), from its start (from a
 //                   new game in chapter 1), through the seam before it:
 //                   `esc` with Esc in every scene, `load` with F5 and F9 in
 //                   every state it comes to, `menu` with the options menu opened in
@@ -226,7 +227,7 @@ async function play(job) {
       }
       await take();
       if (wild) out.log.push('  == the solver');
-      const s = await tab.ev(({ n, mode, order, a }) => ((window.__h.mode = mode), (window.__h.order = order), (window.__h.a = a), window.__h.solve(n)), { n: job.chapter, mode: job.mode ?? (r() < 0.3 ? 'esc' : null), order: r() < 0.5 ? 'any' : 'hint', a });
+      const s = await tab.ev(({ n, mode, order, a }) => ((window.__h.mode = mode), (window.__h.order = order), (window.__h.a = a), window.__h.solve(n)), { n: job.chapter, mode: job.mode ?? (r() < 0.3 ? 'esc' : null), order: wild && r() < 0.5 ? 'any' : 'hint', a });
       out.steps = s.steps;
       await tab.ev(() => window.__h.look());
     })();

@@ -114,6 +114,7 @@ export class TitleScene extends Phaser.Scene {
       }
       const over = (img: Phaser.GameObjects.Image): boolean => img.getBounds().contains(pointer.x, pointer.y);
       if (this.question) {
+        if (!engine.clickMayAct) return; // the question has only just come up
         if (over(this.question.yes)) this.startGame();
         else if (over(this.question.no)) this.closeQuestion();
       } else if (this.hasSave && over(this.continueImg)) this.continueGame();
@@ -138,8 +139,8 @@ export class TitleScene extends Phaser.Scene {
     else this.startGame();
   }
 
-  /** The question takes the menu's place. Its answers stand to the sides, so
-   *  the second click of a double-click on NEW GAME hits neither. */
+  /** The question takes the menu's place. Its answers take no click at first,
+   *  so the second click of a double-click on the menu answers nothing unread. */
   private askNewGame(): void {
     const centerX = GAME_W / 2;
     const str = engine.strings;
@@ -159,6 +160,7 @@ export class TitleScene extends Phaser.Scene {
     this.question = { yes, no, all: [text, yes, no] };
     this.newImg.setVisible(false);
     this.continueImg.setVisible(false);
+    engine.guardClicks();
   }
 
   private closeQuestion(): void {

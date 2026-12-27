@@ -242,6 +242,16 @@ function c5Lib() {
   };
 
   T.c5 = () => (T._c5 ??= import('/src/english/c5.ts'));
+  /** Save (F5) and load (F9), with the state before and after. All within the
+   *  page: the player's turn after a scene lasts 6 s, and a few round trips to
+   *  a busy browser can outlast it (the rest would start between F5 and F9). */
+  T.saveTwice = async () => {
+    const before = await T.state5();
+    await T.saveLoad();
+    await T.until(() => T.settled() && !T.fading(), { ms: 5000 });
+    await T.wait(350);
+    return { before, after: await T.state5() };
+  };
   /** Whether a step's end is reached: a flag, `room:<id>`, `item:<Kit's item>`, `swap:<pair|null>`. */
   T.reached = (until) => {
     const s = E().state;
@@ -548,7 +558,12 @@ async function newTab(name) {
       throw new Error(`the game never started at ${gameUrl(dev)}`);
     },
     jump: (def, opts) => ev(({ def, opts }) => window.__t.jump(def, opts), { def, opts }),
-    step: (st, how) => ev(({ st, how }) => window.__t.step(st, how), { st, how }),
+    /** (`save`: a save and a load right after it, `r.saved`.) */
+    step: (st, how, save = false) =>
+      ev(async ({ st, how, save }) => {
+        const r = await window.__t.step(st, how);
+        return save ? { ...r, saved: await window.__t.saveTwice() } : r;
+      }, { st, how, save }),
     state: () => ev(() => window.__t.state5()),
     act: (verb, item, target, opts) => ev(({ a, o }) => window.__t.act(...a, o), { a: [verb, item, target], o: opts }),
     playOut: (how) => ev((how) => window.__t.playOut(how), how),
@@ -720,13 +735,14 @@ async function playSteps(tab, { from = 'A1', to = 'end', mode = 'skip', de = fal
       else if (before.flags.c5Started) tab.ok(`${st.id}: no hint is due, and the portrait click says nothing`, h.lines.length === 0, h.lines.join(' | '));
     }
     const m = await tab.ev(() => window.__stretches.length);
+    const save = saves && st.id !== 'end';
     let r;
     try {
-      r = await tab.step({ as: st.as, do: st.do, combine: st.combine, until: st.until, picks: st.picks }, how);
+      r = await tab.step({ as: st.as, do: st.do, combine: st.combine, until: st.until, picks: st.picks }, how, save);
     } catch (err) {
       throw new Error(`step ${st.id} (${st.name}): ${err.message.split('\n')[0]}`);
     }
-    const s = await tab.state();
+    const s = r.saved?.before ?? (await tab.state());
     const bad = stepWrong(st, s);
     tab.ok(`${st.id} ${st.name}`, bad.length === 0, bad.join('; '));
     if (mode === 'esc' && !r.escs && !st.picks && (r.lines.length > 2 || !st.do)) // (Esc ends no dialog)
@@ -737,7 +753,7 @@ async function playSteps(tab, { from = 'A1', to = 'end', mode = 'skip', de = fal
       const long = all.reduce((x, y) => (y.s > (x?.s ?? 0) ? y : x), null);
       stretch(tab, st.id, st.name, long);
     }
-    if (saves && st.id !== 'end') await saveTwice(tab, `${st.id}`, s, st.id === 'F2' ? ['music'] : []); // (F2 is silent until F3 begins; a load starts the canal's music)
+    if (save) sameSaved(tab, `${st.id}`, r.saved, st.id === 'F2' ? ['music'] : []); // (F2 is silent until F3 begins; a load starts the canal's music)
     if (swaps && st.flower) await swapTwice(tab, st, saves);
   }
 }
@@ -751,13 +767,9 @@ function stretch(tab, id, name, x) {
   if (want !== undefined && Math.abs(got - want) > Math.max(1.5, want * 0.15)) tab.warn(`timing ${id} (${name}): ${got.toFixed(1)} s, the table says ${want} s`);
 }
 
-/** Save (F5) and load (F9): the same state and the same picture. `s`: the state before. */
-async function saveTwice(tab, label, s, but = []) {
-  await tab.saveLoad();
-  await tab.ev(() => window.__t.until(() => window.__t.settled() && !window.__t.fading(), { ms: 5000 }));
-  await tab.ev(() => window.__t.wait(350));
-  const l = await tab.state();
-  const d = differs(s, l, but);
+/** What a save (F5) and a load (F9) left (`T.saveTwice`): the same state and the same picture. */
+function sameSaved(tab, label, saved, but = []) {
+  const d = differs(saved.before, saved.after, but);
   tab.ok(`${label}: a save and a load give the same state and picture`, d.length === 0, d.join('; '));
 }
 
@@ -767,12 +779,13 @@ async function swapTwice(tab, st, saves) {
   const pair = s0.room === 'square' ? 'twigg' : 'dad';
   const how = { esc: ESC_MS };
   for (const want of [s0.swap ? null : pair, s0.swap]) {
-    await tab.step({ as: K, do: ['use', 'duster', 'flower5'], until: `swap:${want}` }, how);
-    const s = await tab.state();
+    const save = saves && want !== s0.swap;
+    const r = await tab.step({ as: K, do: ['use', 'duster', 'flower5'], until: `swap:${want}` }, how, save);
+    const s = r.saved?.before ?? (await tab.state());
     const bad = looksWrong(s, want);
     if (!same(s.party, s0.party)) bad.push(`the party is ${s.party}`);
     tab.ok(`after ${st.id}, an extra sneeze: ${want ? `${PAIRS[want].map((x) => NAME[x]).join(' and ')} change places` : 'everybody at home'}`, bad.length === 0, bad.join('; '));
-    if (saves && want !== s0.swap) await saveTwice(tab, `after ${st.id}, swapped`, s);
+    if (save) sameSaved(tab, `after ${st.id}, swapped`, r.saved);
   }
   // (The pair stands by the flower now, and Kit plays.)
   // (What is said only the first time leaves its key: not a change.)
@@ -906,13 +919,13 @@ const SCENE_SWAP = {
 const badgeScenes = (tab, ids) => async () => {
   for (const id of ids) {
     await tab.jump(id, { quiet: 0 });
-    await tab.ev(() => window.__t.must(() => window.__t.settled() && !window.__t.fading(), 'the opening never ended', { ms: 120000, skip: true }));
-    const s = await tab.state();
+    const { before: s, after: l } = await tab.ev(async () => {
+      await window.__t.must(() => window.__t.settled() && !window.__t.fading(), 'the opening never ended', { ms: 120000, skip: true });
+      return window.__t.saveTwice();
+    });
     const bad = looksWrong(s, id === 'c5-clock-up' ? s.swap : SCENE_SWAP[id]); // (its opening is Dad's sneeze)
     tab.ok(`${id}: badge, name and portrait after the jump (${s.swap ?? 'nobody swapped'})`, bad.length === 0, bad.join('; '));
-    await tab.saveLoad();
-    await tab.ev(() => window.__t.wait(300));
-    const l = await tab.state(), bad2 = looksWrong(l, s.swap);
+    const bad2 = looksWrong(l, s.swap);
     tab.ok(`${id}: … and after a save and a load`, bad2.length === 0, bad2.join('; '));
   }
 };
@@ -1532,7 +1545,7 @@ async function playEnd(tab) {
   tab.ok('her bed closes the day: good night, THE END, and the room stays open', night[0] === 'Good night, Peanut. … Toot.' && night.includes('THE END') && (await tab.state()).room === 'bedroom', night.join(' | '));
   tab.ok('the bedroom: no Peanut', !(await peanuts(tab)).length && !(await tab.ev(() => !!window.__t.spot('c5peanut'))), (await peanuts(tab)).join(', '));
   const s1 = await tab.state();
-  await saveTwice(tab, 'the last evening', s1);
+  sameSaved(tab, 'the last evening', await tab.ev(() => window.__t.saveTwice()));
   await tab.quiet(8000);
   const s2 = await tab.state();
   tab.ok('… and nothing starts again after the load', s2.room === 'bedroom' && same(s1.flags, s2.flags), JSON.stringify(differs(s1.flags, s2.flags)));

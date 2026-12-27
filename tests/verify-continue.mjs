@@ -79,6 +79,11 @@ await click(...NO);
 await page.mouse.dblclick(gx(480), gy(442)); // > NEW GAME <, twice in a row
 await page.waitForTimeout(1200);
 check('Enter, Space, No, and a double-click on NEW GAME: still no game started', (await room()) === '');
+await click(...NO);
+await page.waitForTimeout(400);
+await page.mouse.dblclick(gx(385), gy(492)); // just beside CONTINUE, where Yes comes up
+await page.waitForTimeout(1200);
+check('a double-click where Yes comes up: the second click answers nothing', (await room()) === '');
 check('… and the saves are as they were', (await page.evaluate(() => JSON.stringify(window.__engine.listSaves()))) === kept, kept);
 await click(...YES);
 await page.waitForTimeout(1500);

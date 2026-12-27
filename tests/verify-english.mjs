@@ -441,19 +441,19 @@ await until(() => ev(() => !!window.__engine.state.getFlag('peanutEscaped')), 20
 await settleAll();
 check('the options open in the walk past the stall: Peanut still dives into the bag', menuWalk.from < 380 && menuWalk.to > 500 && !menuWalk.escaped && (await ev(() => !!window.__engine.state.getFlag('peanutEscaped') && !window.__engine.state.hasItem('peanut'))), JSON.stringify(menuWalk));
 /** Jump to a chapter-1 scene, bring it into an old save's state (Kit at x,
- *  no peanuts bought), save and load it, and wait until `done`. */
-const oldSave = async (scene, items, x, done) => {
+ *  no peanuts bought, Peanut in the bag or not), save and load it, and wait until `done`. */
+const oldSave = async (scene, items, x, done, escaped = false) => {
   await ev((id) => window.__engine.devJump(window.__engine.devScenes.find((s) => s.id === id)), scene);
   await page.waitForTimeout(400);
   await settleAll();
-  const saved = await ev(async ([items, x]) => {
+  const saved = await ev(async ([items, x, escaped]) => {
     const e = window.__engine, p = e.roomScene.actors.get('player');
-    e.state.setFlag('peanutEscaped', false);
+    e.state.setFlag('peanutEscaped', escaped);
     e.state.setFlag('peanutBought', false);
     e.state.inventory.splice(0, e.state.inventory.length, ...items);
     if (x) p.setPosition(x, 410);
     return e.save(3) !== false && (await e.load(3)) !== false;
-  }, [items, x]);
+  }, [items, x, escaped]);
   await until(() => ev(done), 20000);
   await settleAll();
   return saved;
@@ -472,6 +472,8 @@ await settleAll();
 check('… and no bus without him', noBus === 'Not without Peanut!' && (await room()) === 'market' && !(await ev(() => !!window.__engine.state.getFlag('busTaken'))), String(noBus));
 const oldCanteen = await oldSave('canteen', OLD_ITEMS, 0, () => window.__engine.state.hasItem('peanuts'));
 check('a save already in the canteen without them: a bag of peanuts for the fifty pence', oldCanteen && (await ev(() => window.__engine.state.inventory.join())) === 'phone,peanut,pencilcase,peanuts', await ev(() => window.__engine.state.inventory.join()));
+const leftBehind = await oldSave('canteen', OLD_ITEMS.filter((i) => i !== 'peanut'), 0, () => window.__engine.state.hasItem('peanuts'), true);
+check('… and one that left Peanut in the bag at the market: he is there too', leftBehind && (await ev(() => window.__engine.state.inventory.join())) === 'phone,pencilcase,peanut,peanuts', await ev(() => window.__engine.state.inventory.join()));
 
 // --- the whole chapter, with German help on ----------------------------------
 // A NEW game from the title screen, played to "TO BE CONTINUED…" through the

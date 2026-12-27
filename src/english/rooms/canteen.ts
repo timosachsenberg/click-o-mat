@@ -854,6 +854,8 @@ async function mendPeanuts(ctx: ScriptContext): Promise<void> {
   if (ctx.flag('peanutBought') || ctx.flag('strawTaken')) return;
   ctx.setFlag('peanutEscaped');
   ctx.setFlag('peanutBought');
+  // The old bus also went while he sat in Mr Bellows' bag.
+  if (!ctx.hasItem('peanut') && !ctx.hasItem('peanutcase') && !ctx.flag('peanutHidden')) ctx.addItem('peanut', { silent: true });
   if (ctx.hasItem('peanuts')) return;
   const money = ctx.hasItem('fiftypence');
   ctx.removeItem('fiftypence');

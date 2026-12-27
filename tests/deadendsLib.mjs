@@ -317,6 +317,7 @@ export function deadendsLib() {
 
   const chapter1 = {
     answer: answer12,
+    music: () => E().roomScene.roomDef.music,
     async step() {
       const r = E().state.currentRoom;
       if (F('chapterDone')) return pause(2500);
@@ -383,6 +384,7 @@ export function deadendsLib() {
 
   const chapter2 = {
     answer: answer12,
+    music: () => E().roomScene.roomDef.music,
     async step() {
       const r = E().state.currentRoom, traded = F('capsuleTraded');
       if (F('chapter2Done')) {
