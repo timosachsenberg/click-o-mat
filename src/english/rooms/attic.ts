@@ -4,7 +4,7 @@ import type { GameState } from '../../engine/GameState';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import * as A from '../art/attic';
 import { AWAY, EASY, c2Hooks, closeTurn, dropTurn, easy, finaleItems, giveTurn, goalLines, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts, wordGag } from '../c2';
-import { C3_EASY, PHOTO, c3, c3Hooks, c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
+import { C3_EASY, PHOTO, bandComplete, c3, c3Hooks, c3Items, giveRoofTurn, peanutSay, roofStarter } from '../c3';
 import {
   C4_AMBIENTS,
   KIT,
@@ -1456,7 +1456,10 @@ const C3_VERBS: Record<string, Partial<Record<VerbId, ScriptOrLine>>> = {
       const s = ctx.state;
       await reach(ctx);
       if (!on(s, 'c3BellowsVoice')) await kit(ctx, t('The market. Mr Bellows is shouting… but nothing comes out!', 'Der Markt. Herr Bellows schreit … aber es kommt nichts raus!'));
-      else if (!on(s, 'c3TwiggJoined')) await kit(ctx, t('The canal. Somebody in green is running. VERY fast.', 'Der Kanal. Jemand in Grün rennt. SEHR schnell.'));
+      else if (!on(s, 'c3BellowsHair')) await kit(ctx, t("The market. Something is VERY shiny… Mr Bellows' head! No hair!", 'Der Markt. Etwas glänzt SEHR … Herrn Bellows\' Kopf! Keine Haare!'));
+      else if (!on(s, 'c3TwiggStopped') && !on(s, 'c3TwiggJoined')) await kit(ctx, t('The canal. Somebody in green is running. VERY fast.', 'Der Kanal. Jemand in Grün rennt. SEHR schnell.'));
+      else if (!on(s, 'c3TwiggJoined')) await kit(ctx, t("The canal. Mrs Twigg isn't running now. Good!", 'Der Kanal. Frau Twigg rennt jetzt nicht mehr. Gut!'));
+      else if (!bandComplete(s)) await kit(ctx, t("Everybody is on the way… No! Dad isn't ready!", 'Alle sind unterwegs … Nein! Papa ist noch nicht fertig!'));
       else await kit(ctx, t('Everybody is on the way. Twelve o\'clock!', 'Alle sind unterwegs. Zwölf Uhr!'));
     },
   },
@@ -1486,7 +1489,8 @@ const C3_VERBS: Record<string, Partial<Record<VerbId, ScriptOrLine>>> = {
       kit(ctx, on(ctx.state, 'c3DadReady') ? t('Only the fur. Dad has got his helmet now.', 'Nur noch das Fell. Papa hat jetzt seinen Helm.') : t("Dad's helmet with horns. Dad can get it.", 'Papas Helm mit Hörnern. Den kann Papa holen.')),
     pickup: t("It's Dad's. He can get it.", 'Der gehört Papa. Den kann er selbst holen.'),
   },
-  tray: { lookat: trayLookC3, pickup: trayPickupC3 },
+  // The hatch sends Kit to the tin for its card: Open and Use read it too.
+  tray: { lookat: trayLookC3, open: trayLookC3, use: trayLookC3, pickup: trayPickupC3 },
   mice: { lookat: t('The mice are playing football. To music now!', 'Die Mäuse spielen Fußball. Jetzt mit Musik!') },
 };
 

@@ -52,6 +52,7 @@ const ALL_SUITES = [
   'verify-outdoor.mjs',
   'verify-english.mjs',
   'verify-moves.mjs',
+  'verify-deadends.mjs',
   'verify-chapter2.mjs',
   'verify-chapter3.mjs',
   'verify-chapter4.mjs',

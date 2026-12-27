@@ -66,6 +66,9 @@ export class RoomScene extends Phaser.Scene {
   private ambientEpoch = 0;
   /** Region ids the player currently stands in (transient, per room). */
   private regionInside = new Set<string>();
+  /** Regions whose border the player crossed on their own feet while the
+   *  options menu was open: their script runs when it closes. */
+  private regionLate = new Set<string>();
   private hoverHotspot: HotspotDef | null = null;
   /** Tab-held hotspot name labels (public so tests can observe them). */
   hotspotLabels: Phaser.GameObjects.Container | null = null;
@@ -247,6 +250,7 @@ export class RoomScene extends Phaser.Scene {
     // Regions: seed containment from the spawn position — standing inside a
     // region at room entry must not fire its onEnter.
     this.regionInside.clear();
+    this.regionLate.clear();
     for (const region of def.regions ?? []) {
       if ((region.active?.(engine.state) ?? true) && regionContains(region, { x: px, y: py })) {
         this.regionInside.add(region.id);
@@ -599,27 +603,33 @@ export class RoomScene extends Phaser.Scene {
   // ---- regions (walk-on triggers) ------------------------------------------
 
   /** Fire enter/exit scripts as the player crosses region boundaries. Only
-   *  player-driven movement fires: during cutscenes/dialog/menu (or a skip)
-   *  containment updates silently so no stale burst fires afterwards. */
+   *  player-driven movement fires: during cutscenes/dialog (or a skip)
+   *  containment updates silently so no stale burst fires afterwards. A walk
+   *  goes on under the options menu: a border crossed there fires once the
+   *  menu is closed, unless the player has been back over it meanwhile. */
   private checkRegions(): void {
     const regions = this.roomDef.regions;
     if (!regions?.length) return;
     const player = this.player;
     if (!player) return;
-    const canFire =
-      (!engine.busy || engine.interruptible) &&
-      !engine.dialogMode &&
-      !engine.menuOpen &&
-      !engine.skipping;
+    const ownFeet = (!engine.busy || engine.interruptible) && !engine.dialogMode && !engine.skipping;
+    const canFire = ownFeet && !engine.menuOpen;
     const feet = { x: player.x, y: player.y };
 
     for (const region of regions) {
       const inside = (region.active?.(engine.state) ?? true) && regionContains(region, feet);
       const was = this.regionInside.has(region.id);
-      if (inside === was) continue;
-      if (inside) this.regionInside.add(region.id);
-      else this.regionInside.delete(region.id);
+      const late = this.regionLate.has(region.id);
+      if (inside !== was) {
+        if (inside) this.regionInside.add(region.id);
+        else this.regionInside.delete(region.id);
+        if (ownFeet && !canFire && !late) this.regionLate.add(region.id);
+        else this.regionLate.delete(region.id);
+      } else if (!late) continue;
       if (!canFire) continue;
+      // Crossed late, then crossed back just now: nothing has changed.
+      if (late && inside !== was) continue;
+      this.regionLate.delete(region.id);
 
       const script = inside ? region.onEnter : region.onExit;
       if (!script) continue;
@@ -925,9 +935,7 @@ export class RoomScene extends Phaser.Scene {
       if (id === engine.state.activeChar) continue;
       const a = this.actors.get(id);
       if (!a) continue;
-      const b = a.sprite.getBounds();
-      Phaser.Geom.Rectangle.Inflate(b, 6, 6);
-      if (!b.contains(p.x, p.y)) continue;
+      if (!this.memberUnder(a, p)) continue;
       const depth = a.sprite.depth;
       const index = this.children.getIndex(a.sprite);
       if (depth > bestDepth || (depth === bestDepth && index > bestIndex)) {
@@ -937,6 +945,30 @@ export class RoomScene extends Phaser.Scene {
       }
     }
     return best;
+  }
+
+  /** Whether a click at `p` reaches party member `a`, who is not the active
+   *  one. On the bare floor their whole box counts (they are small, and easy
+   *  to miss); over a static hotspot only what is drawn of them: a mouse hole
+   *  seen between a member's picture and the edge of its box takes the click. */
+  private memberUnder(a: Actor, p: Vec2): boolean {
+    const b = a.sprite.getBounds();
+    Phaser.Geom.Rectangle.Inflate(b, 6, 6);
+    if (!b.contains(p.x, p.y)) return false;
+    return !this.staticHotspotAt(p) || this.drawnAt(a.sprite, p);
+  }
+
+  /** Something of the sprite is drawn within a few pixels of `p`. */
+  private drawnAt(s: Phaser.GameObjects.Sprite, p: Vec2): boolean {
+    const b = s.getBounds();
+    for (const [dx, dy] of [[0, 0], [-4, 0], [4, 0], [0, -4], [0, 4]]) {
+      let u = (p.x + dx - b.x) / b.width;
+      const v = (p.y + dy - b.y) / b.height;
+      if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+      if (s.flipX) u = 1 - u;
+      if ((this.textures.getPixelAlpha(Math.floor(u * s.frame.width), Math.floor(v * s.frame.height), s.texture.key, s.frame.name) ?? 0) > 40) return true;
+    }
+    return false;
   }
 
   /** Walk the active character to a party member and hand over an item. */
@@ -1083,14 +1115,15 @@ export class RoomScene extends Phaser.Scene {
     // Later ones win; but where the winner is bound to a party member, the
     // member drawn on top among the overlapping ones wins, as in
     // partyMemberAt (the sentence line names whom a click reaches).
+    const party = engine.state.party;
     const under = (hs: HotspotDef): Actor | null => {
       const a = hs.actor && shown(hs) ? this.actors.get(hs.actor) : undefined;
       if (!a) return null;
+      if (party.includes(a.def.id) && a.def.id !== engine.state.activeChar) return this.memberUnder(a, p) ? a : null;
       const b = a.sprite.getBounds();
       Phaser.Geom.Rectangle.Inflate(b, 6, 6);
       return b.contains(p.x, p.y) ? a : null;
     };
-    const party = engine.state.party;
     for (let i = list.length - 1; i >= 0; i--) {
       const a = under(list[i]);
       if (!a) continue;
@@ -1099,10 +1132,16 @@ export class RoomScene extends Phaser.Scene {
       const hs = top && top !== a ? list.find((h) => h.actor === top.def.id && under(h)) : undefined;
       return hs ?? list[i];
     }
-    // Then static hotspots; later ones are "on top".
+    return this.staticHotspotAt(p);
+  }
+
+  /** The hotspot of the room itself (not one on an actor) at `p`; later ones
+   *  are "on top". */
+  private staticHotspotAt(p: Vec2): HotspotDef | null {
+    const list = this.roomDef.hotspots;
     for (let i = list.length - 1; i >= 0; i--) {
       const hs = list[i];
-      if (hs.actor || !shown(hs)) continue;
+      if (hs.actor || (hs.visible && !hs.visible(engine.state))) continue;
       if (hs.rect) {
         const r = hs.rect;
         if (p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h) return hs;
@@ -1131,6 +1170,7 @@ export class RoomScene extends Phaser.Scene {
       actor.update(step, this.roomDef.scaling);
     }
     this.checkRegions();
+    engine.autosaveIfDue();
     // Hover tracking for the sentence line (screen → world for hit-testing).
     const pointer = this.input.activePointer;
     let hover: HotspotDef | null = null;

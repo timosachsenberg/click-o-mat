@@ -40,7 +40,7 @@ import {
   withC2Actors,
   withC2Casts,
 } from '../c2';
-import { C3_EASY, ROOF_TURN, c3, c3Items, giveRoofTurn, roofStarter } from '../c3';
+import { C3_EASY, PHOTO_SEEN, ROOF_TURN, c3, c3Items, giveRoofTurn, roofStarter } from '../c3';
 import {
   C4_AMBIENTS,
   C4_LINES,
@@ -2085,6 +2085,7 @@ const DADP_HOTSPOT: HotspotDef = {
       goldtrousers: rrrip,
       rippedtrousers: (ctx) => wrongTry(ctx, t("They're no good, Kit. A Viking with a HOLE? No!", 'Die taugt nichts mehr, Kit. Ein Wikinger mit LOCH? Nein!'), 'dad'),
       soap: (ctx) => wrongTry(ctx, t("My soap! … No, keep it. I'm clean now.", 'Meine Seife! … Nein, behalt sie. Ich bin jetzt sauber.'), 'dad'),
+      bandphoto: async (ctx) => ctx.say('dad', PHOTO_SEEN.DAD),
       wateringcan: (ctx) => wrongTry(ctx, t("More water? No, thank you. I'm a raisin!", 'Noch mehr Wasser? Nein, danke. Ich bin eine Rosine!'), 'dad'),
     },
   },
@@ -2136,6 +2137,10 @@ const C3_ITEMS: Record<string, Record<string, ScriptOrLine>> = {
   bucket: { rippedtrousers: holeGrandma },
   grandma: {
     rippedtrousers: knit,
+    bandphoto: async (ctx) => {
+      await grandmaJoin(ctx);
+      await grandma(ctx, PHOTO_SEEN.GRANDMA);
+    },
     wateringcan: async (ctx) => {
       await grandmaJoin(ctx);
       if (!ctx.flag('c3DadReady')) {

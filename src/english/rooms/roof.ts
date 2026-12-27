@@ -82,7 +82,7 @@ import {
   windowTwinkleArt,
 } from '../art/roof';
 import { AWAY, call, closeTurn, dropTurn, easy, giveTurn, placeWanda, sevenSay, turnTaken, wandaHotspot, withC2Actors, withC2Casts } from '../c2';
-import { C3_EASY, c3Hooks, c3Items, peanutSay } from '../c3';
+import { C3_EASY, PHOTO_SEEN, c3Hooks, c3Items, peanutSay } from '../c3';
 import { C4_LINES, c4, windowNow } from '../c4';
 import { C3_ROOF, C3_ROOF_OUT, C3_ROOF_SUNG, C4_FRESH, CH3_DONE, I3END, I3R, devScene } from '../dev';
 import { t } from '../lang';
@@ -1559,6 +1559,8 @@ const hotspots: HotspotDef[] = [
           await peanutSay(ctx, TOOT_Q);
           if (endNeeded(ctx)) await easy(ctx, C3_EASY.R22);
         },
+        bandphoto: async (ctx) =>
+          ctx.say('bellows', ctx.flag('c3PlantAsleep') ? t('(quietly) Look! Now we are ALL here!', '(leise) Schau! Jetzt sind wir ALLE da!') : t('LOOK! NOW WE ARE ALL HERE!', 'SCHAU! JETZT SIND WIR ALLE DA!')),
         wateringcan: async (ctx) => ctx.say('bellows', t("MORE HAIR? NO! IT'S PERFECT!", 'MEHR HAARE? NEIN! DIE SIND PERFEKT!')),
       },
     },
@@ -1591,6 +1593,7 @@ const hotspots: HotspotDef[] = [
           if (ctx.flag('c3StageFright')) return atLast(ctx, true);
           await dadSay(ctx, t("Not now, Kit! I'm dry. Good.", 'Jetzt nicht, Kit! Ich bin trocken. Gut.'));
         },
+        bandphoto: async (ctx) => dadSay(ctx, PHOTO_SEEN.ALL_HERE),
         soap: async (ctx) => dadSay(ctx, t("My lemon soap! Keep it. I'm a Viking now.", 'Meine Zitronenseife! Behalt sie. Ich bin jetzt ein Wikinger.')),
         peanut: async (ctx) => {
           if (!endNeeded(ctx)) return peanutQuery(ctx);
@@ -1623,6 +1626,7 @@ const hotspots: HotspotDef[] = [
           if (endNeeded(ctx)) return toot(ctx, true);
           await peanutQuery(ctx);
         },
+        bandphoto: async (ctx) => twiggSay(ctx, PHOTO_SEEN.ALL_HERE),
         wateringcan: async (ctx) => twiggSay(ctx, t("Kit Plum. DON'T.", 'Kit Plum. NICHT.')),
       },
     },
@@ -1648,6 +1652,7 @@ const hotspots: HotspotDef[] = [
           if (ctx.flag('c3StageFright')) return atLast(ctx, false);
           await ctx.say('grandma', t('My can! … But no plants, Kit says.', 'Meine Kanne! … Aber keine Pflanzen, sagt Kit.'));
         },
+        bandphoto: async (ctx) => ctx.say('grandma', PHOTO_SEEN.GRANDMA),
         peanut: async (ctx) => {
           if (!endNeeded(ctx)) return peanutQuery(ctx);
           await ctx.say('grandma', t('Peanut? Can I water him, dear? Elephants LOVE water!', 'Peanut? Darf ich ihn gießen, Schätzchen? Elefanten LIEBEN Wasser!'));

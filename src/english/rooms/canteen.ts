@@ -847,6 +847,23 @@ const WANDA: DialogDef = { id: 'wanda', start: 'main', nodes: wandaNodes('main')
 /** The same conversation, opened at the straw (Kit holds out her peanuts). */
 const WANDA_STRAW: DialogDef = { id: 'wandaStraw', start: 'straw', nodes: wandaNodes('end') };
 
+/** A save from before the market made sure of it: Kit took the bus without
+ *  buying the peanuts, and there is no way back to them. Peanut has got a
+ *  bag, and Mr Bellows his fifty pence. */
+async function mendPeanuts(ctx: ScriptContext): Promise<void> {
+  if (ctx.flag('peanutBought') || ctx.flag('strawTaken')) return;
+  ctx.setFlag('peanutEscaped');
+  ctx.setFlag('peanutBought');
+  // The old bus also went while he sat in Mr Bellows' bag.
+  if (!ctx.hasItem('peanut') && !ctx.hasItem('peanutcase') && !ctx.flag('peanutHidden')) ctx.addItem('peanut', { silent: true });
+  if (ctx.hasItem('peanuts')) return;
+  const money = ctx.hasItem('fiftypence');
+  ctx.removeItem('fiftypence');
+  ctx.addItem('peanuts');
+  await ctx.playerSay(t('Peanuts? In my pocket? … Peanut! Is that YOUR bag?', 'Erdnüsse? In meiner Tasche? … Peanut! Ist das DEINE Tüte?'));
+  if (money) await ctx.playerSay(t("And my fifty pence? Mr Bellows has got it now. That's OK.", 'Und meine fünfzig Pence? Die hat jetzt Herr Bellows. Das ist in Ordnung.'));
+}
+
 // ---- items ------------------------------------------------------------------------------
 
 const ITEMS: Record<string, ItemDef> = {
@@ -951,6 +968,7 @@ const room: RoomDef = {
     placeNpcs(ctx);
     await comeIn(ctx);
     await ctx.once('canteenIntro', intro);
+    await mendPeanuts(ctx);
     // Back from the classroom for one drop of water, the straw still Wanda's.
     if (ctx.easyMode && ctx.flag('talkStarted') && !ctx.flag('strawTaken')) {
       await ctx.playerSay(t('Wanda has got a straw! A straw can carry one drop.', 'Wanda hat einen Strohhalm! Ein Strohhalm kann einen Tropfen tragen.'));

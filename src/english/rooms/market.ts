@@ -1,6 +1,7 @@
 import { engine } from '../../engine/Engine';
 import type { ScriptContext } from '../../engine/ScriptContext';
 import { Layer, type AssetManifest, type DialogDef, type DialogNode, type HotspotDef, type ItemDef, type LayerDef, type RoomActorPlacement, type RoomDef, type Script } from '../../engine/types';
+import type { GameState } from '../../engine/GameState';
 import { t } from '../lang';
 import { type FloorHatch, hatchDown, hatchUp, stepIn, wandaFollows } from '../moves';
 import type { RoomModule } from '../module';
@@ -407,6 +408,11 @@ async function blink(ctx: ScriptContext, skippable: boolean): Promise<void> {
 
 // ---- the escape ----------------------------------------------------------------------
 
+/** Where Peanut smells the peanuts: from here to the right. */
+const ESCAPE = { x: 380, y: 330, w: 1220, h: 130 };
+/** Peanut is still to smell the peanuts (the flag is the story state). */
+const escapeDue = (s: GameState): boolean => !since2(s) && !s.getFlag('peanutEscaped') && s.hasItem('peanut');
+
 async function escapeScene(ctx: ScriptContext): Promise<void> {
   peanutOnKit(ctx);
   await ctx.wait(300);
@@ -476,6 +482,8 @@ async function buyScene(ctx: ScriptContext): Promise<void> {
 // ---- M2: the big noise ----------------------------------------------------------------
 
 async function crowdScene(ctx: ScriptContext): Promise<void> {
+  // Not before the peanuts: without them Wanda keeps her straw.
+  if (escapeDue(ctx.state)) return escapeScene(ctx);
   peanutOnKit(ctx);
   await ctx.wait(200);
   await ctx.playerSay(t('Peanut… look! A MOUSE!', 'Peanut … schau! Eine MAUS!'));
@@ -616,6 +624,13 @@ async function busCycle(ctx: ScriptContext): Promise<void> {
 async function useBus(ctx: ScriptContext): Promise<void> {
   if (!ctx.flag('crowdParted')) {
     await ctx.playerSay(t("I can't get past the crowd.", 'Ich komme nicht an der Menschenmenge vorbei.'));
+    return;
+  }
+  // Saves from before `crowdScene` waited for the peanuts: the crowd is gone,
+  // the peanuts not bought. No bus without them, there is no way back.
+  if (escapeDue(ctx.state)) return escapeScene(ctx);
+  if (escapedNotBought(ctx.state)) {
+    await ctx.playerSay(t('Not without Peanut!', 'Nicht ohne Peanut!'));
     return;
   }
   if (bus.phase === 'arriving') {
@@ -1850,7 +1865,9 @@ const BELLOWS_ITEMS_C3: Record<string, string | Script> = {
   },
   soap: async (ctx) => {
     const s = ctx.state;
-    if (on(s, 'c3BellowsHair')) await bellowsShout(ctx, t('SOAP? FOR MY HAIR? NO, THANK YOU!', 'SEIFE? FÜR MEINE HAARE? NEIN, DANKE!'));
+    const hair = on(s, 'c3BellowsHair');
+    if (hair && loud(s)) await bellowsShout(ctx, t('SOAP? FOR MY HAIR? NO, THANK YOU!', 'SEIFE? FÜR MEINE HAARE? NEIN, DANKE!'));
+    else if (hair) await ctx.say('bellows', t('(quietly) Soap? For my hair? No, thank you.', '(leise) Seife? Für meine Haare? Nein, danke.'));
     else if (loud(s)) await ctx.say('bellows', t('SOAP? MY HEAD IS SHINY! NO, THANK YOU!', 'SEIFE? MEIN KOPF GLÄNZT! NEIN, DANKE!'));
     else await ctx.say('bellows', t('(quietly) Soap? My head is shiny. No, thank you.', '(leise) Seife? Mein Kopf glänzt. Nein, danke.'));
     await easyNext(ctx);
@@ -1865,6 +1882,12 @@ const BELLOWS_ITEMS_C3: Record<string, string | Script> = {
   },
 };
 
+/** The price board once Kit has the chalk, and after rule seven has used it up. */
+const NO_CHALK_NOW = (s: FlagState): string =>
+  on(s, 'c3TwiggStopped')
+    ? t(`"ORANGES 75p." No chalk now. It's all on Mrs Twigg's blackboard!`, '„ORANGEN 75 p.“ Keine Kreide mehr. Die ist jetzt ganz auf Frau Twiggs Tafel!')
+    : t(`"ORANGES 75p." No chalk now. It's in my pocket.`, '„ORANGEN 75 p.“ Keine Kreide mehr. Die ist in meiner Tasche.');
+
 /** Chapter 3's new hotspots (spec §2.6), on top of the street's. */
 const C3_HOTSPOTS: HotspotDef[] = [
   {
@@ -1877,12 +1900,12 @@ const C3_HOTSPOTS: HotspotDef[] = [
     on: {
       lookat: kitSays((s) =>
         on(s, 'c3ChalkTaken')
-          ? t(`"ORANGES 75p." No chalk now. It's in my pocket.`, '„ORANGEN 75 p.“ Keine Kreide mehr. Die ist in meiner Tasche.')
+          ? NO_CHALK_NOW(s)
           : t("Mr Bellows' prices. In chalk. And a piece of chalk.", 'Herrn Bellows\' Preise. Mit Kreide. Und ein Stück Kreide.')
       ),
       pickup: async (ctx) => {
         const s = ctx.state;
-        if (on(s, 'c3ChalkTaken')) await ctx.playerSay(t(`"ORANGES 75p." No chalk now. It's in my pocket.`, '„ORANGEN 75 p.“ Keine Kreide mehr. Die ist in meiner Tasche.'));
+        if (on(s, 'c3ChalkTaken')) await ctx.playerSay(NO_CHALK_NOW(s));
         else if (on(s, 'c3TwiggSeen')) await ctx.playerSay(t("It's Mr Bellows' chalk. I can ask him.", 'Das ist Herrn Bellows\' Kreide. Ich kann ihn fragen.'));
         else await ctx.playerSay(t('Chalk. Mr Bellows writes his prices with it.', 'Kreide. Damit schreibt Herr Bellows seine Preise.'));
       },
@@ -2670,6 +2693,15 @@ function flapBunting(ctx: ScriptContext): void {
 }
 
 const ambients: RoomDef['ambients'] = [
+  {
+    // Peanut smells the peanuts even if Kit already stands in the `escape`
+    // region: a save made there (the region fires only on walking in).
+    every: [400, 600],
+    run: async (ctx) => {
+      if (!escapeDue(ctx.state) || !idle(ctx) || ctx.player.x < ESCAPE.x) return;
+      await ctx.cutscene(escapeScene);
+    },
+  },
   // The buses take turns at the stop (and Mum can't see Kit behind the crowd).
   { every: [6000, 10000], run: busCycle },
   {
@@ -3112,10 +3144,10 @@ const room: RoomDef = {
       // game or dev scene that arrives with Peanut before the escape always
       // gets it, whatever once-keys it carries).
       id: 'escape',
-      rect: { x: 380, y: 330, w: 1220, h: 130 },
-      active: (s) => !s.getFlag('peanutEscaped') && s.hasItem('peanut'),
+      rect: ESCAPE,
+      active: escapeDue,
       onEnter: async (ctx) => {
-        if (!ctx.flag('peanutEscaped')) await escapeScene(ctx);
+        if (escapeDue(ctx.state)) await escapeScene(ctx);
       },
     },
   ],

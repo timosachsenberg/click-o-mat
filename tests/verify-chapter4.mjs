@@ -332,7 +332,7 @@ async function newTab(name) {
         const planned = plan ? inPage(plan, arg).then((v) => ({ v }), (err) => ({ err })) : null;
         for (let i = 0; i < 8 && !(await roomUp()); i++) {
           await click(480, 300);
-          await until(roomUp, 5000);
+          if (!(await until(roomUp, 5000)) && !new URL(url).searchParams.has('dev')) await click(370, 494); // (New Game with saves there asks first: Yes)
         }
         if (await roomUp()) {
           await page.waitForFunction(() => !!window.__lines && !!window.__t, null, { polling: 'raf', timeout: 30000 });
@@ -753,7 +753,7 @@ const PLAY_ROWS = (() => {
     ['R4', 'P', (f, has, p) => f.c4PeanutFree && (!f['once:c4Under'] || (f.c4Lamp && !f.c4GrandpaFound && p.chars.peanut?.room !== 'underbed'))],
     ['R5', 'K', (f) => f.c4GrandpaLost && !f.c4Lamp],
     ['R6', 'P', (f) => f.c4PeanutFree && f.c4Lamp && !f.c4GrandpaFound],
-    ['R7', (f, has, p) => (p.chars.peanut?.room === 'underbed' ? 'P' : 'K'), (f) => f.c4GrandpaFound && !f.c4PlanKnown],
+    ['R7', (f, has, p) => (p.chars.peanut?.room === 'underbed' && p.chars.player?.room === 'bedroom' ? 'P' : 'K'), (f) => f.c4GrandpaFound && !f.c4PlanKnown],
     ['R8', 'P', (f) => f.c4PeanutFree && f.c4Lamp && !f.c4PhoneFound],
     ['R9', (f, has, p) => (p.chars.player?.room === 'attic' ? 'K' : 'P'), (f, has, p) => has('phone', 'peanut') && (p.chars.player?.room !== 'attic' || f.c4SignRead)],
     ['R10', 'K', (f) => f.c4PlanKnown && !f.c4SlotEmpty],
@@ -3055,7 +3055,7 @@ const SWEEP_ROWS = [
   { id: 'R4', open: (c) => c.on('c4PeanutFree') && (!c.on('once:c4Under') || (c.on('c4Lamp') && !c.on('c4GrandpaFound') && c.proom !== 'underbed')), who: () => 'peanut', helper: 'Peanut, go UNDER the bed!' },
   { id: 'R5', open: (c) => c.on('c4GrandpaLost') && !c.on('c4Lamp'), who: () => 'player', helper: "It's dark under the bed. Kit has got a lamp!", kit: 'Dark under the bed… My elephant lamp!' },
   { id: 'R6', open: (c) => c.on('c4PeanutFree') && c.on('c4Lamp') && !c.on('c4GrandpaFound'), who: () => 'peanut', helper: 'BEHIND something BLUE and SOFT, Peanut!' },
-  { id: 'R7', open: (c) => c.on('c4GrandpaFound') && !c.on('c4PlanKnown'), who: (c) => (c.proom === 'underbed' ? 'peanut' : 'player'), helper: 'Peanut and Grandpa: out to Kit!', kit: 'Grandpa is on Peanut! I want to see him!', kitVariant: 'Peanut! Grandpa! Come out to me!' },
+  { id: 'R7', open: (c) => c.on('c4GrandpaFound') && !c.on('c4PlanKnown'), who: (c) => (c.proom === 'underbed' && c.kroom === 'bedroom' ? 'peanut' : 'player'), helper: 'Peanut and Grandpa: out to Kit!', kit: 'Grandpa is on Peanut! I want to see him!', kitVariant: 'Peanut! Grandpa! Come out to me!' },
   { id: 'R8', open: (c) => c.on('c4PeanutFree') && c.on('c4Lamp') && !c.on('c4PhoneFound'), who: () => 'peanut', helper: "Kit's phone is under the bed too. Peanut can get it!", kitVariant: 'My phone is under the bed too. Peanut can get it!' },
   { id: 'R9', open: (c) => c.has('phone', 'peanut') && (c.kroom !== 'attic' || c.on('c4SignRead')), who: (c) => (c.kroom === 'attic' ? 'player' : 'peanut'), helper: "Peanut has got Kit's phone. Give it to Kit!", kit: 'Peanut has got my phone. DOWN the ladder!', kitVariant: 'Peanut has got my phone. Give it to me, Peanut!' },
   { id: 'R10', open: (c) => c.on('c4PlanKnown') && !c.on('c4SlotEmpty'), who: () => 'player', helper: "The XXL capsule! In Grandpa's tin. In the attic!", kit: 'The XXL capsule… In the attic!' },
@@ -4402,7 +4402,7 @@ const hintsMarble = (ps) => ['player', 'peanut'].find((id) => ps.chars[id]?.inve
 
 /** §4.3's rows, in its order (the order is the priority): WHO ('K' Kit, 'P'
  *  Peanut, 'S' Seven, 'A' the active one; 'R7': Peanut while he is under
- *  the bed, else Kit; 'R9': Kit while she is up in the attic, else Peanut;
+ *  the bed and Kit is in her room, else Kit; 'R9': Kit while she is up in the attic, else Peanut;
  *  'R18': Kit while she holds the marble, else Peanut),
  *  the helper line, the thought per member (K, P, S), the easy line (or
  *  none; `hintsBy`: by the state). `kit` and `grandpa` are the helper line in Kit's and in Grandpa's
@@ -4611,6 +4611,11 @@ const HINTS_STEPS = [
   },
   { id: 'step 4: Grandpa found, still under the bed', from: 'c4-plan', put: { peanut: { room: 'underbed', entry: 'front' } }, at: 'C4_FOUND', open: ['R7', 'R9', 'R24'], K: 'R7', P: 'R7' },
   {
+    // Kit is up in the attic: "Out to Kit!" would send him to nobody, and out there his row is the phone under the bed.
+    id: 'step 4: Grandpa found, Kit up in the attic, the phone still under the bed', from: 'c4-plan', flags: [{ c4PhoneFound: false }],
+    put: { player: { room: 'attic', entry: 'hatch' }, peanut: { room: 'underbed', entry: 'front', items: [] } }, at: 'C4_FOUND', open: ['R7', 'R8', 'R24'], K: 'R7', P: 'R8',
+  },
+  {
     id: 'step 5 after 4: the plan known, the phone still under the bed', from: 'c4-phone', flags: [{ c4PhoneFound: false }], put: { peanut: { items: [] } },
     at: 'C4_PLAN', open: ['R8', 'R10', 'R24'], K: 'R10', P: 'R8',
   },
@@ -4669,7 +4674,7 @@ const hintsShow = (xs) => (xs.length ? xs.map((x) => `"${x}"`).join(' | ') : '(n
 function hintsWho(rowId, ps, active) {
   const w = HINTS_SPEC[rowId].who;
   if (w === 'A') return active;
-  if (w === 'R7') return ps.chars.peanut?.room === 'underbed' ? 'peanut' : 'player';
+  if (w === 'R7') return ps.chars.peanut?.room === 'underbed' && ps.chars.player?.room === 'bedroom' ? 'peanut' : 'player';
   if (w === 'R9') return ps.chars.player?.room === 'attic' ? 'player' : 'peanut';
   if (w === 'R18') return ps.chars.player?.inventory.includes('marble') ? 'player' : 'peanut';
   return MEMBER_ID[w];
@@ -7941,6 +7946,39 @@ async function partyStepAside(tab) {
       tab.ok(`§9.9 Kit tries "${label}" and stands in front of it; after the switch to ${who} she has walked out of the way, and her place is saved`, !r.err && r.covered && r.free && near(r.stands, r.saved, 3) && !near(r.stands, r.tried, 60) && (!tr.away || !near(r.stored, r.tried, 60)), `${partyAt(r.tried)} → ${partyAt(r.stands)} (saved ${partyAt(r.saved)}; Wanda at x ${r.wanda})${r.err ? `; ${r.err}` : ''}`);
       tab.ok(`§9.9 … then ${who}'s click in the middle of the ${tr.kit[1]} does the job (${tr.flag ?? `to the ${tr.room}`}), still ${who}`, r.done && r.active === tr.who, `${r.active} in the ${r.room}; ${r.lines.slice(0, 3).join(' | ')}`);
     }
+  }
+  // Peanut talks to the mouse hole and stays there: he, too, goes out of the others' way — after a switch,
+  // and where an older save finds him right in front of it.
+  for (const loaded of [false, true]) {
+    const r = await partyIn(
+      tab,
+      async (loaded) => {
+        const T = window.__t, P = T.party, e = window.__engine;
+        await P.jump('c4-handover', { quiet: 1500 });
+        await P.switchTo('peanut', { quiet: 700 });
+        await T.act('talkto', null, 'mousehole');
+        await P.calm(500);
+        const at = () => ({ x: Math.round(e.roomScene.actors.get('peanut').x), y: Math.round(e.roomScene.actors.get('peanut').y) });
+        const out = { tried: at() };
+        await P.switchTo('numberseven', { quiet: 2500 });
+        if (loaded) {
+          e.state.chars.peanut.pos = { x: 294, y: 357 };
+          e.save(0);
+          const old = e.state;
+          T.key('F9');
+          await T.must(() => e.state !== old && e.canSaveOrLoadNow && !T.fading(), 'the save never loaded', { ms: 30000 });
+          await P.calm(500);
+        }
+        out.stands = at();
+        const m = P.centres(e.roomScene.roomDef.hotspots.find((h) => h.id === 'mousehole' && (!h.visible || h.visible(e.state))))[0];
+        T.tap(m.x, m.y); // a plain click
+        await T.until(() => e.state.currentRoom === 'mousetown', { ms: 30000, skip: true });
+        await P.calm(800);
+        return { ...out, active: e.state.activeChar, room: e.state.currentRoom };
+      },
+      loaded
+    );
+    tab.ok(`§9.9 Peanut at the mouse hole${loaded ? ' in an older save' : ''}: he goes aside, and Seven's plain click in its middle takes Seven to Mouse Town`, !r.err && near(r.tried, { x: 308, y: 352 }, 6) && near(r.stands, { x: 330, y: 436 }, 3) && r.active === 'numberseven' && r.room === 'mousetown', JSON.stringify(r));
   }
   // The same over a reload: the switch into another room is saved (AUTO) before Kit's place is mended, so
   // the load does it. Then the member comes back to her room, and his click in the hotspot's middle is his.

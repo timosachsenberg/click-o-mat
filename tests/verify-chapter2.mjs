@@ -755,8 +755,11 @@ async function newDriver(name) {
     if (!p0.onScreen) await bringOnScreen(p0.x);
     await clickRoom(
       async () => {
-        const p = await spot(id);
-        if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label})`);
+        // (Wanda walking past can hide its last free point for a frame: the
+        // market's steps, while she goes round Mr Bellows to her spot.)
+        let p = null;
+        await until(async () => !!(p = await spot(id))?.onScreen, 5000, 50);
+        if (!p?.onScreen) throw new Error(`hotspot "${id}" isn't on screen (${label}): ${p ? `at ${Math.round(p.x)},${Math.round(p.y)}, the camera at ${Math.round(await camX())}` : `no free point; ${await ev(() => [...window.__engine.roomScene.actors].map(([id, a]) => `${id} ${Math.round(a.x)},${Math.round(a.y)}`).join(' '))}`}`);
         return p;
       },
       label,

@@ -361,7 +361,9 @@ export function pageLib(watch) {
             const { sx, sy } = T.screen(x, y);
             const onScreen = sx > 6 && sx < 954 && sy > 6 && sy < 444 && T.clearOfUi(sx, sy);
             const clear = Math.min(80, ...others.map((b) => Math.max(b.x - x, x - b.right, b.y - y, y - b.bottom)));
-            const score = (onScreen ? 0 : 1e6) - clear * 100 + Math.hypot(x - mid.x, y - mid.y);
+            // (The same rounding must not land on a neighbour's edge either.)
+            const edge = [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dx, dy]) => rs.hotspotAt({ x: x + dx, y: y + dy })?.id !== id);
+            const score = (onScreen ? 0 : 1e6) + (edge ? 1e5 : 0) - clear * 100 + Math.hypot(x - mid.x, y - mid.y);
             if (!best || score < best.score) best = { x, y, sx, sy, onScreen, score };
           }
         }

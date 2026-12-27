@@ -1048,10 +1048,10 @@ hotspots and items, and script reactions.** Everything else in the engine
 | **Music & SFX** — per-room tracks with crossfade, volume/mute, procedural *or* loaded audio | `engine/Audio.ts` |
 | **Options menu** — volume sliders, mute, save/load (⚙ top-right) | `engine/UIScene.ts` |
 | **Director's commentary** (opt-in) — the player narrates each room's demonstrated engine features on first entry; toggle in options or press `F2` | `engine/RoomScene.ts`, `engine/UIScene.ts` |
-| **Retro title screen** — pixel-upscaled lettering, New Game / Continue menu (Continue restores the save), game picker; the start click doubles as the audio-unlock gesture | `engine/TitleScene.ts` |
+| **Retro title screen** — pixel-upscaled lettering, New Game / Continue menu (Continue restores the save; with a save there, a new game asks first), game picker; the start click doubles as the audio-unlock gesture | `engine/TitleScene.ts` |
 | Debug overlay (walk area, holes, hotspots) — press `F1` | `engine/RoomScene.ts` |
 | **Developer mode** (`?dev`) — a scene picker that jumps to any room, or to a room in a story state the game names; `?dev=<id>` starts there | `engine/Engine.ts`, `engine/UIScene.ts` |
-| **QoL**: smart left-click, double-click run, Tab hotspot reveal, verb hotkeys, autosave, text-speed slider | `engine/RoomScene.ts`, `engine/UIScene.ts` |
+| **QoL**: smart left-click, double-click run, Tab hotspot reveal, verb hotkeys, autosave (at every room change, and in between once a scene or an action that changed something is over), text-speed slider | `engine/RoomScene.ts`, `engine/UIScene.ts` |
 | **PNG assets** — image backgrounds + spritesheet-animated actors | `engine/assetLoader.ts`, `game/assets.ts` |
 
 Vector art and PNG art coexist: most rooms are SVG drawn in code, while the
@@ -1473,7 +1473,10 @@ regions: [
 ```
 
 Only *player-driven* movement fires regions: script-driven walks, spawning
-inside one, and cutscene fast-forwards update containment silently.
+inside one, and cutscene fast-forwards update containment silently. (A walk
+goes on under the options menu: a border crossed there fires when the menu is
+closed.) A load inside a region doesn't fire it either: what the story can't do
+without must not hang on a region alone — check it where it is needed, too.
 `RoomDef.onExit` complements `onEnter` for leaving a room (bookkeeping and
 parting lines; gate exits in the door script instead — onExit isn't
 cancellable).
@@ -1766,6 +1769,11 @@ Once there are 2+ characters:
 - A **portrait strip** (top-left) switches control; **number keys 1–6** do too.
 - Each character carries their **own inventory** (the panel shows the active
   one). `ctx.hasItem(id, char?)` / `ctx.addItem(id, {char})` are character-aware.
+- Over a hotspot of the room a click reaches a party member only where their
+  picture is drawn (on the bare floor their whole box counts), so a small
+  hotspot beside one stays clickable. One they really stand in front of is
+  the game's to clear: `stepAside` in `src/english/c4.ts`, `IN_THE_WAY5` in
+  `c5.ts`.
 - Clicking a **co-located party member** switches to them; **giving** them an
   item runs their hotspot's `onItem.give` handler if they have one (a scripted
   exchange), else just transfers it. `ctx.giveTo(char, item)` does it from a
@@ -2085,7 +2093,7 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (34 suites in
+The engine ships with an end-to-end Playwright harness (35 suites in
 `tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
@@ -2133,7 +2141,23 @@ load and a jump; the guard's riddle with none to three lessons; the wrong
 tries; the hint of every step, for every member; the time of every scene (a
 warning above 45 s, a failure above 60 s); every speaker in the picture; the
 end, without Peanut and without the scarf, and a tab closed in the middle of
-a scene; about 45 minutes). The jobs of the
+a scene; about 45 minutes). `verify-deadends` hunts for dead ends in all five
+chapters (about 12 minutes): a wild player starts in one of a chapter's
+developer scenes and tries anything a player can (any verb and item on
+anything, wrong answers, switches, Esc and clicks in the middle of a scene, the
+options menu, F5 and F9, closing the tab and CONTINUE), then a solver has to
+finish the chapter from wherever that led, by real clicks and from the live
+state alone — in chapters 3 to 5 by doing what "What now?" says, so a hint
+that leads nowhere or in a circle fails too. After every action it checks that
+input comes back, that nobody is missing or there twice, that no item is lost
+or doubled, the camera, the music, the German and that there was no page error.
+The solver also plays each chapter alone, from a new game or the end of the
+chapter before, with Esc in every scene, with F5 and F9 in every state, or with
+the options menu opened in the middle of the walks. A failure prints its seed
+and its last actions. For a longer hunt give it other seeds:
+`DEADENDS_SEEDS=25` (1 to 25 for every chapter) or `DEADENDS_SEEDS=101-140`,
+`DEADENDS_JOBS=ch3` for one chapter, `DEADENDS_PARALLEL=<n>` for the number of
+tabs. The jobs of the
 four chapter suites run side by side in as many tabs as the free memory holds
 (`tabLimit` in `tests/helpers.mjs`); `C2_PARALLEL=<n>` to `C5_PARALLEL=<n>`
 set the number, `C2_JOBS=<names>` to `C5_JOBS=<names>` run only some jobs, and
@@ -2153,7 +2177,8 @@ before the game has looked again, or whose action is over at once. A sentence
 half built (a verb or an item chosen) holds the rest back for up to 18 s, a
 scene that is not the player's and the options menu stop the clock, a click
 whose own scene kept the player watching for more than six seconds is
-followed by a fresh turn, and a reload in the turn gives it again (a turn
+followed by a fresh turn (once: after the next action the rest comes, however
+long that one was, so nobody can put the story off for ever), and a reload in the turn gives it again (a turn
 belongs to the game state it was given in: one from before a load is none,
 even if the load comes in the frame it runs out). A turn
 given while another is open waits behind it: if the class leaves in the
@@ -2184,9 +2209,10 @@ The runner starts its own Vite dev server (suites need the dev-only
 `tests/screenshots/` (git-ignored). The same suites run in CI on every push to
 main (`.github/workflows/test.yml`), in seven parts side by side (about half an
 hour): the engine and the adventure, chapters 1 to 3 of the English game, its
-chapter 4 in three parts and its chapter 5 in two. The suites drive the demo, so their URL
+chapter 4 in three parts and its chapter 5 in two, the second with the hunt for
+dead ends. The suites drive the demo, so their URL
 carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventure themselves,
-`verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3`, `verify-chapter4` and `verify-chapter5` to the English game). To
+`verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3`, `verify-chapter4`, `verify-chapter5` and `verify-deadends` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG
