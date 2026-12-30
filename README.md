@@ -33,13 +33,19 @@ animal. Bring a photo."* — and has no photo, but overnight Grandpa's
 Grow-a-Pet capsule turned into a baby elephant the size of a hamster. Five
 chapters in twelve rooms take the two from there to their goodbye.
 
-The **title screen picks between the three** (SPIEL · ENGLISH · DEMO);
-`?game=goa` / `?game=english` / `?game=demo` select one directly, and the last
-pick is remembered.
+The page opens on a **start page** (in German) with a card for each of the two
+adventures and a small link to the demo; `?game=goa` / `?game=english` /
+`?game=demo` open one directly, and every title screen has a link back.
 
-### ▶ [Play the demo in your browser](https://timosachsenberg.github.io/click-o-mat/)
+### ▶ [Play in your browser](https://timosachsenberg.github.io/click-o-mat/)
 
-[![the lab room](docs/screenshot.jpg)](https://timosachsenberg.github.io/click-o-mat/)
+[![Just Add Water!](public/vorschau/english.jpg)](https://timosachsenberg.github.io/click-o-mat/?game=english)
+
+[![Folge dem Bass](public/vorschau/goa.jpg)](https://timosachsenberg.github.io/click-o-mat/?game=goa)
+
+And the engine's demo:
+
+[![the lab room](docs/screenshot.jpg)](https://timosachsenberg.github.io/click-o-mat/?game=demo)
 
 ---
 
@@ -1023,7 +1029,7 @@ hotspots and items, and script reactions.** Everything else in the engine
 | **Custom poses** — extra actor animations (dancing, sleeping): state-driven `stance` or scripted `ctx.animate` | `engine/Actor.ts`, `engine/ScriptContext.ts` |
 | **Translatable UI** — every engine string (verbs, sentence line, menus) overridable per game | `engine/strings.ts`, `goa/strings.ts` |
 | **Glosses for language learners** — the player's language under every text (speech, sentence line, verbs, choices, toasts, title cards), switched with a DE button, `G` or the options menu | `engine/UIScene.ts`, `engine/Actor.ts`, `english/lang.ts` |
-| **Several games per page** — title-screen picker, per-game save slots, start inventory | `engine/TitleScene.ts`, `engine/Engine.ts`, `main.ts` |
+| **Several games per page** — start page with a card per game, a link back to it on the title screen, per-game save slots, start inventory | `index.html`, `start.css`, `main.ts`, `engine/TitleScene.ts` |
 | **SVG vector art** — room layers from SVG markup (static or state-driven, cached per variant), procedural SVG characters and icons | `engine/svgTex.ts`, `engine/RoomScene.ts`, `game/art/` |
 | **UI theme** — font, panel/slot art and verb colours for the built-in interface | `engine/types.ts`, `engine/UIScene.ts`, `game/art/ui.ts` |
 | Perspective scaling (actors shrink toward the back wall) | `engine/Actor.ts` |
@@ -1048,7 +1054,7 @@ hotspots and items, and script reactions.** Everything else in the engine
 | **Music & SFX** — per-room tracks with crossfade, volume/mute, procedural *or* loaded audio | `engine/Audio.ts` |
 | **Options menu** — volume sliders, mute, save/load (⚙ top-right) | `engine/UIScene.ts` |
 | **Director's commentary** (opt-in) — the player narrates each room's demonstrated engine features on first entry; toggle in options or press `F2` | `engine/RoomScene.ts`, `engine/UIScene.ts` |
-| **Retro title screen** — pixel-upscaled lettering, New Game / Continue menu (Continue restores the save; with a save there, a new game asks first), game picker; the start click doubles as the audio-unlock gesture | `engine/TitleScene.ts` |
+| **Retro title screen** — pixel-upscaled lettering, New Game / Continue menu (Continue restores the save; with a save there, a new game asks first), link back to the start page; the start click doubles as the audio-unlock gesture | `engine/TitleScene.ts` |
 | Debug overlay (walk area, holes, hotspots) — press `F1` | `engine/RoomScene.ts` |
 | **Developer mode** (`?dev`) — a scene picker that jumps to any room, or to a room in a story state the game names; `?dev=<id>` starts there | `engine/Engine.ts`, `engine/UIScene.ts` |
 | **QoL**: smart left-click, double-click run, Tab hotspot reveal, verb hotkeys, autosave (at every room change, and in between once a scene or an action that changed something is over), text-speed slider | `engine/RoomScene.ts`, `engine/UIScene.ts` |
@@ -1067,7 +1073,9 @@ windows, and the banister occludes you on the way up. See
 
 ```
 src/
-  main.ts              Phaser game bootstrap (registers scenes + content)
+  main.ts              Which page: a game (?game=<id>) or the start page in index.html
+  play.ts              Phaser game bootstrap (registers scenes + content)
+  start.css            The start page's look, and the page around the canvas
   engine/              The reusable engine — you rarely edit this
     Engine.ts          Singleton: content registries, state, cross-scene wiring
     BootScene.ts       Loads the global manifest (files + SVG art), then the title
@@ -1208,10 +1216,16 @@ export const CONTENT: GameContent = {
 };
 ```
 
-- **Several games in one page.** `main.ts` registers one `GameContent` per
-  page load and sets `engine.launcher` (`{ current, games, select }`); the
-  title screen then shows a picker, and picking another game reloads with
-  `?game=<id>`. Give each game an `id` so their saves don't collide.
+- **Several games in one page.** `main.ts` lists the games; a page with
+  `?game=<id>` loads that one and the engine (`play.ts`), a page without it is
+  the start page: plain HTML in `index.html` with a card per game, whose link
+  is `?game=<id>` (it loads neither Phaser nor a game). To add a game, add it
+  to `GAMES` in `main.ts`, give it a card, and add a scene of it to
+  `tools/gen-previews.mjs`, which takes the cards' pictures
+  (`public/vorschau/`; run it again when that room's art changes). If
+  `engine.toAllGames` is set, the title screen shows a link that calls it
+  (`UIStrings.allGames`, "< ALL GAMES"). Give each game an `id` so their saves
+  don't collide.
 - **Saving mid-scene is refused.** F5/F9 and the menu's save/load buttons only
   work between scenes (`engine.canSaveOrLoadNow`: not busy, no dialog) — a
   running script holds half-applied state and would keep writing into a
@@ -2093,8 +2107,8 @@ Bring Ned the Tentacle something *warm, fuzzy, and radioactive*:
 
 ## Testing
 
-The engine ships with an end-to-end Playwright harness (35 suites in
-`tests/`): the full demo puzzle, the adventure's opening in the dorm kitchen, its pub riddle and game picker,
+The engine ships with an end-to-end Playwright harness (36 suites in
+`tests/`): the start page (`verify-start`), the full demo puzzle, the adventure's opening in the dorm kitchen and its pub riddle,
 the Hölderlinturm's time layers and riddle (`verify-hoelderlin`), layers/occlusion, SVG layers and their
 texture cache, renderer transparency, scrolling +
 world-coordinate input, ambients/scale-map/zoom, regions + cutscene skip,
@@ -2215,6 +2229,7 @@ carries `?game=demo` (`verify-goa` and `verify-hoelderlin` switch to the adventu
 `verify-english`, `verify-moves`, `verify-chapter2`, `verify-chapter3`, `verify-chapter4`, `verify-chapter5` and `verify-deadends` to the English game). To
 smoke-test a deployed build: `BASE_URL='https://your-site/?game=demo' node tests/smoke.mjs`.
 
+`tools/gen-previews.mjs` takes the start page's pictures of the games again.
 `tools/gen-assets.mjs` regenerates the PNGs in `public/img` from their SVG
 sources in `src/game/art/pngSources.ts` (`OUT=public/img node tools/gen-assets.mjs`).
 

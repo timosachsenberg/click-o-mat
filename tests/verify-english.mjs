@@ -1,8 +1,7 @@
 import { chromium } from 'playwright';
 import { evaluateSafe, makeSettle, untilClickMayAct } from './helpers.mjs';
 
-// "Just Add Water!" — the English adventure for beginners: the title-screen
-// picker (SPIEL · ENGLISH · DEMO), the English UI, the German help (the DE
+// "Just Add Water!" — the English adventure for beginners: the English UI, the German help (the DE
 // button, the G key, the options row; remembered per game) on speech,
 // sentence line, verbs, choices and toasts, every developer scene, a quick
 // load right after a short Peanut scene, and the whole chapter played
@@ -66,16 +65,9 @@ const flag = (k) => ev((k) => window.__engine.state.getFlag(k), k);
 const inv = () => ev(() => [...window.__engine.state.inventory]);
 const room = () => ev(() => window.__engine.state.currentRoom);
 
-// --- the title: three games, pick the English one -----------------------------
-await open(withGame('goa'));
-check('the launcher lists the adventure, the English game and the demo', await ev(() => window.__engine.launcher.games.map((g) => g.id).join(',') === 'goa,english,demo'));
-// SPIEL · ENGLISH · DEMO — click until the reload starts: the title can take
-// longer than open()'s wait to come up on a busy machine.
-for (let i = 0; i < 60 && !page.url().includes('game=english'); i++) { await click(501, 62); await page.waitForTimeout(500); }
-await page.waitForURL(/game=english/);
-await page.waitForTimeout(3000);
-box = await page.locator('canvas').boundingBox();
-check('picking ENGLISH loads the English game', await ev(() => window.__engine.launcher.current === 'english' && window.__engine.startRoom === 'bedroom'));
+// --- the title -----------------------------------------------------------------
+await open(withGame('english'));
+check('?game=english loads the English game', await ev(() => window.__engine.startRoom === 'bedroom'));
 check('its UI is English', await ev(() => window.__engine.strings.verbs.lookat === 'Look at' && window.__engine.strings.verbs.pickup === 'Pick up'));
 check('it offers German help on a DE button', await ev(() => window.__engine.offersGloss && window.__engine.glossButton === 'DE'));
 check('the German help is off by default', await ev(() => window.__engine.glossOn === false));
@@ -865,7 +857,7 @@ try {
   await open(withGame('english'));
   await step('a fresh profile: no saves, the German help off', !(await ev(() => window.__engine.hasSave())) && !(await ev(() => window.__engine.glossOn)));
   // > NEW GAME < (with no save to continue, the title takes any click off its
-  // game picker as NEW GAME, so a moved button can't turn this into CONTINUE)
+  // ALL GAMES link as NEW GAME, so a moved button can't turn this into CONTINUE)
   await click(480, 442);
   await listen();
   if (!(await until(() => ev(() => window.__engine.state.currentRoom === 'bedroom' && !!window.__engine.uiScene?.glossButton?.active && !!window.__engine.roomScene?.roomDef), 20000))) throw new Error('a click on NEW GAME at (480,442) started no game');

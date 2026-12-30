@@ -1,8 +1,8 @@
 import { chromium } from 'playwright';
 import { evaluateSafe, makeSettle, untilClickMayAct } from './helpers.mjs';
 
-// "Folge dem Bass" — the adventure next to the demo: the title-screen game
-// picker, the German UI, the start inventory (the two-euro coin), the toilet
+// "Folge dem Bass" — the adventure next to the demo: the German title
+// with its way back to all games, the German UI, the start inventory (the two-euro coin), the toilet
 // steps, and the Picasso riddle played through the real UI: buy the only
 // drink in stock, drink it, swap the can for 25 cents, jam the coin in the
 // jukebox, play Ali's song, and during three refrains slide Ali's ouzo in
@@ -43,16 +43,10 @@ const gy = (y) => box.y + (y / 600) * box.height;
 const click = (x, y, opts = {}) => page.mouse.click(gx(x), gy(y), opts);
 const ev = (fn, arg) => evaluateSafe(page, fn, arg);
 
-// --- title: picker + German menu
-check('launcher lists the game, the English game and the demo', await ev(() => window.__engine.launcher?.games.map((g) => g.id).join(',') === 'goa,english,demo'));
-check('the adventure is the current game', await ev(() => window.__engine.launcher.current === 'goa'));
-check('UI strings are German', await ev(() => window.__engine.strings.verbs.lookat === 'Schau an' && window.__engine.strings.newGame.includes('NEUES SPIEL')));
+// --- title: German menu
+check('the adventure is the current game', await ev(() => window.__engine.startRoom === 'kueche'));
+check('UI strings are German', await ev(() => window.__engine.strings.verbs.lookat === 'Schau an' && window.__engine.strings.newGame.includes('NEUES SPIEL') && window.__engine.strings.allGames.includes('ALLE SPIELE')));
 await page.screenshot({ path: `${SHOT}/goa-01-title.png` });
-// Clicking the already-selected entry neither reloads nor starts the game.
-await click(343, 62); // [SPIEL]
-await page.waitForTimeout(600);
-check('clicking the current game keeps the title up', await ev(() => !window.__engine.roomScene));
-
 await click(480, 300); // start
 await page.waitForTimeout(1500);
 
@@ -551,15 +545,10 @@ await settle();
 check('even with the password, the forest stays closed', (await flag('password')) === 'Chakabunga' && !(await flag('chapterDone')) && (await flag('once:forestClosed')) === true);
 await page.screenshot({ path: `${SHOT}/goa-07-closed.png` });
 
-// --- the picker switches to the demo (reload with ?game=demo): [SPIEL] ENGLISH DEMO
-await page.goto(withGame('goa'));
-// The title takes about 3 s to come up, longer on a busy machine: a single
-// click after a fixed wait can land before it. Click DEMO until the reload
-// starts (a click before the title is up, or on the demo's own title, does nothing).
-for (let i = 0; i < 60 && !page.url().includes('game=demo'); i++) { await click(636, 62); await page.waitForTimeout(500); }
-await page.waitForURL(/game=demo/);
+// --- the demo, in the same browser: nothing of the adventure carries over
+await page.goto(withGame('demo'));
 await page.waitForTimeout(3000);
-check('picking DEMO loads the demo', await ev(() => window.__engine.launcher.current === 'demo' && window.__engine.startRoom === 'lab'));
+check('?game=demo loads the demo', await ev(() => window.__engine.startRoom === 'lab'));
 check('the demo keeps its English UI', await ev(() => window.__engine.strings.verbs.lookat === 'Look at'));
 check('the demo starts empty-handed', await ev(() => window.__engine.state.inventory.length === 0));
 

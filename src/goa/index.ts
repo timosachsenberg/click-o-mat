@@ -29,7 +29,7 @@ import '@fontsource/fredoka/700.css';
  * the door without its handle — the way out is down the fire brigade's
  * ladder, then by bus to the Neckarbrücke, with nothing but a two-euro coin;
  * the goal is tonight's Goa party in the forest. The engine demo ships
- * alongside it (src/game); the title screen picks between the two.
+ * alongside it (src/game); the start page (index.html) picks between them.
  */
 export const CONTENT: GameContent = {
   id: 'goa',

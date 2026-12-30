@@ -39,6 +39,7 @@ export const DE_STRINGS: Partial<UIStrings> = {
 
   newGame: '> NEUES SPIEL <',
   continueGame: 'WEITER',
+  allGames: '< ALLE SPIELE',
   confirmNewGame: 'Neues Spiel anfangen?\nEs ersetzt den automatischen Spielstand.',
   tagline: 'Folge dem Bass – ein Point-and-Click-Abenteuer',
 

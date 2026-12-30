@@ -1,0 +1,185 @@
+/* The page around the games: the start page (which game?) and, with the class
+ * `playing` on <html>, nothing but the game's canvas. */
+@import '@fontsource/fredoka/500.css';
+@import '@fontsource/fredoka/700.css';
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+/* --- a game --- */
+.playing #start,
+html:not(.playing) #app {
+  display: none;
+}
+.playing,
+.playing body {
+  height: 100%;
+  overflow: hidden;
+  background: #111;
+}
+#app {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+canvas {
+  cursor: crosshair;
+}
+
+/* --- the start page: the title screen's night sky, the games' ink outlines --- */
+html:not(.playing) {
+  --ink: #1d1426;
+  --paper: #fff6e0;
+  --soft: #55475f;
+  --gold: #ffd24a;
+  --gold-dark: #b9821b;
+  --muted: #b9a9cf;
+  min-height: 100%;
+  background: #120a20 linear-gradient(#0c0918, #241436 60%, #3a1a4a) no-repeat;
+  color: #fff;
+  color-scheme: dark;
+}
+#start {
+  box-sizing: border-box;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(28px, 6vh, 64px) 20px 40px;
+  font: 500 17px/1.5 Fredoka, 'Trebuchet MS', Verdana, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+#start p,
+#start h1,
+#start h2 {
+  margin: 0;
+}
+#start .brand {
+  color: var(--muted);
+  font-size: 18px;
+}
+#start h1 {
+  color: var(--gold);
+  font-size: clamp(36px, 7vw, 60px);
+  font-weight: 700;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+#start .lead {
+  margin-top: 10px;
+  max-width: 60ch;
+  font-size: 18px;
+}
+.games {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 28px;
+  margin: 32px 0 36px;
+}
+.game {
+  position: relative; /* the link covers the whole card */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 4px solid var(--ink);
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 8px 0 rgb(0 0 0 / 45%);
+  transition: transform 0.15s ease;
+}
+.game:hover {
+  transform: translateY(-4px);
+}
+.game:focus-within:has(:focus-visible) {
+  outline: 4px solid var(--gold);
+  outline-offset: 4px;
+}
+.game img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: 4px solid var(--ink);
+}
+.game .body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 22px;
+}
+.game h2 {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.game .body p {
+  color: var(--soft);
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tags li {
+  padding: 1px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-size: 15px;
+}
+.tags .who {
+  background: var(--gold);
+}
+.play {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 8px 24px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: var(--gold);
+  box-shadow: 0 4px 0 var(--gold-dark);
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.play::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.play:focus-visible {
+  outline: none; /* the card shows it */
+}
+#start footer {
+  color: var(--muted);
+}
+#start footer a {
+  color: #fff;
+}
+#start footer a:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .game {
+    transition: none;
+  }
+  .game:hover {
+    transform: none;
+  }
+}
