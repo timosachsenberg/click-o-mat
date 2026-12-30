@@ -1,30 +1,58 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Point &amp; Click Adventure Engine</title>
-    <style>
-      html, body {
-        margin: 0;
-        padding: 0;
-        background: #111;
-        height: 100%;
-        overflow: hidden;
-      }
-      #app {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      canvas {
-        cursor: crosshair;
-      }
-    </style>
+    <title>Click-o-mat: Abenteuer zum Durchklicken</title>
+    <meta name="description" content="Zwei Point-and-Click-Abenteuer im Browser: eins in einfachem Englisch für die 5. Klasse und eins in Tübingen." />
+    <meta property="og:title" content="Click-o-mat: Abenteuer zum Durchklicken" />
+    <meta property="og:description" content="Zwei Point-and-Click-Abenteuer im Browser: eins in einfachem Englisch für die 5. Klasse und eins in Tübingen." />
+    <meta property="og:image" content="https://timosachsenberg.github.io/click-o-mat/vorschau/english.jpg" />
+    <meta name="theme-color" content="#120a20" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 3v23l6-6 4 9 5-2-4-9h8z' fill='%23ffd24a' stroke='%231d1426' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/start.css" />
+    <script>
+      // A game's page (?game=<id>, see src/main.ts) never shows the start page, not even for a moment.
+      if (new URLSearchParams(location.search).get('game')) document.documentElement.classList.add('playing');
+    </script>
   </head>
   <body>
+    <!-- The start page: which game? (without ?game=<id>; the pictures: tools/gen-previews.mjs) -->
+    <div id="start">
+      <header>
+        <p class="brand">Click-o-mat</p>
+        <h1>Welches Abenteuer?</h1>
+        <p class="lead">Zwei Spiele zum Durchklicken, direkt im Browser und ohne Anmeldung. Dein Spielstand bleibt auf deinem Gerät.</p>
+      </header>
+
+      <main class="games">
+        <article class="game">
+          <img src="/vorschau/english.jpg" alt="Kit und Wanda am Kanal, vor ihnen ein riesiger Elefant mit der Lehrerin auf dem Kopf" width="960" height="450" />
+          <div class="body">
+            <h2 lang="en">Just Add Water!</h2>
+            <ul class="tags"><li class="who">5. Klasse</li><li>Englisch</li><li>mit deutscher Hilfe</li></ul>
+            <p>Kit soll in der Schule ihr Lieblingstier vorstellen. Über Nacht ist aus Opas Kapsel ein winziger Elefant geschlüpft, und der darf auf keinen Fall noch mehr Wasser abbekommen. Fünf Kapitel in einfachem Englisch, auf Knopfdruck mit Übersetzung.</p>
+            <a class="play" href="?game=english">Spielen<span class="sr">: Just Add Water!</span></a>
+          </div>
+        </article>
+
+        <article class="game">
+          <img src="/vorschau/goa.jpg" alt="Abendrot auf der Neckarbrücke in Tübingen, mit Hölderlinturm und Stiftskirche" width="960" height="450" />
+          <div class="body">
+            <h2>Folge dem Bass</h2>
+            <ul class="tags"><li class="who">Ab 16</li><li>Deutsch</li><li>Tübingen</li></ul>
+            <p>Du wachst nach der Küchenparty im Wohnheim auf, und heute Nacht steigt irgendwo im Wald eine Goa. Der Weg dorthin führt vom Epplehaus in die Kellerbar Picasso und über die Neckarbrücke bis in den Hölderlinturm. Das erste Kapitel ist spielbar.</p>
+            <a class="play" href="?game=goa">Spielen<span class="sr">: Folge dem Bass</span></a>
+          </div>
+        </article>
+      </main>
+
+      <footer>
+        <p>Für Neugierige: die <a href="?game=demo">Technik-Demo</a> der Spiele-Engine (Englisch) und der <a href="https://github.com/timosachsenberg/click-o-mat">Quellcode auf GitHub</a>.</p>
+      </footer>
+    </div>
+
+    <!-- The game's canvas. -->
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

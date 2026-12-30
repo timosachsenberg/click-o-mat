@@ -19,8 +19,8 @@ export class TitleScene extends Phaser.Scene {
   /** "Start a new game?" with its Yes and No, while it is up (null: the menu). */
   private question: { yes: Phaser.GameObjects.Image; no: Phaser.GameObjects.Image; all: Phaser.GameObjects.GameObject[] } | null = null;
   private glossLine: Phaser.GameObjects.Text | null = null;
-  /** Game-picker entries (only when the page bundles several games). */
-  private pickerImgs: Array<{ id: string; img: Phaser.GameObjects.Image }> = [];
+  /** The link to the page all games are picked on (only with engine.toAllGames). */
+  private allGamesImg: Phaser.GameObjects.Image | null = null;
 
   constructor() {
     super('title');
@@ -63,7 +63,7 @@ export class TitleScene extends Phaser.Scene {
     this.glossLine = null;
     this.hasSave = engine.hasSave();
 
-    this.buildGamePicker();
+    this.buildAllGamesLink();
 
     pixelText(this, 'title-new', engine.strings.newGame, 9, 3, ['#9be89b', '#57a04e']);
     this.newImg = this.add.image(centerX, 442, 'title-new').setOrigin(0.5);
@@ -104,15 +104,12 @@ export class TitleScene extends Phaser.Scene {
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.started) return;
-      const picked = this.pickerImgs.find((p) => p.img.getBounds().contains(pointer.x, pointer.y));
-      if (picked) {
-        if (picked.id !== engine.launcher?.current) {
-          this.started = true;
-          engine.launcher?.select(picked.id);
-        }
+      const over = (img: Phaser.GameObjects.Image): boolean => img.getBounds().contains(pointer.x, pointer.y);
+      if (this.allGamesImg && over(this.allGamesImg)) {
+        // (`started` stays off: the browser's Back can bring this very page back.)
+        engine.toAllGames?.();
         return;
       }
-      const over = (img: Phaser.GameObjects.Image): boolean => img.getBounds().contains(pointer.x, pointer.y);
       if (this.question) {
         if (!engine.clickMayAct) return; // the question has only just come up
         if (over(this.question.yes)) this.startGame();
@@ -178,38 +175,16 @@ export class TitleScene extends Phaser.Scene {
     this.glossLine.setText(engine.strings.glossState(engine.glossOn));
   }
 
-  /** "SPIEL · DEMO"-style picker along the top when the page bundles several
-   *  games: the current one lit, the others dimmed and clickable. */
-  private buildGamePicker(): void {
-    this.pickerImgs = [];
-    const launcher = engine.launcher;
-    if (!launcher || launcher.games.length < 2) return;
-    const gap = 48;
-    const entries = launcher.games.map((g) => {
-      const current = g.id === launcher.current;
-      const key = `title-game-${g.id}`;
-      const size = pixelText(
-        this,
-        key,
-        current ? `[${g.label}]` : g.label,
-        8,
-        3,
-        current ? ['#fff3b0', '#ff9c2a'] : ['#6a6a8a', '#45455a']
-      );
-      return { id: g.id, key, w: size.w, current };
-    });
-    const total = entries.reduce((sum, e) => sum + e.w, 0) + gap * (entries.length - 1);
-    let x = GAME_W / 2 - total / 2;
-    for (const e of entries) {
-      const img = this.add.image(x, 62, e.key).setOrigin(0, 0.5).setDepth(11);
-      if (!e.current) {
-        img.setInteractive({ useHandCursor: true });
-        img.on('pointerover', () => img.setAlpha(0.7));
-        img.on('pointerout', () => img.setAlpha(1));
-      }
-      this.pickerImgs.push({ id: e.id, img });
-      x += e.w + gap;
-    }
+  /** The way back to the page all games are picked on, small in the corner. */
+  private buildAllGamesLink(): void {
+    this.allGamesImg = null;
+    if (!engine.toAllGames) return;
+    pixelText(this, 'title-all-games', engine.strings.allGames, 8, 3, ['#c9b8e8', '#8f7fb4']);
+    const img = this.add.image(24, 36, 'title-all-games').setOrigin(0, 0.5).setDepth(11);
+    img.setInteractive({ useHandCursor: true });
+    img.on('pointerover', () => img.setAlpha(0.7));
+    img.on('pointerout', () => img.setAlpha(1));
+    this.allGamesImg = img;
   }
 
   private startGame(): void {

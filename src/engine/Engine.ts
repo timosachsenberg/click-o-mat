@@ -103,14 +103,6 @@ export interface GameContent {
   readingPace?: number;
 }
 
-/** Several games built into one page: the title screen shows a picker, and
- *  picking another game calls `select` (e.g. reload with `?game=<id>`). */
-export interface GameLauncher {
-  current: string;
-  games: Array<{ id: string; label: string }>;
-  select: (id: string) => void;
-}
-
 /** The engine's own UI look, used for anything a game's theme leaves out. */
 export const DEFAULT_THEME: UITheme = {
   font: 'Verdana, Arial, sans-serif',
@@ -173,8 +165,9 @@ export class Engine {
   assets: AssetManifest = {};
   theme: UITheme = { ...DEFAULT_THEME };
   strings: UIStrings = { ...DEFAULT_STRINGS };
-  /** Set when the page bundles several games (see GameLauncher). */
-  launcher: GameLauncher | null = null;
+  /** Set when there is a page to pick another game on: the title screen
+   *  shows a link to it (UIStrings.allGames) that calls this. */
+  toAllGames: (() => void) | null = null;
   /** Save-slot key prefix (namespaced by GameContent.id). */
   private savePrefix = SAVE_PREFIX;
   /** Rooms whose lazy asset bundle has finished loading this session. */
@@ -616,7 +609,7 @@ export class Engine {
 
   // ---- developer mode ------------------------------------------------------
 
-  /** Developer mode (`?dev` in the URL, set by main.ts): the UI gets a scene
+  /** Developer mode (`?dev` in the URL, set by play.ts): the UI gets a scene
    *  picker that jumps to any room. Players never see it. */
   devMode = false;
   /** `?dev=<scene id>`: the scene the game starts in instead of the start room. */

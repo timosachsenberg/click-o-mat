@@ -23,6 +23,7 @@ const BASE = `http://localhost:${PORT}`;
 // Ordered roughly fast → slow.
 const ALL_SUITES = [
   'verify-title.mjs',
+  'verify-start.mjs',
   'smoke.mjs',
   'verify-goa.mjs',
   'verify-hoelderlin.mjs',

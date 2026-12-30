@@ -719,7 +719,7 @@ async function newDriver(name) {
   };
 
   /** Open the game at `url` and start it from the title (with no save to
-   *  continue, a click off the game picker is NEW GAME, or the `?dev` scene).
+   *  continue, a click off ALL GAMES is NEW GAME, or the `?dev` scene).
    *  `plan(arg)`: a check's timed steps, run in the page (see pageLib) from
    *  before the start click on — it begins with `await window.__t.started()`
    *  — so they see the game from its first frame; its result is returned. */
