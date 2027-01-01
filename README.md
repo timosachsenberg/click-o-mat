@@ -1224,7 +1224,10 @@ export const CONTENT: GameContent = {
   `tools/gen-previews.mjs`, which takes the cards' pictures
   (`public/vorschau/`; run it again when that room's art changes). If
   `engine.toAllGames` is set, the title screen shows a link that calls it
-  (`UIStrings.allGames`, "< ALL GAMES"). Give each game an `id` so their saves
+  (`UIStrings.allGames`, "< ALL GAMES"). It leads to the start page, or, with
+  `?from=<key>` in the address, to the page of that key in `CAME_FROM`
+  (`play.ts`): the card on the Lernspiele page links to
+  `?game=english&from=lernspiele`. Give each game an `id` so their saves
   don't collide.
 - **Saving mid-scene is refused.** F5/F9 and the menu's save/load buttons only
   work between scenes (`engine.canSaveOrLoadNow`: not busy, no dialog) — a

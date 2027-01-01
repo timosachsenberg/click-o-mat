@@ -3,7 +3,8 @@ import { makeSettle } from './helpers.mjs';
 
 // The start page (the page without ?game=): two cards with a picture, one per
 // adventure, and a small link to the demo. It loads no game and no engine; a
-// click anywhere on a card opens that game, whose title screen leads back.
+// click anywhere on a card opens that game, whose title screen leads back (to
+// another page's list of games with its ?from=).
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const SHOT = process.env.SHOT_DIR ?? '.';
@@ -77,6 +78,20 @@ check('a game played before does not hide the start page', await startShown());
 await page.locator('footer a[href^="?game=demo"]').click();
 await page.waitForURL(/game=demo/);
 check('the small link opens the demo', (await titleUp()) && (await startRoom()) === 'lab');
+
+// --- a card on another page (?from=): the title leads back there
+const LERNSPIELE = 'https://timosachsenberg.github.io/Lernspiele/';
+await page.route(`${LERNSPIELE}**`, (r) => r.fulfill({ contentType: 'text/html', body: '<h1>Lernspiele</h1>' })); // (not the real page: no network needed)
+await page.goto(url({ game: 'english', from: 'lernspiele' }));
+await titleUp();
+await click(100, 36); // < ALL GAMES
+await page.waitForURL(LERNSPIELE, { timeout: 15000 }).catch(() => {});
+check('a player from the Lernspiele page gets back there, not to the start page', page.url() === LERNSPIELE, page.url());
+await page.goto(url({ game: 'english', from: 'https://example.com/' }));
+await titleUp();
+await click(100, 36);
+await page.waitForURL((u) => !u.searchParams.has('game'), { timeout: 15000 }).catch(() => {});
+check('any other ?from= leads to the start page', new URL(page.url()).origin === new URL(BASE).origin && (await startShown()), page.url());
 
 // --- odd addresses
 await page.goto(url({ game: 'nosuchgame' }));

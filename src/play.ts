@@ -9,11 +9,24 @@ import { GAME_W, GAME_H } from './engine/constants';
 import { chooseRendererType, installCanvasTextureUploadFix } from './engine/renderCompat';
 import type { GameContent } from './engine/Engine';
 
+/** Other pages with a card for a game: with ?from=<key> in its link, the title
+ *  screen leads back to that page instead of the start page. (A fixed list:
+ *  an address in the URL itself could send players anywhere.) */
+const CAME_FROM: Record<string, string> = {
+  // For pupils: nobody gets from there to the adventure for over-16s.
+  lernspiele: 'https://timosachsenberg.github.io/Lernspiele/',
+};
+
 /** Run one game in the page. (A module of its own, with everything that needs
  *  Phaser: the start page loads none of it, see main.ts.) */
 export function play(content: GameContent): void {
-  // The title screen's way back to the start page.
+  // The title screen's way back: the start page, or the page the player came from.
+  const from = new URLSearchParams(location.search).get('from');
   engine.toAllGames = () => {
+    if (from && Object.hasOwn(CAME_FROM, from)) {
+      location.assign(CAME_FROM[from]);
+      return;
+    }
     const url = new URL(location.href);
     url.searchParams.delete('game');
     location.assign(url.toString());
